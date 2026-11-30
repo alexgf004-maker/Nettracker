@@ -170,6 +170,8 @@ El menú se arma con `SECCIONES` en `js/views/layout.js`; cada pestaña tiene su
 | Herramientas | `carga` | Despachos y movimientos de equipos entre áreas |
 | Herramientas | `mapa` | Mapa con ubicación GPS de instalaciones activas |
 
+Detalle de un despacho (Historial → despacho): lista sus instalaciones con "Marcar retirado" y "Marcar todos como retirados". Se buscan por `instalacionIds`, que la sincronización ahora sí trae; antes solo traía los datos generales del despacho y el detalle quedaba vacío. En los despachos viejos sin ids, las series se leen del memo, de la columna "Equipo" o "Serie" (el memo actual es #, N° SIGET, Equipo…; antes se tomaba siempre la segunda columna, que ahora es el código). Esas series se guardan aparte para que no se pierdan al volver a sincronizar.
+
 ---
 
 ## Trabajo (campañas, reclamos, requerimientos)

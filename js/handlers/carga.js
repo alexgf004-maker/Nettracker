@@ -97,13 +97,17 @@ window.generarMemoAccesorios = () => {
   abrirDoc(buildMemoAccesorios(f, items), 'documento.html');
 };
 
+// Series de los despachos viejos (sin instalacionIds), leídas del memo; se guardan aparte porque la lista de despachos
+// se vuelve a armar con cada cambio en la base
+const seriesDespacho = {};
 window.getInstDespacho = (c) => {
   if (c.instalacionIds && c.instalacionIds.length > 0) {
     return state.records.filter(r => c.instalacionIds.includes(r.id));
   }
   // Fallback: parse series from memo HTML
-  if (c._series) {
-    return state.records.filter(r => c._series.includes(r.serie) && r.areaInstalacion === 'Campos y Servicios');
+  const series = c._series || seriesDespacho[c.id];
+  if (series) {
+    return state.records.filter(r => series.includes(r.serie) && r.areaInstalacion === 'Campos y Servicios');
   }
   // Last resort: filter by date only (may include multiple despachos)
   return state.records.filter(r => r.fechaRegistro === c.fecha && r.areaInstalacion === 'Campos y Servicios');
@@ -119,12 +123,16 @@ window.gestionarRetiro = id => {
         const parser = new DOMParser();
         const doc = parser.parseFromString(snap.val(), 'text/html');
         const rows = doc.querySelectorAll('tbody tr');
+        // La serie va en la columna "Equipo" (memo actual: #, N° SIGET, Equipo…) o "Serie"; en los memos viejos, la segunda
+        const ths = [...doc.querySelectorAll('thead th')].map(th => th.textContent.trim().toUpperCase());
+        const k = ths.findIndex(t => t === 'EQUIPO' || t === 'SERIE');
         const series = [];
         rows.forEach(row => {
           const cells = row.querySelectorAll('td');
-          if (cells.length >= 2) series.push(cells[1].textContent.trim());
+          const cel = cells[k >= 0 ? k : 1];
+          if (cel) series.push(cel.textContent.trim());
         });
-        c._series = series;
+        c._series = series; seriesDespacho[id] = series;
       }
       state.despachoDetalle = id; state.cargaSubView = 'despacho'; render();
     }).catch(() => { state.despachoDetalle = id; state.cargaSubView = 'despacho'; render(); });

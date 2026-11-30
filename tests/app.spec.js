@@ -670,6 +670,26 @@ test.describe('Despachos y mapa', () => {
     await expect(app$(page)).toContainText('Subir archivo');
   });
 
+  test('el detalle de un despacho lista sus instalaciones y deja marcarlas todas como retiradas (también con el memo nuevo)', async ({ page }) => {
+    const datos = structuredClone(fixture);
+    // Despacho de otro día que el registro de la instalación (así no sirve buscar por fecha): por sus instalacionIds…
+    datos.historialCargas.hc2 = { fecha: '2026-11-30', hora: '10:00', areaOrigen: 'CPT MT', total: 1, realizadoPor: 'David García', instalacionIds: ['r5'] };
+    // …y uno viejo sin instalacionIds: la serie se lee del memo actual (#, N° SIGET, Equipo…)
+    datos.historialCargas.hc3 = { fecha: '2026-11-29', hora: '10:00', areaOrigen: 'CPT MT', total: 1, realizadoPor: 'David García',
+      memo: '<html><body><table><thead><tr><th>#</th><th>N° SIGET</th><th>Equipo</th></tr></thead><tbody><tr><td>1</td><td>C-005</td><td>SN-104</td></tr></tbody></table></body></html>' };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Despachos');
+    for (const id of ['hc2', 'hc3']) {
+      await app.ejecutar(i => gestionarRetiro(i), id);
+      await expect(app$(page)).toContainText('SN-104');
+      await expect(page.getByRole('button', { name: /Marcar todos como retirados \(1\)/ })).toBeVisible();
+    }
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: /Marcar todos como retirados/ }).click();
+    await expect.poll(async () => (await app.escrituras()).some(([op, ruta, v]) => op === 'update' && ruta === 'analizadores/r5' && v.retirado === true)).toBe(true);
+  });
+
   test('acepta el formato de despacho de BT: encabezado más abajo, fechas de Excel, ubicación y retiro elegido al cargar', async ({ page }) => {
     const XLSX = require('xlsx');
     const serial = (Date.UTC(2026, 8, 4) - Date.UTC(1899, 11, 30)) / 864e5; // 04/09/2026 (el Excel lo muestra 9/4/26)
