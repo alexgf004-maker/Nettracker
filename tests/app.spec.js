@@ -3251,6 +3251,26 @@ test.describe('Análisis de reclamos', () => {
     expect((await app.escrituras()).length).toBe(0);
   });
 
+  test('Graficar: solo con el TXT de 10 minutos también saca tensión, corriente y PST', async ({ page }) => {
+    const errores = []; page.on('pageerror', e => errores.push(e.message));
+    app = await abrirApp(page, { excel: true });
+    await cerrarAlerta(page);
+    await nav(page, 'Graficar');
+    await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'DA1O2026011O00.txt', mimeType: 'text/plain', buffer: Buffer.from(txtArmonicos()) });
+    await expect(page.locator('#ar-nominal')).toHaveValue('13200');
+    await page.getByRole('button', { name: 'Tensión, corriente y PST' }).click();
+    await expect(page.locator('.aviso-de10')).toContainText('tomados del TXT de 10 minutos');
+    await expect(page.locator('.veredicto-dtft').first()).toContainText('Dentro de tolerancia · FebNoPer 0.00 %');
+    await expect(page.locator('.graf-periodo')).toContainText('144 registros');
+    const t = await page.evaluate(async () => { const v = await import('/js/views/analisis-reclamo.js'); const c = v.calculoReclamo(); return [c.d.U['1'].v[0], c.d.I['1'].v[0], c.d.PST['1'][0], c.d.S]; });
+    expect(t).toEqual([13200, 50, 0.5, null]);
+    // El Excel de tensión también sale
+    const descarga = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Excel de tensión' }).click();
+    expect((await descarga).suggestedFilename()).toBe('DA1O2026011O00_Graficas.xlsx');
+    expect(errores).toEqual([]);
+  });
+
   test('Graficar: recortar eligiendo en la tabla de registros (hora y voltajes) y bajar el TXT recortado', async ({ page }) => {
     const errores = []; page.on('pageerror', e => errores.push(e.message));
     app = await abrirApp(page);

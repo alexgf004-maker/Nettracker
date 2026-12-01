@@ -36,7 +36,10 @@ export function calculoReclamo(a = analisisActivo()) {
   const tol = TIPOS_RED[p.red]?.tol || 0;
   // Recorte: solo los registros del tramo elegido (tensión y armónicos)
   const r = p.recorte || {}; const desde = minutosDeCampo(r.desde); const hasta = minutosDeCampo(r.hasta);
-  const txtT = memorizar(memo.recorteT, [a.tension?.texto, desde, hasta], () => recortarTXT(a.tension?.texto, desde, hasta));
+  // Sin TXT de tensión (15 min, 74 columnas), la tensión, corriente y PST salen del de 10 minutos, que también los trae
+  // (sin máximos, mínimos ni STOTAL; pedido del equipo)
+  const fuenteT = a.tension || (a.armonicos && /(^|,)U1 \[V\](,|$)/.test(String(a.armonicos.texto).split(/\r?\n/, 1)[0]) ? a.armonicos : null);
+  const txtT = memorizar(memo.recorteT, [fuenteT?.texto, desde, hasta], () => recortarTXT(fuenteT?.texto, desde, hasta));
   const txtA = memorizar(memo.recorteA, [a.armonicos?.texto, desde, hasta], () => recortarTXT(a.armonicos?.texto, desde, hasta));
   const leida = memorizar(memo.lectura, [txtT], () => (txtT ? leerTension(txtT) : null));
   // Multiplicador revertido: la tensión dividida para trabajar con la del secundario
@@ -52,7 +55,7 @@ export function calculoReclamo(a = analisisActivo()) {
   // La medición completa (para el aviso del recorte y los límites de las fechas)
   const recortada = desde !== null || hasta !== null;
   const completa = recortada ? memorizar(memo.completa, [a.tension?.texto || a.armonicos?.texto], () => { const tx = a.tension?.texto || a.armonicos?.texto; const l = tx ? leerTension(tx) : null; return l ? { n: l.n, inicio: l.inicio, fin: l.fin } : null; }) : null;
-  return { d, t, arm, tol, recortada, completa, preguntaCarga };
+  return { d, t, arm, tol, recortada, completa, preguntaCarga, tensionDe10: !!d && !a.tension };
 }
 
 // Del primer al último registro de los TXT cargados: { desde, hasta } (texto como viene en el TXT)
@@ -266,7 +269,7 @@ function bloqueArchivos(a, c) {
     return `<div class="arch-slot ${f ? 'lleno' : ''}"><i class="ic ic-${f ? 'check' : 'archivo'}"></i><div><b>${titulo}</b>
       <small>${f ? `${esc(f.nombre)}${info ? ' · ' + info : ''}` : sub}</small></div></div>`;
   };
-  const infoT = c?.d ? `${c.d.n} registros, ${c.d.columnas} columnas` : a.tension ? 'no se pudo leer' : '';
+  const infoT = c?.d && a.tension ? `${c.d.n} registros, ${c.d.columnas} columnas` : a.tension ? 'no se pudo leer' : '';
   const infoA = c?.arm ? `${c.arm.n} registros` : '';
   return `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Archivos de la medición</div>
       <label class="btn-accion"><i class="ic ic-subir"></i> ${a.tension || a.armonicos ? 'Cambiar TXT' : 'Subir los TXT'}<input type="file" accept=".txt,text/plain" multiple hidden onchange="subirTXTReclamo(this.files); this.value=''"></label></div>
@@ -317,6 +320,7 @@ function seccionTension(a, c) {
   const p = a.params; const fases = t.fases; const nominal = Number(p.nominal) || 0;
   const banda = nominal > 0 ? { nominal, tol, sup: nominal * (1 + tol), inf: nominal * (1 - tol) } : null;
   let html = `<div class="graf-periodo">${esc(d.inicio)} al ${esc(d.fin)} · ${d.n} registros${banda ? ` · nominal ${fmt(nominal)} V, ${esc(TIPOS_RED[p.red]?.label)} ±${Math.round(tol * 100)} % (${fmt(banda.inf)} a ${fmt(banda.sup)} V)` : ''}</div>`;
+  if (c.tensionDe10) html += '<div class="aviso aviso-azul aviso-de10"><i class="ic ic-info"></i><div>Tensión, corriente y PST tomados del TXT de 10 minutos (no subiste el de 15). Ese archivo no trae máximos y mínimos ni STOTAL: no salen esas gráficas ni la cargabilidad.</div></div>';
   if (d.revertida) html += `<div class="aviso aviso-azul aviso-revertida"><i class="ic ic-info"></i><div>Tensión revertida: la medida dividida entre ${fmt(d.revertida, 2)} (${esc(p.revertirV)}). Todo lo de abajo es con la tensión del secundario.</div></div>`;
   if (!banda) html += aviso('Escribe la tensión nominal para calcular el FebNoPer y dibujar los límites.');
   const r = t.resumen;

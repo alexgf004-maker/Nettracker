@@ -81,7 +81,8 @@ export function leerTension(texto) {
   // STOTAL: por nombre; si no, la columna 75 (así lo deja el equipo cuando la agrega)
   let cS = enc.findIndex(h => h.toUpperCase().startsWith('STOTAL'));
   let origen = 'nombre';
-  if (cS < 0 && enc.length >= 75) { cS = 74; origen = 'columna 75'; }
+  // (no en el TXT de 10 minutos de 197 columnas: ahí la 75 es un armónico)
+  if (cS < 0 && enc.length >= 75 && !enc.includes('Uarm1-1')) { cS = 74; origen = 'columna 75'; }
   if (cS >= 0) {
     out.S = serie(cS);
     out.stotal = { origen, encabezado: enc[cS] || '' };

@@ -270,7 +270,7 @@ export function exportarTensionReclamo() {
     agregar(nombre, h, ANCLA_GRAFICA);
   });
 
-  descargarXlsx(escribirConGraficas(libro, graficas), `${a.tension.nombre}_Graficas.xlsx`);
+  descargarXlsx(escribirConGraficas(libro, graficas), `${(a.tension || a.armonicos).nombre}_Graficas.xlsx`);
   showToast('Excel de tensión descargado');
 }
 
