@@ -1,10 +1,9 @@
 // Correo de evidencia de un despacho (pedido del equipo): qué equipo va a cada caso, en qué Fecha de la campaña
-// (1.ª, 2.ª…), cuándo se instala y se retira, dónde (dirección), qué usuario y qué CT/DS. Los datos del caso salen de
+// (1.ª, 2.ª…), cuándo se instala y se retira, dónde (dirección), qué usuario y qué CT/DS, en una tabla para pegar. Los datos del caso salen de
 // la campaña (por código); los del equipo y las fechas, de la instalación registrada al despachar. Funciones puras.
 import { MESES, normalizarCodigo } from './trabajo.js';
 
 const fmt = f => (f ? String(f).slice(0, 10).split('-').reverse().join('/') : '');
-const ordinal = n => `${n}.ª Fecha`;
 
 // Caso de campaña con ese código (el de la app o el del ente): { caso, g } o null
 function casoDeCodigo(campanas, codigo) {
@@ -17,49 +16,32 @@ function casoDeCodigo(campanas, codigo) {
   return null;
 }
 
-// despacho: { fecha, areaOrigen, total, realizadoPor }; instalaciones: las del despacho; equipos: para la viñeta
-export function correoDespacho({ despacho = {}, instalaciones = [], campanas = {}, equipos = [] }) {
+// instalaciones: las del despacho. Devuelve { asunto, intro, html (tabla con formato), texto (la misma tabla en texto), filas }
+export function correoDespacho({ instalaciones = [], campanas = {} }) {
   const filas = instalaciones.map(r => {
     const hit = casoDeCodigo(campanas, r.caso); const caso = hit?.caso || {}; const g = hit?.g;
     const n = Number(caso.programa?.fecha) || null;
-    const eq = equipos.find(e => e.id === r.equipoId) || equipos.find(e => e.serie === r.serie) || {};
     return {
-      codigo: caso.codigo || r.caso || '', serie: r.serie || '', vineta: eq.vineta || '',
+      codigo: caso.codigo || r.caso || '', serie: r.serie || '',
       nombre: caso.nombre || r.planilla?.nombre || '', nc: caso.nc || '', direccion: caso.direccion || caso.direccionEnte || r.lugar || '',
       ct: caso.ct || '', n, instalacion: r.fechaInstalacion || g?.fechas?.[n]?.instalacion || '', retiro: r.fechaRetiro || g?.fechas?.[n]?.retiro || '',
-      campana: g ? `${MESES[g.mes - 1]} ${g.anio} (${g.area})` : '',
+      mes: g ? `${MESES[g.mes - 1]} ${g.anio}` : '',
     };
   });
-  // Agrupadas por Fecha de la campaña y por día de instalación
-  const grupos = new Map();
-  [...filas].sort((a, b) => (a.n ?? 99) - (b.n ?? 99) || a.instalacion.localeCompare(b.instalacion) || a.codigo.localeCompare(b.codigo)).forEach(f => {
-    const k = `${f.n ?? ''}|${f.instalacion}|${f.retiro}`;
-    if (!grupos.has(k)) grupos.set(k, []);
-    grupos.get(k).push(f);
-  });
-  const campanasTxt = [...new Set(filas.map(f => f.campana).filter(Boolean))].join(', ');
-  const fechasTxt = [...new Set(filas.map(f => f.n).filter(Boolean))].sort((x, y) => x - y).map(ordinal).join(' y ');
-  const lineas = [
-    'Buen día,', '',
-    `Por este medio se deja constancia de los ${filas.length} analizadores de redes ECAMEC asignados a Campos y Servicios${campanasTxt ? ` para las mediciones de la campaña ${campanasTxt}` : ''}, con el caso, la fecha de instalación y el lugar de cada uno.`, '',
-  ];
-  let i = 0;
-  for (const lista of grupos.values()) {
-    const f0 = lista[0];
-    lineas.push(`${f0.n ? ordinal(f0.n).toUpperCase() : 'FECHA'} · Instalación: ${fmt(f0.instalacion) || 'sin fecha'}${f0.retiro ? ` · Retiro: ${fmt(f0.retiro)}` : ''} · ${lista.length} ${lista.length === 1 ? 'equipo' : 'equipos'}`);
-    lista.forEach(f => {
-      i++;
-      lineas.push(`${i}. ${f.codigo || 'Sin código'} · Equipo ${f.serie || '—'}${f.vineta ? ` (viñeta ${f.vineta})` : ''}`);
-      lineas.push(`   Usuario: ${f.nombre || '—'}${f.nc ? ` (NC ${f.nc})` : ''}`);
-      lineas.push(`   Dirección: ${f.direccion || '—'}`);
-      lineas.push(`   CT/DS: ${f.ct || '—'}`);
-    });
-    lineas.push('');
-  }
-  lineas.push(`Área: ${despacho.areaOrigen || 'CPT'} → Campos y Servicios`);
-  if (despacho.fecha) lineas.push(`Despacho registrado el ${fmt(despacho.fecha)}${despacho.realizadoPor ? ` por ${despacho.realizadoPor}` : ''}`);
-  lineas.push('', 'Generado por CPT INNOVA');
-  const instal = [...new Set(filas.map(f => f.instalacion).filter(Boolean))].sort().map(fmt);
-  const asunto = `Asignación de ${filas.length} analizadores ECAMEC - ${despacho.areaOrigen || 'CPT'}${fechasTxt ? ` - ${fechasTxt}` : ''}${instal.length ? ` - instalación ${instal.join(', ')}` : ''}`;
-  return { asunto, cuerpo: lineas.join('\n'), filas };
+  // Ordenadas por Fecha de la campaña, día de instalación y código
+  filas.sort((a, b) => (a.n ?? 99) - (b.n ?? 99) || a.instalacion.localeCompare(b.instalacion) || a.codigo.localeCompare(b.codigo));
+  // Solo para dejar declarado qué equipo va a cada caso (confirmado: sin "área → Campos y Servicios" ni pie de la app)
+  const meses = [...new Set(filas.map(f => f.mes).filter(Boolean))];
+  const fechasN = [...new Set(filas.map(f => f.n).filter(Boolean))].sort((x, y) => x - y);
+  const fechasTxt = fechasN.length ? `${fechasN.map(n => `${n}.ª`).join(fechasN.length === 2 ? ' y ' : ', ')} Fecha` : '';
+  const asunto = ['Equipos asignados', meses.join(', '), fechasTxt].filter(Boolean).join(' · ');
+  const intro = `Buen día,\nSe detallan los equipos asignados${meses.length ? ` para las mediciones de ${meses.join(', ').toLowerCase()}` : ''}:`;
+  const COLUMNAS = ['Fecha', 'Instalación', 'Retiro', 'Caso', 'Equipo', 'Usuario', 'NC', 'Dirección', 'CT/DS'];
+  const tabla = filas.map(f => [f.n ? `${f.n}.ª` : '', fmt(f.instalacion), fmt(f.retiro), f.codigo, f.serie, f.nombre, f.nc, f.direccion, f.ct]);
+  const esc = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const celda = (t, th) => `<${th ? 'th' : 'td'} style="border:1px solid #999;padding:4px 8px;text-align:left;${th ? 'background:#e8eef5;' : ''}font-family:Arial,sans-serif;font-size:13px">${esc(t)}</${th ? 'th' : 'td'}>`;
+  const html = `<table style="border-collapse:collapse"><tr>${COLUMNAS.map(c => celda(c, true)).join('')}</tr>${tabla.map(r => `<tr>${r.map(x => celda(x)).join('')}</tr>`).join('')}</table>`;
+  // Texto para pegar donde no se acepta formato (separado por tabuladores: en Excel queda en columnas)
+  const texto = [COLUMNAS, ...tabla].map(r => r.join('\t')).join('\n');
+  return { asunto, intro, html, texto, filas };
 }

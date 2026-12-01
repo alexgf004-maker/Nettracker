@@ -39,7 +39,7 @@ window.verMemo = id => {
 };
 
 // Correo de evidencia del despacho: equipo, caso, Fecha de la campaña, instalación y retiro, usuario, dirección y CT/DS
-// de cada uno (correoDespacho). El texto también se copia, por si el programa de correo lo corta por largo.
+// de cada uno (correoDespacho), en una tabla que queda copiada para pegarla en el cuerpo del correo.
 window.emailDespacho = async id => {
   const c = state.historialCargas.find(x => x.id === id);
   if (!c) return;
@@ -49,10 +49,17 @@ window.emailDespacho = async id => {
   }
   const instalaciones = getInstDespacho(c);
   if (!instalaciones.length) return showToast('No se encontraron las instalaciones de este despacho');
-  const { asunto, cuerpo } = correoDespacho({ despacho: c, instalaciones, campanas: state.campanas, equipos: state.equipos });
-  try { await navigator.clipboard?.writeText(cuerpo); } catch { /* sin permiso para copiar: solo se abre el correo */ }
-  window.location.href = 'mailto:?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo);
-  showToast('Correo listo (el texto también quedó copiado)');
+  const { asunto, intro, html, texto } = correoDespacho({ instalaciones, campanas: state.campanas });
+  // Un mailto solo lleva texto: la tabla con formato queda copiada para pegarla en el cuerpo (confirmado)
+  let copiada = false;
+  try {
+    if (window.ClipboardItem && navigator.clipboard?.write) {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([texto], { type: 'text/plain' }) })]);
+      copiada = true;
+    } else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(texto); copiada = true; }
+  } catch { /* sin permiso para copiar */ }
+  window.location.href = 'mailto:?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(intro + '\n\n' + (copiada ? '' : texto + '\n'));
+  showToast(copiada ? 'Tabla copiada: pégala en el cuerpo del correo' : 'No se pudo copiar la tabla: va como texto en el correo');
 };
 
 window.eliminarDespacho = id => {
