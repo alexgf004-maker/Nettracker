@@ -9,6 +9,7 @@ import { ESTILO_IMPRESION, ponerFirmas } from '../pdf/memo-base.js';
 import { today } from '../utils.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { render } from '../views/render.js';
+import { correoDespacho } from '../domain/correo-despacho.js';
 
 window.reimprimirMemoAcc = el => {
   const id = typeof el === 'string' ? el : el.dataset.id;
@@ -37,29 +38,21 @@ window.verMemo = id => {
   }).catch(() => showToast('Error al cargar memo'));
 };
 
-window.emailDespacho = id => {
+// Correo de evidencia del despacho: equipo, caso, Fecha de la campaña, instalación y retiro, usuario, dirección y CT/DS
+// de cada uno (correoDespacho). El texto también se copia, por si el programa de correo lo corta por largo.
+window.emailDespacho = async id => {
   const c = state.historialCargas.find(x => x.id === id);
   if (!c) return;
-  showToast('Preparando correo...');
-  get(ref(db, 'historialCargas/' + id + '/memo')).then(snap => {
-    const asunto = encodeURIComponent('Memorandum de Asignacion de Equipos - ' + (c.areaOrigen||'CPT') + ' - ' + (c.fecha||''));
-    const fechaFmt = c.fecha ? c.fecha.split('-').reverse().join('/') : '';
-    let tabla = '';
-    if (snap.exists()) {
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(snap.val(), 'text/html');
-      const rows = doc.querySelectorAll('tbody tr');
-      const pad = (s, w) => (s||'').substring(0, w).padEnd(w);
-      tabla = pad('N SIGET', 16) + pad('Serie', 14) + pad('Vineta', 10) + 'Usuario\n';
-      tabla += '-'.repeat(60) + '\n';
-      rows.forEach(row => {
-        const cells = row.querySelectorAll('td');
-        if (cells.length >= 4) tabla += pad(cells[0].textContent.trim(), 16) + pad(cells[1].textContent.trim(), 14) + pad(cells[2].textContent.trim(), 10) + cells[4].textContent.trim() + '\n';
-      });
-    }
-    const lineas = ['Para: Campos y Servicios', 'Asunto: Asignacion de ' + c.total + ' analizadores de redes ECAMEC', 'Fecha: ' + fechaFmt, '', 'Mediante la presente se notifica asignacion de ' + c.total + ' analizadores de redes ECAMEC, los cuales seran usados para las siguientes mediciones.', '', tabla, 'Area: ' + (c.areaOrigen||'') + ' -> Campos y Servicios', c.realizadoPor ? 'Registrado por: ' + c.realizadoPor : '', '', 'Documento generado por CPT INNOVA - Sistema de Gestion de Analizadores de Red'].join('\n');
-    window.location.href = 'mailto:?subject=' + asunto + '&body=' + encodeURIComponent(lineas);
-  }).catch(() => showToast('Error al cargar memo'));
+  if (!c.instalacionIds?.length && !c._series && !seriesDespacho[id]) {
+    showToast('Preparando correo...');
+    await cargarSeriesDespacho(id, c);
+  }
+  const instalaciones = getInstDespacho(c);
+  if (!instalaciones.length) return showToast('No se encontraron las instalaciones de este despacho');
+  const { asunto, cuerpo } = correoDespacho({ despacho: c, instalaciones, campanas: state.campanas, equipos: state.equipos });
+  try { await navigator.clipboard?.writeText(cuerpo); } catch { /* sin permiso para copiar: solo se abre el correo */ }
+  window.location.href = 'mailto:?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo);
+  showToast('Correo listo (el texto también quedó copiado)');
 };
 
 window.eliminarDespacho = id => {
@@ -113,13 +106,10 @@ window.getInstDespacho = (c) => {
   return state.records.filter(r => r.fechaRegistro === c.fecha && r.areaInstalacion === 'Campos y Servicios');
 };
 
-window.gestionarRetiro = id => {
-  const c = state.historialCargas.find(x => x.id === id);
-  if (!c) return;
-  // If no instalacionIds, load memo to extract series
-  if (!c.instalacionIds) {
-    get(ref(db, 'historialCargas/' + id + '/memo')).then(snap => {
-      if (snap.exists()) {
+// Despachos viejos sin instalacionIds: las series se leen del memo
+function cargarSeriesDespacho(id, c) {
+  return get(ref(db, 'historialCargas/' + id + '/memo')).then(snap => {
+    if (snap.exists()) {
         const parser = new DOMParser();
         const doc = parser.parseFromString(snap.val(), 'text/html');
         const rows = doc.querySelectorAll('tbody tr');
@@ -133,12 +123,14 @@ window.gestionarRetiro = id => {
           if (cel) series.push(cel.textContent.trim());
         });
         c._series = series; seriesDespacho[id] = series;
-      }
-      state.despachoDetalle = id; state.cargaSubView = 'despacho'; render();
-    }).catch(() => { state.despachoDetalle = id; state.cargaSubView = 'despacho'; render(); });
-  } else {
-    state.despachoDetalle = id; state.cargaSubView = 'despacho'; render();
-  }
+    }
+  }).catch(() => {});
+}
+window.gestionarRetiro = id => {
+  const c = state.historialCargas.find(x => x.id === id);
+  if (!c) return;
+  const abrir = () => { state.despachoDetalle = id; state.cargaSubView = 'despacho'; render(); };
+  if (!c.instalacionIds) cargarSeriesDespacho(id, c).then(abrir); else abrir();
 };
 
 window.retiroMasivo = id => {

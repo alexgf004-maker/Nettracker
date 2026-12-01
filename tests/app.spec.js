@@ -670,6 +670,34 @@ test.describe('Despachos y mapa', () => {
     await expect(app$(page)).toContainText('Subir archivo');
   });
 
+  test('correo del despacho: equipo, caso, Fecha de la campaña, instalación, usuario, dirección y CT/DS de cada uno', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const { correoDespacho } = await import('/js/domain/correo-despacho.js');
+      const campanas = { '2026-12_CPT-MT': { anio: 2026, mes: 12, area: 'CPT MT', fechas: { 1: { instalacion: '2026-12-02', retiro: '2026-12-09' }, 2: { instalacion: '2026-12-10', retiro: '2026-12-17' } }, casos: {
+        CR1D2026201: { codigo: 'CR1D2026201', nombre: 'EMPRESA UNO', nc: '111', direccionEnte: 'COLONIA X, SANTA TECLA', ct: 'DS108258', programa: { fecha: '1' } },
+        CR1D2026202: { codigo: 'CR1D2026202', nombre: 'EMPRESA DOS', nc: '222', direccion: 'BARRIO Y, ZARAGOZA', ct: 'CT999', programa: { fecha: '2' } },
+      } } };
+      const instalaciones = [
+        { caso: 'CR1D2026202', serie: 'SN-2', equipoId: 'e2', fechaInstalacion: '2026-12-10', fechaRetiro: '2026-12-17' },
+        { caso: 'CR1D2026201', serie: 'SN-1', equipoId: 'e1', fechaInstalacion: '2026-12-02', fechaRetiro: '2026-12-09' },
+      ];
+      return correoDespacho({ despacho: { fecha: '2026-11-30', areaOrigen: 'CPT MT', realizadoPor: 'David García' }, instalaciones, campanas, equipos: [{ id: 'e1', serie: 'SN-1', vineta: 'V-01' }] });
+    });
+    expect(r.asunto).toBe('Asignación de 2 analizadores ECAMEC - CPT MT - 1.ª Fecha y 2.ª Fecha - instalación 02/12/2026, 10/12/2026');
+    expect(r.cuerpo).toContain('para las mediciones de la campaña Diciembre 2026 (CPT MT)');
+    expect(r.cuerpo).toContain(['1.ª FECHA · Instalación: 02/12/2026 · Retiro: 09/12/2026 · 1 equipo',
+      '1. CR1D2026201 · Equipo SN-1 (viñeta V-01)', '   Usuario: EMPRESA UNO (NC 111)', '   Dirección: COLONIA X, SANTA TECLA', '   CT/DS: DS108258'].join('\n'));
+    expect(r.cuerpo).toContain(['2.ª FECHA · Instalación: 10/12/2026 · Retiro: 17/12/2026 · 1 equipo', '2. CR1D2026202 · Equipo SN-2', '   Usuario: EMPRESA DOS (NC 222)', '   Dirección: BARRIO Y, ZARAGOZA', '   CT/DS: CT999'].join('\n'));
+    expect(r.cuerpo).toContain('Despacho registrado el 30/11/2026 por David García');
+    // El botón del despacho arma el correo con sus instalaciones
+    const errores = []; page.on('pageerror', e => errores.push(e.message));
+    await page.evaluate(() => { window.__copiado = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: t => { window.__copiado = t; return Promise.resolve(); } }, configurable: true }); });
+    await app.ejecutar(() => emailDespacho('hc1'));
+    await expect.poll(() => page.evaluate(() => window.__copiado)).toContain('Equipo SN-104');
+    expect(errores).toEqual([]);
+  });
+
   test('el detalle de un despacho lista sus instalaciones y deja marcarlas todas como retiradas (también con el memo nuevo)', async ({ page }) => {
     const datos = structuredClone(fixture);
     // Despacho de otro día que el registro de la instalación (así no sirve buscar por fecha): por sus instalacionIds…

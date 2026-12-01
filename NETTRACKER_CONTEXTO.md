@@ -170,6 +170,8 @@ El menú se arma con `SECCIONES` en `js/views/layout.js`; cada pestaña tiene su
 | Herramientas | `carga` | Despachos y movimientos de equipos entre áreas |
 | Herramientas | `mapa` | Mapa con ubicación GPS de instalaciones activas |
 
+Correo del despacho (botón del sobre en el Historial; pedido del equipo): deja evidencia de qué equipo va a cada caso (`correoDespacho` en domain/correo-despacho.js). Los casos van agrupados por la Fecha de la campaña ("1.ª FECHA", "2.ª FECHA") con la fecha de instalación y retiro. Cada uno lleva su número de caso, el equipo (con viñeta), el usuario (con NC), la dirección y el CT/DS. Los datos del caso salen de la campaña, buscada por código; el equipo y las fechas, de la instalación registrada al despachar. El asunto dice qué Fechas y qué días de instalación incluye. Se abre el correo y el texto también se copia, por si el programa de correo lo corta por largo.
+
 Detalle de un despacho (Historial → despacho): lista sus instalaciones con "Marcar retirado" y "Marcar todos como retirados". Se buscan por `instalacionIds`, que la sincronización ahora sí trae; antes solo traía los datos generales del despacho y el detalle quedaba vacío. En los despachos viejos sin ids, las series se leen del memo, de la columna "Equipo" o "Serie" (el memo actual es #, N° SIGET, Equipo…; antes se tomaba siempre la segunda columna, que ahora es el código). Esas series se guardan aparte para que no se pierdan al volver a sincronizar.
 
 ---
