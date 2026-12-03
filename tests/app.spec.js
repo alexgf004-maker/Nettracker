@@ -3294,6 +3294,13 @@ test.describe('Análisis de reclamos', () => {
     expect(inst).toHaveLength(2);
     expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-24', fechaRetiro: '2026-10-03', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
     expect(inst[0].reclamo).toBeUndefined();
+    // Correo del despacho: los datos del usuario salen del expediente (en el DS, su código en CT/DS)
+    const correo = await page.evaluate(async ({ inst, reclamos }) => {
+      const { correoDespacho } = await import('/js/domain/correo-despacho.js');
+      return correoDespacho({ instalaciones: inst, campanas: {}, reclamos }).texto.split('\n').map(l => l.split('\t'));
+    }, { inst, reclamos: datos.reclamos });
+    expect(correo[1]).toEqual(['', '24/09/2026', '03/10/2026', 'RE192026777', inst[0].serie, 'USUARIO BT DE PRUEBA', '900200', 'COLONIA BT 2, ZARAGOZA', 'CT20002']);
+    expect(correo[2]).toEqual(['', '24/09/2026', '03/10/2026', 'DS200002', inst[1].serie, 'DS · USUARIO BT DE PRUEBA', '900200', 'COLONIA BT 2, ZARAGOZA', 'DS200002']);
     expect((await app.escrituras()).find(([op, r]) => op === 'push' && r === 'historialCargas')[2].memo).toContain('N° DGEHM');
     expect(inst[1]).toMatchObject({ caso: 'DS200002', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
     await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove())); // memo

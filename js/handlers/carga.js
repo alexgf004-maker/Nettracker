@@ -49,7 +49,7 @@ window.emailDespacho = async id => {
   }
   const instalaciones = getInstDespacho(c);
   if (!instalaciones.length) return showToast('No se encontraron las instalaciones de este despacho');
-  const { asunto, intro, html, texto } = correoDespacho({ instalaciones, campanas: state.campanas });
+  const { asunto, intro, html, texto } = correoDespacho({ instalaciones, campanas: state.campanas, reclamos: state.reclamos || {} });
   // Un mailto solo lleva texto: la tabla con formato queda copiada para pegarla en el cuerpo (confirmado)
   let copiada = false;
   try {

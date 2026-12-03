@@ -1,7 +1,8 @@
 // Correo de evidencia de un despacho (pedido del equipo): qué equipo va a cada caso, en qué Fecha de la campaña
 // (1.ª, 2.ª…), cuándo se instala y se retira, dónde (dirección), qué usuario y qué CT/DS, en una tabla para pegar. Los datos del caso salen de
-// la campaña (por código); los del equipo y las fechas, de la instalación registrada al despachar. Funciones puras.
+// la campaña (por código) o del expediente del reclamo; los del equipo y las fechas, de la instalación registrada al despachar. Funciones puras.
 import { MESES, normalizarCodigo } from './trabajo.js';
+import { claveExpediente, PUNTO_DS } from './expedientes.js';
 
 const fmt = f => (f ? String(f).slice(0, 10).split('-').reverse().join('/') : '');
 
@@ -17,8 +18,18 @@ function casoDeCodigo(campanas, codigo) {
 }
 
 // instalaciones: las del despacho. Devuelve { asunto, intro, html (tabla con formato), texto (la misma tabla en texto), filas }
-export function correoDespacho({ instalaciones = [], campanas = {} }) {
+export function correoDespacho({ instalaciones = [], campanas = {}, reclamos = {} }) {
   const filas = instalaciones.map(r => {
+    // Reclamo (usuario o DS): los datos del usuario salen del expediente; en el DS, su código en CT/DS
+    const id = r.reclamo?.id || claveExpediente(r.caso); const e = reclamos[id];
+    if (e) {
+      const ds = r.reclamo?.punto === PUNTO_DS;
+      return {
+        orden: `${id}|${r.reclamo?.n || ''}|${ds ? 1 : 0}`, // cada reclamo junto: el usuario y debajo su DS
+        codigo: r.caso || '', serie: r.serie || '', nombre: r.lugar || e.nombre || '', nc: e.nc || '', direccion: e.direccion || '',
+        ct: ds ? e.corte || '' : e.ct || e.corte || '', n: null, instalacion: r.fechaInstalacion || '', retiro: r.fechaRetiro || '', mes: '',
+      };
+    }
     const hit = casoDeCodigo(campanas, r.caso); const caso = hit?.caso || {}; const g = hit?.g;
     const n = Number(caso.programa?.fecha) || null;
     return {
@@ -28,8 +39,8 @@ export function correoDespacho({ instalaciones = [], campanas = {} }) {
       mes: g ? `${MESES[g.mes - 1]} ${g.anio}` : '',
     };
   });
-  // Ordenadas por Fecha de la campaña, día de instalación y código
-  filas.sort((a, b) => (a.n ?? 99) - (b.n ?? 99) || a.instalacion.localeCompare(b.instalacion) || a.codigo.localeCompare(b.codigo));
+  // Ordenadas por Fecha de la campaña, día de instalación y código (en los reclamos, el usuario y luego su DS)
+  filas.sort((a, b) => (a.n ?? 99) - (b.n ?? 99) || a.instalacion.localeCompare(b.instalacion) || (a.orden || a.codigo).localeCompare(b.orden || b.codigo));
   // Solo para dejar declarado qué equipo va a cada caso (confirmado: sin "área → Campos y Servicios" ni pie de la app)
   const meses = [...new Set(filas.map(f => f.mes).filter(Boolean))];
   const fechasN = [...new Set(filas.map(f => f.n).filter(Boolean))].sort((x, y) => x - y);
