@@ -2,7 +2,7 @@
 // se llena con los datos de la app y se abre como página para imprimir o guardar como PDF. Es copia exacta de la
 // hoja del Excel (medidas, bordes, letras y logo; en carta horizontal y sin el pie del Excel; lo llenado en negrita), con sus dos copias: se llena la de arriba y la de DS va
 // en blanco (en un reclamo BT con punto DS, lleva el equipo del DS). Confirmado:
-// - Número SIGET = código del caso; ID Usuario = NC; nombre, dirección, centro MT/BT o corte y medidor del
+// - Número DGEHM (antes decía Número SIGET; pedido del equipo) = código del caso; ID Usuario = NC; nombre, dirección, centro MT/BT o corte y medidor del
 //   expediente del reclamo o del caso de campaña (o FT que se remide), o escritos al instalar si no está en la base.
 // - Tipo de instalación: M monofásico, M2 bifásico, T trifásico. Tensión de servicio: la que se anota al instalar.
 // - Energía inicial y final: una lectura o punta + resto + valle, multiplicada por la "X" del medidor.
@@ -102,7 +102,7 @@ function bloque(d, f, ds) {
   const caja = marcada => td(marcada ? 'X' : '', 1, 'bt bb bl br x');
   const letra = t => td(t, 1, 'et c bt bb bl br');
   return `<tbody class="copia">
-    ${tr(f, td(ds ? 'Número  SIGET' : 'NumeroSIGET', 1, 'et bl bt bb') + td(esc(d.codigo), 1, 'v calibri caja') + td('', 7, 'bt bb')
+    ${tr(f, td('Número DGEHM', 1, 'et bl bt bb') + td(esc(d.codigo), 1, 'v calibri caja') + td('', 7, 'bt bb')
       + td('Centro MT/BT ó Corte', 2, 'et c bt bb') + td(esc(d.centro), 4, 'v bt bb br'))}
     ${tr(f + 1, td('ID Usuario', 1, 'et bl bt bb') + td(esc(d.nc), 1, 'v calibri caja') + td('', 5, 'bt bb')
       + td('Nombre del Usuario', 3, 'et bt bb') + td(esc(d.nombre), 5, 'v bt bb br'))}

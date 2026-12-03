@@ -228,6 +228,9 @@ export function reclamosParaDespacho(lista) {
   }).filter(Boolean);
 }
 
+// Código del DS del reclamo: el campo "Centro MT/BT o corte" del expediente
+export const codigoDS = e => String(e?.corte || '').trim();
+
 // Filas del despacho (formato de BT) para un reclamo: usuario y DS. fecha y retiro: ISO (sin retiro, al 8.º día).
 export function filasDespachoReclamo(e, m, { fecha, retiro, usuario, ds }) {
   const dmy = iso => iso.split('-').reverse().join('/');
@@ -239,7 +242,8 @@ export function filasDespachoReclamo(e, m, { fecha, retiro, usuario, ds }) {
   };
   return [
     { ...base, serie: usuario, lugar: e.nombre || '' },
-    { ...base, serie: ds, lugar: `${PUNTO_DS} · ${e.nombre || ''}`, reclamo: { id: e.id, n: m.n, punto: PUNTO_DS } },
+    // El DS lleva como número el código del DS (el corte del reclamo; pedido del equipo); sin él, el código RE
+    { ...base, caso: codigoDS(e) || m.codigo, serie: ds, lugar: `${PUNTO_DS} · ${e.nombre || ''}`, reclamo: { id: e.id, n: m.n, punto: PUNTO_DS } },
   ];
 }
 
@@ -250,13 +254,14 @@ export const instaladaPorContratista = r => !!r && r.areaInstalacion === 'Campos
 // (pedido del equipo). Desde cualquiera de las dos instalaciones devuelve { usuario, ds }, o null si no es un par.
 export function parUsuarioDS(rec, registros) {
   if (!rec) return null;
-  const p = partesCodigoRE(rec.caso);
-  if (!p) return null;
-  const codigo = normalizarCodigo(rec.caso);
   const esDS = rec.reclamo?.punto === PUNTO_DS;
-  const id = rec.reclamo?.id || claveExpediente(codigo);
+  // El DS lleva su propio código: la medición sale del vínculo con el expediente
+  const id = esDS ? rec.reclamo.id : claveExpediente(rec.caso);
+  const n = esDS ? Number(rec.reclamo.n) : partesCodigoRE(rec.caso)?.n;
+  if (!id || !n) return null;
+  const codigo = codigoMedicion(id.slice(3), n);
   const usuario = esDS ? instalacionesMismoCaso({ codigo }, registros).principal : rec;
-  const ds = esDS ? rec : registros.filter(r => r.reclamo?.punto === PUNTO_DS && r.reclamo.id === id && Number(r.reclamo.n) === p.n)
+  const ds = esDS ? rec : registros.filter(r => r.reclamo?.punto === PUNTO_DS && r.reclamo.id === id && Number(r.reclamo.n) === n)
     .sort((a, b) => (b.fechaInstalacion || '').localeCompare(a.fechaInstalacion || ''))[0];
   return usuario && ds ? { usuario, ds } : null;
 }

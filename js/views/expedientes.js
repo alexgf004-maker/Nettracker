@@ -1,7 +1,7 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // Lista como tarjetas (igual que campañas) y el expediente con pestañas Datos / Mediciones / Seguimiento.
 import { userArea } from '../config.js';
-import { CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, reclamosParaDespacho } from '../domain/expedientes.js';
+import { CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, reclamosParaDespacho } from '../domain/expedientes.js';
 import { equiposLibres } from './fechas.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { inspeccionVacia } from '../domain/inspeccion.js';
@@ -262,7 +262,8 @@ export function renderDespachoReclamos() {
         <div class="field"><label>¿Cuándo se instala?</label><input type="date" value="${esc(s.fecha)}" onchange="setDespachoReclamo('${e.id}', 'fecha', this.value)"></div>
         <div class="field"><label>¿Cuándo se retira?</label><input type="date" value="${esc(s.retiro)}" min="${esc(s.fecha)}" onchange="setDespachoReclamo('${e.id}', 'retiro', this.value)">${s.fecha && s.retiro === sumarDias(s.fecha, DIAS_RETIRO_RECLAMO) ? `<small class="page-sub">${DIAS_RETIRO_RECLAMO}.º día</small>` : ''}</div>
         <div class="field"><label>Equipo usuario</label>${buscador(e.id, 'usuario', s.usuario)}</div>
-        <div class="field"><label>Equipo DS</label>${buscador(e.id, 'ds', s.ds)}</div></div>`;
+        <div class="field"><label>Equipo DS${codigoDS(e) ? ` · <span class="mono">${esc(codigoDS(e))}</span>` : ''}</label>${buscador(e.id, 'ds', s.ds)}</div></div>`;
+      if (!codigoDS(e)) t += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El reclamo no tiene el código del DS ("Centro MT/BT o corte" en Datos): el equipo del DS irá con el código RE.</div>';
     }
     return t + '</div>';
   }).join('');

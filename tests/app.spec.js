@@ -1122,7 +1122,7 @@ test('planilla de instalación y retiro: reclamos y remediciones FT, con horas y
   let html = (await docs())[0];
   expect(html.match(/class="copia"/g)).toHaveLength(2); // las dos copias del formato (la de arriba y la de DS)
   // Mismo formato que la hoja del Excel: A4 horizontal, textos del formato y pie
-  for (const t of ['size: letter landscape', 'CAMPAÑA DE CONTROL DEL PRODUCTO TECNICO', 'NumeroSIGET', 'Número  SIGET', '>DS<', 'Analizador de redes</td><td class="v bt bb">SN-202<',
+  for (const t of ['size: letter landscape', 'CAMPAÑA DE CONTROL DEL PRODUCTO TECNICO', 'Número DGEHM', '>DS<', 'Analizador de redes</td><td class="v bt bb">SN-202<',
     'RE192026456', 'CT10001', '900100', 'USUARIO DE PRUEBA', 'CALLE PRUEBA 1, SANTA TECLA', 'MED-1', '13200 V', 'Septiembre 2026',
     '01/09/2026 08:15', '16/09/2026 14:30', 'Medidor en poste']) expect(html).toContain(t);
   expect(html).not.toContain('Formato_A2_Reemplazo');
@@ -3294,7 +3294,7 @@ test.describe('Análisis de reclamos', () => {
     expect(inst).toHaveLength(2);
     expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-24', fechaRetiro: '2026-10-03', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
     expect(inst[0].reclamo).toBeUndefined();
-    expect(inst[1]).toMatchObject({ caso: 'RE192026777', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
+    expect(inst[1]).toMatchObject({ caso: 'DS200002', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
     await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove())); // memo
     // En el expediente: el usuario como principal y el DS como punto, los dos con Campos y Servicios
     await nav(page, 'Reclamos');
@@ -3314,7 +3314,10 @@ test.describe('Análisis de reclamos', () => {
     expect(copias[1]).toContain(inst[0].serie);
     expect(copias[1]).toContain('CT20002');
     expect(copias[2]).toContain(inst[1].serie);
-    expect(copias[2]).toContain('DS200002');
+    // En el recuadro DS: el número es el código del DS y en Centro MT/BT ó Corte va el código DGEHM del reclamo
+    expect(copias[2]).toMatch(/Número DGEHM<\/td><td[^>]*>DS200002</);
+    expect(copias[2]).toMatch(/Corte<\/td><td[^>]*>RE192026777</);
+    expect(planilla).not.toContain('SIGET');
     expect(copias[2]).toContain('USUARIO BT DE PRUEBA');
     expect(copias[2]).not.toContain('DS · ');
     await nav(page, 'Reclamos');
