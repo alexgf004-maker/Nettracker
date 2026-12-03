@@ -142,20 +142,37 @@ export function abrirDespachoReclamos() { state.despachoReclamos = { sel: {} }; 
 export function cerrarDespachoReclamos() { state.despachoReclamos = null; render(); }
 export function marcarDespachoReclamo(id) {
   const d = state.despachoReclamos; if (!d) return;
-  if (d.sel[id]) delete d.sel[id]; else d.sel[id] = { fecha: hoyLocal(), usuario: '', ds: '' };
+  if (d.sel[id]) delete d.sel[id]; else d.sel[id] = { fecha: '', retiro: '', usuario: '', ds: '' };
   render();
+}
+// Equipo escrito en el buscador: por serie o viñeta, sin importar mayúsculas
+const normEq = v => String(v || '').trim().toUpperCase().replace(/\s+/g, '');
+export function equipoDeBusqueda(texto) {
+  const t = normEq(texto); if (!t) return null;
+  return state.equipos.find(q => normEq(q.serie) === t) || state.equipos.find(q => normEq(q.vineta) === t) || null;
 }
 export function setDespachoReclamo(id, campo, valor) {
   const s = state.despachoReclamos?.sel[id]; if (!s) return;
-  s[campo] = valor; render();
+  if (campo === 'usuario' || campo === 'ds') {
+    const eq = equipoDeBusqueda(valor);
+    s[campo] = eq ? eq.serie : String(valor || '').trim();
+    if (valor && !eq) showToast(`No encontré el equipo ${valor}`);
+  } else s[campo] = valor;
+  // Al poner la instalación se propone el retiro al 8.º día (se puede cambiar)
+  if (campo === 'fecha' && valor && !s.retiro) s.retiro = sumarDias(valor, DIAS_RETIRO_RECLAMO);
+  render();
 }
 export function enviarReclamosADespachos() {
   const d = state.despachoReclamos; if (!d) return;
   const lista = reclamosParaDespacho(listaExpedientes(state.reclamos, state.records, hoyLocal()));
   const elegidos = lista.filter(x => d.sel[x.e.id]);
   if (!elegidos.length) return showToast('Elige al menos un reclamo');
-  const falta = elegidos.find(x => { const s = d.sel[x.e.id]; return !s.fecha || !s.usuario || !s.ds; });
-  if (falta) return showToast(`Falta la fecha o un equipo en ${falta.m.codigo}`);
+  for (const x of elegidos) {
+    const s = d.sel[x.e.id];
+    if (!s.fecha || !s.retiro) return showToast(`Escribe cuándo se instala y se retira ${x.m.codigo}`);
+    if (s.retiro < s.fecha) return showToast(`En ${x.m.codigo} el retiro es antes de la instalación`);
+    if (!s.usuario || !s.ds) return showToast(`Falta un equipo en ${x.m.codigo}`);
+  }
   const series = elegidos.flatMap(x => [d.sel[x.e.id].usuario, d.sel[x.e.id].ds]);
   const repetido = series.find((s, i) => series.indexOf(s) !== i);
   if (repetido) return showToast(`El equipo ${repetido} está elegido dos veces`);

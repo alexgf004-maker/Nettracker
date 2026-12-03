@@ -3264,19 +3264,35 @@ test.describe('Análisis de reclamos', () => {
     // Solo los de BT sin instalar (el de MT no aparece)
     await expect(modal.locator('.desp-rec')).toHaveCount(1);
     await modal.locator('.desp-rec input[type=checkbox]').check();
-    await expect(modal).toContainText('Retiro 01/10/2026');
-    await modal.locator('.desp-rec select').nth(0).selectOption({ index: 1 });
-    await modal.locator('.desp-rec select').nth(1).selectOption({ index: 1 });
+    // Pregunta cuándo se instala y se retira (al poner la instalación propone el 8.º día)
     await modal.getByRole('button', { name: /Revisar despacho \(1 reclamo · 2 equipos\)/ }).click();
+    await expect(page.locator('.toast')).toContainText('Escribe cuándo se instala y se retira RE192026777');
+    const fechas = modal.locator('.desp-rec input[type=date]');
+    await fechas.nth(0).fill('2026-09-24');
+    await fechas.nth(0).dispatchEvent('change');
+    await expect(fechas.nth(1)).toHaveValue('2026-10-02');
+    await fechas.nth(1).fill('2026-10-03');
+    await fechas.nth(1).dispatchEvent('change');
+    // Buscador de equipos: por serie (sin importar mayúsculas) o por viñeta
+    const buscar = modal.locator('.desp-rec input[list=desp-equipos]');
+    const libres = await page.locator('#desp-equipos option').evaluateAll(os => os.map(o => o.value));
+    expect(libres.length).toBeGreaterThan(1);
+    await buscar.nth(0).fill(libres[0].toLowerCase());
+    await buscar.nth(0).dispatchEvent('change');
+    await expect(buscar.nth(0)).toHaveValue(libres[0]);
+    await buscar.nth(1).fill(libres[0]);
+    await buscar.nth(1).dispatchEvent('change');
+    await modal.getByRole('button', { name: /Revisar despacho/ }).click();
     await expect(page.locator('.toast')).toContainText('está elegido dos veces');
-    await modal.locator('.desp-rec select').nth(1).selectOption({ index: 2 });
+    await buscar.nth(1).fill(libres[1]);
+    await buscar.nth(1).dispatchEvent('change');
     await modal.getByRole('button', { name: /Revisar despacho/ }).click();
     // Vista previa de Despachos
     await expect(app$(page)).toContainText('RE192026777');
     await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
     const inst = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]);
     expect(inst).toHaveLength(2);
-    expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-23', fechaRetiro: '2026-10-01', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
+    expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-24', fechaRetiro: '2026-10-03', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
     expect(inst[0].reclamo).toBeUndefined();
     expect(inst[1]).toMatchObject({ caso: 'RE192026777', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
     await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove())); // memo

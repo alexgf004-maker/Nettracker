@@ -228,13 +228,13 @@ export function reclamosParaDespacho(lista) {
   }).filter(Boolean);
 }
 
-// Filas del despacho (formato de BT) para un reclamo: usuario y DS. fecha: ISO de la instalación prevista.
-export function filasDespachoReclamo(e, m, { fecha, usuario, ds }) {
+// Filas del despacho (formato de BT) para un reclamo: usuario y DS. fecha y retiro: ISO (sin retiro, al 8.º día).
+export function filasDespachoReclamo(e, m, { fecha, retiro, usuario, ds }) {
   const dmy = iso => iso.split('-').reverse().join('/');
   const base = {
     caso: m.codigo, idUsuario: e.nc || '', direccion: e.direccion || '', medidor: e.medidor || '',
     notas: e.ct || e.corte || '', lat: e.lat != null ? String(e.lat) : '', lng: e.lng != null ? String(e.lng) : '',
-    fechaInst: dmy(fecha), fechaRetiro: dmy(sumarDias(fecha, DIAS_RETIRO_RECLAMO)),
+    fechaInst: dmy(fecha), fechaRetiro: dmy(retiro || sumarDias(fecha, DIAS_RETIRO_RECLAMO)),
     accesorios: '', multiplicador: '', corrientes: '', conexion: '',
   };
   return [
