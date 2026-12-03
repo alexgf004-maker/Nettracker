@@ -98,7 +98,7 @@ export function renderInventario() {
       // Préstamo y devolución abren el mismo flujo del memo con este equipo ya elegido
       if (est.clave === 'disponible' && eq.area) html += `<button class="btn" style="background:var(--primary-light);color:var(--primary);border:1px solid var(--primary)" onclick="registrarPrestamo('${eq.id}')"><i class=ic-repetir></i> Registrar préstamo</button>`;
       if (eq.prestado && !eqEnCampo(eq)) html += `<button class="btn" style="background:var(--green-light);color:var(--green);border:1px solid var(--green)" onclick="registrarDevolucion('${eq.id}')"><i class=ic-check></i> Registrar devolución</button>`;
-      if (!eqEnCampo(eq) && !(eq.sede === 'Subestación Cucumacayán' && eq.condicion === 'mantenimiento')) html += `<button class="btn" style="background:#f3f0ff;color:#7c3aed;border:1px solid #7c3aed" onclick="openRevisionModal('${eq.id}')"><i class=ic-subir></i> Enviar a revisión (Cucumacayán)</button>`;
+      if (!eqEnCampo(eq) && eq.condicion !== 'mantenimiento') html += `<button class="btn" style="background:#f3f0ff;color:#7c3aed;border:1px solid #7c3aed" onclick="openRevisionModal('${eq.id}')"><i class=ic-subir></i> Enviar a revisión</button>`;
       html += `<button class="btn" style="background:var(--primary-light);color:var(--primary);border:1px solid var(--primary)" onclick="exportHojaVida('${eq.id}')"><i class=ic-archivo></i> Exportar hoja de vida</button>`;
       if (isAdmin()) html += `<button class="btn btn-secondary" style="color:var(--red)" onclick="delEquipo('${eq.id}')">Eliminar del inventario</button>`;
     }

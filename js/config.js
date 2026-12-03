@@ -1,7 +1,10 @@
 // Constantes: sedes, técnicos, usuarios y áreas
 import { state } from './state.js';
 
-export const SEDES = ['Plantel Central', 'Subestación Cucumacayán'];
+// Ya no hay otra sede: todos los equipos están en Plantel Central (confirmado; antes también Subestación Cucumacayán)
+export const SEDES = ['Plantel Central'];
+export const SEDE_PLANTEL = 'Plantel Central';
+export const SEDE_CUCUMACAYAN_VIEJA = 'Subestación Cucumacayán'; // solo para pasar a Plantel Central lo que quedó guardado así
 export const TECNICOS = ['David García', 'Bryan Francia', 'Francisco Chulo', 'Samuel Villalobos'];
 export const AREAS = ['CPT DELSUR', 'CPT MT', 'CPT BT', 'Campos y Servicios'];
 export const ADMIN = 'David García';
@@ -29,6 +32,5 @@ export const CONDICIONES = [
 export const FALLAS_RETIRO = ['Conector con falso', 'Falla batería (solo enciende energizado)', 'LED intermitente', 'No agarra WiFi', 'Tapadera no cierra'];
 export const FALLAS_GRAVES = ['No enciende / Sin señales de vida', 'Equipo calcinado / Explosión'];
 
-// Campos y Servicios saca los equipos de la Subestación Cucumacayán y los regresa ahí
-export const SEDE_CUCUMACAYAN = 'Subestación Cucumacayán';
-export const sedeRetorno = r => (r?.areaInstalacion === 'Campos y Servicios' ? SEDE_CUCUMACAYAN : 'Plantel Central');
+// Al retirar, el equipo regresa a Plantel Central (única sede; antes Campos y Servicios los regresaba a la Cucumacayán)
+export const sedeRetorno = () => SEDE_PLANTEL;

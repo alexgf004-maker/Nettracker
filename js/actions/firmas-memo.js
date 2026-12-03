@@ -29,7 +29,7 @@ const TIPOS = {
     memo: id => state.records.find(r => r.id === id)?.memoDanio,
     ruta: id => `analizadores/${id}/memoDanio`,
     titulo: m => `Equipo dañado · ${m.serie || ''}`,
-    roles: m => [{ k: 'cpt', eti: m.areaGenera || 'CPT MT', de: 'CPT INNOVA' }, { k: 'cucumacayan', eti: 'Subestación Cucumacayán', de: 'Recibe el equipo' }, { k: 'campos', eti: CAMPOS, de: 'Contratista' }],
+    roles: m => [{ k: 'cpt', eti: m.areaGenera || 'CPT MT', de: 'CPT INNOVA' }, { k: 'campos', eti: CAMPOS, de: 'Contratista' }],
     abrir: id => reimprimirMemoDanio(id),
   },
 };

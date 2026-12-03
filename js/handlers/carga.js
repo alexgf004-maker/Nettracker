@@ -1,6 +1,6 @@
 // Handlers (onclick) de despachos y accesorios
 import { aplicarRetiroCarga, confirmarCargaMasiva, generarMemoCargaMasiva, procesarExcel } from '../actions/carga.js';
-import { SEDE_CUCUMACAYAN, isAdmin } from '../config.js';
+import { SEDE_PLANTEL, isAdmin } from '../config.js';
 import { db, get, ref, remove, update } from '../firebase.js';
 import { state } from '../state.js';
 import { abrirDoc, abrirMemo, showToast } from '../ui.js';
@@ -158,8 +158,8 @@ window.retiroMasivo = id => {
     // Return equipo to sede
     if (r.equipoId) {
       const eq = state.equipos.find(x => x.id === r.equipoId);
-      // Campos y Servicios los regresa a la Cucumacayán y la devolución a su área se registra sola
-      if (eq) update(ref(db, 'equipos/' + r.equipoId), { sede: SEDE_CUCUMACAYAN, ...devolucionAlRetirar(eq, { caso: r.caso, fecha: today(), por: usuario }) });
+      // Campos y Servicios los regresa a Plantel Central y la devolución a su área se registra sola
+      if (eq) update(ref(db, 'equipos/' + r.equipoId), { sede: SEDE_PLANTEL, ...devolucionAlRetirar(eq, { caso: r.caso, fecha: today(), por: usuario }) });
     }
   });
   showToast('' + instDespacho.length + ' equipos marcados como retirados · Descarga pendiente');

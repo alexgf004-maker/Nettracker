@@ -71,7 +71,7 @@ export function procesarExcelInventario(file) {
         const estadoRaw = findCol(['ESTADO','estado','Estado']).toString().trim().toUpperCase();
         const condicion = estadoRaw === 'NO DISPONIBLE' ? 'detalles' : 'bueno';
         const ubicRaw = findCol(['UBICACION','UBICACIÓN','ubicacion','ubicación']).toString().trim().toUpperCase();
-        const sede = ubicRaw.includes('CUCUMACAYAN') || ubicRaw.includes('CUCUMACAYÁN') ? 'Subestación Cucumacayán' : 'Plantel Central';
+        const sede = 'Plantel Central'; // única sede
         const notas = findCol(['OBSERVACION','OBSERVACIÓN','observacion','observación']).toString().trim();
 
         const existe = state.equipos.find(eq => eq.serie.trim().toUpperCase() === serie);
@@ -114,8 +114,8 @@ export function eliminarMovimientoFn(eqId, movIdx) {
   if (deleted && deleted.tipo === 'prestamo' && (!lastAfter || lastAfter.tipo === 'devolucion')) {
     updates.prestado = false;
     updates.prestadoFecha = null;
-    // Deshacer el préstamo: vuelve a donde estaba (lo despachado a Campos y Servicios sale de la Cucumacayán)
-    updates.sede = deleted.de === 'CPT BT' || deleted.a === 'Campos y Servicios' ? 'Subestación Cucumacayán' : 'Plantel Central';
+    // Deshacer el préstamo: vuelve a Plantel Central (única sede)
+    updates.sede = 'Plantel Central';
   }
   update(ref(db, 'equipos/' + eqId), updates).then(() => showToast('Movimiento eliminado'));
 }

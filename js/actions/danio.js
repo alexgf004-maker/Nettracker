@@ -1,7 +1,7 @@
 // Memo de equipo dañado en campo por Campos y Servicios (contratista que saca los
-// equipos de la Cucumacayán, los instala y los regresa). Lo firman CPT, la
-// Cucumacayán y Campos y Servicios. Deja el equipo con su nueva condición.
-import { CONDICIONES, FALLAS_GRAVES, SEDE_CUCUMACAYAN, userArea } from '../config.js';
+// equipos de Plantel Central, los instala y los regresa). Lo firman CPT y
+// Campos y Servicios. Deja el equipo en Plantel Central con su nueva condición.
+import { CONDICIONES, FALLAS_GRAVES, SEDE_PLANTEL, userArea } from '../config.js';
 import { db, ref, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -118,7 +118,7 @@ export function confirmDanio() {
   update(ref(db, 'analizadores/' + r.id), { memoDanio: memo });
   if (eq) {
     const cond = CONDICIONES.find(c => c.key === memo.condicion);
-    const eqUpdates = { sede: SEDE_CUCUMACAYAN, condicion: memo.condicion };
+    const eqUpdates = { sede: SEDE_PLANTEL, condicion: memo.condicion };
     if ((eq.condicion || 'bueno') !== memo.condicion) {
       eqUpdates.historialCondicion = [...(eq.historialCondicion || []), {
         fecha: memo.fecha, condicionAnterior: eq.condicion || 'bueno', condicionNueva: memo.condicion,

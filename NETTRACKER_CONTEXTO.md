@@ -108,7 +108,7 @@ Los nodos `cases`, `campaigns`, `servicePoints`, `caseCodeIndex`, `caseIdsByCamp
 
 ## Constantes globales
 ```js
-SEDES    = ['Plantel Central', 'Subestación Cucumacayán']
+SEDES    = ['Plantel Central']   // única sede (la Subestación Cucumacayán ya no se usa)
 TECNICOS = ['David García', 'Bryan Francia', 'Francisco Chulo', 'Samuel Villalobos']
 ADMIN    = 'David García'
 USUARIOS = [
@@ -496,6 +496,19 @@ Registro de analizadores instalados en campo.
 ---
 
 ### Campos y Servicios (contratista)
+**Una sola sede (confirmado):** ya no hay otra sede que **Plantel Central**; la Subestación Cucumacayán ya no se usa. Todo lo que antes iba a la Cucumacayán ahora va a Plantel Central:
+- el retiro, individual o masivo;
+- la devolución de Campos y Servicios y eliminar ese préstamo;
+- el envío a revisión y el memo de equipo dañado. Este memo ahora lleva dos firmas, CPT y Campos y Servicios, sin la de la Cucumacayán.
+
+Otros cambios:
+- "Ordenar equipos (MT / BT)" solo corrige el área.
+- El retiro ya no pregunta la sede.
+- En Equipos ya no hay grupo de la Cucumacayán.
+- El administrador tiene un botón "Pasar N de la Cucumacayán a Plantel Central" para los equipos que quedaron guardados así (`enSedeVieja`, `pasarAPlantelCentral`).
+
+Lo que sigue en esta sección describe cómo era antes y queda solo como referencia.
+
 Cada mes Campos y Servicios saca equipos de la **Subestación Cucumacayán**, los instala y los regresa ahí.
 - Al retirar una instalación de Campos y Servicios (individual o masivo desde Despachos), el equipo regresa a **Subestación Cucumacayán** (`sedeRetorno()` en `config.js`)
 - El despacho deja el equipo como *prestado* de CPT MT/BT a Campos y Servicios. La **devolución** desde Campos y Servicios (o eliminar ese préstamo) también lo deja en la Cucumacayán (`sedeDestinoMovimiento()` en `utils.js`)

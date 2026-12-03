@@ -1,7 +1,7 @@
 // Handlers (onclick) de inventario, préstamos, mantenimiento y memos
 import { confirmCondicion, confirmarImportInventario, eliminarMovimientoFn, handleDelEq, handleSaveEq, openCondicionModal, procesarExcelInventario } from '../actions/inventario.js';
 import { abrirFirmasMemo, cerrarFirmasMemo, firmarMemo, quitarFirmaMemo, verMemoFirmado } from '../actions/firmas-memo.js';
-import { abrirMemoNuevo, abrirOrdenar, cerrarMemoNuevo, toggleListaMemo, confirmarMemoNuevo, guardarOrdenar, regularizarDevolucionesCampos, setOrdenarBusqueda, toggleOrdenarMT, reimprimirMemoEquipos, seleccionarTodosMemo, setMemoNuevo, toggleEquipoMemo } from '../actions/memos-equipos.js';
+import { pasarAPlantelCentral, abrirMemoNuevo, abrirOrdenar, cerrarMemoNuevo, toggleListaMemo, confirmarMemoNuevo, guardarOrdenar, regularizarDevolucionesCampos, setOrdenarBusqueda, toggleOrdenarMT, reimprimirMemoEquipos, seleccionarTodosMemo, setMemoNuevo, toggleEquipoMemo } from '../actions/memos-equipos.js';
 import { tenedor } from '../domain/inventario.js';
 import { CONDICIONES, isAdmin } from '../config.js';
 import { db, ref, update } from '../firebase.js';
@@ -275,7 +275,7 @@ window.openCondicionModal = openCondicionModal;
 // Memos de préstamo/devolución (uno o varios equipos en el mismo flujo)
 Object.assign(window, { abrirFirmasMemo, cerrarFirmasMemo, firmarMemo, quitarFirmaMemo, verMemoFirmado,
   setNombreFirma: v => { if (state.firmaInsp?.memo) state.firmaInsp.memo.nombre = v; },
-  toggleListaMemo, abrirMemoNuevo, cerrarMemoNuevo, setMemoNuevo, toggleEquipoMemo, seleccionarTodosMemo, confirmarMemoNuevo, reimprimirMemoEquipos, abrirOrdenar, toggleOrdenarMT, setOrdenarBusqueda, guardarOrdenar, regularizarDevolucionesCampos });
+  toggleListaMemo, abrirMemoNuevo, cerrarMemoNuevo, setMemoNuevo, toggleEquipoMemo, seleccionarTodosMemo, confirmarMemoNuevo, reimprimirMemoEquipos, abrirOrdenar, toggleOrdenarMT, setOrdenarBusqueda, guardarOrdenar, regularizarDevolucionesCampos, pasarAPlantelCentral });
 window.setInvVista = v => { state.invVista = v; render(); };
 window.volverEquipos = () => { state.view = 'lista'; state.editEqId = null; render(); };
 window.setInvArea = a => { state.invArea = a; render(); };
@@ -321,7 +321,7 @@ window.emailMemo = (eqId, movIdx) => {
   window.location.href = 'mailto:?subject=' + asunto + '&body=' + encodeURIComponent(lineas);
 };
 
-// Envío a revisión (Cucumacayán)
+// Envío a revisión
 window.openRevisionModal = openRevisionModal;
 window.closeRevisionModal = closeRevisionModal;
 window.setRevisionField = (k, v) => { state.revisionForm[k] = v; };
