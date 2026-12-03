@@ -1,6 +1,6 @@
 // Equipos: lista por estado, memos de préstamo/devolución (nuevo y guardados) y asignación del área dueña
 import { isAdmin } from '../config.js';
-import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, estadoEquipo, motivoNoMovimiento, pendientesDevolverCampos, planOrdenar } from '../domain/inventario.js';
+import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, estadoEquipo, motivoNoMovimiento, enSedeVieja, pendientesDevolverCampos, planOrdenar } from '../domain/inventario.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate } from '../utils.js';
 import { heroSeccion } from './componentes.js';
@@ -71,8 +71,7 @@ export function renderListaEquipos() {
   const disp = visibles.filter(x => x.est.clave === 'disponible');
   const grupos = [
     ['Disponibles · Plantel Central', 'verde', disp.filter(x => (x.eq.sede || 'Plantel Central') === 'Plantel Central')],
-    ['Disponibles · Subestación Cucumacayán', 'verde', disp.filter(x => x.eq.sede === 'Subestación Cucumacayán')],
-    ['Disponibles · Otra sede', 'verde', disp.filter(x => !['Plantel Central', 'Subestación Cucumacayán'].includes(x.eq.sede || 'Plantel Central'))],
+    ['Disponibles · Otra sede', 'verde', disp.filter(x => (x.eq.sede || 'Plantel Central') !== 'Plantel Central')],
     ['Con Campos y Servicios', 'azul', visibles.filter(x => x.est.clave === 'prestado' && x.est.tenedor === CAMPOS)],
     ['Prestados a otra área', 'azul', visibles.filter(x => x.est.clave === 'prestado' && x.est.tenedor !== CAMPOS)],
     ['En campo', 'ambar', visibles.filter(x => x.est.clave === 'campo')],
@@ -84,7 +83,8 @@ export function renderListaEquipos() {
     html += `<div class="eq-grupo ${color}"><div class="eq-grupo-t">${titulo} <span>(${items.length})</span></div><div class="eq-lista">${items.map(x => tarjetaEquipo(x.eq, x.est)).join('')}</div></div>`;
   });
   html += `<div class="inv-pie"><label class="b b-g"><i class="ic ic-bandeja"></i> Importar equipos desde Excel<input type="file" accept=".xlsx,.xls" onchange="handleImportEquipos(event)" hidden></label>
-    ${isAdmin() ? '<button class="b b-g" onclick="abrirOrdenar()"><i class="ic ic-ajustes"></i> Ordenar equipos (MT / Cucumacayán)</button>' : ''}</div>`;
+    ${isAdmin() ? '<button class="b b-g" onclick="abrirOrdenar()"><i class="ic ic-ajustes"></i> Ordenar equipos (MT / BT)</button>' : ''}
+    ${isAdmin() && enSedeVieja(state.equipos).length ? `<button class="b b-p" onclick="pasarAPlantelCentral()"><i class="ic ic-check"></i> Pasar ${enSedeVieja(state.equipos).length} de la Cucumacayán a Plantel Central</button>` : ''}</div>`;
   return html + '</div>';
 }
 
@@ -123,7 +123,7 @@ export function renderMemoNuevo() {
       <div class="memo-campo"><label>Recibe</label>${chips('a', opcionesA, m.a)}</div></div>
     <div class="bloque"><div class="memo-paso">3. Equipos <span class="memo-cuenta">${m.sel.length} ${m.sel.length === 1 ? 'elegido' : 'elegidos'}</span></div>
       <input id="memo-buscar" class="search-input" placeholder="Buscar serie, viñeta o modelo" value="${esc(m.busqueda)}" oninput="setMemoBusqueda(this.value)">`;
-  if (esPrestamo && m.a === CAMPOS) html += '<div class="memo-ayuda">A Campos y Servicios se le pueden entregar equipos de cualquier área (los de la bodega de la Cucumacayán). Al retirarlos de campo regresan solos a su área.</div>';
+  if (esPrestamo && m.a === CAMPOS) html += '<div class="memo-ayuda">A Campos y Servicios se le pueden entregar equipos de cualquier área. Al retirarlos de campo regresan solos a su área.</div>';
   if (!elegibles.length) html += `<div class="memo-vacio">${esPrestamo ? `No hay equipos ${m.a === CAMPOS ? '' : 'de ' + esc(m.de) + ' '}disponibles para prestar.` : `${esc(m.de)} no tiene equipos prestados de ${esc(m.a)} para devolver.`}</div>`;
   else {
     // Elegidos siempre a la vista (se quitan con ×); la lista va en una caja desplegable con su propio scroll
@@ -153,26 +153,24 @@ export function renderMemoNuevo() {
   return html;
 }
 
-// Ordenar el inventario: se marcan los equipos de CPT MT (Plantel Central); todos los demás son de CPT BT y van a la Cucumacayán
+// Ordenar el inventario: se marcan los equipos de CPT MT; todos los demás son de CPT BT (solo cambia el área)
 export function renderOrdenar() {
   const o = state.ordenar;
   const plan = planOrdenar(state.equipos, state.records, o.mt);
-  const mover = plan.filter(x => x.cambios.sede);
   const lista = [...state.equipos].sort((a, b) => Number(b.area === 'CPT MT') - Number(a.area === 'CPT MT') || (a.serie || '').localeCompare(b.serie || '')) // no se reordena al marcar
     .filter(eq => coincideBusqueda(eq, o.busqueda));
   let html = `<div class="content memo-nuevo"><div class="memo-nuevo-head"><button class="btn-link" onclick="volverEquipos()"><i class="ic ic-chevron-left"></i> Equipos</button><h2>Ordenar equipos</h2></div>
-    <div class="bloque"><p class="memo-ayuda">Marca solo los equipos que son de <b>CPT MT</b> (los que tienen en Plantel Central). Todos los demás quedan como <b>CPT BT</b> y guardados en la <b>Cucumacayán</b>, la bodega. Los que están en campo o prestados no se mueven: solo se les corrige el área.</p>
-      <div class="ordenar-resumen"><div><b>${o.mt.length}</b><span>CPT MT</span></div><div><b>${state.equipos.length - o.mt.length}</b><span>CPT BT</span></div><div class="${mover.length ? 'mueve' : ''}"><b>${mover.length}</b><span>Pasan a la Cucumacayán</span></div></div>
+    <div class="bloque"><p class="memo-ayuda">Marca solo los equipos que son de <b>CPT MT</b>. Todos los demás quedan como <b>CPT BT</b>. Solo se corrige el área: todos siguen en Plantel Central.</p>
+      <div class="ordenar-resumen"><div><b>${o.mt.length}</b><span>CPT MT</span></div><div><b>${state.equipos.length - o.mt.length}</b><span>CPT BT</span></div></div>
       <input id="ordenar-buscar" class="search-input" placeholder="Buscar serie, viñeta o modelo" value="${esc(o.busqueda)}" oninput="setOrdenarBusqueda(this.value)">
       <div class="memo-lista abierta"><div class="memo-eqs">${lista.map(eq => {
         const mt = o.mt.includes(eq.id);
         const est = estadoEquipo(eq, state.records);
-        const p = plan.find(x => x.eq.id === eq.id);
-        const nota = p?.cambios.sede ? `<span class="tg ambar">${esc(eq.sede || 'Plantel Central')} → Cucumacayán</span>` : '';
+        const nota = '';
         return `<button class="memo-eq ${mt ? 'sel' : ''}" onclick="toggleOrdenarMT('${eq.id}')"><span class="memo-check">${mt ? '<i class="ic ic-check"></i>' : ''}</span>
           <span class="memo-eq-main"><b>${esc(eq.serie)}</b>${eq.vineta ? ` · ${esc(eq.vineta)}` : ''}<small>${mt ? 'CPT MT' : 'CPT BT'} · ${esc(est.clave === 'disponible' ? eq.sede || 'Plantel Central' : est.label)}</small></span>${nota}</button>`;
       }).join('')}</div></div></div>
-    <div class="memo-pie"><div><b>${o.mt.length} de CPT MT · ${state.equipos.length - o.mt.length} de CPT BT</b><small>${plan.length ? `${plan.length} ${plan.length === 1 ? 'cambio' : 'cambios'}${mover.length ? ` · ${mover.length} a la Cucumacayán` : ''}` : 'Sin cambios'}</small></div>
+    <div class="memo-pie"><div><b>${o.mt.length} de CPT MT · ${state.equipos.length - o.mt.length} de CPT BT</b><small>${plan.length ? `${plan.length} ${plan.length === 1 ? 'cambio' : 'cambios'}` : 'Sin cambios'}</small></div>
       <button class="b b-p" onclick="guardarOrdenar()" ${plan.length ? '' : 'disabled'}><i class="ic ic-check"></i> Guardar</button></div>
   </div>`;
   return html;

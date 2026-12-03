@@ -123,7 +123,7 @@ export function buildMemoCargaMasiva(filas) {
   });
 }
 
-// Memo de envío de un equipo a revisión en la Subestación Cucumacayán
+// Memo de envío de un equipo a revisión (en Plantel Central, la única sede)
 export function generateMemoRevision(eq, envio) {
   const cond = CONDICIONES.find(c => c.key === envio.condicionAnterior);
   const area = USUARIOS.find(u => u.nombre === envio.entregadoPor)?.area || '';
@@ -140,7 +140,7 @@ export function generateMemoRevision(eq, envio) {
     ]))
     + seccion('Entrega', bloqueMovimiento(
       { eti: 'Entrega', val: e(envio.sedeOrigen), sub: area ? e(area) : '' },
-      { eti: 'Recibe para revisión', val: 'Subestación Cucumacayán' }, 'morado'))
+      { eti: 'Recibe para revisión', val: 'Plantel Central' }, 'morado'))
     + seccion('Motivo de la entrega', texto(e(envio.motivo)))
     + seccion('¿Qué le pasó al equipo?', texto(e(envio.descripcion), true))
     + (antecedentes.length ? seccion('Antecedentes registrados', `<table class="tabla">
@@ -149,7 +149,7 @@ export function generateMemoRevision(eq, envio) {
       </table>`) : '')
     + seccion('Firmas de conformidad', firmas([
       { eti: 'Entrega', nom: e(envio.entregadoPor), sub: area ? e(area) : '' },
-      { eti: 'Recibe', nom: '', sub: 'Subestación Cucumacayán' },
+      { eti: 'Recibe', nom: '', sub: 'Plantel Central' },
     ]));
 
   abrirDoc(docMemo({
@@ -161,14 +161,14 @@ export function generateMemoRevision(eq, envio) {
   }), nombreArchivo('envio-revision', eq.serie));
 }
 
-// Memo de equipo dañado en campo por Campos y Servicios (tres firmas)
+// Memo de equipo dañado en campo por Campos y Servicios (firman CPT y Campos y Servicios; sin la Cucumacayán, confirmado)
 export function generateMemoDanio(m) {
   const cond = CONDICIONES.find(c => c.key === m.condicion);
 
   const cuerpo =
     `<p class="intro">Por medio del presente se hace constar que el analizador de red detallado a continuación, despachado a
     <b>Campos y Servicios</b> para su instalación en campo, resultó dañado. El equipo se entrega en la
-    <b>Subestación Cucumacayán</b> en la condición indicada.</p>`
+    <b>Plantel Central</b> en la condición indicada.</p>`
     + seccion('Datos del equipo', datos([
       dato('Número de serie', e(m.serie), true),
       dato('Modelo / Marca', e(m.modelo)),
@@ -185,12 +185,11 @@ export function generateMemoDanio(m) {
     + seccion('¿Qué le pasó al equipo?', texto(e(m.descripcion), true))
     + seccion('Recepción', datos([
       dato('Condición en que se recibe', cond ? cond.label : e(m.condicion)),
-      dato('Se entrega en', 'Subestación Cucumacayán'),
+      dato('Se entrega en', 'Plantel Central'),
       dato('Técnico de Campos y Servicios', e(m.tecnicoCampos)),
     ]))
     + seccion('Firmas de conformidad', firmas([
       { eti: e(m.areaGenera || 'CPT MT'), nom: e(m.generadoPor), sub: 'CPT INNOVA', firma: m.firmas?.cpt },
-      { eti: 'Subestación Cucumacayán', nom: '', sub: 'Recibe el equipo', firma: m.firmas?.cucumacayan },
       { eti: 'Campos y Servicios', nom: '', sub: 'Contratista', firma: m.firmas?.campos },
     ]));
 

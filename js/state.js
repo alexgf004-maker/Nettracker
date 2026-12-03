@@ -97,7 +97,7 @@ export const state = {
   mantForm: { descripcion: '', accion: '', resultado: 'pendiente', fechaInicio: '', fechaResolucion: '', observaciones: '' },
   condicionEqId: null,
   condicionForm: { condicion: 'bueno', nota: '' },
-  showRevisionModal: false, // envío de equipo a revisión en Cucumacayán
+  showRevisionModal: false, // envío de equipo a revisión
   revisionEqId: null,
   revisionFichaIdx: null, // índice de la ficha cuando se edita un envío ya registrado
   revisionForm: { motivo: '', descripcion: '', fechaIncidente: '' },

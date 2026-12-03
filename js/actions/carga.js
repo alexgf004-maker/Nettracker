@@ -134,7 +134,7 @@ export function confirmarCargaMasiva() {
       lat: r.lat||null, lng: r.lng||null,
       fechaInstalacion: parseDate(r.fechaInst),
       fechaRetiro: parseDate(r.fechaRetiro),
-      notas: r.notas, sede: 'Subestación Cucumacayán',
+      notas: r.notas, sede: 'Plantel Central',
       areaInstalacion: 'Campos y Servicios',
       areaBeneficiaria: state.cargaAreaOrigen,
       retirado: false, fechaRegistro: today()
@@ -152,7 +152,7 @@ export function confirmarCargaMasiva() {
     if (existeMov) { return; } // skip duplicate, don't decrement
     const mov = { tipo: 'prestamo', de: state.cargaAreaOrigen, a: 'Campos y Servicios', fecha: today(), nota: 'Asignación carga masiva - Caso #' + r.caso };
     const movimientos = [...(eq.movimientos||[]), mov];
-    update(ref(db, 'equipos/' + r.equipoId), { prestado: true, prestadoFecha: today(), sede: 'Subestación Cucumacayán', movimientos });
+    update(ref(db, 'equipos/' + r.equipoId), { prestado: true, prestadoFecha: today(), sede: 'Plantel Central', movimientos });
     count++;
   });
 

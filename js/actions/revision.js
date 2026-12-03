@@ -1,4 +1,4 @@
-// Envío de un equipo a revisión en la Subestación Cucumacayán (primer filtro
+// Envío de un equipo a revisión (en Plantel Central, la única sede; antes la Subestación Cucumacayán) (primer filtro
 // cuando un equipo asignado falla). Genera el memo y deja la trazabilidad.
 import { db, ref, update } from '../firebase.js';
 import { state } from '../state.js';
@@ -7,7 +7,7 @@ import { today } from '../utils.js';
 import { render } from '../views/render.js';
 import { generateMemoRevision } from '../pdf/memos.js';
 
-export const SEDE_REVISION = 'Subestación Cucumacayán';
+export const SEDE_REVISION = 'Plantel Central';
 const MOTIVO_DEFAULT = 'Revisión y diagnóstico del equipo por falla reportada';
 
 // Propone "qué le pasó" y "cuándo" a partir de lo más reciente registrado:

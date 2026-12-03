@@ -73,10 +73,10 @@ export function renderRetiroModal() {
           eHtml += '</div>';
           return eHtml;
         })()}
-          <div style="font-size:12px;font-weight:600;color:#6b7280;margin-bottom:6px">¿A QUÉ SEDE REGRESA EL EQUIPO?</div>
+          ${SEDES.length > 1 ? `<div style="font-size:12px;font-weight:600;color:#6b7280;margin-bottom:6px">¿A QUÉ SEDE REGRESA EL EQUIPO?</div>
           <div style="display:flex;gap:8px">
             ${SEDES.map(s => `<button onclick="setRetiroSede('${s}')" style="flex:1;padding:10px 8px;border-radius:10px;border:2px solid ${state.retiroForm.sede===s?'#3b6cf4':'#e5e7eb'};background:${state.retiroForm.sede===s?'#eef2ff':'#fff'};color:${state.retiroForm.sede===s?'#3b6cf4':'#6b7280'};font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:pointer">${s}</button>`).join('')}
-          </div>
+          </div>` : `<div style="font-size:12px;color:#6b7280">El equipo regresa a ${SEDES[0]}.</div>`}
         </div>
         <button onclick="doRetiro()" style="width:100%;background:#3b6cf4;color:#fff;border:none;border-radius:10px;padding:14px;font-family:'DM Sans',sans-serif;font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px">Confirmar retiro</button>
         <button onclick="closeRetiroModal()" style="width:100%;background:#fff;color:#6b7280;border:1px solid #e5e7eb;border-radius:10px;padding:13px;font-family:'DM Sans',sans-serif;font-size:15px;cursor:pointer">Cancelar</button>
@@ -343,7 +343,7 @@ export function renderRevisionModal() {
           <div style="font-size:17px;font-weight:700;color:var(--text)">${editando ? 'Editar envío a revisión' : 'Enviar a revisión'}</div>
           <button onclick="closeRevisionModal()" style="background:none;border:none;font-size:24px;color:var(--text3);cursor:pointer">✕</button>
         </div>
-        <div style="font-size:13px;color:var(--text3);margin-bottom:16px"><b style="font-family:var(--mono);color:var(--text)">${escapeHtml(eq.serie)}</b> · ${escapeHtml(eq.sede || 'Plantel Central')} → Subestación Cucumacayán</div>
+        <div style="font-size:13px;color:var(--text3);margin-bottom:16px"><b style="font-family:var(--mono);color:var(--text)">${escapeHtml(eq.serie)}</b> · ${escapeHtml(eq.sede || 'Plantel Central')} · queda en revisión</div>
         <div style="margin-bottom:12px">
           <div style="${etiqueta}">MOTIVO DE LA ENTREGA</div>
           <input id="rev-motivo" value="${escapeHtml(f.motivo)}" oninput="setRevisionField('motivo', this.value)" style="${campo}">
@@ -358,7 +358,7 @@ export function renderRevisionModal() {
           <input id="rev-fecha" type="date" value="${escapeHtml(f.fechaIncidente)}" onchange="setRevisionField('fechaIncidente', this.value)" style="${campo}">
         </div>
         <div style="background:#f3f0ff;border-radius:10px;padding:10px 12px;font-size:12px;color:#5b21b6;margin-bottom:14px;line-height:1.5">
-          ${editando ? 'Se corrigen los datos del memo y de su ficha de mantenimiento. La sede y la condición del equipo no cambian.' : 'Al confirmar se genera el memo y el equipo pasa a <b>Subestación Cucumacayán</b> con condición <b>En mantenimiento</b> y una ficha pendiente.'}
+          ${editando ? 'Se corrigen los datos del memo y de su ficha de mantenimiento. La sede y la condición del equipo no cambian.' : 'Al confirmar se genera el memo y el equipo queda en <b>Plantel Central</b> con condición <b>En mantenimiento</b> y una ficha pendiente.'}
         </div>
         <button onclick="doEnvioRevision()" style="width:100%;background:#7c3aed;color:#fff;border:none;border-radius:10px;padding:14px;font-family:var(--font);font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px">${editando ? '<i class=ic-descargar></i> Guardar cambios' : '<i class=ic-subir></i> Enviar y generar memo'}</button>
         <button onclick="closeRevisionModal()" style="width:100%;background:#fff;color:var(--text3);border:1px solid var(--border);border-radius:10px;padding:13px;font-family:var(--font);font-size:15px;cursor:pointer">Cancelar</button>
@@ -400,7 +400,7 @@ export function renderDanioModal() {
           <input id="danio-tecnico" value="${escapeHtml(f.tecnicoCampos)}" placeholder="Quién reportó o tenía el equipo" oninput="setDanioField('tecnicoCampos', this.value)" style="${campo}">
         </div>
         <div style="background:#fef2f2;border-radius:10px;padding:10px 12px;font-size:12px;color:#991b1b;margin-bottom:14px;line-height:1.5">
-          ${state.danioEditando ? 'Se corrige el memo. Si cambias la condición, el equipo también cambia y queda en su historial.' : 'Al confirmar se genera el memo con firmas de CPT, Subestación Cucumacayán y Campos y Servicios. El equipo queda en la <b>Cucumacayán</b> con la condición elegida.'}
+          ${state.danioEditando ? 'Se corrige el memo. Si cambias la condición, el equipo también cambia y queda en su historial.' : 'Al confirmar se genera el memo con firmas de CPT y Campos y Servicios. El equipo queda en <b>Plantel Central</b> con la condición elegida.'}
         </div>
         <button onclick="doMemoDanio()" style="width:100%;background:#dc2626;color:#fff;border:none;border-radius:10px;padding:14px;font-family:var(--font);font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px">${state.danioEditando ? '<i class=ic-descargar></i> Guardar cambios' : '<i class=ic-archivo-editar></i> Generar memo'}</button>
         <button onclick="closeDanioModal()" style="width:100%;background:#fff;color:var(--text3);border:1px solid var(--border);border-radius:10px;padding:13px;font-family:var(--font);font-size:15px;cursor:pointer">Cancelar</button>

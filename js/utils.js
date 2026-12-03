@@ -2,7 +2,6 @@
 import { state } from './state.js';
 
 export function areaToSede(area) {
-  if (area === 'CPT BT') return 'Subestación Cucumacayán';
   if (area === 'Campos y Servicios') return 'Con Campos y Servicios';
   return 'Plantel Central';
 }

@@ -28,7 +28,7 @@ export function estadoEquipo(eq, registros) {
 }
 
 // Por qué no se puede prestar (null = sí se puede).
-// A Campos y Servicios se le entregan equipos de la bodega (Cucumacayán) aunque sean de otra área: CPT MT puede
+// A Campos y Servicios se le entregan equipos de Plantel Central aunque sean de otra área: CPT MT puede
 // entregar equipos de CPT BT; al retirarse regresan solos a su área. Entre áreas, el préstamo sale del área dueña.
 export function motivoNoPrestamo(eq, de, registros, a = '') {
   if (!eq.area) return 'Sin área asignada';
@@ -53,9 +53,9 @@ export function motivoNoDevolucion(eq, de, para, registros) {
 export const motivoNoMovimiento = (eq, { tipo, de, a }, registros) =>
   tipo === 'prestamo' ? motivoNoPrestamo(eq, de, registros, a) : motivoNoDevolucion(eq, de, a, registros);
 
-// Sede donde queda el equipo después del movimiento (Campos y Servicios los regresa a la Cucumacayán)
+// Sede donde queda el equipo después del movimiento (lo devuelto por Campos y Servicios vuelve a Plantel Central)
 export function sedeDespues({ tipo, de, a }) {
-  if (tipo === 'devolucion' && de === CAMPOS) return 'Subestación Cucumacayán';
+  if (tipo === 'devolucion' && de === CAMPOS) return 'Plantel Central';
   return areaToSede(a);
 }
 
@@ -78,20 +78,16 @@ export function devolucionAlRetirar(eq, { caso, fecha, por }) {
   return { prestado, prestadoFecha, movimientos };
 }
 
-// Ordenar el inventario: los equipos marcados son de CPT MT (se quedan en Plantel Central) y todos los demás son de
-// CPT BT y se guardan en la Cucumacayán (la bodega). Solo se mueven de sede los que están guardados: los que están en
-// campo o prestados conservan su ubicación y solo se les corrige el área. Devuelve [{ eq, cambios }] con lo que cambia.
-export const SEDE_BODEGA = 'Subestación Cucumacayán';
+// Ordenar el inventario: los equipos marcados son de CPT MT y todos los demás de CPT BT. Solo cambia el área: ya no hay
+// otra sede que Plantel Central (confirmado; antes los de BT se mandaban a la Cucumacayán). Devuelve [{ eq, cambios }].
 export function planOrdenar(equipos, registros, idsMT) {
   return equipos.map(eq => {
     const area = idsMT.includes(eq.id) ? 'CPT MT' : 'CPT BT';
-    const cambios = {};
-    if (eq.area !== area) cambios.area = area;
-    const guardado = !eq.prestado && !instalacionActiva(eq, registros);
-    if (area === 'CPT BT' && guardado && eq.sede !== SEDE_BODEGA) cambios.sede = SEDE_BODEGA;
-    return { eq, cambios };
+    return { eq, cambios: eq.area !== area ? { area } : {} };
   }).filter(x => Object.keys(x.cambios).length);
 }
+// Equipos que quedaron guardados en la sede vieja (Subestación Cucumacayán): se pasan a Plantel Central
+export const enSedeVieja = equipos => equipos.filter(eq => eq.sede === 'Subestación Cucumacayán');
 
 // Texto para buscar: serie, viñeta y modelo
 export const coincideBusqueda = (eq, q) => !q || [eq.serie, eq.vineta, eq.modelo].some(v => String(v || '').toLowerCase().includes(q.toLowerCase()));

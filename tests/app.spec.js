@@ -531,7 +531,7 @@ test.describe('Memos de préstamo y devolución', () => {
     expect(r.guardado).toBeTruthy(); // sin instalar sí cambia de ubicación
   });
 
-  test('a Campos y Servicios, CPT MT puede entregar equipos de la Cucumacayán (de CPT BT)', async ({ page }) => {
+  test('a Campos y Servicios, CPT MT puede entregar equipos de CPT BT', async ({ page }) => {
     app = await abrirApp(page, { datos: conAreas() });
     await cerrarAlerta(page);
     await nav(page, 'Equipos');
@@ -573,7 +573,7 @@ test.describe('Memos de préstamo y devolución', () => {
     expect(doc).not.toContain('de lote');
   });
 
-  test('ordenar equipos: se marcan los de CPT MT y todos los demás pasan a CPT BT en la Cucumacayán', async ({ page }) => {
+  test('ordenar equipos: se marcan los de CPT MT y todos los demás pasan a CPT BT (sin cambiar de sede)', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
     await nav(page, 'Equipos');
@@ -584,17 +584,28 @@ test.describe('Memos de préstamo y devolución', () => {
     await page.locator('.memo-eq', { hasText: 'SN-105' }).click();
     await page.locator('.memo-eq', { hasText: 'SN-100' }).click();
     await expect(page.locator('.ordenar-resumen')).toContainText('2CPT MT');
-    // SN-101 está en campo y SN-103 prestado: no se mueven; SN-106 (guardado en Plantel) pasa a la Cucumacayán
-    await expect(page.locator('.memo-eq', { hasText: 'SN-106' })).toContainText('Plantel Central → Cucumacayán');
-    await expect(page.locator('.memo-eq', { hasText: 'SN-101' })).not.toContainText('→ Cucumacayán');
+    // Solo cambia el área: ninguno cambia de sede
+    await expect(page.locator('.memo-nuevo')).not.toContainText('Cucumacayán');
     await page.locator('.memo-pie').getByRole('button', { name: 'Guardar' }).click();
     const esc = Object.fromEntries((await app.escrituras()).filter(([op, ruta]) => op === 'update' && ruta.startsWith('equipos/')).map(([, r, d]) => [r.split('/')[1], d]));
     expect(esc.e6).toMatchObject({ area: 'CPT MT' }); expect(esc.e6.sede).toBeUndefined();
     expect(esc.e1).toMatchObject({ area: 'CPT MT' });
-    expect(esc.e7).toMatchObject({ area: 'CPT BT', sede: 'Subestación Cucumacayán' });
+    expect(esc.e7).toMatchObject({ area: 'CPT BT' }); expect(esc.e7.sede).toBeUndefined();
     expect(esc.e2).toMatchObject({ area: 'CPT BT' }); expect(esc.e2.sede).toBeUndefined(); // en campo
     expect(esc.e4).toMatchObject({ area: 'CPT BT' }); expect(esc.e4.sede).toBeUndefined(); // prestado
-    expect(esc.e3).toMatchObject({ area: 'CPT BT' }); expect(esc.e3.sede).toBeUndefined(); // ya estaba en la Cucumacayán
+    expect(esc.e3).toMatchObject({ area: 'CPT BT' }); expect(esc.e3.sede).toBeUndefined();
+  });
+
+  test('ya no hay otra sede: el administrador pasa a Plantel Central los equipos que quedaron en la Cucumacayán', async ({ page }) => {
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await nav(page, 'Equipos');
+    await expect(page.locator('.eq-grupo-t', { hasText: 'Cucumacayán' })).toHaveCount(0);
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: 'Pasar 2 de la Cucumacayán a Plantel Central' }).click();
+    const esc = Object.fromEntries((await app.escrituras()).filter(([op, ruta]) => op === 'update' && ruta.startsWith('equipos/')).map(([, r, d]) => [r.split('/')[1], d]));
+    expect(Object.keys(esc).sort()).toEqual(['e3', 'e5']);
+    expect(esc.e3).toMatchObject({ sede: 'Plantel Central', editadoPor: 'David García' });
   });
 
   test('al retirar un equipo de Campos y Servicios la devolución se registra sola', async ({ page }) => {
@@ -607,7 +618,7 @@ test.describe('Memos de préstamo y devolución', () => {
     await expect.poll(async () => (await app.escrituras()).length).toBe(2);
     const [, [, ruta, datos]] = await app.escrituras();
     expect(ruta).toBe('equipos/e5');
-    expect(datos).toMatchObject({ sede: 'Subestación Cucumacayán', prestado: false });
+    expect(datos).toMatchObject({ sede: 'Plantel Central', prestado: false });
     expect(datos.movimientos.at(-1)).toMatchObject({ tipo: 'devolucion', de: 'Campos y Servicios', a: 'CPT MT', auto: true, nota: 'Devolución automática al retirar el caso #C-005' });
   });
 });
@@ -780,7 +791,7 @@ test.describe('Modo mantenimiento', () => {
   });
 });
 
-test.describe('Envío a revisión (Cucumacayán)', () => {
+test.describe('Envío a revisión', () => {
   // Guarda el HTML de cada documento que la app abre (memos) para poder revisarlo
   async function capturarDocs(page) {
     await page.evaluate(() => {
@@ -800,7 +811,7 @@ test.describe('Envío a revisión (Cucumacayán)', () => {
   test('prellena con las fallas del último retiro, genera el memo y registra la entrega', async ({ page }) => {
     const docs = await capturarDocs(page);
     await app.ejecutar(() => openEqDetalle('e4'));
-    await page.getByText('Enviar a revisión (Cucumacayán)').click();
+    await page.getByText('Enviar a revisión').click();
     await expect(page.locator('#rev-descripcion')).toHaveValue(/LED intermitente, No agarra WiFi\. Se apaga solo/);
     await expect(page.locator('#rev-descripcion')).toHaveValue(/caso C-004, Apopa/);
     await expect(page.locator('#rev-fecha')).toHaveValue('2026-07-21');
@@ -817,13 +828,14 @@ test.describe('Envío a revisión (Cucumacayán)', () => {
     expect(memo).toContain('Diagnóstico de batería');
     expect(memo).toContain('No enciende &lt;sin batería&gt;'); // el texto del usuario se escapa
     expect(memo).toContain('21/07/2026'); // fecha del incidente
-    expect(memo).toContain('Subestación Cucumacayán');
+    expect(memo).toContain('Recibe para revisión');
+    expect(memo).not.toContain('Cucumacayán');
     expect(memo).toContain('David García');
 
     // Trazabilidad en Firebase
     const [op, ruta, datos] = (await app.escrituras()).at(-1);
     expect([op, ruta]).toEqual(['update', 'equipos/e4']);
-    expect(datos).toMatchObject({ sede: 'Subestación Cucumacayán', condicion: 'mantenimiento' });
+    expect(datos).toMatchObject({ sede: 'Plantel Central', condicion: 'mantenimiento' });
     expect(datos.historialCondicion.at(-1)).toMatchObject({ condicionAnterior: 'malo', condicionNueva: 'mantenimiento' });
     expect(datos.historialMantenimiento.at(-1)).toMatchObject({
       resultado: 'pendiente', descripcion: 'No enciende <sin batería>', observaciones: 'Diagnóstico de batería',
@@ -831,7 +843,7 @@ test.describe('Envío a revisión (Cucumacayán)', () => {
     });
 
     // Ya no ofrece enviarlo otra vez, y el memo se puede reimprimir desde su ficha
-    await expect(app$(page)).not.toContainText('Enviar a revisión (Cucumacayán)');
+    await expect(app$(page)).not.toContainText('Enviar a revisión');
     await app.ejecutar(() => setEqDetalleTab('mantenimiento'));
     await page.getByText('Memo de envío').click();
     await expect.poll(async () => (await docs()).length).toBe(2);
@@ -840,7 +852,7 @@ test.describe('Envío a revisión (Cucumacayán)', () => {
 
   test('sin historial queda en blanco y exige describir la falla', async ({ page }) => {
     await app.ejecutar(() => openEqDetalle('e6'));
-    await page.getByText('Enviar a revisión (Cucumacayán)').click();
+    await page.getByText('Enviar a revisión').click();
     await expect(page.locator('#rev-descripcion')).toHaveValue('');
     await expect(page.locator('#rev-fecha')).toHaveValue('2026-09-23');
     await page.getByText('Enviar y generar memo').click();
@@ -851,7 +863,7 @@ test.describe('Envío a revisión (Cucumacayán)', () => {
   test('no se ofrece para equipos instalados en campo', async ({ page }) => {
     await app.ejecutar(() => openEqDetalle('e1'));
     await expect(app$(page)).toContainText('SN-100');
-    await expect(app$(page)).not.toContainText('Enviar a revisión (Cucumacayán)');
+    await expect(app$(page)).not.toContainText('Enviar a revisión');
   });
 });
 
@@ -861,7 +873,7 @@ test.describe('Campos y Servicios', () => {
     await cerrarAlerta(page);
   });
 
-  test('el retiro individual regresa el equipo a la Cucumacayán', async ({ page }) => {
+  test('el retiro individual regresa el equipo a Plantel Central', async ({ page }) => {
     await app.ejecutar(() => { switchTab('instalaciones'); openRetiroModal('r5'); });
     await page.locator(`div[onclick="toggleSinProblema()"]`).click();
     await page.getByText('Sí, ya descargué').click();
@@ -869,32 +881,32 @@ test.describe('Campos y Servicios', () => {
     await expect.poll(async () => (await app.escrituras()).length).toBe(2);
     const [, equipo] = await app.escrituras();
     expect(equipo.slice(0, 2)).toEqual(['update', 'equipos/e5']);
-    expect(equipo[2].sede).toBe('Subestación Cucumacayán');
+    expect(equipo[2].sede).toBe('Plantel Central');
   });
 
-  test('el retiro masivo de un despacho de CPT MT regresa los equipos a la Cucumacayán', async ({ page }) => {
+  test('el retiro masivo de un despacho de CPT MT regresa los equipos a Plantel Central', async ({ page }) => {
     await app.ejecutar(() => retiroMasivo('hc1'));
     const datos = (await app.escrituras()).find(([op, ruta]) => op === 'update' && ruta === 'equipos/e5')[2];
-    expect(datos).toMatchObject({ sede: 'Subestación Cucumacayán', prestado: false });
+    expect(datos).toMatchObject({ sede: 'Plantel Central', prestado: false });
     expect(datos.movimientos.at(-1)).toMatchObject({ tipo: 'devolucion', de: 'Campos y Servicios', auto: true });
   });
 
-  test('la devolución de Campos y Servicios a CPT MT deja el equipo en la Cucumacayán', async ({ page }) => {
+  test('la devolución de Campos y Servicios a CPT MT deja el equipo en Plantel Central', async ({ page }) => {
     const r = await page.evaluate(async () => {
       const m = await import('/js/domain/inventario.js');
       return [m.sedeDespues({ tipo: 'devolucion', de: 'Campos y Servicios', a: 'CPT MT' }), m.sedeDespues({ tipo: 'devolucion', de: 'CPT BT', a: 'CPT MT' }), m.sedeDespues({ tipo: 'prestamo', de: 'CPT MT', a: 'CPT BT' })];
     });
-    expect(r).toEqual(['Subestación Cucumacayán', 'Plantel Central', 'Subestación Cucumacayán']);
+    expect(r).toEqual(['Plantel Central', 'Plantel Central', 'Plantel Central']);
   });
 
-  test('eliminar el préstamo a Campos y Servicios devuelve el equipo a la Cucumacayán', async ({ page }) => {
+  test('eliminar el préstamo a Campos y Servicios devuelve el equipo a Plantel Central', async ({ page }) => {
     await app.ejecutar(() => eliminarMovimiento('e5', 0));
     const [, ruta, datos] = (await app.escrituras()).at(-1);
     expect(ruta).toBe('equipos/e5');
-    expect(datos).toMatchObject({ prestado: false, sede: 'Subestación Cucumacayán' });
+    expect(datos).toMatchObject({ prestado: false, sede: 'Plantel Central' });
   });
 
-  test('memo de equipo dañado: prellenado, tres firmas y trazabilidad', async ({ page }) => {
+  test('memo de equipo dañado: prellenado, dos firmas y trazabilidad', async ({ page }) => {
     await page.evaluate(() => {
       window.__docs = [];
       const crear = URL.createObjectURL.bind(URL);
@@ -917,15 +929,15 @@ test.describe('Campos y Servicios', () => {
     // Retiro programado (10/09) y fecha del daño (retiro real, 12/09)
     expect(memo).toMatch(/Retiro programado<\/div><div class="dato-val">10\/09\/2026/);
     expect(memo).toMatch(/Fecha del daño<\/div><div class="dato-val">12\/09\/2026/);
-    expect(memo.match(/class="firma-eti"/g)).toHaveLength(3);
-    expect(memo).toContain('<div class="firma-eti">Subestación Cucumacayán</div>');
+    expect(memo.match(/class="firma-eti"/g)).toHaveLength(2); // CPT y Campos y Servicios (sin la Cucumacayán)
+    expect(memo).not.toContain('Cucumacayán');
     expect(memo).toContain('<div class="firma-eti">Campos y Servicios</div>');
 
     const escrituras = await app.escrituras();
     const inst = escrituras.find(([, ruta]) => ruta === 'analizadores/r6');
     expect(inst[2].memoDanio).toMatchObject({ caso: 'C-006', condicion: 'fuera', tecnicoCampos: 'Juan Pérez', fechaDanio: '2026-09-12' });
     const eq = escrituras.find(([, ruta]) => ruta === 'equipos/e7');
-    expect(eq[2]).toMatchObject({ sede: 'Subestación Cucumacayán', condicion: 'fuera' });
+    expect(eq[2]).toMatchObject({ sede: 'Plantel Central', condicion: 'fuera' });
     expect(eq[2].historialCondicion.at(-1)).toMatchObject({ condicionAnterior: 'bueno', condicionNueva: 'fuera' });
 
     // Queda guardado y se puede reimprimir
@@ -990,7 +1002,7 @@ test.describe('Editar memos', () => {
   test('memo de envío a revisión: se corrige sin cambiar sede ni condición', async ({ page }) => {
     const docs = await capturarDocs(page);
     await app.ejecutar(() => { switchTab('inventario'); openEqDetalle('e6'); });
-    await page.getByText('Enviar a revisión (Cucumacayán)').click();
+    await page.getByText('Enviar a revisión').click();
     await page.locator('#rev-descripcion').fill('No enciende');
     await page.getByText('Enviar y generar memo').click();
     await app.ejecutar(() => setEqDetalleTab('mantenimiento'));
@@ -1244,13 +1256,13 @@ test('memos firmados en pantalla: préstamo, despacho a Campos y equipo dañado;
   expect(await app.escrituras()).toContainEqual(['remove', 'historialCargas/hc1/firmas/recibe']);
   await page.locator('.modal', { hasText: 'Firmas del memo' }).locator('.modal-cerrar').click();
 
-  // 3. Equipo dañado: tres firmas
+  // 3. Equipo dañado: dos firmas (CPT y Campos y Servicios; sin la Cucumacayán)
   await app.ejecutar(() => { switchTab('instalaciones'); openDetail('r6'); });
-  await expect(page.locator('.btn-firmas')).toHaveText('Firmas 0/3');
+  await expect(page.locator('.btn-firmas')).toHaveText('Firmas 0/2');
   await page.locator('.btn-firmas').click();
-  await page.locator('.firma-memo', { hasText: 'Subestación Cucumacayán' }).getByRole('button', { name: 'Firmar en pantalla' }).click();
+  await page.locator('.firma-memo', { hasText: 'Campos y Servicios' }).getByRole('button', { name: 'Firmar en pantalla' }).click();
   await firmar('');
-  expect((await app.escrituras()).find(([op, ruta]) => ruta === 'analizadores/r6/memoDanio/firmas/cucumacayan')[2]).toMatchObject({ nombre: null });
+  expect((await app.escrituras()).find(([op, ruta]) => ruta === 'analizadores/r6/memoDanio/firmas/campos')[2]).toMatchObject({ nombre: null });
   await page.getByRole('button', { name: 'Ver memo con las firmas' }).click();
   await expect.poll(async () => (await docs()).length).toBe(3);
   expect((await docs())[2].match(/alt="Firma"/g)).toHaveLength(1);
