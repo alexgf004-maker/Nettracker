@@ -215,3 +215,33 @@ export function conteoInforme(fechaRetiro, hoy) {
   const texto = quedan > 1 ? `Quedan ${quedan} días · vence el ${f}` : quedan === 1 ? `Vence mañana (${f})` : quedan === 0 ? `Vence hoy (${f})` : `Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'} (${f})`;
   return { limite, quedan, dia, vencido: quedan < 0, texto };
 }
+
+// ── Despacho de reclamos BT a Campos y Servicios ──
+// En BT el contratista instala: se le despachan dos equipos por reclamo, uno en el usuario (el principal, con el
+// código RE) y otro en el DS (punto adicional "DS" de la misma medición). Aparecen los reclamos de BT abiertos cuya
+// medición actual todavía no tiene ninguna instalación.
+export const PUNTO_DS = 'DS';
+export function reclamosParaDespacho(lista) {
+  return lista.filter(e => e.area === 'CPT BT' && e.resumen.estado !== 'cerrado').map(e => {
+    const m = e.resumen.mediciones[e.resumen.mediciones.length - 1];
+    return m && !m.inst && !m.puntos.length ? { e, m } : null;
+  }).filter(Boolean);
+}
+
+// Filas del despacho (formato de BT) para un reclamo: usuario y DS. fecha: ISO de la instalación prevista.
+export function filasDespachoReclamo(e, m, { fecha, usuario, ds }) {
+  const dmy = iso => iso.split('-').reverse().join('/');
+  const base = {
+    caso: m.codigo, idUsuario: e.nc || '', direccion: e.direccion || '', medidor: e.medidor || '',
+    notas: e.ct || e.corte || '', lat: e.lat != null ? String(e.lat) : '', lng: e.lng != null ? String(e.lng) : '',
+    fechaInst: dmy(fecha), fechaRetiro: dmy(sumarDias(fecha, DIAS_RETIRO_RECLAMO)),
+    accesorios: '', multiplicador: '', corrientes: '', conexion: '',
+  };
+  return [
+    { ...base, serie: usuario, lugar: e.nombre || '' },
+    { ...base, serie: ds, lugar: `${PUNTO_DS} · ${e.nombre || ''}`, reclamo: { id: e.id, n: m.n, punto: PUNTO_DS } },
+  ];
+}
+
+// Medición instalada por el contratista que sigue sin retirar: sus fechas reales salen del TXT
+export const instaladaPorContratista = r => !!r && r.areaInstalacion === 'Campos y Servicios' && !r.retirado;

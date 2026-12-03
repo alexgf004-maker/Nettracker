@@ -137,7 +137,9 @@ export function confirmarCargaMasiva() {
       notas: r.notas, sede: 'Plantel Central',
       areaInstalacion: 'Campos y Servicios',
       areaBeneficiaria: state.cargaAreaOrigen,
-      retirado: false, fechaRegistro: today()
+      retirado: false, fechaRegistro: today(),
+      // Despacho de un reclamo BT: el punto DS queda ligado al expediente (el del usuario se liga por el código RE)
+      ...(r.reclamo ? { reclamo: r.reclamo } : {}),
     };
 
     // Register installation

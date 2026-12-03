@@ -14,7 +14,7 @@ const esc = s => escapeHtml(s ?? '');
 const TG_GRUPO = { listos: 'verde', por_resolver: 'ambar', no_se_miden: 'gris' };
 
 // Equipos que se pueden asignar: no instalados ni fuera de servicio o en mantenimiento
-const equiposLibres = () => state.equipos
+export const equiposLibres = () => state.equipos
   .filter(e => e.serie && !eqEnCampo(e) && !['fuera', 'mantenimiento'].includes(e.condicion || 'bueno'))
   .sort((a, b) => a.serie.localeCompare(b.serie));
 

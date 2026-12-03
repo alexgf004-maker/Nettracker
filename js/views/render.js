@@ -19,7 +19,7 @@ import { nuevoGraficar } from '../actions/analisis-reclamo.js';
 import { renderAnalisisModal, renderProcesando, renderRecorteModal, renderResultadoModal } from './resultados.js';
 import { renderFT, renderFTModal } from './ft.js';
 import { renderCampanas, renderRequerimientos } from './trabajo.js';
-import { renderNuevoReclamo, renderPuntoReclamo, renderReclamos } from './expedientes.js';
+import { renderDespachoReclamos, renderNuevoReclamo, renderPuntoReclamo, renderReclamos } from './expedientes.js';
 import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
@@ -103,6 +103,7 @@ export function render() {
   if (state.showConfigCartas) html += renderConfigCartas();
   if (state.nuevoReclamo) html += renderNuevoReclamo();
   if (state.puntoReclamo) html += renderPuntoReclamo();
+  if (state.despachoReclamos) html += renderDespachoReclamos();
   if (state.analisisReclamo) html += renderAnalisisReclamo();
   if (state.graficas) html += renderGraficasModal(); // encima de los demás (se abre desde Resultados o Seguimiento FT)
   if (state.procesando) html += renderProcesando(); // análisis de TXT en curso

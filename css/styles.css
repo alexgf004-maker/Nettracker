@@ -1972,3 +1972,11 @@ button.dib-est-item { cursor: pointer; } button.dib-est-item:hover { color: var(
 td.mono > .b-chico { margin-top: 4px; }
 .codigos-sistema ul { margin: 6px 0; padding-left: 16px; }
 .codigos-sistema li { margin: 3px 0; }
+
+/* Despacho de reclamos BT a Campos y Servicios */
+.desp-rec { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.desp-rec.sel { border-color: var(--primary); background: var(--primary-bg, rgba(14, 116, 144, .05)); }
+.desp-rec-head { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.desp-rec-head input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary); flex: none; }
+.desp-rec-head small { display: block; color: var(--text3); font-size: 12px; margin-top: 2px; }
+.desp-rec-campos { margin-top: 10px; }

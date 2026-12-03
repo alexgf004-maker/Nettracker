@@ -3252,6 +3252,57 @@ test.describe('Análisis de reclamos', () => {
     await expect(modal.locator('.tile', { hasText: 'FebNoPer' })).toContainText('6.94 %');
   });
 
+  test('despacho de reclamos BT a Campos y Servicios: usuario y DS, y el TXT los retira', async ({ page }) => {
+    const datos = { ...fixture, reclamos: { ...fixture.reclamos,
+      'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', corte: 'DS200002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', direccion: 'COLONIA BT 2, ZARAGOZA', medidor: 'MED-2', area: 'CPT BT', recibido: '2026-09-20', lat: 13.6, lng: -89.2 } } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.getByRole('button', { name: 'Despachar a Campos y Servicios' }).click();
+    const modal = page.locator('.modal');
+    // Solo los de BT sin instalar (el de MT no aparece)
+    await expect(modal.locator('.desp-rec')).toHaveCount(1);
+    await modal.locator('.desp-rec input[type=checkbox]').check();
+    await expect(modal).toContainText('Retiro 01/10/2026');
+    await modal.locator('.desp-rec select').nth(0).selectOption({ index: 1 });
+    await modal.locator('.desp-rec select').nth(1).selectOption({ index: 1 });
+    await modal.getByRole('button', { name: /Revisar despacho \(1 reclamo · 2 equipos\)/ }).click();
+    await expect(page.locator('.toast')).toContainText('está elegido dos veces');
+    await modal.locator('.desp-rec select').nth(1).selectOption({ index: 2 });
+    await modal.getByRole('button', { name: /Revisar despacho/ }).click();
+    // Vista previa de Despachos
+    await expect(app$(page)).toContainText('RE192026777');
+    await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
+    const inst = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]);
+    expect(inst).toHaveLength(2);
+    expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-23', fechaRetiro: '2026-10-01', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
+    expect(inst[0].reclamo).toBeUndefined();
+    expect(inst[1]).toMatchObject({ caso: 'RE192026777', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
+    await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove())); // memo
+    // En el expediente: el usuario como principal y el DS como punto, los dos con Campos y Servicios
+    await nav(page, 'Reclamos');
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
+    const med = page.locator('.exp-medicion');
+    await expect(med.locator('.tg.azul', { hasText: 'Campos y Servicios' })).toHaveCount(2);
+    await expect(med.locator('.exp-punto')).toContainText('DS');
+    await expect(med.getByRole('button', { name: 'Analizar TXT (parcial)' })).toHaveCount(0);
+    // El TXT del usuario propone las fechas reales y al guardar queda retirada
+    await med.getByRole('button', { name: 'Analizar TXT del usuario' }).click();
+    await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026777.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
+    await expect(page.locator('#ar-fecha-inst')).toHaveValue('2026-09-01');
+    await expect(page.locator('#ar-fecha-retiro')).toHaveValue('2026-09-01');
+    await page.locator('#ar-fecha-retiro').fill('2026-09-02');
+    await page.locator('#ar-fecha-retiro').dispatchEvent('change');
+    await page.getByRole('button', { name: 'Guardar y marcar retirada' }).click();
+    await expect(page.locator('.toast')).toContainText('medición retirada');
+    const esc = await app.escrituras();
+    const ret = esc.find(([, ruta, v]) => ruta.startsWith('analizadores/') && v.analisisReclamo)[2];
+    expect(ret).toMatchObject({ fechaInstalacion: '2026-09-01', retirado: true, fechaRetiroReal: '2026-09-02', descargaConfirmada: true });
+    const eqUpd = esc.filter(([op, ruta]) => op === 'update' && ruta.startsWith('equipos/')).at(-1)[2];
+    expect(eqUpd).toMatchObject({ sede: 'Plantel Central', prestado: false });
+  });
+
   test('Graficar: proyección opcional con cambio de TAP (placas por red, curva punteada, resumen y todas las posiciones)', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);

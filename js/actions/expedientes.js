@@ -6,7 +6,8 @@ import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { userArea } from '../config.js';
 import { emptyForm } from '../utils.js';
-import { CAMPOS_RECLAMO, claveExpediente, DIAS_RETIRO_RECLAMO, leerCorreoReclamo, partesCodigoRE } from '../domain/expedientes.js';
+import { CAMPOS_RECLAMO, claveExpediente, DIAS_RETIRO_RECLAMO, filasDespachoReclamo, leerCorreoReclamo, listaExpedientes, partesCodigoRE, reclamosParaDespacho } from '../domain/expedientes.js';
+import { validarFilaCarga } from './carga.js';
 import { coordenadaValida } from '../domain/listados.js';
 import { hoyLocal, normalizarCodigo, sumarDias } from '../domain/trabajo.js';
 import { buscarCoordenadas } from './campanas.js';
@@ -132,4 +133,36 @@ export function vincularPuntoReclamo(instId) {
 export function desvincularPuntoReclamo(instId) {
   if (!confirm('¿Quitar este punto del reclamo? La instalación y su análisis no se borran.')) return;
   update(ref(db, 'analizadores/' + instId), { reclamo: null }).then(() => showToast('Punto quitado del reclamo'));
+}
+
+// ── Despacho de reclamos BT a Campos y Servicios ──
+// Se eligen los reclamos, la fecha de instalación prevista y los dos equipos (usuario y DS); se arma el despacho
+// y se va a la vista previa de Despachos, como el envío de una Fecha de campaña.
+export function abrirDespachoReclamos() { state.despachoReclamos = { sel: {} }; render(); }
+export function cerrarDespachoReclamos() { state.despachoReclamos = null; render(); }
+export function marcarDespachoReclamo(id) {
+  const d = state.despachoReclamos; if (!d) return;
+  if (d.sel[id]) delete d.sel[id]; else d.sel[id] = { fecha: hoyLocal(), usuario: '', ds: '' };
+  render();
+}
+export function setDespachoReclamo(id, campo, valor) {
+  const s = state.despachoReclamos?.sel[id]; if (!s) return;
+  s[campo] = valor; render();
+}
+export function enviarReclamosADespachos() {
+  const d = state.despachoReclamos; if (!d) return;
+  const lista = reclamosParaDespacho(listaExpedientes(state.reclamos, state.records, hoyLocal()));
+  const elegidos = lista.filter(x => d.sel[x.e.id]);
+  if (!elegidos.length) return showToast('Elige al menos un reclamo');
+  const falta = elegidos.find(x => { const s = d.sel[x.e.id]; return !s.fecha || !s.usuario || !s.ds; });
+  if (falta) return showToast(`Falta la fecha o un equipo en ${falta.m.codigo}`);
+  const series = elegidos.flatMap(x => [d.sel[x.e.id].usuario, d.sel[x.e.id].ds]);
+  const repetido = series.find((s, i) => series.indexOf(s) !== i);
+  if (repetido) return showToast(`El equipo ${repetido} está elegido dos veces`);
+  state.cargaData = elegidos.flatMap(x => filasDespachoReclamo(x.e, x.m, d.sel[x.e.id])).map(validarFilaCarga);
+  state.cargaAreaOrigen = 'CPT BT';
+  state.despachoReclamos = null;
+  state.cargaView = 'preview'; state.cargaSubView = 'subir';
+  state.tab = 'carga'; state.expedienteId = null;
+  render();
 }
