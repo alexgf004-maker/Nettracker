@@ -1122,7 +1122,7 @@ test('planilla de instalación y retiro: reclamos y remediciones FT, con horas y
   let html = (await docs())[0];
   expect(html.match(/class="copia"/g)).toHaveLength(2); // las dos copias del formato (la de arriba y la de DS)
   // Mismo formato que la hoja del Excel: A4 horizontal, textos del formato y pie
-  for (const t of ['size: letter landscape', 'CAMPAÑA DE CONTROL DEL PRODUCTO TECNICO', 'NumeroSIGET', 'Número  SIGET', '>DS<', 'Analizador de redes</td><td class="v bt bb">SN-202<',
+  for (const t of ['size: letter landscape', 'CAMPAÑA DE CONTROL DEL PRODUCTO TECNICO', 'Número DGEHM', '>DS<', 'Analizador de redes</td><td class="v bt bb">SN-202<',
     'RE192026456', 'CT10001', '900100', 'USUARIO DE PRUEBA', 'CALLE PRUEBA 1, SANTA TECLA', 'MED-1', '13200 V', 'Septiembre 2026',
     '01/09/2026 08:15', '16/09/2026 14:30', 'Medidor en poste']) expect(html).toContain(t);
   expect(html).not.toContain('Formato_A2_Reemplazo');
@@ -3264,21 +3264,38 @@ test.describe('Análisis de reclamos', () => {
     // Solo los de BT sin instalar (el de MT no aparece)
     await expect(modal.locator('.desp-rec')).toHaveCount(1);
     await modal.locator('.desp-rec input[type=checkbox]').check();
-    await expect(modal).toContainText('Retiro 01/10/2026');
-    await modal.locator('.desp-rec select').nth(0).selectOption({ index: 1 });
-    await modal.locator('.desp-rec select').nth(1).selectOption({ index: 1 });
+    // Pregunta cuándo se instala y se retira (al poner la instalación propone el 8.º día)
     await modal.getByRole('button', { name: /Revisar despacho \(1 reclamo · 2 equipos\)/ }).click();
+    await expect(page.locator('.toast')).toContainText('Escribe cuándo se instala y se retira RE192026777');
+    const fechas = modal.locator('.desp-rec input[type=date]');
+    await fechas.nth(0).fill('2026-09-24');
+    await fechas.nth(0).dispatchEvent('change');
+    await expect(fechas.nth(1)).toHaveValue('2026-10-02');
+    await fechas.nth(1).fill('2026-10-03');
+    await fechas.nth(1).dispatchEvent('change');
+    // Buscador de equipos: por serie (sin importar mayúsculas) o por viñeta
+    const buscar = modal.locator('.desp-rec input[list=desp-equipos]');
+    const libres = await page.locator('#desp-equipos option').evaluateAll(os => os.map(o => o.value));
+    expect(libres.length).toBeGreaterThan(1);
+    await buscar.nth(0).fill(libres[0].toLowerCase());
+    await buscar.nth(0).dispatchEvent('change');
+    await expect(buscar.nth(0)).toHaveValue(libres[0]);
+    await buscar.nth(1).fill(libres[0]);
+    await buscar.nth(1).dispatchEvent('change');
+    await modal.getByRole('button', { name: /Revisar despacho/ }).click();
     await expect(page.locator('.toast')).toContainText('está elegido dos veces');
-    await modal.locator('.desp-rec select').nth(1).selectOption({ index: 2 });
+    await buscar.nth(1).fill(libres[1]);
+    await buscar.nth(1).dispatchEvent('change');
     await modal.getByRole('button', { name: /Revisar despacho/ }).click();
     // Vista previa de Despachos
     await expect(app$(page)).toContainText('RE192026777');
     await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
     const inst = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]);
     expect(inst).toHaveLength(2);
-    expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-23', fechaRetiro: '2026-10-01', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
+    expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-24', fechaRetiro: '2026-10-03', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
     expect(inst[0].reclamo).toBeUndefined();
-    expect(inst[1]).toMatchObject({ caso: 'RE192026777', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
+    expect((await app.escrituras()).find(([op, r]) => op === 'push' && r === 'historialCargas')[2].memo).toContain('N° DGEHM');
+    expect(inst[1]).toMatchObject({ caso: 'DS200002', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
     await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove())); // memo
     // En el expediente: el usuario como principal y el DS como punto, los dos con Campos y Servicios
     await nav(page, 'Reclamos');
@@ -3287,6 +3304,26 @@ test.describe('Análisis de reclamos', () => {
     await expect(med.locator('.tg.azul', { hasText: 'Campos y Servicios' })).toHaveCount(2);
     await expect(med.locator('.exp-punto')).toContainText('DS');
     await expect(med.getByRole('button', { name: 'Analizar TXT (parcial)' })).toHaveCount(0);
+    // Una sola planilla con los dos: arriba el usuario (CT) y en el recuadro DS el equipo del DS (corte del reclamo)
+    await page.evaluate(() => { window.__docs = []; const o = URL.createObjectURL; URL.createObjectURL = b => { b.text?.().then(t => window.__docs.push(t)); return o(b); }; });
+    await med.locator('.exp-punto').getByRole('button', { name: 'Ver', exact: true }).click();
+    await page.getByRole('button', { name: /Planilla de instalación/ }).click();
+    await expect.poll(() => page.evaluate(() => window.__docs.length)).toBe(1);
+    const planilla = await page.evaluate(() => window.__docs[0]);
+    const copias = planilla.split('class="copia"');
+    expect(copias).toHaveLength(3);
+    expect(copias[1]).toContain(inst[0].serie);
+    expect(copias[1].split('CT20002')).toHaveLength(2); // el CT va arriba y ya no se repite en Observación
+    expect(copias[2]).not.toContain('CT20002');
+    expect(copias[2]).toContain(inst[1].serie);
+    // En el recuadro DS: el número es el código del DS y en Centro MT/BT ó Corte va el código DGEHM del reclamo
+    expect(copias[2]).toMatch(/Número DGEHM<\/td><td[^>]*>DS200002</);
+    expect(copias[2]).toMatch(/Corte<\/td><td[^>]*>RE192026777</);
+    expect(planilla).not.toContain('SIGET');
+    expect(copias[2]).toContain('USUARIO BT DE PRUEBA');
+    expect(copias[2]).not.toContain('DS · ');
+    await nav(page, 'Reclamos');
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
     // El TXT del usuario propone las fechas reales y al guardar queda retirada
     await med.getByRole('button', { name: 'Analizar TXT del usuario' }).click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026777.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);

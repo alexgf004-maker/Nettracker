@@ -1,7 +1,7 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // Lista como tarjetas (igual que campañas) y el expediente con pestañas Datos / Mediciones / Seguimiento.
 import { userArea } from '../config.js';
-import { CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, reclamosParaDespacho } from '../domain/expedientes.js';
+import { CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, reclamosParaDespacho } from '../domain/expedientes.js';
 import { equiposLibres } from './fechas.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { inspeccionVacia } from '../domain/inspeccion.js';
@@ -246,10 +246,12 @@ export function renderDespachoReclamos() {
   const hoy = hoyLocal();
   const lista = reclamosParaDespacho(listaExpedientes(state.reclamos, state.records, hoy));
   const libres = equiposLibres();
-  const opciones = actual => '<option value="">Elegir equipo…</option>' + libres.map(q => `<option value="${esc(q.serie)}" ${q.serie === actual ? 'selected' : ''}>${esc(q.serie)}${q.vineta ? ' · ' + esc(q.vineta) : ''}</option>`).join('');
+  // Buscador: se escribe parte de la serie o la viñeta y sugiere los equipos disponibles
+  const sugerencias = `<datalist id="desp-equipos">${libres.map(q => `<option value="${esc(q.serie)}">${esc([q.vineta, q.modelo].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>`;
+  const buscador = (id, campo, actual) => `<input type="search" list="desp-equipos" autocomplete="off" placeholder="Buscar serie o viñeta…" value="${esc(actual)}" onchange="setDespachoReclamo('${id}', '${campo}', this.value)">`;
   const n = Object.keys(d.sel).filter(id => lista.some(x => x.e.id === id)).length;
   let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha">';
-  html += `<div class="modal-head"><div><div class="modal-titulo">Despacho de reclamos BT a Campos y Servicios</div><div class="page-sub">Cada reclamo lleva dos equipos: usuario (código RE, el principal) y DS. El retiro se programa al ${DIAS_RETIRO_RECLAMO}.º día.</div></div><button class="modal-cerrar" onclick="cerrarDespachoReclamos()" title="Cerrar">✕</button></div>`;
+  html += `<div class="modal-head"><div><div class="modal-titulo">Despacho de reclamos BT a Campos y Servicios</div><div class="page-sub">Cada reclamo lleva dos equipos: usuario (código RE, el principal) y DS. Al poner la instalación se propone el retiro al ${DIAS_RETIRO_RECLAMO}.º día.</div></div><button class="modal-cerrar" onclick="cerrarDespachoReclamos()" title="Cerrar">✕</button></div>`;
   if (!lista.length) return html + '<div class="page-sub">No hay reclamos de BT sin instalar.</div></div></div>';
   html += lista.map(({ e, m }) => {
     const s = d.sel[e.id];
@@ -257,13 +259,15 @@ export function renderDespachoReclamos() {
       <span><b class="mono">${esc(m.codigo)}</b><small>${esc([e.nombre, e.direccion, e.ct || e.corte].filter(Boolean).join(' · '))}</small></span></label>`;
     if (s) {
       t += `<div class="form-analisis desp-rec-campos">
-        <div class="field"><label>Instalación prevista</label><input type="date" value="${esc(s.fecha)}" onchange="setDespachoReclamo('${e.id}', 'fecha', this.value)"><small class="page-sub">${s.fecha ? 'Retiro ' + fmtDate(sumarDias(s.fecha, DIAS_RETIRO_RECLAMO)) : ''}</small></div>
-        <div class="field"><label>Equipo usuario</label><select onchange="setDespachoReclamo('${e.id}', 'usuario', this.value)">${opciones(s.usuario)}</select></div>
-        <div class="field"><label>Equipo DS</label><select onchange="setDespachoReclamo('${e.id}', 'ds', this.value)">${opciones(s.ds)}</select></div></div>`;
+        <div class="field"><label>¿Cuándo se instala?</label><input type="date" value="${esc(s.fecha)}" onchange="setDespachoReclamo('${e.id}', 'fecha', this.value)"></div>
+        <div class="field"><label>¿Cuándo se retira?</label><input type="date" value="${esc(s.retiro)}" min="${esc(s.fecha)}" onchange="setDespachoReclamo('${e.id}', 'retiro', this.value)">${s.fecha && s.retiro === sumarDias(s.fecha, DIAS_RETIRO_RECLAMO) ? `<small class="page-sub">${DIAS_RETIRO_RECLAMO}.º día</small>` : ''}</div>
+        <div class="field"><label>Equipo usuario</label>${buscador(e.id, 'usuario', s.usuario)}</div>
+        <div class="field"><label>Equipo DS${codigoDS(e) ? ` · <span class="mono">${esc(codigoDS(e))}</span>` : ''}</label>${buscador(e.id, 'ds', s.ds)}</div></div>`;
+      if (!codigoDS(e)) t += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El reclamo no tiene el código del DS ("Centro MT/BT o corte" en Datos): el equipo del DS irá con el código RE.</div>';
     }
     return t + '</div>';
   }).join('');
-  html += `<button class="btn btn-primary" onclick="enviarReclamosADespachos()" ${n ? '' : 'disabled'}>Revisar despacho${n ? ` (${n} ${n === 1 ? 'reclamo' : 'reclamos'} · ${n * 2} equipos)` : ''}</button>
+  html += sugerencias + `<button class="btn btn-primary" onclick="enviarReclamosADespachos()" ${n ? '' : 'disabled'}>Revisar despacho${n ? ` (${n} ${n === 1 ? 'reclamo' : 'reclamos'} · ${n * 2} equipos)` : ''}</button>
     <button class="btn btn-secondary" onclick="cerrarDespachoReclamos()">Cancelar</button>`;
   return html + '</div></div>';
 }

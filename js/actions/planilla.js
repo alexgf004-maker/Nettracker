@@ -4,7 +4,7 @@
 import { state } from '../state.js';
 import { abrirDoc, showToast } from '../ui.js';
 import { configCartas } from './documentos.js';
-import { claveExpediente, todosFT } from '../domain/expedientes.js';
+import { claveExpediente, parUsuarioDS, todosFT } from '../domain/expedientes.js';
 import { ftDeRemedicion } from '../domain/ft.js';
 import { CAMPOS_PLANILLA, datosPlanilla, htmlPlanillas, tipoPlanilla } from '../domain/planilla.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -59,6 +59,16 @@ export function setPlanillaCampo(k, v) {
 export function abrirPlanilla(id) {
   const rec = state.records.find(r => r.id === id);
   if (!planillaDisponible(rec)) return showToast('Esta instalación no tiene planilla');
-  const d = datosPlanilla(rec, buscarDatosCaso(rec.caso, rec) || {});
+  // Reclamo BT con DS: una sola planilla, arriba el usuario y en el recuadro DS el equipo del DS: su número es el
+  // código del DS y en "Centro MT/BT ó Corte" va el código DGEHM del reclamo (pedido del equipo)
+  const par = parUsuarioDS(rec, state.records);
+  const arriba = par?.usuario || rec;
+  const d = datosPlanilla(arriba, buscarDatosCaso(arriba.caso, arriba) || {});
+  if (par) {
+    const e = state.reclamos?.[par.ds.reclamo.id] || {};
+    d.ds = datosPlanilla(par.ds, { ...(buscarDatosCaso(par.ds.caso, par.ds) || {}), centro: arriba.caso || '' });
+    d.ds.nombre = e.nombre || d.nombre; // sin el "DS · " del despacho
+    for (const x of [d, d.ds]) if (x.observacion && x.observacion === e.ct) x.observacion = ''; // el CT ya va arriba
+  }
   abrirDoc(htmlPlanillas([d], { titulo: `Planilla de instalación y retiro · ${d.codigo}`, logo: configCartas().logo }), `Planilla_${d.codigo || 'instalacion'}.html`);
 }

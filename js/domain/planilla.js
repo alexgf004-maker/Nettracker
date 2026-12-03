@@ -1,8 +1,8 @@
 // Planilla de instalación y retiro (formato "PLANILLAS_IR" del equipo) de cualquier instalación que la lleve:
 // se llena con los datos de la app y se abre como página para imprimir o guardar como PDF. Es copia exacta de la
 // hoja del Excel (medidas, bordes, letras y logo; en carta horizontal y sin el pie del Excel; lo llenado en negrita), con sus dos copias: se llena la de arriba y la de DS va
-// en blanco. Confirmado:
-// - Número SIGET = código del caso; ID Usuario = NC; nombre, dirección, centro MT/BT o corte y medidor del
+// en blanco (en un reclamo BT con punto DS, lleva el equipo del DS). Confirmado:
+// - Número DGEHM (antes decía Número SIGET; pedido del equipo) = código del caso; ID Usuario = NC; nombre, dirección, centro MT/BT o corte y medidor del
 //   expediente del reclamo o del caso de campaña (o FT que se remide), o escritos al instalar si no está en la base.
 // - Tipo de instalación: M monofásico, M2 bifásico, T trifásico. Tensión de servicio: la que se anota al instalar.
 // - Energía inicial y final: una lectura o punta + resto + valle, multiplicada por la "X" del medidor.
@@ -51,7 +51,8 @@ export function datosPlanilla(rec, fuente = {}) {
     energiaInicial: energiaPlanilla(rec.energiaInstalacion, rec.xMedidor), energiaFinal: energiaPlanilla(rec.energiaRetiro, rec.xMedidor),
     colocacion: [rec.fechaInstalacion ? rec.fechaInstalacion.split('-').reverse().join('/') : '', rec.horaInstalacion || ''].filter(Boolean).join(' '),
     retiro: [rec.fechaRetiroReal ? rec.fechaRetiroReal.split('-').reverse().join('/') : '', rec.horaRetiro || ''].filter(Boolean).join(' '),
-    observacion: rec.notas || '', analizador: rec.serie || '',
+    // Sin repetir el CT o corte que ya va arriba (el despacho de BT guarda el transformador en las notas)
+    observacion: rec.notas && rec.notas !== dato('centro') ? rec.notas : '', analizador: rec.serie || '',
   };
 }
 
@@ -102,7 +103,7 @@ function bloque(d, f, ds) {
   const caja = marcada => td(marcada ? 'X' : '', 1, 'bt bb bl br x');
   const letra = t => td(t, 1, 'et c bt bb bl br');
   return `<tbody class="copia">
-    ${tr(f, td(ds ? 'Número  SIGET' : 'NumeroSIGET', 1, 'et bl bt bb') + td(esc(d.codigo), 1, 'v calibri caja') + td('', 7, 'bt bb')
+    ${tr(f, td('Número DGEHM', 1, 'et bl bt bb') + td(esc(d.codigo), 1, 'v calibri caja') + td('', 7, 'bt bb')
       + td('Centro MT/BT ó Corte', 2, 'et c bt bb') + td(esc(d.centro), 4, 'v bt bb br'))}
     ${tr(f + 1, td('ID Usuario', 1, 'et bl bt bb') + td(esc(d.nc), 1, 'v calibri caja') + td('', 5, 'bt bb')
       + td('Nombre del Usuario', 3, 'et bt bb') + td(esc(d.nombre), 5, 'v bt bb br'))}
@@ -140,12 +141,13 @@ function hoja(d, o) {
       </tbody>
       ${bloque(d, 7, false)}
       <tbody>${tr(17)}${tr(18, td('DS', 1, 'ds'))}</tbody>
-      ${bloque({ energiaInicial: null, energiaFinal: null }, 19, true)}
+      ${bloque(d.ds || { energiaInicial: null, energiaFinal: null }, 19, true)}
     </table></div>
   </section>`;
 }
 
-// Una página por instalación, con las dos copias del formato: solo se llena la de arriba; la de DS va en blanco (confirmado)
+// Una página por instalación, con las dos copias del formato: se llena la de arriba; la de DS va en blanco (confirmado),
+// salvo en los reclamos BT con punto DS, donde lleva el equipo del DS (d.ds, pedido del equipo)
 export function htmlPlanillas(lista, o = {}) {
   const op = { distribuidora: 'DELSUR', ...o };
   const paginas = lista.map(d => hoja(d, op)).join('');
