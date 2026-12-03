@@ -103,7 +103,7 @@ export function buildMemoCargaMasiva(filas) {
     `<p class="intro">Mediante la presente se notifica la asignación de <b>${filas.length} analizadores de red ECAMEC</b> a <b>Campos y Servicios</b>, los cuales serán usados para las siguientes mediciones.${mismosAccesorios && accesorios[0] ? `<br><span class="intro-acc">Accesorios de cada equipo: <b>${accesorios[0]}</b></span>` : ''}</p>`
     + seccion('Equipos asignados', `<div class="tabla-wrap"><table class="tabla">
       <thead><tr>
-        <th>#</th><th>N° SIGET</th><th>Equipo</th><th>Viñeta</th><th>ID usuario</th><th>Nombre del usuario</th><th>Dirección</th>
+        <th>#</th><th>N° DGEHM</th><th>Equipo</th><th>Viñeta</th><th>ID usuario</th><th>Nombre del usuario</th><th>Dirección</th>
         ${esMT ? '<th>Multiplicador</th><th>Corrientes</th><th>Conexión</th>' : '<th>Transformador</th><th>Medidor</th>'}
         <th class="c">F. instalación</th>${esMT ? '' : '<th class="c">F. retiro</th>'}${mismosAccesorios ? '' : '<th>Accesorios</th>'}
       </tr></thead>

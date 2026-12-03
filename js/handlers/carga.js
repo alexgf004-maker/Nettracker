@@ -120,7 +120,7 @@ function cargarSeriesDespacho(id, c) {
         const parser = new DOMParser();
         const doc = parser.parseFromString(snap.val(), 'text/html');
         const rows = doc.querySelectorAll('tbody tr');
-        // La serie va en la columna "Equipo" (memo actual: #, N° SIGET, Equipo…) o "Serie"; en los memos viejos, la segunda
+        // La serie va en la columna "Equipo" (memo actual: #, N° DGEHM, Equipo…) o "Serie"; en los memos viejos, la segunda
         const ths = [...doc.querySelectorAll('thead th')].map(th => th.textContent.trim().toUpperCase());
         const k = ths.findIndex(t => t === 'EQUIPO' || t === 'SERIE');
         const series = [];

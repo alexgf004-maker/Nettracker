@@ -51,7 +51,8 @@ export function datosPlanilla(rec, fuente = {}) {
     energiaInicial: energiaPlanilla(rec.energiaInstalacion, rec.xMedidor), energiaFinal: energiaPlanilla(rec.energiaRetiro, rec.xMedidor),
     colocacion: [rec.fechaInstalacion ? rec.fechaInstalacion.split('-').reverse().join('/') : '', rec.horaInstalacion || ''].filter(Boolean).join(' '),
     retiro: [rec.fechaRetiroReal ? rec.fechaRetiroReal.split('-').reverse().join('/') : '', rec.horaRetiro || ''].filter(Boolean).join(' '),
-    observacion: rec.notas || '', analizador: rec.serie || '',
+    // Sin repetir el CT o corte que ya va arriba (el despacho de BT guarda el transformador en las notas)
+    observacion: rec.notas && rec.notas !== dato('centro') ? rec.notas : '', analizador: rec.serie || '',
   };
 }
 

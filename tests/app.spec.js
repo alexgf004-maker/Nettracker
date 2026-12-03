@@ -3294,6 +3294,7 @@ test.describe('Análisis de reclamos', () => {
     expect(inst).toHaveLength(2);
     expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-24', fechaRetiro: '2026-10-03', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
     expect(inst[0].reclamo).toBeUndefined();
+    expect((await app.escrituras()).find(([op, r]) => op === 'push' && r === 'historialCargas')[2].memo).toContain('N° DGEHM');
     expect(inst[1]).toMatchObject({ caso: 'DS200002', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
     await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove())); // memo
     // En el expediente: el usuario como principal y el DS como punto, los dos con Campos y Servicios
@@ -3312,7 +3313,8 @@ test.describe('Análisis de reclamos', () => {
     const copias = planilla.split('class="copia"');
     expect(copias).toHaveLength(3);
     expect(copias[1]).toContain(inst[0].serie);
-    expect(copias[1]).toContain('CT20002');
+    expect(copias[1].split('CT20002')).toHaveLength(2); // el CT va arriba y ya no se repite en Observación
+    expect(copias[2]).not.toContain('CT20002');
     expect(copias[2]).toContain(inst[1].serie);
     // En el recuadro DS: el número es el código del DS y en Centro MT/BT ó Corte va el código DGEHM del reclamo
     expect(copias[2]).toMatch(/Número DGEHM<\/td><td[^>]*>DS200002</);

@@ -68,6 +68,7 @@ export function abrirPlanilla(id) {
     const e = state.reclamos?.[par.ds.reclamo.id] || {};
     d.ds = datosPlanilla(par.ds, { ...(buscarDatosCaso(par.ds.caso, par.ds) || {}), centro: arriba.caso || '' });
     d.ds.nombre = e.nombre || d.nombre; // sin el "DS · " del despacho
+    for (const x of [d, d.ds]) if (x.observacion && x.observacion === e.ct) x.observacion = ''; // el CT ya va arriba
   }
   abrirDoc(htmlPlanillas([d], { titulo: `Planilla de instalación y retiro · ${d.codigo}`, logo: configCartas().logo }), `Planilla_${d.codigo || 'instalacion'}.html`);
 }
