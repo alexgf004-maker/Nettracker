@@ -3304,6 +3304,31 @@ test.describe('Análisis de reclamos', () => {
     expect((await app.escrituras()).find(([op, r]) => op === 'push' && r === 'historialCargas')[2].memo).toContain('N° DGEHM');
     expect(inst[1]).toMatchObject({ caso: 'DS200002', lugar: 'DS · USUARIO BT DE PRUEBA', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' } });
     await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove())); // memo
+    // Deshacer el despacho (administrador): borra las instalaciones, quita el préstamo y el reclamo vuelve a la lista
+    const antes = (await app.escrituras()).length;
+    await page.getByRole('button', { name: /Deshacer despacho/ }).first().click();
+    await expect(page.locator('.toast')).toContainText('Despacho deshecho: 2 instalaciones borradas');
+    const hechas = (await app.escrituras()).slice(antes);
+    expect(hechas.filter(([op, r]) => op === 'remove' && r.startsWith('analizadores/'))).toHaveLength(2);
+    const equiposUpd = hechas.filter(([op, r]) => op === 'update' && r.startsWith('equipos/')).map(e => e[2]);
+    expect(equiposUpd).toHaveLength(2);
+    for (const u of equiposUpd) { expect(u.prestado).toBe(false); expect(u.movimientos.some(m => String(m.nota).includes('RE192026777') || String(m.nota).includes('DS200002'))).toBe(false); }
+    expect(hechas.some(([op, r]) => op === 'remove' && r.startsWith('historialCargas/'))).toBe(true);
+    // Se genera de nuevo
+    await nav(page, 'Reclamos');
+    await page.getByRole('button', { name: 'Despachar a Campos y Servicios' }).click();
+    await modal.locator('.desp-rec input[type=checkbox]').check();
+    await fechas.nth(0).fill('2026-09-24');
+    await fechas.nth(0).dispatchEvent('change');
+    await fechas.nth(1).fill('2026-10-03');
+    await fechas.nth(1).dispatchEvent('change');
+    await buscar.nth(0).fill(libres[0]);
+    await buscar.nth(0).dispatchEvent('change');
+    await buscar.nth(1).fill(libres[1]);
+    await buscar.nth(1).dispatchEvent('change');
+    await modal.getByRole('button', { name: /Revisar despacho/ }).click();
+    await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
+    await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove()));
     // En el expediente: el usuario como principal y el DS como punto, los dos con Campos y Servicios
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
@@ -3341,7 +3366,7 @@ test.describe('Análisis de reclamos', () => {
     await page.getByRole('button', { name: 'Guardar y marcar retirada' }).click();
     await expect(page.locator('.toast')).toContainText('medición retirada');
     const esc = await app.escrituras();
-    const ret = esc.find(([, ruta, v]) => ruta.startsWith('analizadores/') && v.analisisReclamo)[2];
+    const ret = esc.find(([, ruta, v]) => ruta.startsWith('analizadores/') && v?.analisisReclamo)[2];
     expect(ret).toMatchObject({ fechaInstalacion: '2026-09-01', retirado: true, fechaRetiroReal: '2026-09-02', descargaConfirmada: true });
     const eqUpd = esc.filter(([op, ruta]) => op === 'update' && ruta.startsWith('equipos/')).at(-1)[2];
     expect(eqUpd).toMatchObject({ sede: 'Plantel Central', prestado: false });

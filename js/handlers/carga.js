@@ -7,6 +7,7 @@ import { abrirDoc, abrirMemo, showToast } from '../ui.js';
 import { buildMemoAccesorios } from '../pdf/memos.js';
 import { ESTILO_IMPRESION, ponerFirmas } from '../pdf/memo-base.js';
 import { today } from '../utils.js';
+import { quitarPrestamoDespacho } from '../domain/inventario.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { render } from '../views/render.js';
 import { correoDespacho } from '../domain/correo-despacho.js';
@@ -66,6 +67,27 @@ window.eliminarDespacho = id => {
   if (!isAdmin()) return showToast('Solo el administrador puede eliminar');
   if (!confirm('Eliminar este despacho del historial?')) return;
   remove(ref(db, 'historialCargas/' + id)).then(() => showToast('Despacho eliminado'));
+};
+
+// Deshacer un despacho mal hecho (pedido del equipo; solo el administrador): borra sus instalaciones, quita el préstamo
+// de los equipos y lo borra del historial. Solo si ninguna instalación está retirada ni tiene descargas o análisis.
+window.deshacerDespacho = async id => {
+  if (!isAdmin()) return showToast('Solo el administrador puede deshacer un despacho');
+  const c = state.historialCargas.find(x => x.id === id); if (!c) return;
+  if (!c.instalacionIds?.length) return showToast('Este despacho es de antes y no guarda sus instalaciones: elimínalas a mano');
+  const insts = state.records.filter(r => c.instalacionIds.includes(r.id));
+  const conDatos = insts.filter(r => r.retirado || r.analisisReclamo || r.analisisParcial || r.descargas?.length);
+  if (conDatos.length) return showToast(`No se puede deshacer: ${conDatos.map(r => r.caso).join(', ')} ya ${conDatos.length === 1 ? 'tiene' : 'tienen'} retiro, descargas o análisis`);
+  if (!confirm(`¿Deshacer este despacho?\n\nSe borran sus ${insts.length} instalaciones, los equipos dejan de estar prestados a Campos y Servicios y el despacho sale del historial. Después lo puedes generar de nuevo.`)) return;
+  const por = state.sesionUsuario?.nombre || '';
+  for (const r of insts) {
+    await remove(ref(db, 'analizadores/' + r.id));
+    const eq = r.equipoId && state.equipos.find(x => x.id === r.equipoId);
+    const cambios = eq ? quitarPrestamoDespacho(eq, { caso: r.caso, fecha: today(), por }) : {};
+    if (Object.keys(cambios).length) await update(ref(db, 'equipos/' + r.equipoId), { ...cambios, sede: SEDE_PLANTEL });
+  }
+  await remove(ref(db, 'historialCargas/' + id));
+  showToast(`Despacho deshecho: ${insts.length} ${insts.length === 1 ? 'instalación borrada' : 'instalaciones borradas'}`);
 };
 
 window.setCargaSubView = v => { state.cargaSubView = v; if (v !== 'despacho') state.despachoDetalle = null; if (v === 'accesorios') state.accesoriosForm = { de: 'CPT MT', para: 'Campos y Servicios', candados: '', cadenas: '', sellos: '', serieDesde: '', serieHasta: '' }; render(); };
