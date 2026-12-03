@@ -95,3 +95,22 @@ export const coincideBusqueda = (eq, q) => !q || [eq.serie, eq.vineta, eq.modelo
 // Equipos que ya volvieron de campo pero siguen como prestados a Campos y Servicios (de antes de la devolución automática)
 export const pendientesDevolverCampos = (equipos, registros) =>
   equipos.filter(eq => eq.prestado && tenedor(eq) === CAMPOS && !instalacionActiva(eq, registros));
+
+// Deshacer un despacho (pedido del equipo): quita el préstamo a Campos y Servicios que registró el despacho del caso.
+// Si ese préstamo es el último movimiento se borra y el equipo vuelve a como estaba; si después hubo otros
+// movimientos, se registra una devolución. Devuelve los datos a cambiar en el equipo (o {} si no hay préstamo).
+export function quitarPrestamoDespacho(eq, { caso, fecha, por }) {
+  const movs = eq?.movimientos || [];
+  const k = movs.map((m, i) => [m, i]).reverse().find(([m]) => m.tipo === 'prestamo' && m.a === CAMPOS && String(m.nota || '').includes('#' + caso))?.[1];
+  if (k === undefined) return {};
+  if (k === movs.length - 1) {
+    const movimientos = movs.slice(0, -1);
+    const ultimo = movimientos[movimientos.length - 1];
+    const prestado = ultimo?.tipo === 'prestamo';
+    return { movimientos, prestado, prestadoFecha: prestado ? ultimo.fecha || null : null };
+  }
+  if (!eq.prestado || tenedor(eq) !== CAMPOS) return {};
+  const a = eq.area || movs[k].de || 'CPT MT';
+  const { prestado, prestadoFecha, movimientos } = aplicarMovimiento(eq, { tipo: 'devolucion', de: CAMPOS, a, fecha, nota: `Despacho deshecho (caso #${caso})`, registradoPor: por || '', auto: true });
+  return { prestado, prestadoFecha, movimientos };
+}
