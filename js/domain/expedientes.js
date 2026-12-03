@@ -245,3 +245,18 @@ export function filasDespachoReclamo(e, m, { fecha, usuario, ds }) {
 
 // Medición instalada por el contratista que sigue sin retirar: sus fechas reales salen del TXT
 export const instaladaPorContratista = r => !!r && r.areaInstalacion === 'Campos y Servicios' && !r.retirado;
+
+// Reclamo BT con punto DS: la planilla es una sola, arriba el usuario y en el recuadro DS el equipo del DS
+// (pedido del equipo). Desde cualquiera de las dos instalaciones devuelve { usuario, ds }, o null si no es un par.
+export function parUsuarioDS(rec, registros) {
+  if (!rec) return null;
+  const p = partesCodigoRE(rec.caso);
+  if (!p) return null;
+  const codigo = normalizarCodigo(rec.caso);
+  const esDS = rec.reclamo?.punto === PUNTO_DS;
+  const id = rec.reclamo?.id || claveExpediente(codigo);
+  const usuario = esDS ? instalacionesMismoCaso({ codigo }, registros).principal : rec;
+  const ds = esDS ? rec : registros.filter(r => r.reclamo?.punto === PUNTO_DS && r.reclamo.id === id && Number(r.reclamo.n) === p.n)
+    .sort((a, b) => (b.fechaInstalacion || '').localeCompare(a.fechaInstalacion || ''))[0];
+  return usuario && ds ? { usuario, ds } : null;
+}

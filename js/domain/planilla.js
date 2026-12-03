@@ -1,7 +1,7 @@
 // Planilla de instalación y retiro (formato "PLANILLAS_IR" del equipo) de cualquier instalación que la lleve:
 // se llena con los datos de la app y se abre como página para imprimir o guardar como PDF. Es copia exacta de la
 // hoja del Excel (medidas, bordes, letras y logo; en carta horizontal y sin el pie del Excel; lo llenado en negrita), con sus dos copias: se llena la de arriba y la de DS va
-// en blanco. Confirmado:
+// en blanco (en un reclamo BT con punto DS, lleva el equipo del DS). Confirmado:
 // - Número SIGET = código del caso; ID Usuario = NC; nombre, dirección, centro MT/BT o corte y medidor del
 //   expediente del reclamo o del caso de campaña (o FT que se remide), o escritos al instalar si no está en la base.
 // - Tipo de instalación: M monofásico, M2 bifásico, T trifásico. Tensión de servicio: la que se anota al instalar.
@@ -140,12 +140,13 @@ function hoja(d, o) {
       </tbody>
       ${bloque(d, 7, false)}
       <tbody>${tr(17)}${tr(18, td('DS', 1, 'ds'))}</tbody>
-      ${bloque({ energiaInicial: null, energiaFinal: null }, 19, true)}
+      ${bloque(d.ds || { energiaInicial: null, energiaFinal: null }, 19, true)}
     </table></div>
   </section>`;
 }
 
-// Una página por instalación, con las dos copias del formato: solo se llena la de arriba; la de DS va en blanco (confirmado)
+// Una página por instalación, con las dos copias del formato: se llena la de arriba; la de DS va en blanco (confirmado),
+// salvo en los reclamos BT con punto DS, donde lleva el equipo del DS (d.ds, pedido del equipo)
 export function htmlPlanillas(lista, o = {}) {
   const op = { distribuidora: 'DELSUR', ...o };
   const paginas = lista.map(d => hoja(d, op)).join('');

@@ -3287,6 +3287,22 @@ test.describe('Análisis de reclamos', () => {
     await expect(med.locator('.tg.azul', { hasText: 'Campos y Servicios' })).toHaveCount(2);
     await expect(med.locator('.exp-punto')).toContainText('DS');
     await expect(med.getByRole('button', { name: 'Analizar TXT (parcial)' })).toHaveCount(0);
+    // Una sola planilla con los dos: arriba el usuario (CT) y en el recuadro DS el equipo del DS (corte del reclamo)
+    await page.evaluate(() => { window.__docs = []; const o = URL.createObjectURL; URL.createObjectURL = b => { b.text?.().then(t => window.__docs.push(t)); return o(b); }; });
+    await med.locator('.exp-punto').getByRole('button', { name: 'Ver', exact: true }).click();
+    await page.getByRole('button', { name: /Planilla de instalación/ }).click();
+    await expect.poll(() => page.evaluate(() => window.__docs.length)).toBe(1);
+    const planilla = await page.evaluate(() => window.__docs[0]);
+    const copias = planilla.split('class="copia"');
+    expect(copias).toHaveLength(3);
+    expect(copias[1]).toContain(inst[0].serie);
+    expect(copias[1]).toContain('CT20002');
+    expect(copias[2]).toContain(inst[1].serie);
+    expect(copias[2]).toContain('DS200002');
+    expect(copias[2]).toContain('USUARIO BT DE PRUEBA');
+    expect(copias[2]).not.toContain('DS · ');
+    await nav(page, 'Reclamos');
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
     // El TXT del usuario propone las fechas reales y al guardar queda retirada
     await med.getByRole('button', { name: 'Analizar TXT del usuario' }).click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026777.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
