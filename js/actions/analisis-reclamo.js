@@ -10,7 +10,10 @@ import { bajarTexto } from './resultados.js';
 import { campoDeMinutos, minutosDeCampo, recortarTXT, catalogoSeries, factorMultiplicador, fasesConTension, fasesDe, leerTension, MAX_UNIDADES_COMBO, resumenGuardado, sugerirNominal, tipoDeTXT } from '../domain/reclamo.js';
 import { hoyLocal, normalizarCodigo } from '../domain/trabajo.js';
 import { minutosDeFecha } from '../domain/analisis.js';
-import { analisisActivo, calculoReclamo, periodoParcial } from '../views/analisis-reclamo.js';
+import { analisisActivo, calculoReclamo, fechasContratista, periodoParcial } from '../views/analisis-reclamo.js';
+import { instaladaPorContratista } from '../domain/expedientes.js';
+import { devolucionAlRetirar } from '../domain/inventario.js';
+import { SEDE_PLANTEL } from '../config.js';
 import { userArea } from '../config.js';
 import { render } from '../views/render.js';
 
@@ -201,6 +204,11 @@ export function setVistaReclamo(vista) { const a = analisisActivo(); if (a) { a.
 export async function guardarAnalisisReclamo() {
   const a = state.analisisReclamo; if (!a || a.guardando) return;
   if (!a.tension && !a.armonicos) return showToast('Sube al menos un TXT');
+  const r = state.records.find(x => x.id === a.id);
+  // Instalada por Campos y Servicios: al guardar queda retirada con las fechas del TXT
+  const fechas = !a.parcial && instaladaPorContratista(r) ? fechasContratista(a) : null;
+  if (fechas && (!fechas.inst || !fechas.retiro)) return showToast('Escribe las fechas de instalación y retiro');
+  if (fechas && fechas.retiro < fechas.inst) return showToast('El retiro no puede ser antes de la instalación');
   const c = calculoReclamo(a);
   a.guardando = true; render();
   try {
@@ -215,9 +223,15 @@ export async function guardarAnalisisReclamo() {
     };
     // Parcial: hasta cuándo llegan los datos de la descarga
     if (a.parcial) { const p = periodoParcial(c); if (p) Object.assign(guardado, p); }
-    await update(ref(db, 'analizadores/' + a.id), { [a.parcial ? 'analisisParcial' : 'analisisReclamo']: guardado });
+    const usuario = state.sesionUsuario?.nombre || '';
+    const retiro = fechas ? { fechaInstalacion: fechas.inst, retirado: true, fechaRetiroReal: fechas.retiro, retiradoPor: usuario, sinProblema: true, fallas: [], descargaConfirmada: true, descargaPendiente: false, fechasDelTXT: true } : {};
+    await update(ref(db, 'analizadores/' + a.id), { [a.parcial ? 'analisisParcial' : 'analisisReclamo']: guardado, ...retiro });
+    if (fechas && r.equipoId) {
+      const eq = state.equipos.find(x => x.id === r.equipoId);
+      if (eq) await update(ref(db, 'equipos/' + r.equipoId), { sede: SEDE_PLANTEL, ...devolucionAlRetirar(eq, { caso: r.caso, fecha: hoyLocal(), por: usuario }) });
+    }
     a.cambios = false;
-    showToast(a.parcial ? 'Análisis parcial guardado (no decide el FT)' : 'Análisis guardado en el reclamo');
+    showToast(a.parcial ? 'Análisis parcial guardado (no decide el FT)' : fechas ? 'Análisis guardado y medición retirada (el equipo vuelve a Plantel Central)' : 'Análisis guardado en el reclamo');
   } catch (err) {
     showToast('No se pudo guardar: ' + err.message);
   }
@@ -261,5 +275,12 @@ export function agregarComboReclamo() {
 export function quitarComboReclamo(i) {
   const a = analisisActivo(); if (!a) return;
   a.params.combinadas = (a.params.combinadas || []).filter((_, k) => k !== i); a.cambios = true;
+  render();
+}
+
+// Fechas reales de la medición del contratista (las propone el TXT; se pueden cambiar)
+export function setFechaContratista(campo, valor) {
+  const a = state.analisisReclamo; if (!a) return;
+  a.fechasTXT = { ...fechasContratista(a), [campo]: valor };
   render();
 }

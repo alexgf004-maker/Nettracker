@@ -6,7 +6,7 @@ import {
 } from '../domain/reclamo.js';
 import { diagnosticarArmonicos } from '../domain/diagnostico.js';
 import { minutosDeFecha } from '../domain/analisis.js';
-import { claveExpediente } from '../domain/expedientes.js';
+import { claveExpediente, instaladaPorContratista } from '../domain/expedientes.js';
 import { normalizarInspeccion } from '../domain/inspeccion.js';
 import { compararPosiciones, factorTap, PLACAS_TAP, placaDe, POSICIONES, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
 import { state } from '../state.js';
@@ -508,7 +508,23 @@ export function renderAnalisisReclamo() {
     html += `<div class="aviso aviso-amarillo aviso-parcial"><i class="ic ic-alerta"></i><div><b>Análisis parcial${per ? `: datos del ${esc(per.desde)} al ${esc(per.hasta)}` : ''}.</b> ${r.retirado ? 'Se hizo antes del retiro.' : 'El equipo sigue en campo: sube el TXT de la descarga que hiciste.'} Es un resultado preliminar: no decide el FT ni cuenta para los plazos; al retirar, el análisis final lo reemplaza. El borrador sale como informe preliminar.</div></div>`;
   }
   if (a.cargando) return html + '<div class="graf-vacio">Cargando los archivos guardados…</div></div></div>';
-  return html + cuerpoAnalisis(a, { guardar: true }) + '</div></div>';
+  return html + bloqueFechasContratista(a, r) + cuerpoAnalisis(a, { guardar: true }) + '</div></div>';
+}
+
+// Fecha ISO (AAAA-MM-DD) de un registro del TXT
+export const isoDeRegistro = texto => { const m = minutosDeFecha(texto); return m ? new Date(m * 60000).toISOString().slice(0, 10) : ''; };
+// Fechas reales de una medición que instaló el contratista: las del primer y último registro (se pueden cambiar)
+export function fechasContratista(a) {
+  const per = periodoParcial(calculoReclamo(a));
+  return { inst: a.fechasTXT?.inst || (per ? isoDeRegistro(per.desde) : ''), retiro: a.fechasTXT?.retiro || (per ? isoDeRegistro(per.hasta) : '') };
+}
+function bloqueFechasContratista(a, r) {
+  if (a.parcial || !instaladaPorContratista(r)) return '';
+  const f = fechasContratista(a);
+  return `<div class="aviso aviso-azul"><i class="ic ic-info"></i><div><b>Instaló Campos y Servicios.</b> Las fechas reales salen del primer y último registro del TXT; revísalas. Al guardar, la medición queda retirada y el equipo vuelve a Plantel Central.
+    <div class="form-analisis" style="margin-top:8px">
+      <div class="field"><label>Instalación</label><input type="date" id="ar-fecha-inst" value="${esc(f.inst)}" onchange="setFechaContratista('inst', this.value)"></div>
+      <div class="field"><label>Retiro</label><input type="date" id="ar-fecha-retiro" value="${esc(f.retiro)}" onchange="setFechaContratista('retiro', this.value)"></div></div></div></div>`;
 }
 
 // Pestaña Graficar: lo mismo, rápido y sin guardar (para revisar una medición en campo)
@@ -553,7 +569,7 @@ function cuerpoAnalisis(a, { guardar }) {
     html += '<div class="graf-tooltip" id="graf-tooltip" hidden></div>';
     html += vista === 'tension' ? seccionTension(a, c) : seccionArmonicos(a, c);
     html += `<div class="barra-acciones analisis-acciones">
-      ${guardar ? `<button class="b b-p" onclick="guardarAnalisisReclamo()" ${a.guardando ? 'disabled' : ''}><i class="ic ic-check"></i> ${a.guardando ? 'Guardando…' : a.parcial ? 'Guardar parcial en el reclamo' : 'Guardar en el reclamo'}</button>` : ''}
+      ${guardar ? `<button class="b b-p" onclick="guardarAnalisisReclamo()" ${a.guardando ? 'disabled' : ''}><i class="ic ic-check"></i> ${a.guardando ? 'Guardando…' : a.parcial ? 'Guardar parcial en el reclamo' : instaladaPorContratista(state.records.find(x => x.id === a.id)) ? 'Guardar y marcar retirada' : 'Guardar en el reclamo'}</button>` : ''}
       ${c.d ? '<button class="b b-g" onclick="exportarTensionReclamo()"><i class="ic ic-excel"></i> Excel de tensión</button>' : ''}
       ${c.arm?.n ? '<button class="b b-g" onclick="exportarArmonicosReclamo()"><i class="ic ic-excel"></i> Excel de armónicos</button>' : ''}
       ${guardar ? `<button class="b b-g" onclick="exportarBorradorInforme()"><i class="ic ic-archivo"></i> ${a.parcial ? 'Informe preliminar (Word)' : 'Borrador de informe (Word)'}</button>` : ''}</div>`;

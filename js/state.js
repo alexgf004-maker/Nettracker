@@ -61,6 +61,7 @@ export const state = {
   datosListos: false, // ya llegaron todos los datos de la base al entrar (hasta entonces se ve "Cargando…")
   firmasMemo: null, // { tipo: 'equipos' | 'despacho' | 'danio', id } ventana de firmas de un memo
   puntoReclamo: null, // { id, n, nombre } agregar un punto de medición al reclamo
+  despachoReclamos: null, // { sel: { [id]: { fecha, usuario, ds } } } despacho de reclamos BT a Campos y Servicios
   nuevoReclamo: null, // { texto, datos } formulario de Nuevo reclamo
   graficar: null, // pestaña Graficar: análisis rápido de un TXT sin guardar
   levantamientos: {}, // levantamientos/{id}: levantamientos de red en campo

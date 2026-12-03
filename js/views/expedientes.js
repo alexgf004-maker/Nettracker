@@ -1,11 +1,12 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // Lista como tarjetas (igual que campañas) y el expediente con pestañas Datos / Mediciones / Seguimiento.
 import { userArea } from '../config.js';
-import { CAMPOS_RECLAMO, ETAPAS_MEDICION, listaExpedientes, PASOS_RECLAMO } from '../domain/expedientes.js';
+import { CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, reclamosParaDespacho } from '../domain/expedientes.js';
+import { equiposLibres } from './fechas.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { inspeccionVacia } from '../domain/inspeccion.js';
 import { vistaInspeccion } from './inspeccion.js';
-import { hoyLocal, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
+import { hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate } from '../utils.js';
 import { areaHero, heroSeccion } from './componentes.js';
@@ -43,7 +44,7 @@ export function renderReclamos() {
   html += heroSeccion({
     eyebrow: 'Trabajo', titulo: 'Reclamos', sub: 'Un expediente por reclamo, desde el correo de DELSUR hasta el informe (8 días después del retiro).',
     kpis: [{ v: abiertos.length, l: 'Abiertos' }, { v: informe, l: 'Informe pendiente' }, { v: ft, l: 'Fuera de tolerancia', alerta: ft > 0 }, { v: cerrados.length, l: 'Cerrados' }],
-    acciones: `<button class="hero-btn blanco" onclick="abrirNuevoReclamo()"><i class="ic ic-plus"></i> Nuevo reclamo</button>${areaHero(state.areaFiltro !== 'todas', userArea())}`,
+    acciones: `<button class="hero-btn blanco" onclick="abrirNuevoReclamo()"><i class="ic ic-plus"></i> Nuevo reclamo</button>${reclamosParaDespacho(todos).length ? '<button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button>' : ''}${areaHero(state.areaFiltro !== 'todas', userArea())}`,
   });
   if (!todos.length) {
     return html + '<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">Todavía no hay reclamos. Cuando llegue el correo de DELSUR, toca "Nuevo reclamo" y pega el asunto y la tabla.</div></div></div>';
@@ -141,8 +142,10 @@ function vistaMediciones(e, hoy) {
       html += '</div>';
     }
     html += '<div class="barra-acciones" style="margin-top:10px">';
-    if (i.retirado) html += `<button class="b ${res ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}')"><i class="ic ic-grafica"></i> ${res ? 'Ver análisis' : 'Analizar TXT'}</button>`;
-    if (!i.retirado || rp) html += `<button class="b ${i.retirado ? 'b-l' : rp ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}', { parcial: true })"><i class="ic ic-grafica"></i> ${rp ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`;
+    // Instalada por Campos y Servicios: el análisis del TXT retira la medición con las fechas del primer y último registro
+    if (instaladaPorContratista(i)) html += `<button class="b b-p" onclick="abrirAnalisisReclamo('${i.id}', { parcial: false })"><i class="ic ic-grafica"></i> Analizar TXT del usuario</button><span class="tg azul">Campos y Servicios</span>`;
+    else if (i.retirado) html += `<button class="b ${res ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}')"><i class="ic ic-grafica"></i> ${res ? 'Ver análisis' : 'Analizar TXT'}</button>`;
+    if ((!i.retirado && !instaladaPorContratista(i)) || rp) html += `<button class="b ${i.retirado ? 'b-l' : rp ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}', { parcial: true })"><i class="ic ic-grafica"></i> ${rp ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`;
     if (i.retirado && !m.informe) html += `<button class="b b-p" onclick="marcarInformeEntregado('${i.id}')"><i class="ic ic-check"></i> Informe entregado</button> ${m.informeLimite ? tagPlazo(m.informeLimite, hoy) : ''}`;
     if (m.informe) html += `<button class="b b-l" onclick="desmarcarInformeEntregado('${i.id}')">Quitar marca de informe</button>`;
     html += `<span class="sep"></span><button class="b b-l" onclick="goToInstall('${i.id}')">Ver instalación</button></div>${bloquePuntos(e, m)}</div>`;
@@ -167,8 +170,8 @@ function bloquePuntos(e, m) {
   m.puntos.forEach(p => {
     const i = p.inst;
     html += `<div class="exp-punto"><div class="exp-punto-main"><b>${esc(p.nombre)}</b><span>${esc(i.serie || '')} · ${fmtDate(i.fechaInstalacion)} → ${i.retirado ? fmtDate(i.fechaRetiroReal) : fmtDate(i.fechaRetiro)}</span>
-      <div class="tags"><span class="tg ${CLASE_ETAPA[p.etapa]}">${ETAPAS_MEDICION[p.etapa]}</span>${tagsResultado(p.resultado)}</div></div>
-      <div class="exp-punto-acc">${i.retirado ? `<button class="b ${p.resultado ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}')"><i class="ic ic-grafica"></i> ${p.resultado ? 'Ver análisis' : 'Analizar TXT'}</button>` : `<button class="b ${i.analisisParcial ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}', { parcial: true })"><i class="ic ic-grafica"></i> ${i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`}
+      <div class="tags"><span class="tg ${CLASE_ETAPA[p.etapa]}">${ETAPAS_MEDICION[p.etapa]}</span>${instaladaPorContratista(i) ? '<span class="tg azul">Campos y Servicios</span>' : ''}${tagsResultado(p.resultado)}</div></div>
+      <div class="exp-punto-acc">${instaladaPorContratista(i) ? `<button class="b b-p" onclick="abrirAnalisisReclamo('${i.id}', { parcial: false })"><i class="ic ic-grafica"></i> Analizar TXT${p.nombre === 'DS' ? ' del DS' : ''}</button>` : i.retirado ? `<button class="b ${p.resultado ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}')"><i class="ic ic-grafica"></i> ${p.resultado ? 'Ver análisis' : 'Analizar TXT'}</button>` : `<button class="b ${i.analisisParcial ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}', { parcial: true })"><i class="ic ic-grafica"></i> ${i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`}
         <button class="b b-l" onclick="goToInstall('${i.id}')">Ver</button>${p.sinNombre ? `<button class="b b-p" onclick="abrirPuntoReclamo('${e.id}', ${m.n}, '${i.id}')">Ponerle nombre</button>` : `<button class="b b-l" onclick="desvincularPuntoReclamo('${i.id}')">Quitar</button>`}</div></div>`;
     if (p.sinNombre) html += `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> Se registró con el mismo código mientras el analizador principal estaba en campo: es otro punto de esta medición. Ponle nombre (medidor, trafo, tablero…).</div>`;
   });
@@ -234,5 +237,33 @@ export function renderNuevoReclamo() {
     <div class="field"><label>Fecha en que se recibió</label><input type="date" id="nr-recibido" value="${esc(n.recibido)}" oninput="setCampoNuevoReclamo('recibido', this.value)"></div>
     <div class="field"><label>Área</label><select id="nr-area" onchange="setCampoNuevoReclamo('area', this.value)">${['CPT MT', 'CPT BT'].map(a => `<option ${n.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div>`;
   html += '<button class="btn btn-primary" onclick="guardarNuevoReclamo()">Crear expediente</button><button class="btn btn-secondary" onclick="cerrarNuevoReclamo()">Cancelar</button>';
+  return html + '</div></div>';
+}
+
+// Despacho de reclamos BT a Campos y Servicios: dos equipos por reclamo (usuario y DS) y la fecha prevista
+export function renderDespachoReclamos() {
+  const d = state.despachoReclamos;
+  const hoy = hoyLocal();
+  const lista = reclamosParaDespacho(listaExpedientes(state.reclamos, state.records, hoy));
+  const libres = equiposLibres();
+  const opciones = actual => '<option value="">Elegir equipo…</option>' + libres.map(q => `<option value="${esc(q.serie)}" ${q.serie === actual ? 'selected' : ''}>${esc(q.serie)}${q.vineta ? ' · ' + esc(q.vineta) : ''}</option>`).join('');
+  const n = Object.keys(d.sel).filter(id => lista.some(x => x.e.id === id)).length;
+  let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha">';
+  html += `<div class="modal-head"><div><div class="modal-titulo">Despacho de reclamos BT a Campos y Servicios</div><div class="page-sub">Cada reclamo lleva dos equipos: usuario (código RE, el principal) y DS. El retiro se programa al ${DIAS_RETIRO_RECLAMO}.º día.</div></div><button class="modal-cerrar" onclick="cerrarDespachoReclamos()" title="Cerrar">✕</button></div>`;
+  if (!lista.length) return html + '<div class="page-sub">No hay reclamos de BT sin instalar.</div></div></div>';
+  html += lista.map(({ e, m }) => {
+    const s = d.sel[e.id];
+    let t = `<div class="desp-rec ${s ? 'sel' : ''}"><label class="desp-rec-head"><input type="checkbox" ${s ? 'checked' : ''} onchange="marcarDespachoReclamo('${e.id}')">
+      <span><b class="mono">${esc(m.codigo)}</b><small>${esc([e.nombre, e.direccion, e.ct || e.corte].filter(Boolean).join(' · '))}</small></span></label>`;
+    if (s) {
+      t += `<div class="form-analisis desp-rec-campos">
+        <div class="field"><label>Instalación prevista</label><input type="date" value="${esc(s.fecha)}" onchange="setDespachoReclamo('${e.id}', 'fecha', this.value)"><small class="page-sub">${s.fecha ? 'Retiro ' + fmtDate(sumarDias(s.fecha, DIAS_RETIRO_RECLAMO)) : ''}</small></div>
+        <div class="field"><label>Equipo usuario</label><select onchange="setDespachoReclamo('${e.id}', 'usuario', this.value)">${opciones(s.usuario)}</select></div>
+        <div class="field"><label>Equipo DS</label><select onchange="setDespachoReclamo('${e.id}', 'ds', this.value)">${opciones(s.ds)}</select></div></div>`;
+    }
+    return t + '</div>';
+  }).join('');
+  html += `<button class="btn btn-primary" onclick="enviarReclamosADespachos()" ${n ? '' : 'disabled'}>Revisar despacho${n ? ` (${n} ${n === 1 ? 'reclamo' : 'reclamos'} · ${n * 2} equipos)` : ''}</button>
+    <button class="btn btn-secondary" onclick="cerrarDespachoReclamos()">Cancelar</button>`;
   return html + '</div></div>';
 }
