@@ -1,4 +1,5 @@
-// Recuadro para firmar con el dedo (inspección de reclamos y memos). Lo manejan firmaInicio/Mover/Fin, limpiarFirma
+// Recuadro para firmar con el dedo (inspección de reclamos y memos), a pantalla completa (pedido del equipo: el
+// recuadro pequeño era incómodo). Lo manejan firmaInicio/Mover/Fin, limpiarFirma
 // y guardarFirma (actions/inspeccion.js) con state.firmaInsp.
 import { cuentaFirmas, firmasDeMemo } from '../actions/firmas-memo.js';
 import { state } from '../state.js';
@@ -8,10 +9,10 @@ const esc = s => escapeHtml(s ?? '');
 
 // sub: para qué es la firma; nombre: si se pide quién firma (memos), su valor inicial
 export function modalFirma(sub, { nombre = null } = {}) {
-  return `<div class="modal-overlay modal-firma"><div class="modal hoja"><div class="modal-head"><div><div class="modal-titulo">Firma</div><div class="page-sub">${esc(sub)}</div></div><button class="modal-cerrar" onclick="cerrarFirma()" title="Cerrar">✕</button></div>
+  return `<div class="modal-overlay modal-firma"><div class="modal hoja firma-hoja"><div class="modal-head"><div><div class="modal-titulo">Firma</div><div class="page-sub">${esc(sub)}</div></div><button class="modal-cerrar" onclick="cerrarFirma()" title="Cerrar">✕</button></div>
     ${nombre !== null ? `<div class="field"><label>Nombre de quien firma</label><input id="firma-nombre" value="${esc(nombre)}" placeholder="Nombre y apellido" oninput="setNombreFirma(this.value)"></div>` : ''}
-    <canvas id="firma-canvas" class="firma-canvas" width="600" height="240" onpointerdown="firmaInicio(event)" onpointermove="firmaMover(event)" onpointerup="firmaFin(event)" onpointerleave="firmaFin(event)"></canvas>
-    <div class="page-sub" style="margin:6px 0 10px">Firma con el dedo dentro del recuadro.</div>
+    <canvas id="firma-canvas" class="firma-canvas" onpointerdown="firmaInicio(event)" onpointermove="firmaMover(event)" onpointerup="firmaFin(event)" onpointerleave="firmaFin(event)"></canvas>
+    <div class="page-sub firma-ayuda">Firma con el dedo dentro del recuadro.<span class="firma-girar"> Si giras el teléfono tienes más espacio.</span></div>
     <div class="barra-acciones"><button class="b b-p" onclick="guardarFirma()"><i class="ic ic-check"></i> Guardar firma</button><button class="b b-g" onclick="limpiarFirma()">Borrar y repetir</button></div></div></div>`;
 }
 

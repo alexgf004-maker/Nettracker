@@ -54,21 +54,48 @@ export function abrirFirma(id, rol) { state.firmaInsp = { id, rol, trazos: [] };
 export function cerrarFirma() { state.firmaInsp = null; render(); }
 
 const lienzo = () => document.getElementById('firma-canvas');
+// Los trazos se guardan en píxeles de pantalla; el lienzo toma el tamaño con que se ve (nítido en cualquier pantalla)
+function ajustar(c) {
+  const r = c.getBoundingClientRect(); const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * dpr)); const h = Math.max(1, Math.round(r.height * dpr));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return dpr;
+}
 function punto(ev, c) {
   const r = c.getBoundingClientRect();
-  return [((ev.clientX - r.left) / r.width) * c.width, ((ev.clientY - r.top) / r.height) * c.height];
+  return [ev.clientX - r.left, ev.clientY - r.top];
 }
-// Redibuja todo (si la pantalla se volvió a dibujar mientras firmaba, el lienzo nuevo llega en blanco)
-function dibujar(c) {
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, c.width, c.height);
+function trazar(ctx, trazos) {
   ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0b2e3b';
-  (state.firmaInsp?.trazos || []).forEach(t => {
+  trazos.forEach(t => {
     ctx.beginPath(); t.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     if (t.length === 1) ctx.lineTo(t[0][0] + 0.1, t[0][1]);
     ctx.stroke();
   });
+}
+// Redibuja todo (si la pantalla se volvió a dibujar mientras firmaba, el lienzo nuevo llega en blanco)
+function dibujar(c) {
+  const dpr = ajustar(c);
+  const ctx = c.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  trazar(ctx, state.firmaInsp?.trazos || []);
   c.dataset.listo = '1';
+}
+// Imagen de la firma recortada a lo dibujado (como máximo 600 × 240, igual que antes), para que en el PDF no
+// quede pequeña aunque se haya firmado en toda la pantalla
+export function imagenFirma(trazos) {
+  const pts = trazos.flat(); const pad = 8;
+  const x0 = Math.min(...pts.map(p => p[0])) - pad; const y0 = Math.min(...pts.map(p => p[1])) - pad;
+  const w = Math.max(...pts.map(p => p[0])) + pad - x0; const h = Math.max(...pts.map(p => p[1])) + pad - y0;
+  const k = Math.min(600 / w, 240 / h, 2);
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, Math.round(w * k)); out.height = Math.max(1, Math.round(h * k));
+  const ctx = out.getContext('2d');
+  ctx.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+  trazar(ctx, trazos);
+  return out.toDataURL('image/png');
 }
 export function firmaInicio(ev) {
   const f = state.firmaInsp; const c = lienzo(); if (!f || !c) return;
@@ -87,10 +114,10 @@ export function limpiarFirma() { const f = state.firmaInsp; const c = lienzo(); 
 export function guardarFirma() {
   const f = state.firmaInsp; const c = lienzo(); if (!f || !c) return;
   if (!f.trazos.some(t => t.length)) return showToast('Firma dentro del recuadro');
-  dibujar(c);
+  const img = imagenFirma(f.trazos.filter(t => t.length));
   // El mismo recuadro firma los memos (firmas-memo.js): ahí se guarda también quién firmó
-  if (f.memo) update(ref(db, f.memo.base), { img: c.toDataURL('image/png'), nombre: document.getElementById('firma-nombre')?.value.trim() || null, fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
-  else update(ref(db, rutaBase(f.id)), { [`firmas/${f.rol}/img`]: c.toDataURL('image/png') });
+  if (f.memo) update(ref(db, f.memo.base), { img, nombre: document.getElementById('firma-nombre')?.value.trim() || null, fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
+  else update(ref(db, rutaBase(f.id)), { [`firmas/${f.rol}/img`]: img });
   state.firmaInsp = null;
   showToast('Firma guardada');
   render();

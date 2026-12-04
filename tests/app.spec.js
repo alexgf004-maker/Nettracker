@@ -3921,10 +3921,16 @@ test.describe('Análisis de reclamos', () => {
     await page.getByRole('button', { name: 'Guardar firma' }).click();
     await expect(page.locator('.toast')).toContainText('Firma dentro del recuadro');
     const lienzo = await page.locator('#firma-canvas').boundingBox();
+    // A pantalla completa: el recuadro toma casi todo el alto
+    expect(lienzo.height).toBeGreaterThan(page.viewportSize().height * 0.5);
     await page.mouse.move(lienzo.x + 40, lienzo.y + 60); await page.mouse.down();
     await page.mouse.move(lienzo.x + 200, lienzo.y + 90, { steps: 8 }); await page.mouse.move(lienzo.x + 300, lienzo.y + 40, { steps: 8 }); await page.mouse.up();
     await page.getByRole('button', { name: 'Guardar firma' }).click();
     await expect(page.locator('.insp-firma').first().locator('img.insp-firma-img')).toHaveCount(1);
+    // Se guarda recortada a lo dibujado (como máximo 600 × 240)
+    const tam = await page.locator('.insp-firma').first().locator('img.insp-firma-img').evaluate(i => new Promise(r => { const f = () => r([i.naturalWidth, i.naturalHeight]); i.complete ? f() : (i.onload = f); }));
+    expect(tam[0]).toBeLessThanOrEqual(600); expect(tam[1]).toBeLessThanOrEqual(240);
+    expect(tam[0] / tam[1]).toBeGreaterThan(2.5); // el trazo de prueba es ancho y bajo
     await expect(page.locator('.insp-firma').nth(2)).toContainText('Sin firma en pantalla');
     await expect(page.getByRole('tab', { name: /Inspección/ })).toContainText('Visita 01/09/2026');
     // PDF del formulario
