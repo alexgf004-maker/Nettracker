@@ -36,6 +36,7 @@ export function abrirImportListados() {
   state.importListados = null;
   render();
 }
+export function limpiarImportListados() { state.importListados = null; render(); }
 export function cerrarImportListados() {
   state.showImportListados = false;
   state.importListados = null;
@@ -57,13 +58,17 @@ export function procesarListados(archivos) {
   });
   const { campanas, avisos } = armarCampanas(leidos.filter(l => !l.error && l.nivel), control);
   leidos.filter(l => !l.error && !l.nivel && !l.control).forEach(l => avisos.push(`${l.nombre}: no se reconoce si es MT, BT, DA o FK`));
-  state.importListados = { archivos: leidos, campanas, avisos };
+  state.importListados = { archivos: leidos, campanas, avisos, crudos: archivos };
   render();
 }
 
+// Los archivos elegidos se suman a los que ya estaban (así el control de puntos se puede agregar después;
+// uno con el mismo nombre reemplaza al anterior)
 export async function leerListadosEnte(files) {
   try {
-    procesarListados(await Promise.all([...files].map(leerArchivo)));
+    const nuevos = await Promise.all([...files].map(leerArchivo));
+    const previos = (state.importListados?.crudos || []).filter(a => !nuevos.some(n => n.nombre === a.nombre));
+    procesarListados([...previos, ...nuevos]);
   } catch (err) {
     showToast('No se pudo leer el archivo: ' + err.message);
   }

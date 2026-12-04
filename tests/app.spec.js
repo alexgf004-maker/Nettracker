@@ -1395,7 +1395,8 @@ test.describe('Precampaña', () => {
     await expect(modal).toContainText('Flicker (DF) · 1 casos');
     await expect(modal.locator('.fila', { hasText: 'Octubre 2026 · CPT MT' })).toContainText('3 CR · 1 DA · 1 DF');
     await expect(modal.locator('.fila', { hasText: 'Octubre 2026 · CPT BT' })).toContainText('2 CR · 1 DA');
-    await expect(modal).toContainText('DA1O2026051O00: el usuario 999 no está en los listados de CR');
+    await expect(modal.locator('.avisos-lista')).toContainText('1 DA no se va a guardar');
+    await expect(modal.locator('.avisos-lista')).toContainText('Sin área: DA1O2026051O00');
     await page.getByRole('button', { name: 'Guardar campañas' }).click();
 
     const escrituras = await app.escrituras();
@@ -1443,9 +1444,11 @@ test.describe('Precampaña', () => {
     await expect(modal).toContainText('Media tensión (CR) · 3 casos · 2 obligatorios · 1 de reemplazo');
     await expect(modal).toContainText('Flicker (DF) · 2 casos · 2 a medir');
     await expect(modal).toContainText('Armónicos (DA) · 1 casos · 1 a medir');
-    await expect(modal).toContainText('DF112027011O00: el usuario 701 no está en los listados de CR; sube también el control de puntos');
-    // Con el control de puntos, cada una va a MT o BT según su nivel de tensión
-    await page.locator('.modal input[type=file]').setInputFiles([...archivos, control]);
+    await expect(modal.locator('.avisos-lista')).toContainText('Falta el control de puntos: 2 DF y 1 DA no se van a guardar');
+    await expect(modal.locator('.avisos-lista')).toContainText('Sin área: DF112027011O00, DF112027021O00, DA112027011O00');
+    // Con el control de puntos (agregado después: se suma a los listados), cada una va a MT o BT según su nivel de tensión
+    await page.locator('.modal input[type=file]').setInputFiles([control]);
+    await expect(modal.locator('.fila-titulo', { hasText: '.xlsx' })).toHaveCount(4);
     await expect(modal).toContainText('Control de puntos · 3 puntos');
     await expect(modal.locator('.fila', { hasText: 'Enero 2027 · CPT MT' })).toContainText('3 CR · 1 DF');
     await expect(modal.locator('.fila', { hasText: 'Enero 2027 · CPT BT' })).toContainText('1 DA · 1 DF');

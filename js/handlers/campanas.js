@@ -1,7 +1,7 @@
 // Handlers de la precampaña (importar listados, completar datos, editar casos)
 import {
   abrirCaso, abrirImportListados, cerrarCaso, completarCoordenadasBase, cerrarImportListados, exportarListado, exportarMapa, guardarCaso, guardarImportListados,
-  leerListadosEnte, procesarListados, subirArchivoCampana,
+  leerListadosEnte, limpiarImportListados, procesarListados, subirArchivoCampana,
 } from '../actions/campanas.js';
 import {
   abrirConfigCartas, abrirDocumentos, cargarLogo, cerrarConfigCartas, cerrarDocumentos, desmarcarPaso, excluirTodos, generarDocumentos,
@@ -27,7 +27,7 @@ import { htmlCalculo } from '../views/multiplicadores.js';
 import { render } from '../views/render.js';
 
 Object.assign(window, {
-  abrirImportListados, cerrarImportListados, leerListadosEnte, procesarListados, guardarImportListados,
+  abrirImportListados, cerrarImportListados, leerListadosEnte, limpiarImportListados, procesarListados, guardarImportListados,
   subirArchivoCampana, completarCoordenadasBase, exportarListado, exportarMapa, abrirCaso, cerrarCaso, guardarCaso,
   abrirDocumentos, cerrarDocumentos, generarDocumentos, toggleExcluirCaso, excluirTodos, marcarPaso, desmarcarPaso,
   abrirConfigCartas, cerrarConfigCartas, guardarConfigCartas, cargarLogo,

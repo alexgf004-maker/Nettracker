@@ -119,16 +119,23 @@ export function armarCampanas(listados, control = null) {
       agregar(c, AREA_NIVEL[l.nivel]);
     }
   }
+  const sinControl = [];
   for (const l of listados.filter(l => l.nivel === 'DA' || l.nivel === 'DF')) {
     for (const c of l.casos) {
       if (areaPorNC[c.nc]) { agregar(c, areaPorNC[c.nc], { crRelacionado: crPorNC[c.nc] }); continue; }
       const nivel = control && (control.porCodigo?.[c.codigo]?.nivel || control.datos?.[c.nc]?.nivel);
       const area = nivel ? areaDeNivel(nivel) : null;
       if (area) { agregar(c, area); continue; }
-      avisos.push(control
-        ? `${c.codigo}: el usuario ${c.nc} no está en los CR ni tiene nivel de tensión en el control de puntos${nivel ? ` ("${nivel}")` : ''}; no se sabe si es de MT o BT`
-        : `${c.codigo}: el usuario ${c.nc} no está en los listados de CR; sube también el control de puntos para saber si es de MT o BT`);
+      if (control) avisos.push(`${c.codigo}: el usuario ${c.nc} no está en los CR ni tiene nivel de tensión en el control de puntos${nivel ? ` ("${nivel}")` : ''}; no se sabe si es de MT o BT`);
+      else sinControl.push(c.codigo);
     }
+  }
+  // Sin control de puntos: un solo aviso con todas (no se guardan hasta saber si son de MT o BT)
+  if (sinControl.length) {
+    const n = t => sinControl.filter(x => x.startsWith(t)).length;
+    const cuantas = [n('DF') && `${n('DF')} DF`, n('DA') && `${n('DA')} DA`].filter(Boolean).join(' y ');
+    const uno = sinControl.length === 1;
+    avisos.push(`Falta el control de puntos: ${cuantas} no se ${uno ? 'va' : 'van'} a guardar porque ${uno ? 'su usuario no está' : 'sus usuarios no están'} en los listados de CR y no se sabe si ${uno ? 'es' : 'son'} de MT o BT. Agrega el archivo del control de puntos (se suma a los que ya elegiste). Sin área: ${sinControl.join(', ')}`);
   }
   return { campanas: Object.values(campanas).sort((a, b) => a.clave.localeCompare(b.clave)), avisos };
 }
