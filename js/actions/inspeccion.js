@@ -55,14 +55,20 @@ export function cerrarFirma() { state.firmaInsp = null; render(); }
 
 const lienzo = () => document.getElementById('firma-canvas');
 // Los trazos se guardan en píxeles de pantalla; el lienzo toma el tamaño con que se ve (nítido en cualquier pantalla)
+// En el teléfono vertical el recuadro se muestra acostado (girado 90°, para firmar con el teléfono de lado aunque la
+// pantalla no gire; pedido del equipo): la misma condición que en styles.css
+const acostado = () => window.matchMedia?.('(orientation: portrait) and (max-width: 700px)').matches;
 function ajustar(c) {
-  const r = c.getBoundingClientRect(); const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(r.width * dpr)); const h = Math.max(1, Math.round(r.height * dpr));
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(c.offsetWidth * dpr)); const h = Math.max(1, Math.round(c.offsetHeight * dpr));
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   return dpr;
 }
 function punto(ev, c) {
   const r = c.getBoundingClientRect();
+  // Acostado (girado 90° a la izquierda): el ancho del recuadro va de abajo hacia arriba en la pantalla y su alto,
+  // de izquierda a derecha
+  if (acostado()) return [r.bottom - ev.clientY, ev.clientX - r.left];
   return [ev.clientX - r.left, ev.clientY - r.top];
 }
 function trazar(ctx, trazos) {

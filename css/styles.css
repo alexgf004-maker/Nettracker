@@ -1117,7 +1117,14 @@ header { background-image: var(--onda), var(--degradado); background-repeat: rep
 .firma-hoja .firma-canvas { flex: 1; min-height: 180px; aspect-ratio: auto; height: auto; }
 .firma-ayuda { margin: 6px 0 10px; }
 .firma-girar { display: none; }
-@media (orientation: portrait) and (max-width: 700px) { .firma-girar { display: inline; } }
+/* Teléfono vertical: el recuadro se muestra acostado (girado a la izquierda, como gira Android) para firmar con el
+   teléfono de lado aunque la pantalla no gire */
+@media (orientation: portrait) and (max-width: 700px) {
+  .firma-girar { display: inline; }
+  .modal.firma-hoja { position: fixed; top: 0; left: 0; width: 100dvh; height: 100vw; transform-origin: top left; transform: rotate(-90deg) translateX(-100%); padding: 10px 16px; }
+  .firma-hoja .modal-head { margin-bottom: 4px; }
+  .firma-ayuda { margin: 4px 0 6px; }
+}
 @media (orientation: landscape) and (max-height: 500px) { .modal.firma-hoja { padding: 8px 14px; } .firma-hoja .modal-head { margin-bottom: 4px; } .firma-ayuda { margin: 4px 0 6px; } }
 @media (min-width: 900px) and (min-height: 600px) { .modal-firma { align-items: center; justify-content: center; } .modal.firma-hoja { width: min(900px, 94vw); height: min(620px, 90vh); border-radius: 16px; } }
 .graf-con-tabla { display: flex; flex-direction: column; gap: 4px; }

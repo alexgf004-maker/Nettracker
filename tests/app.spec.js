@@ -1209,8 +1209,9 @@ test('memos firmados en pantalla: préstamo, despacho a Campos y equipo dañado;
   const firmar = async nombre => {
     if (nombre) await page.locator('#firma-nombre').fill(nombre);
     const c = await page.locator('#firma-canvas').boundingBox();
-    await page.mouse.move(c.x + 40, c.y + 60); await page.mouse.down();
-    await page.mouse.move(c.x + 200, c.y + 90, { steps: 8 }); await page.mouse.move(c.x + 300, c.y + 40, { steps: 8 }); await page.mouse.up();
+    const en = (u, v) => [c.x + v, c.y + c.height - u]; // recuadro acostado (teléfono vertical)
+    await page.mouse.move(...en(40, 60)); await page.mouse.down();
+    await page.mouse.move(...en(200, 90), { steps: 8 }); await page.mouse.move(...en(300, 40), { steps: 8 }); await page.mouse.up();
     await page.getByRole('button', { name: 'Guardar firma' }).click();
   };
 
@@ -3858,6 +3859,28 @@ test.describe('Análisis de reclamos', () => {
     expect(errores).toEqual([]);
   });
 
+  test('firma en el teléfono vertical: el recuadro sale acostado y la firma se guarda derecha', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
+    await page.getByRole('tab', { name: /Inspección/ }).click();
+    await page.locator('.insp-firma').first().getByRole('button', { name: 'Firmar en pantalla' }).click();
+    const c = await page.locator('#firma-canvas').boundingBox();
+    expect(c.height).toBeGreaterThan(c.width * 2); // acostado: lo ancho del recuadro va a lo largo de la pantalla
+    // Firma a lo ancho con el teléfono de lado (girado a la izquierda): (u, v) como lo ve quien firma
+    const p = (u, v) => [c.x + c.width * v, c.y + c.height * (1 - u)];
+    await page.mouse.move(...p(0.1, 0.6)); await page.mouse.down();
+    for (const [u, v] of [[0.3, 0.3], [0.5, 0.7], [0.7, 0.35], [0.9, 0.6]]) await page.mouse.move(...p(u, v), { steps: 8 });
+    await page.mouse.up();
+    await page.getByRole('button', { name: 'Guardar firma' }).click();
+    const img = page.locator('.insp-firma').first().locator('img.insp-firma-img');
+    await expect(img).toHaveCount(1);
+    const [w, h] = await img.evaluate(i => new Promise(r => { const f = () => r([i.naturalWidth, i.naturalHeight]); i.complete ? f() : (i.onload = f); }));
+    expect(w / h).toBeGreaterThan(2.5); // derecha y ancha, no de lado
+  });
+
   test('inspección: formulario en el expediente, PDF con firmas y sección en el borrador', async ({ page }) => {
     app = await abrirApp(page, { excel: true });
     await cerrarAlerta(page);
@@ -3923,8 +3946,10 @@ test.describe('Análisis de reclamos', () => {
     const lienzo = await page.locator('#firma-canvas').boundingBox();
     // A pantalla completa: el recuadro toma casi todo el alto
     expect(lienzo.height).toBeGreaterThan(page.viewportSize().height * 0.5);
-    await page.mouse.move(lienzo.x + 40, lienzo.y + 60); await page.mouse.down();
-    await page.mouse.move(lienzo.x + 200, lienzo.y + 90, { steps: 8 }); await page.mouse.move(lienzo.x + 300, lienzo.y + 40, { steps: 8 }); await page.mouse.up();
+    // El teléfono de la prueba está vertical: el recuadro sale acostado y se firma con el teléfono de lado
+    const enLienzo = (u, v) => [lienzo.x + v, lienzo.y + lienzo.height - u];
+    await page.mouse.move(...enLienzo(40, 60)); await page.mouse.down();
+    await page.mouse.move(...enLienzo(200, 90), { steps: 8 }); await page.mouse.move(...enLienzo(300, 40), { steps: 8 }); await page.mouse.up();
     await page.getByRole('button', { name: 'Guardar firma' }).click();
     await expect(page.locator('.insp-firma').first().locator('img.insp-firma-img')).toHaveCount(1);
     // Se guarda recortada a lo dibujado (como máximo 600 × 240)
