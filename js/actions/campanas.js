@@ -58,7 +58,7 @@ export function procesarListados(archivos) {
   });
   const { campanas, avisos } = armarCampanas(leidos.filter(l => !l.error && l.nivel), control);
   leidos.filter(l => !l.error && !l.nivel && !l.control).forEach(l => avisos.push(`${l.nombre}: no se reconoce si es MT, BT, DA o FK`));
-  state.importListados = { archivos: leidos, campanas, avisos, crudos: archivos };
+  state.importListados = { archivos: leidos, campanas, avisos, crudos: archivos, control };
   render();
 }
 
@@ -111,6 +111,17 @@ export async function guardarImportListados() {
       if (caso.crRelacionado) datos[base + 'crRelacionado'] = caso.crRelacionado;
       if (!previos[id]) datos[base + 'codigo'] = caso.codigo; // el código puede corregirse después (tipo de sistema)
       const p = previos[id] || {};
+      // Control de puntos en la misma importación: cada caso toma sus propios datos (CT/DS, medidor, alimentador,
+      // urbanidad, tipo de instalación…), por su código y si no por su NC. Las DA/DF de 2027 no son usuarios de los CR,
+      // así que no heredan nada: se llenan con lo suyo (pedido del equipo). Lo corregido a mano se respeta.
+      const cp = imp.control && (imp.control.porCodigo?.[caso.codigo] || imp.control.datos?.[caso.nc]);
+      if (cp) {
+        for (const [campo, valor] of Object.entries(cp)) {
+          if (campo === 'nc' || campo === 'nivel' || !valor || p.manual?.[campo]) continue;
+          datos[base + campo] = valor;
+        }
+        if (cp.nc && cp.nc !== caso.nc) datos[base + 'ncControl'] = cp.nc;
+      }
       if (coords[caso.nc] && (p.lat === undefined || p.lat === null || p.lat === '') && !p.manual?.lat) {
         datos[base + 'lat'] = coords[caso.nc].lat; datos[base + 'lng'] = coords[caso.nc].lng;
       }
