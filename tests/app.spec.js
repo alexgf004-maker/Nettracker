@@ -1459,6 +1459,11 @@ test.describe('Precampaña', () => {
     expect(mt).toMatchObject({ obligatorios: 2, reemplazo: 1, 'aSubir/DF': 2, 'aSubir/DA': 1, 'casos/CR112027201/direccionEnte': 'LA LIBERTAD, SANTA TECLA, COLONIA X', 'casos/DF112027011O00/tipo': 'DF' });
     const bt = escrituras.find(([, ruta]) => ruta === 'campanas/2027-01_CPT-BT')[2];
     expect(bt).toMatchObject({ 'aSubir/DF': 2, 'aSubir/DA': 1, 'casos/DA112027011O00/nc': '703', 'casos/DF112027021O00/tipo': 'DF' });
+    // Cada DA/DF se llena con sus propios datos del control de puntos (no son usuarios de los CR)
+    expect(mt).toMatchObject({ 'casos/DF112027011O00/ct': 'DS1', 'casos/DF112027011O00/alimentador': 'AL013-23000', 'casos/DF112027011O00/tipoInstalacion': 'TRIFÁSICO', 'casos/DF112027011O00/urbanidad': 'U' });
+    expect(bt).toMatchObject({ 'casos/DA112027011O00/ct': 'CT3', 'casos/DA112027011O00/alimentador': 'AL015-13200', 'casos/DA112027011O00/tipoInstalacion': 'BIFÁSICO', 'casos/DF112027021O00/ct': 'CT2' });
+    expect(mt['casos/DF112027011O00/crRelacionado']).toBeUndefined();
+    expect(mt['casos/CR112027201/ct']).toBeUndefined(); // los CR no están en este control de puntos
     expect(bt.obligatorios).toBeUndefined(); // BT no vino en estos listados: se usan los 105 de siempre
     const r = await page.evaluate(async () => {
       const m = await import('/js/domain/resultados.js');
