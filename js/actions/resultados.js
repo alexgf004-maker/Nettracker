@@ -316,7 +316,12 @@ export async function corregirDatoMedicion(clave, id, campo, valor) {
       if (recalculada.graficas) update(ref(db, `series/${clave}/${id}`), { nominal: a.nominal ?? null, tolerancia: a.tolerancia ?? null });
     }
   }
-  await update(ref(db, 'campanas/' + clave), datos);
+  try {
+    await update(ref(db, 'campanas/' + clave), datos);
+  } catch (err) {
+    showToast('No se pudo guardar: ' + err.message);
+    return;
+  }
   const txt = { valida: recalculada?.tolerancia === 'fuera' ? 'fuera de tolerancia' : 'válida', fallida: 'fallida', revisar: 'por revisar' }[recalculada?.medicion];
   showToast(`${campo === 'alimentador' ? 'Alimentador' : 'Urbanidad'} corregido${recalculada ? ` · recalculada: ${txt}${typeof recalculada.febNoPer === 'number' ? ` (FebNoPer ${recalculada.febNoPer} %)` : ''}` : ''}`);
   // Si está abierta la vista previa del análisis, se recalcula con el dato nuevo
@@ -377,7 +382,12 @@ export async function corregirInstalacionBT(clave, id, digito) {
     if (c.resultado.graficas) { series[`${k}/nominal`] = a.nominal ?? null; series[`${k}/tolerancia`] = a.tolerancia ?? null; }
   }
   if (Object.keys(series).length) update(ref(db, 'series/' + clave), series);
-  await update(ref(db, 'campanas/' + clave), datos);
+  try {
+    await update(ref(db, 'campanas/' + clave), datos);
+  } catch (err) {
+    showToast('No se pudo guardar la instalación: ' + err.message);
+    return;
+  }
   showToast(`Instalación ${tipo.toLowerCase()}${delUsuario.length > 1 ? ` en ${delUsuario.length} casos del usuario` : ''}${recalculados ? ` · ${recalculados} ${recalculados === 1 ? 'medición recalculada' : 'mediciones recalculadas'}` : ''}`);
   // Si está abierta la vista previa del análisis, se recalcula con la instalación nueva
   const imp = state.analisisTXT;

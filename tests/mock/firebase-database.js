@@ -13,8 +13,14 @@ export function ref(db, path) { return { path: path || '' }; }
 // __PENDIENTES__: lecturas iniciales que faltan por entregar (las pruebas esperan a que llegue a 0)
 window.__PENDIENTES__ = 0;
 export function onValue(r, cb) { window.__LECTURAS__.push(r.path); listeners.push({ path: r.path, cb }); window.__PENDIENTES__++; setTimeout(() => { cb(snap(parts(r.path).at(-1), getAt(r.path))); window.__PENDIENTES__--; }, 0); return () => {}; }
-export function push(r, v) { const key = 'k' + String(++seq).padStart(4, '0'); window.__WRITES__.push(['push', r.path, v]); if (v !== undefined) { setAt(r.path + '/' + key, v); fire(); } return Object.assign(Promise.resolve({ key }), { key }); }
-export function set(r, v) { window.__WRITES__.push(['set', r.path, v]); setAt(r.path, v); fire(); return Promise.resolve(); }
-export function update(r, v) { window.__WRITES__.push(['update', r.path, v]); for (const [k, x] of Object.entries(v)) setAt(r.path + '/' + k, x); fire(); return Promise.resolve(); }
+// Como la base real: rechaza valores undefined (en cualquier nivel) y no guarda nada de esa escritura
+function revisar(v, ruta) {
+  if (v === undefined) throw new Error(`update failed: values argument contains undefined in property '${ruta}'`);
+  if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`update failed: values argument contains an invalid number in property '${ruta}'`);
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) revisar(x, ruta + '.' + k);
+}
+export function push(r, v) { if (v !== undefined) revisar(v, r.path); const key = 'k' + String(++seq).padStart(4, '0'); window.__WRITES__.push(['push', r.path, v]); if (v !== undefined) { setAt(r.path + '/' + key, v); fire(); } return Object.assign(Promise.resolve({ key }), { key }); }
+export function set(r, v) { revisar(v, r.path); window.__WRITES__.push(['set', r.path, v]); setAt(r.path, v); fire(); return Promise.resolve(); }
+export function update(r, v) { revisar(v, r.path); window.__WRITES__.push(['update', r.path, v]); for (const [k, x] of Object.entries(v)) setAt(r.path + '/' + k, x); fire(); return Promise.resolve(); }
 export function remove(r) { window.__WRITES__.push(['remove', r.path]); setAt(r.path, null); fire(); return Promise.resolve(); }
 export function get(r) { if (!r.path.startsWith('cuentas/')) window.__LECTURAS__.push(r.path); return Promise.resolve(snap(parts(r.path).at(-1), getAt(r.path))); }
