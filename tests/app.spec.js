@@ -2584,6 +2584,35 @@ test.describe('Precampaña', () => {
     await expect(modal.getByLabel('Instalación de CR1O2026001')).toHaveValue('2');
   });
 
+  test('BT: la instalación corregida se guarda aunque la medición vieja no tenga todos los datos (Firebase no acepta undefined)', async ({ page }) => {
+    const txt = hacerTXT({ v: () => [120, 120, 0] });
+    app = await abrirApp(page);
+    const { serie, analisis } = await page.evaluate(async t => {
+      const { analizarMedicionBT } = await import('/js/domain/analisis-bt.js');
+      const { extraerSeries } = await import('/js/domain/series.js');
+      return { serie: extraerSeries(t), analisis: analizarMedicionBT('CR1O2026001.txt', t, { tipoInstalacion: 'MONOFÁSICO', urbanidad: 'U' }) };
+    }, txt);
+    // Medición guardada antes de que se guardaran el inicio y el fin: al recalcular salían undefined
+    delete serie.inicio; delete serie.fin; analisis.inicio = ''; analisis.fin = '';
+    const datos = conCampanaBT();
+    Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { tipoInstalacion: 'MONOFÁSICO', urbanidad: 'U', resultado: { medicion: 'revisar', analisis, origen: 'txt', graficas: true } });
+    datos.series = { '2026-10_CPT-BT': { CR1O2026001: { ...serie, nominal: 120, tolerancia: 0.07, codigo: 'CR1O2026001' } } };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
+    await cerrarAlerta(page);
+    await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
+    await page.locator('.tabla-casos:not(.tabla-pert) tr', { hasText: 'CR1O2026001' }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Bifásico' }).click();
+    await expect(page.locator('.toast')).toContainText('Instalación bifásico · 1 medición recalculada');
+    // Quedó en la base (no solo en pantalla): al recargar sigue bifásico y la medición recalculada
+    const guardado = await page.evaluate(() => { const c = window.__DB__.campanas['2026-10_CPT-BT'].casos.CR1O2026001; return { tipo: c.tipoInstalacion, manual: c.manual?.tipoInstalacion, medicion: c.resultado.medicion, inst: c.resultado.analisis.tipoInstalacion }; });
+    expect(guardado).toEqual({ tipo: 'BIFÁSICO', manual: true, medicion: 'valida', inst: 'BIFÁSICO' });
+    // Cambiar de pestaña y volver no lo cambia
+    await app.ejecutar(() => setCampanaVista('casos'));
+    await app.ejecutar(() => setCampanaVista('resultados'));
+    await page.locator('.tabla-casos:not(.tabla-pert) tr', { hasText: 'CR1O2026001' }).click();
+    await expect(page.locator('.modal')).toContainText('Ahora: BIFÁSICO (corregida en campo)');
+  });
+
   test('BT: en la vista previa del análisis se corrige la instalación y se recalcula', async ({ page }) => {
     const datos = conCampanaBT();
     Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { tipoInstalacion: 'MONOFÁSICO', urbanidad: 'U' });

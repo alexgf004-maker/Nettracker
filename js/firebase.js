@@ -1,6 +1,6 @@
 // Conexión a Firebase Realtime Database y referencias a los nodos
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, onValue, push, update, remove, get, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getDatabase, ref, onValue, push as fbPush, update as fbUpdate, remove, get, set as fbSet } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 export const firebaseConfig = {
@@ -30,4 +30,20 @@ export const seguimientoDesdeRef = ref(db, 'config/seguimientoDesde'); // fecha 
 export const coordenadasRef = ref(db, 'coordenadas');
 export const levantamientosRef = ref(db, 'levantamientos'); // levantamientos de red en campo con GPS
 export const configCartasRef = ref(db, 'config/cartas'); // firmante, contacto y logo de las cartas al cliente // estado de cada campaña (entrega en el sistema CPT DELSUR)
+// Firebase rechaza toda la escritura si un valor viene undefined o no es un número válido (NaN, Infinity): en pantalla
+// se ve el cambio pero no se guarda nada y al recargar vuelve lo de antes (pasó al corregir la instalación en BT con
+// mediciones viejas). Antes de escribir se quitan los undefined y los números inválidos quedan en null.
+export function limpiarParaBase(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (Array.isArray(v)) return v.map(x => (x === undefined ? null : limpiarParaBase(x)));
+  if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) if (x !== undefined) out[k] = limpiarParaBase(x);
+    return out;
+  }
+  return v;
+}
+const set = (r, v) => fbSet(r, limpiarParaBase(v));
+const update = (r, v) => fbUpdate(r, limpiarParaBase(v));
+const push = (r, v) => (v === undefined ? fbPush(r) : fbPush(r, limpiarParaBase(v)));
 export { ref, onValue, push, update, remove, get, set, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut };
