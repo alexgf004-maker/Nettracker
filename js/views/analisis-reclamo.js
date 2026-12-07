@@ -2,7 +2,7 @@
 // SVG propio, sin librerías. Cada gráfica tiene una sola escala; los límites van como líneas punteadas.
 import {
   analizarArmonicos, analizarTension, ARMONICAS, catalogoSeries, LIMITE_INVALIDO, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, NIVELES, PERC_MAX,
-  campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, textoP95Corriente, TIPOS_RED, VDAT_LIM,
+  campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, textoP95Corriente, TIPOS_RED, VDAT_LIM,
 } from '../domain/reclamo.js';
 import { diagnosticarArmonicos } from '../domain/diagnostico.js';
 import { minutosDeFecha } from '../domain/analisis.js';
@@ -314,16 +314,9 @@ const diasEntreFechas = (a, b) => (minutosDeFecha(b) - minutosDeFecha(a)) / 1440
 
 const fasesSeries = (fases, obtener, prefijo) => fases.map(p => ({ nombre: `${prefijo}${p}`, color: COLOR_FASE[p], v: obtener(p) })).filter(s => s.v);
 
-function seccionTension(a, c) {
-  const { d, t, tol } = c;
-  if (!d) return a.tension ? aviso('No se pudo leer el TXT de tensión: no trae la columna U1 [V].') : aviso('Sube el TXT de tensión para ver los perfiles de tensión, corriente, PST y cargabilidad.', 'azul');
-  const p = a.params; const fases = t.fases; const nominal = Number(p.nominal) || 0;
-  const banda = nominal > 0 ? { nominal, tol, sup: nominal * (1 + tol), inf: nominal * (1 - tol) } : null;
-  let html = `<div class="graf-periodo">${esc(d.inicio)} al ${esc(d.fin)} · ${d.n} registros${banda ? ` · nominal ${fmt(nominal)} V, ${esc(TIPOS_RED[p.red]?.label)} ±${Math.round(tol * 100)} % (${fmt(banda.inf)} a ${fmt(banda.sup)} V)` : ''}</div>`;
-  if (c.tensionDe10) html += '<div class="aviso aviso-azul aviso-de10"><i class="ic ic-info"></i><div>Tensión, corriente y PST tomados del TXT de 10 minutos (no subiste el de 15). Ese archivo no trae máximos y mínimos ni STOTAL: no salen esas gráficas ni la cargabilidad.</div></div>';
-  if (d.revertida) html += `<div class="aviso aviso-azul aviso-revertida"><i class="ic ic-info"></i><div>Tensión revertida: la medida dividida entre ${fmt(d.revertida, 2)} (${esc(p.revertirV)}). Todo lo de abajo es con la tensión del secundario.</div></div>`;
-  if (!banda) html += aviso('Escribe la tensión nominal para calcular el FebNoPer y dibujar los límites.');
-  const r = t.resumen;
+// Veredicto DT/FT, cuadros del resumen y FebNoPer por fase (de la medición o de su proyección al primario)
+function htmlResumenTension(r, { etiquetaFase = p => `U${p}` } = {}) {
+  let html = '';
   if (r) {
     const ft = r.estado === 'FUERA DE TOLERANCIA'; const err = r.validos === 0;
     html += `<div class="veredicto-dtft ${err ? 'error' : ft ? 'ft' : 'dt'}"><b>${err ? 'Revisar' : ft ? 'FT' : 'DT'}</b><span>${err ? 'Ningún registro válido: revisa la tensión nominal' : ft ? 'Fuera de tolerancia' : 'Dentro de tolerancia'} · FebNoPer ${fmt(r.febNoPer * 100, 2)} %</span></div>`;
@@ -338,8 +331,22 @@ function seccionTension(a, c) {
   if (r && r.validos > 0 && Object.keys(r.porFase || {}).length > 1) {
     html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">FebNoPer por fase</div><span class="page-sub">Dato de análisis: el DT o FT lo define el FebNoPer general</span></div>
       <table class="tabla-est"><thead><tr><th>Fase</th><th>Registros fuera de la banda</th><th>FebNoPer</th></tr></thead><tbody>
-      ${Object.entries(r.porFase).map(([p, x]) => `<tr><td><span class="graf-fase"><i style="background:${COLOR_FASE[p]}"></i>U${p}</span></td><td>${fmt(x.ft)} de ${fmt(r.validos)}</td><td class="${x.febNoPer > 0.05 ? 'mal' : ''}">${fmt(x.febNoPer * 100, 2)} %</td></tr>`).join('')}</tbody></table></div>`;
+      ${Object.entries(r.porFase).map(([p, x]) => `<tr><td><span class="graf-fase"><i style="background:${COLOR_FASE[p]}"></i>${esc(etiquetaFase(p))}</span></td><td>${fmt(x.ft)} de ${fmt(r.validos)}</td><td class="${x.febNoPer > 0.05 ? 'mal' : ''}">${fmt(x.febNoPer * 100, 2)} %</td></tr>`).join('')}</tbody></table></div>`;
   }
+  return html;
+}
+
+function seccionTension(a, c) {
+  const { d, t, tol } = c;
+  if (!d) return a.tension ? aviso('No se pudo leer el TXT de tensión: no trae la columna U1 [V].') : aviso('Sube el TXT de tensión para ver los perfiles de tensión, corriente, PST y cargabilidad.', 'azul');
+  const p = a.params; const fases = t.fases; const nominal = Number(p.nominal) || 0;
+  const banda = nominal > 0 ? { nominal, tol, sup: nominal * (1 + tol), inf: nominal * (1 - tol) } : null;
+  let html = `<div class="graf-periodo">${esc(d.inicio)} al ${esc(d.fin)} · ${d.n} registros${banda ? ` · nominal ${fmt(nominal)} V, ${esc(TIPOS_RED[p.red]?.label)} ±${Math.round(tol * 100)} % (${fmt(banda.inf)} a ${fmt(banda.sup)} V)` : ''}</div>`;
+  if (c.tensionDe10) html += '<div class="aviso aviso-azul aviso-de10"><i class="ic ic-info"></i><div>Tensión, corriente y PST tomados del TXT de 10 minutos (no subiste el de 15). Ese archivo no trae máximos y mínimos ni STOTAL: no salen esas gráficas ni la cargabilidad.</div></div>';
+  if (d.revertida) html += `<div class="aviso aviso-azul aviso-revertida"><i class="ic ic-info"></i><div>Tensión revertida: la medida dividida entre ${fmt(d.revertida, 2)} (${esc(p.revertirV)}). Todo lo de abajo es con la tensión del secundario.</div></div>`;
+  if (!banda) html += aviso('Escribe la tensión nominal para calcular el FebNoPer y dibujar los límites.');
+  const r = t.resumen;
+  html += htmlResumenTension(r);
   html += bloqueTap(a, d, fases, nominal, tol);
   // Zoom (igual en todas) y escala de tensión sin los registros bajo el 70 % del nominal (ceros)
   const ventana = a.zoom || null;
@@ -412,6 +419,9 @@ function bloquePrimario(a, c, g, bloqueGraf) {
   html += `<div class="page-sub">Factor: × ${(Math.round(factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}${unHilo ? ' · sobre U1 + U2' : ''}</div>
     <table class="tabla-est tabla-primario"><thead><tr><th>Primario (V)</th>${cols.map(x => `<th><i style="background:${colorCol(x)}"></i>${nombreCol(x)}</th>`).join('')}</tr></thead><tbody>
     ${filas.map(([l, k]) => `<tr><td>${l}</td>${cols.map(x => `<td><b>${fmt(P.est[x]?.[k], 0)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  // Análisis como si fuera la medición (es lo que se sube): DT/FT, registros, FebNoPer y por fase, en el primario
+  const rP = resumenPrimario(P, p.fases || 3, nomP, tolP);
+  html += `<div class="primario-analisis"><div class="bloque-titulo">Análisis en el primario</div>${rP ? htmlResumenTension(rP) : aviso('Escribe la tensión nominal del primario para calcular el FebNoPer.')}</div>`;
   const extra = nomP ? { piso: a.escalaCompleta ? null : nomP * LIMITE_INVALIDO, banda: { nominal: nomP, tol: tolP, sup: nomP * (1 + tolP), inf: nomP * (1 - tolP) } } : { piso: null };
   const series = campo => cols.filter(x => P.U[x]?.[campo]).map(x => ({ nombre: x === 'P' ? 'U primario' : `U${x}`, color: colorCol(x), v: P.U[x][campo] }));
   const est = campo => Object.fromEntries(cols.filter(x => P.U[x]?.[campo]).map(x => [x, estadisticas(P.U[x][campo])]));

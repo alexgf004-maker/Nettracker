@@ -3,7 +3,7 @@
 // - Armónicos (Armonicos_SIGET10): Detalle_V, Detalle_I, Resumen_Armonicos, Resumen_Compacto y Graficos.
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { ARMONICAS, catalogoSeries, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, tolPrimario, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, P_UMBRAL, p95CorrienteFuera, PERC_MAX, textoP95Corriente, TIPOS_RED, VDAT_LIM } from '../domain/reclamo.js';
+import { ARMONICAS, catalogoSeries, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, P_UMBRAL, p95CorrienteFuera, PERC_MAX, textoP95Corriente, TIPOS_RED, VDAT_LIM } from '../domain/reclamo.js';
 import { compararPosiciones, factorTap, PLACAS_TAP, placaDe, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
 import { descargarXlsx, escribirConGraficas, rango } from '../excel-graficas.js';
 import { analisisActivo, calculoReclamo, seriesCombo } from '../views/analisis-reclamo.js';
@@ -235,7 +235,26 @@ export function exportarTensionReclamo() {
       const est = Object.fromEntries(series.map(x => [x.clave, estadisticas(x.v)]));
       agregar(`Primario ${nombre}`, hojaPerfil({
         fechas: d.fechas, t: d.t, series, limites: limP, titulo: `PERFIL DE TENSIÓN ${tit} EN EL PRIMARIO`, usuario, escalaY: escP,
-        tablas: ws => { tablaEstadistica(ws, 7, 1, series, est); celda(ws, 7, 6, nota, st(null, { color: '595959', negrita: false, centro: false, borde: false, italica: true })); return 7; },
+        tablas: ws => {
+          // En la hoja del promedio, el análisis como si fuera la medición (es lo que se sube)
+          let r0 = 1;
+          if (campo === 'v') {
+            const rP = resumenPrimario(P, p.fases || 3, nomP, tolP);
+            celda(ws, 7, 1, 'RESUMEN DE MEDICIÓN EN EL PRIMARIO', st('0B2E3B', { sz: 10 }));
+            ['Registros Totales', 'Registros Inválidos', 'Registros Válidos', 'Registros FT', 'FebNoPer', 'Estado'].forEach((h, i) => celda(ws, 7 + i, 2, h, st(AZUL_TABLA)));
+            if (rP) {
+              [rP.total, rP.invalidos, rP.validos, rP.ft].forEach((v, i) => celda(ws, 7 + i, 3, v, st(null, { color: '000000' })));
+              celda(ws, 11, 3, rP.febNoPer, st(null, { color: '000000', fmt: '0.00%' }));
+              const fuera = rP.estado !== 'DENTRO DE TOLERANCIA';
+              celda(ws, 12, 3, rP.estado, st(fuera ? 'FFC7CE' : 'C6EFCE', { color: fuera ? '9C0006' : '006100' }));
+            } else celda(ws, 7, 3, 'Falta la tensión nominal del primario', st(null, { color: '9C0006' }));
+            [['Nominal del primario (V)', nomP || ''], ['Tolerancia (MT)', `±${pctP}%`]].forEach(([l, v], i) => { celda(ws, 7, 5 + i, l, st('D9E1F2', { color: '000000' })); celda(ws, 8, 5 + i, v, st(null, { color: '000000', negrita: false, centro: false })); });
+            r0 = 8;
+          }
+          tablaEstadistica(ws, 7, r0, series, est);
+          celda(ws, 7, r0 + 5, nota, st(null, { color: '595959', negrita: false, centro: false, borde: false, italica: true }));
+          return r0 + 6;
+        },
       }), ANCLA_GRAFICA);
     });
   }

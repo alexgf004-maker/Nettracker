@@ -3598,9 +3598,13 @@ test.describe('Análisis de reclamos', () => {
     // Nominal del primario: se propone la estándar más cercana (13200) y la tolerancia es la de MT urbano (±6 %)
     await expect(page.locator('#ar-primario-nominal')).toHaveValue('13200');
     await expect(page.locator('.bloque-primario')).toContainText('tolerancia de MT, urbano ±6 % (12,408 a 13,992 V)');
+    // Análisis como si fuera la medición: 10 de 144 registros sobre 13,992 V → FebNoPer 6.94 %, FT
+    await expect(page.locator('.primario-analisis .veredicto-dtft')).toContainText('Fuera de tolerancia · FebNoPer 6.94 %');
+    await expect(page.locator('.primario-analisis .tiles')).toContainText('144Registros totales');
     await page.locator('#ar-primario-nominal').fill('13800'); await page.locator('#ar-primario-nominal').press('Tab');
     await expect(page.locator('#ar-primario-nominal')).toHaveValue('13800');
     await expect(page.locator('.bloque-primario')).toContainText('(12,972 a 14,628 V)');
+    await expect(page.locator('.primario-analisis .veredicto-dtft')).toContainText('Dentro de tolerancia · FebNoPer 0.00 %'); // con 13800 todo queda en la banda
     await page.locator('#ar-primario-nominal').fill(''); await page.locator('#ar-primario-nominal').press('Tab');
     await expect(page.locator('#ar-primario-nominal')).toHaveValue('13200');
     // Fase 1: el mayor de los máximos 14306 V, el promedio 13273 V y el menor de los mínimos 13150 V (la medición de MT)
@@ -3621,6 +3625,9 @@ test.describe('Análisis de reclamos', () => {
     const hoja = XLSX.utils.sheet_to_json(libro.Sheets['Primario promedio'], { header: 1, defval: '' });
     expect(hoja[0][1]).toBe('U1 primario [V]');
     expect(hoja[144][1]).toBeCloseTo(13200, 3);
+    const celdas = hoja.flat();
+    expect(celdas).toContain('RESUMEN DE MEDICIÓN EN EL PRIMARIO');
+    expect(celdas).toContain('FUERA DE TOLERANCIA');
     // Trafo monofásico 120/240 (un hilo en el primario): primario = (U1 + U2) × relación de placa, una sola curva
     await page.locator('#ar-primario-hilo').check();
     await page.locator('#ar-primario').fill('7620/240'); await page.locator('#ar-primario').press('Tab');

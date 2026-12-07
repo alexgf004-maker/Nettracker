@@ -158,6 +158,14 @@ export function nominalPrimarioSugerida(P) {
   const m = proms.reduce((a, b) => a + b, 0) / proms.length;
   return NIVELES.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
 }
+// Análisis de la tensión en el primario como si fuera la medición (pedido del equipo: es lo que se sube): mismo
+// resumen que la medición (registros, inválidos, FT, FebNoPer y DT/FT) con la nominal y la tolerancia del primario.
+// Un hilo: una sola tensión (U1 + U2 proyectada).
+export function resumenPrimario(P, nFases, nominal, tol) {
+  if (!P || P.falta || !(nominal > 0)) return null;
+  if (P.unHilo) return P.U.P?.v ? resumenTension({ 1: { v: P.U.P.v } }, 1, nominal, tol) : null;
+  return P.U['1']?.v ? resumenTension(P.U, nFases, nominal, tol) : null;
+}
 export const tolPrimario = red => (String(red || '').startsWith('rural') ? TIPOS_RED.rural_mt.tol : TIPOS_RED.urbano_mt.tol);
 // La lectura de tensión con U (promedio, máximo y mínimo) dividida entre el factor; corriente, PST y S no cambian
 export function revertirTension(d, factor) {
