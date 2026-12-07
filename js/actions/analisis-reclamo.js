@@ -97,7 +97,7 @@ export function cargarTXTReclamo(archivos) {
 
 export function setParamReclamo(campo, valor) {
   const a = analisisActivo(); if (!a) return;
-  a.params[campo] = campo === 'fases' ? Number(valor) : String(valor).trim();
+  a.params[campo] = campo === 'fases' ? Number(valor) : campo === 'primarioUnHilo' ? !!valor : String(valor).trim();
   if (campo === 'primarioV' && a.params.primarioV && !factorMultiplicador(a.params.primarioV)) showToast('Escribe el multiplicador como 13200/240 o como un número (55)');
   // Al revertir (o dejar de revertir) un multiplicador cambia el nivel: nominal sugerido y red MT ↔ BT (se pueden corregir)
   if (campo === 'revertirV') {

@@ -122,11 +122,24 @@ export function factorMultiplicador(txt) {
 }
 // Proyección al primario (pedido del equipo): la tensión medida (promedio, máximos y mínimos) multiplicada por el
 // multiplicador o la relación del trafo. est por fase: Máx = el mayor de los máximos, Prom = el promedio de la tensión
-// promedio y Mín = el menor de los mínimos (sin columnas de máx/mín, los de la tensión promedio)
-export function proyeccionPrimario(d, t, fases, factor) {
+// promedio y Mín = el menor de los mínimos (sin columnas de máx/mín, los de la tensión promedio).
+// unHilo (trafo monofásico 120/240 medido en estrella, confirmado): el primario es un solo devanado y las dos fases
+// son las mitades del secundario: primario = (U1 + U2) × relación de placa (p. ej. 7620/240), una sola curva en la clave 'P'
+export function proyeccionPrimario(d, t, fases, factor, { unHilo = false } = {}) {
   if (!d || !t || !factor) return null;
   const por = x => (x === null || x === undefined ? null : x * factor);
   const mult = arr => (arr ? arr.map(por) : null);
+  if (unHilo) {
+    if (!d.U['1'] || !d.U['2']) return { factor, unHilo, falta: true, U: {}, est: {} };
+    const suma = campo => {
+      const a = d.U['1'][campo]; const b = d.U['2'][campo];
+      if (!a || !b) return null;
+      return a.map((x, i) => (x === null || x === undefined || b[i] === null || b[i] === undefined ? null : (x + b[i]) * factor));
+    };
+    const U = { P: { v: suma('v'), max: suma('max'), min: suma('min') } };
+    const e = k => estadisticas(U.P[k] || U.P.v);
+    return { factor, unHilo, U, est: { P: { max: e('max').max, prom: e('v').prom, min: e('min').min } } };
+  }
   const U = {}; const est = {};
   for (const p of fases) {
     if (!d.U[p]) continue;
@@ -136,6 +149,7 @@ export function proyeccionPrimario(d, t, fases, factor) {
   }
   return { factor, U, est };
 }
+
 // La lectura de tensión con U (promedio, máximo y mínimo) dividida entre el factor; corriente, PST y S no cambian
 export function revertirTension(d, factor) {
   if (!d || !factor) return d;
