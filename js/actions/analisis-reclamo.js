@@ -85,6 +85,7 @@ export function cargarTXTReclamo(archivos) {
     a[tipo] = { nombre: f.nombre.replace(/\.[^.]*$/, ''), texto: f.texto };
     a.cambios = true;
   }
+  a.secciones = {}; // con los TXT nuevos, las secciones vuelven a como vienen por defecto
   // Sugerencias la primera vez: fases con tensión y nivel nominal más cercano (el usuario las confirma)
   const base = leerTension((a.tension || a.armonicos)?.texto || '');
   if (base && !a.params.nominal) {
@@ -97,7 +98,7 @@ export function cargarTXTReclamo(archivos) {
 
 export function setParamReclamo(campo, valor) {
   const a = analisisActivo(); if (!a) return;
-  a.params[campo] = campo === 'fases' ? Number(valor) : campo === 'primarioUnHilo' ? !!valor : String(valor).trim();
+  a.params[campo] = campo === 'fases' ? Number(valor) : ['primarioUnHilo', 'primarioValida'].includes(campo) ? !!valor : String(valor).trim();
   if (campo === 'primarioV' && a.params.primarioV && !factorMultiplicador(a.params.primarioV)) showToast('Escribe el multiplicador como 13200/240 o como un número (55)');
   // Al revertir (o dejar de revertir) un multiplicador cambia el nivel: nominal sugerido y red MT ↔ BT (se pueden corregir)
   if (campo === 'revertirV') {
@@ -200,6 +201,8 @@ export function bajarTXTRecortadoReclamo() {
   showToast(n > 1 ? 'Se bajan los dos TXT recortados (tensión y armónicos)' : 'TXT recortado descargado');
 }
 export function quitarRecorteReclamo() { const a = analisisActivo(); if (!a) return; a.params.recorte = null; a.zoom = null; a.cambios = true; render(); }
+// Secciones del análisis que se abren y cierran: se recuerda cuáles quedaron abiertas (sin volver a dibujar)
+export function toggleSeccionReclamo(clave, abierta) { const a = analisisActivo(); if (a) (a.secciones ??= {})[clave] = !!abierta; }
 export function setVistaReclamo(vista) { const a = analisisActivo(); if (a) { a.vista = vista; render(); } }
 
 export async function guardarAnalisisReclamo() {
@@ -219,7 +222,7 @@ export async function guardarAnalisisReclamo() {
     const guardado = {
       params: a.params,
       archivos: Object.fromEntries(Object.entries(archivos).map(([k, v]) => [k, v.nombre])),
-      resultado: resumenGuardado(c.t, c.arm),
+      resultado: resumenGuardado(c.t, c.arm, { cuenta: c.resumenCuenta, enPrimario: c.cuentaPrimario }),
       fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '',
     };
     // Parcial: hasta cuándo llegan los datos de la descarga

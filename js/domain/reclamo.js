@@ -158,6 +158,14 @@ export function nominalPrimarioSugerida(P) {
   const m = proms.reduce((a, b) => a + b, 0) / proms.length;
   return NIVELES.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
 }
+// Análisis de la tensión en el primario como si fuera la medición (pedido del equipo: es lo que se sube): mismo
+// resumen que la medición (registros, inválidos, FT, FebNoPer y DT/FT) con la nominal y la tolerancia del primario.
+// Un hilo: una sola tensión (U1 + U2 proyectada).
+export function resumenPrimario(P, nFases, nominal, tol) {
+  if (!P || P.falta || !(nominal > 0)) return null;
+  if (P.unHilo) return P.U.P?.v ? resumenTension({ 1: { v: P.U.P.v } }, 1, nominal, tol) : null;
+  return P.U['1']?.v ? resumenTension(P.U, nFases, nominal, tol) : null;
+}
 export const tolPrimario = red => (String(red || '').startsWith('rural') ? TIPOS_RED.rural_mt.tol : TIPOS_RED.urbano_mt.tol);
 // La lectura de tensión con U (promedio, máximo y mínimo) dividida entre el factor; corriente, PST y S no cambian
 export function revertirTension(d, factor) {
@@ -393,9 +401,11 @@ export function textoP95Corriente(f, x, dec = 3) {
 export const p95CorrienteFuera = (f, x) => (x.cargados && x.p95 > f.limite) || (!f.dati && x.sinCarga && x.p95A > f.limiteA);
 
 // Resumen corto que se guarda en el reclamo (para la lista y el Inicio)
-export function resumenGuardado(tension, arm) {
+// cuenta: el resumen que decide el DT/FT (el del primario si la medición se valida en el primario)
+export function resumenGuardado(tension, arm, { cuenta = null, enPrimario = false } = {}) {
   const out = {};
-  if (tension?.resumen) out.tension = { febNoPer: tension.resumen.febNoPer, estado: tension.resumen.estado };
+  const r = cuenta || tension?.resumen;
+  if (r) out.tension = { febNoPer: r.febNoPer, estado: r.estado, ...(enPrimario ? { evaluadoEn: 'primario', secundario: tension?.resumen ? { febNoPer: tension.resumen.febNoPer, estado: tension.resumen.estado } : null } : {}) };
   // Flicker: no cumple si el percentil 95 del PST de alguna fase pasa de 1 (tabla de la macro)
   const pst = Object.values(tension?.pstP95 || {}).filter(v => v !== null);
   if (pst.length) out.flicker = pst.some(v => v > LIMITE_PST) ? 'NO CUMPLE' : 'CUMPLE';

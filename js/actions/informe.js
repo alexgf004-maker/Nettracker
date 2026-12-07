@@ -16,7 +16,7 @@ export function exportarBorradorInforme() {
   const c = calculoReclamo(a);
   if (!c.d && !c.arm?.n) return showToast('Sube al menos un TXT');
   const parcial = a.parcial ? periodoParcial(c) || {} : null;
-  const bloques = borradorInforme({ exp, inst, params: a.params, d: c.d, t: c.t, arm: c.arm, hoy: hoyLocal(), parcial });
+  const bloques = borradorInforme({ exp, inst, params: a.params, d: c.d, t: c.t, arm: c.arm, hoy: hoyLocal(), parcial, primario: c.cuentaPrimario ? c.primario : null });
   descargarDocx(generarDocx(bloques), `${exp.codigo || inst.caso || 'Reclamo'}${inst.reclamo?.punto ? '_' + inst.reclamo.punto : ''}_${parcial ? 'Informe_preliminar' : 'Borrador_informe'}.docx`);
   showToast('Borrador descargado: completa lo marcado en amarillo');
 }
