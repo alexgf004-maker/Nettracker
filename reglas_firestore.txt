@@ -96,6 +96,12 @@ service cloud.firestore {
       allow write: if isAdminOrAsistente();
     }
     function esMantenimiento() { return isActive() && miAsignacion().get("area", "") == "Mantenimiento"; }
+    // Si la oficina nombró al encargado de la cuadrilla, solo él inicia jornadas
+    function puedeIniciarJornada() {
+      return !exists(/databases/$(database)/documents/mantenimiento_config/general)
+        || get(/databases/$(database)/documents/mantenimiento_config/general).data.get("encargado", null) == null
+        || get(/databases/$(database)/documents/mantenimiento_config/general).data.encargado.get("uid", "") == request.auth.uid;
+    }
     match /mantenimiento_config/{id} {
       allow read: if isActive();
       allow write: if isAdminOrAsistente();
@@ -105,7 +111,8 @@ service cloud.firestore {
         || (esMantenimiento() && (resource.data.creadaPor == request.auth.uid
             || request.auth.uid in resource.data.get("personalUids", [])));
       allow create: if isAdminOrAsistente()
-        || (esMantenimiento() && request.resource.data.creadaPor == request.auth.uid);
+        || (esMantenimiento() && request.resource.data.creadaPor == request.auth.uid
+            && puedeIniciarJornada());
       allow update: if isAdminOrAsistente()
         || (esMantenimiento()
             && resource.data.creadaPor == request.auth.uid
