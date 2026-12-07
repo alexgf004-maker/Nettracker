@@ -3,7 +3,7 @@
 // - Armónicos (Armonicos_SIGET10): Detalle_V, Detalle_I, Resumen_Armonicos, Resumen_Compacto y Graficos.
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { ARMONICAS, catalogoSeries, estadisticas, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, P_UMBRAL, p95CorrienteFuera, PERC_MAX, textoP95Corriente, TIPOS_RED, VDAT_LIM } from '../domain/reclamo.js';
+import { ARMONICAS, catalogoSeries, estadisticas, factorMultiplicador, proyeccionPrimario, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, P_UMBRAL, p95CorrienteFuera, PERC_MAX, textoP95Corriente, TIPOS_RED, VDAT_LIM } from '../domain/reclamo.js';
 import { compararPosiciones, factorTap, PLACAS_TAP, placaDe, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
 import { descargarXlsx, escribirConGraficas, rango } from '../excel-graficas.js';
 import { analisisActivo, calculoReclamo, seriesCombo } from '../views/analisis-reclamo.js';
@@ -220,6 +220,23 @@ export function exportarTensionReclamo() {
   // Máximos y mínimos con la misma escala de la banda: los registros en cero quedan fuera y la curva se ve
   perfil('Tensión máxima', 'PERFIL DE TENSIÓN MÁXIMOS', serieFases(d.U, 'max', 'U', 'V'), t.U.max, limTension, { escalaY: escala });
   perfil('Tensión mínima', 'PERFIL DE TENSIÓN MÍNIMOS', serieFases(d.U, 'min', 'U', 'V'), t.U.min, limTension, { escalaY: escala });
+  // Proyección al primario (si se escribió el multiplicador): una hoja por promedio, máximos y mínimos, como las de tensión
+  const fP = factorMultiplicador(p.primarioV);
+  const P = fP ? proyeccionPrimario(d, t, fases, fP) : null;
+  if (P) {
+    const limP = limTension.map(l => ({ ...l, valor: l.valor * fP }));
+    const escP = nominal > 0 ? escalaTension(nominal * fP, tol) : null;
+    const nota = `Proyectado al primario: tensión medida × ${Math.round(fP * 10000) / 10000} (${p.primarioV})`;
+    [['v', 'promedio', 'PROMEDIO', ''], ['max', 'máxima', 'MÁXIMOS', 'Max'], ['min', 'mínima', 'MÍNIMOS', 'Min']].forEach(([campo, nombre, tit, suf]) => {
+      const series = fases.filter(x => P.U[x]?.[campo]).map(x => ({ nombre: `U${x}${suf} primario [V]`, v: P.U[x][campo], color: COLOR_FASE[x], clave: x }));
+      if (!series.length) return;
+      const est = Object.fromEntries(series.map(x => [x.clave, estadisticas(x.v)]));
+      agregar(`Primario ${nombre}`, hojaPerfil({
+        fechas: d.fechas, t: d.t, series, limites: limP, titulo: `PERFIL DE TENSIÓN ${tit} EN EL PRIMARIO`, usuario, escalaY: escP,
+        tablas: ws => { tablaEstadistica(ws, 7, 1, series, est); celda(ws, 7, 6, nota, st(null, { color: '595959', negrita: false, centro: false, borde: false, italica: true })); return 7; },
+      }), ANCLA_GRAFICA);
+    });
+  }
   perfil('Corriente promedio', 'PERFIL DE CORRIENTES PROMEDIO', serieFases(d.I, 'v', 'I', 'A'), t.I.v);
   perfil('Corriente máxima', 'PERFIL DE CORRIENTES MÁXIMAS', serieFases(d.I, 'max', 'I', 'A'), t.I.max,
     t.iMaxTrafo ? [{ nombre: `I Max Trafo (${Math.round(t.iMaxTrafo * 100) / 100} A)`, valor: t.iMaxTrafo, color: 'FF0000' }] : []);
