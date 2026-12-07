@@ -3647,6 +3647,22 @@ test.describe('Análisis de reclamos', () => {
     expect(errores).toEqual([]);
   });
 
+  test('al cambiar un dato en el análisis del reclamo la ventana se queda donde estaba (no se va hacia arriba)', async ({ page }) => {
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
+    await page.locator('.exp-medicion').getByRole('button', { name: /Analizar TXT|Ver análisis/ }).first().click();
+    await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
+    await page.locator('#ar-primario').scrollIntoViewIfNeeded();
+    const modal = page.locator('.graf-modal');
+    const antes = await modal.evaluate(e => e.scrollTop);
+    expect(antes).toBeGreaterThan(500);
+    await page.locator('#ar-primario').fill('13200/240'); await page.locator('#ar-primario').press('Tab');
+    await expect(page.locator('.tabla-primario')).toHaveCount(1);
+    expect(Math.abs((await modal.evaluate(e => e.scrollTop)) - antes)).toBeLessThan(5);
+  });
+
   test('Graficar: recortar la medición a un tramo (por fechas o el tramo acercado) y quitar el recorte', async ({ page }) => {
     const errores = []; page.on('pageerror', e => errores.push(e.message));
     app = await abrirApp(page);

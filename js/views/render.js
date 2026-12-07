@@ -126,13 +126,18 @@ export function render() {
   // La animación de entrada solo al cambiar de pantalla: si se redibuja la misma (llegan datos, cada letra de un
   // buscador, marcar algo) no se repite, para que no parpadee
   const pantalla = [state.tab, state.view, state.valView, state.campanaClave, state.campanaVista, state.editEqId, state.invVista].join('|');
-  el.classList.toggle('quieto', pantalla === ultimaPantalla);
+  const mismaPantalla = pantalla === ultimaPantalla;
+  el.classList.toggle('quieto', mismaPantalla);
   ultimaPantalla = pantalla;
   // Campo en el que se está escribiendo: se conserva lo escrito (aún sin guardar), el foco y el cursor
   const activo = document.activeElement;
   const enEdicion = activo && activo.id && el.contains(activo) && /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName) && !activo.classList.contains('search-input')
     ? { id: activo.id, valor: activo.value, sucio: 'defaultValue' in activo && activo.value !== activo.defaultValue, ini: activo.selectionStart, fin: activo.selectionEnd } : null;
+  // Las ventanas y tablas con su propio desplazamiento (p. ej. el análisis del reclamo) volvían al inicio con cada
+  // cambio (pedido del equipo): se guarda dónde estaban y, si es la misma pantalla, se devuelven ahí
+  const desplazados = mismaPantalla ? posicionesDesplazamiento(el) : [];
   el.innerHTML = html;
+  restaurarDesplazamiento(el, desplazados);
   if (enEdicion) {
     const nuevo = document.getElementById(enEdicion.id);
     if (nuevo && el.contains(nuevo)) {
@@ -152,4 +157,22 @@ export function render() {
     const len = activeSearch.value.length;
     activeSearch.setSelectionRange(len, len);
   }
+}
+
+// Clave de un elemento con desplazamiento: sus clases y cuántos iguales hay antes (estable entre un dibujo y el siguiente)
+function clavesDesplazables(el) {
+  const vistos = {};
+  return [...el.querySelectorAll('div, section, table, tbody, ul')].map(e => {
+    const base = e.tagName + '.' + e.className;
+    vistos[base] = (vistos[base] || 0) + 1;
+    return [base + '#' + vistos[base], e];
+  });
+}
+function posicionesDesplazamiento(el) {
+  return clavesDesplazables(el).filter(([, e]) => e.scrollTop > 0 || e.scrollLeft > 0).map(([k, e]) => [k, e.scrollTop, e.scrollLeft]);
+}
+function restaurarDesplazamiento(el, lista) {
+  if (!lista.length) return;
+  const nuevos = new Map(clavesDesplazables(el));
+  lista.forEach(([k, top, left]) => { const e = nuevos.get(k); if (e) { e.scrollTop = top; e.scrollLeft = left; } });
 }
