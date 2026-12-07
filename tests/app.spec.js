@@ -3595,6 +3595,14 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.bloque-primario')).toContainText('Escribe el multiplicador como 13200/240');
     await page.locator('#ar-primario').fill('13200/240'); await page.locator('#ar-primario').press('Tab');
     await expect(page.locator('.bloque-primario')).toContainText('Factor: × 55');
+    // Nominal del primario: se propone la estándar más cercana (13200) y la tolerancia es la de MT urbano (±6 %)
+    await expect(page.locator('#ar-primario-nominal')).toHaveValue('13200');
+    await expect(page.locator('.bloque-primario')).toContainText('tolerancia de MT, urbano ±6 % (12,408 a 13,992 V)');
+    await page.locator('#ar-primario-nominal').fill('13800'); await page.locator('#ar-primario-nominal').press('Tab');
+    await expect(page.locator('#ar-primario-nominal')).toHaveValue('13800');
+    await expect(page.locator('.bloque-primario')).toContainText('(12,972 a 14,628 V)');
+    await page.locator('#ar-primario-nominal').fill(''); await page.locator('#ar-primario-nominal').press('Tab');
+    await expect(page.locator('#ar-primario-nominal')).toHaveValue('13200');
     // Fase 1: el mayor de los máximos 14306 V, el promedio 13273 V y el menor de los mínimos 13150 V (la medición de MT)
     const P = await page.evaluate(async () => {
       const v = await import('/js/views/analisis-reclamo.js'); const r = await import('/js/domain/reclamo.js');
@@ -3618,6 +3626,7 @@ test.describe('Análisis de reclamos', () => {
     await page.locator('#ar-primario').fill('7620/240'); await page.locator('#ar-primario').press('Tab');
     await expect(page.locator('.tabla-primario thead')).toContainText('Primario');
     await expect(page.locator('.tabla-primario thead')).not.toContainText('Fase 2');
+    await expect(page.locator('#ar-primario-nominal')).toHaveValue('13200'); // (241 + 241) × 31.75 ≈ 15,300: la más cercana de la lista
     const hilo = await page.evaluate(async () => {
       const v = await import('/js/views/analisis-reclamo.js'); const r = await import('/js/domain/reclamo.js');
       const c = v.calculoReclamo(); const P = r.proyeccionPrimario(c.d, c.t, c.t.fases, 7620 / 240, { unHilo: true });

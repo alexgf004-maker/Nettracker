@@ -2,7 +2,7 @@
 // SVG propio, sin librerías. Cada gráfica tiene una sola escala; los límites van como líneas punteadas.
 import {
   analizarArmonicos, analizarTension, ARMONICAS, catalogoSeries, LIMITE_INVALIDO, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, NIVELES, PERC_MAX,
-  campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, proyeccionPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, textoP95Corriente, TIPOS_RED, VDAT_LIM,
+  campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, textoP95Corriente, TIPOS_RED, VDAT_LIM,
 } from '../domain/reclamo.js';
 import { diagnosticarArmonicos } from '../domain/diagnostico.js';
 import { minutosDeFecha } from '../domain/analisis.js';
@@ -357,7 +357,7 @@ function seccionTension(a, c) {
   html += bloqueGraf(g('u', Up ? `Tensión promedio · medida y proyectada en TAP ${proy.propuesta}` : 'Tensión promedio', 'V', seriesU, { banda }), tablaEstadisticas('Tensión (V)', t.U.v, fases, 1));
   if (fases.some(x => d.U[x]?.max)) html += bloqueGraf(g('umax', 'Tensión máxima', 'V', fasesSeries(fases, x => d.U[x]?.max, 'U'), { banda }), tablaEstadisticas('Máximos (V)', t.U.max, fases, 1));
   if (fases.some(x => d.U[x]?.min)) html += bloqueGraf(g('umin', 'Tensión mínima', 'V', fasesSeries(fases, x => d.U[x]?.min, 'U'), { banda }), tablaEstadisticas('Mínimos (V)', t.U.min, fases, 1));
-  html += bloquePrimario(a, c, g, bloqueGraf, piso, banda);
+  html += bloquePrimario(a, c, g, bloqueGraf);
   if (fases.some(x => d.I[x])) html += bloqueGraf(g('i', 'Corriente promedio', 'A', fasesSeries(fases, x => d.I[x]?.v, 'I'), { desdeCero: true }), tablaEstadisticas('Corriente (A)', t.I.v, fases));
   if (fases.some(x => d.I[x]?.max)) {
     const lin = t.iMaxTrafo ? [{ valor: t.iMaxTrafo, nombre: `I máx trafo ${fmt(t.iMaxTrafo, 1)} A`, tipo: 'trafo' }] : [];
@@ -386,7 +386,7 @@ function seccionTension(a, c) {
 
 // Proyectar al primario (pedido del equipo): con el multiplicador o la relación del trafo, la tensión máxima, promedio
 // y mínima de cada fase en voltios del primario, en tabla y en gráficas (campo aparte de la relación TP del informe)
-function bloquePrimario(a, c, g, bloqueGraf, piso, banda) {
+function bloquePrimario(a, c, g, bloqueGraf) {
   const { d, t } = c; const p = a.params;
   const factor = factorMultiplicador(p.primarioV);
   const unHilo = !!p.primarioUnHilo;
@@ -399,6 +399,12 @@ function bloquePrimario(a, c, g, bloqueGraf, piso, banda) {
   const P = proyeccionPrimario(d, t, t.fases, factor, { unHilo });
   if (!P) return html + '</div>';
   if (P.falta) return html + aviso('Para un solo hilo se necesitan U1 y U2 en el TXT.') + '</div>';
+  // Límites del primario: la nominal la decides tú (se propone la estándar más cercana) y la tolerancia es la de MT
+  const sugerida = nominalPrimarioSugerida(P);
+  const nomP = Number(p.primarioNominal) || sugerida || 0;
+  const tolP = tolPrimario(p.red);
+  html += `<div class="field"><label>Tensión nominal del primario (V)</label><input id="ar-primario-nominal" inputmode="numeric" list="ar-niveles" value="${esc(p.primarioNominal || sugerida || '')}" onchange="setParamReclamo('primarioNominal', this.value)">
+    <div class="page-sub">${p.primarioNominal ? '' : 'Sugerida: el nivel estándar más cercano a lo proyectado. Cámbiala si es otra. '}Límites con la tolerancia de MT, ${String(p.red || '').startsWith('rural') ? 'rural' : 'urbano'} ±${Math.round(tolP * 100)} %${nomP ? ` (${fmt(nomP * (1 - tolP))} a ${fmt(nomP * (1 + tolP))} V)` : ''}.</div></div>`;
   const cols = unHilo ? ['P'] : t.fases;
   const nombreCol = x => (x === 'P' ? 'Primario' : `Fase ${x}`);
   const colorCol = x => COLOR_FASE[x === 'P' ? '1' : x];
@@ -406,9 +412,7 @@ function bloquePrimario(a, c, g, bloqueGraf, piso, banda) {
   html += `<div class="page-sub">Factor: × ${(Math.round(factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}${unHilo ? ' · sobre U1 + U2' : ''}</div>
     <table class="tabla-est tabla-primario"><thead><tr><th>Primario (V)</th>${cols.map(x => `<th><i style="background:${colorCol(x)}"></i>${nombreCol(x)}</th>`).join('')}</tr></thead><tbody>
     ${filas.map(([l, k]) => `<tr><td>${l}</td>${cols.map(x => `<td><b>${fmt(P.est[x]?.[k], 0)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  // En un hilo la nominal del primario sale de los 240 V del secundario (dos mitades)
-  const k = unHilo ? factor * 2 : factor;
-  const extra = { piso: piso ? piso * k : null, ...(banda ? { banda: { nominal: banda.nominal * k, tol: banda.tol, sup: banda.sup * k, inf: banda.inf * k } } : {}) };
+  const extra = nomP ? { piso: a.escalaCompleta ? null : nomP * LIMITE_INVALIDO, banda: { nominal: nomP, tol: tolP, sup: nomP * (1 + tolP), inf: nomP * (1 - tolP) } } : { piso: null };
   const series = campo => cols.filter(x => P.U[x]?.[campo]).map(x => ({ nombre: x === 'P' ? 'U primario' : `U${x}`, color: colorCol(x), v: P.U[x][campo] }));
   const est = campo => Object.fromEntries(cols.filter(x => P.U[x]?.[campo]).map(x => [x, estadisticas(P.U[x][campo])]));
   const tabla = (titulo, campo) => `<table class="tabla-est"><thead><tr><th>${esc(titulo)}</th>${cols.filter(x => P.U[x]?.[campo]).map(x => `<th><i style="background:${colorCol(x)}"></i>${nombreCol(x)}</th>`).join('')}</tr></thead><tbody>
