@@ -2,7 +2,7 @@
 // SVG propio, sin librerías. Cada gráfica tiene una sola escala; los límites van como líneas punteadas.
 import {
   analizarArmonicos, analizarTension, ARMONICAS, catalogoSeries, LIMITE_INVALIDO, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, NIVELES, PERC_MAX,
-  campoDeMinutos, cargaPorConfirmar, corregirCarga, factorMultiplicador, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, textoP95Corriente, TIPOS_RED, VDAT_LIM,
+  campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, proyeccionPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, textoP95Corriente, TIPOS_RED, VDAT_LIM,
 } from '../domain/reclamo.js';
 import { diagnosticarArmonicos } from '../domain/diagnostico.js';
 import { minutosDeFecha } from '../domain/analisis.js';
@@ -357,6 +357,7 @@ function seccionTension(a, c) {
   html += bloqueGraf(g('u', Up ? `Tensión promedio · medida y proyectada en TAP ${proy.propuesta}` : 'Tensión promedio', 'V', seriesU, { banda }), tablaEstadisticas('Tensión (V)', t.U.v, fases, 1));
   if (fases.some(x => d.U[x]?.max)) html += bloqueGraf(g('umax', 'Tensión máxima', 'V', fasesSeries(fases, x => d.U[x]?.max, 'U'), { banda }), tablaEstadisticas('Máximos (V)', t.U.max, fases, 1));
   if (fases.some(x => d.U[x]?.min)) html += bloqueGraf(g('umin', 'Tensión mínima', 'V', fasesSeries(fases, x => d.U[x]?.min, 'U'), { banda }), tablaEstadisticas('Mínimos (V)', t.U.min, fases, 1));
+  html += bloquePrimario(a, c, g, bloqueGraf, piso, banda);
   if (fases.some(x => d.I[x])) html += bloqueGraf(g('i', 'Corriente promedio', 'A', fasesSeries(fases, x => d.I[x]?.v, 'I'), { desdeCero: true }), tablaEstadisticas('Corriente (A)', t.I.v, fases));
   if (fases.some(x => d.I[x]?.max)) {
     const lin = t.iMaxTrafo ? [{ valor: t.iMaxTrafo, nombre: `I máx trafo ${fmt(t.iMaxTrafo, 1)} A`, tipo: 'trafo' }] : [];
@@ -380,6 +381,29 @@ function seccionTension(a, c) {
       <div class="page-sub">STOTAL tomado de la ${esc(d.stotal.origen === 'nombre' ? 'columna ' + d.stotal.encabezado : d.stotal.origen + (d.stotal.encabezado ? ` (${d.stotal.encabezado})` : ''))}.</div>`);
   }
   html += bloqueCombinadas(a, d, fases, ventana, piso);
+  return html;
+}
+
+// Proyectar al primario (pedido del equipo): con el multiplicador o la relación del trafo, la tensión máxima, promedio
+// y mínima de cada fase en voltios del primario, en tabla y en gráficas (campo aparte de la relación TP del informe)
+function bloquePrimario(a, c, g, bloqueGraf, piso, banda) {
+  const { d, t } = c; const p = a.params; const fases = t.fases;
+  const factor = factorMultiplicador(p.primarioV);
+  let html = `<div class="bloque bloque-primario"><div class="bloque-head"><div class="bloque-titulo">Proyectar al primario</div></div>
+    <div class="field"><label>Multiplicador o relación del trafo</label><input id="ar-primario" value="${esc(p.primarioV || '')}" onchange="setParamReclamo('primarioV', this.value)" placeholder="Ej. 13200/240 o 55">
+      <div class="page-sub">La tensión medida (máximos, promedio y mínimos) se multiplica por este factor para verla en el primario. Déjalo vacío para no proyectar.</div></div>`;
+  if (p.primarioV && !factor) return html + aviso('Escribe el multiplicador como 13200/240 o como un número (55).') + '</div>';
+  const P = proyeccionPrimario(d, t, fases, factor);
+  if (!P) return html + '</div>';
+  const filas = [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']];
+  html += `<div class="page-sub">Factor: × ${(Math.round(factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}</div>
+    <table class="tabla-est tabla-primario"><thead><tr><th>Primario (V)</th>${fases.map(x => `<th><i style="background:${COLOR_FASE[x]}"></i>Fase ${x}</th>`).join('')}</tr></thead><tbody>
+    ${filas.map(([l, k]) => `<tr><td>${l}</td>${fases.map(x => `<td><b>${fmt(P.est[x]?.[k], 0)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const extra = { piso: piso ? piso * factor : null, ...(banda ? { banda: { nominal: banda.nominal * factor, tol: banda.tol, sup: banda.sup * factor, inf: banda.inf * factor } } : {}) };
+  const est = campo => Object.fromEntries(fases.filter(x => P.U[x]?.[campo]).map(x => [x, estadisticas(P.U[x][campo])]));
+  html += bloqueGraf(g('up', 'Tensión promedio en el primario', 'V', fasesSeries(fases, x => P.U[x]?.v, 'U'), extra), tablaEstadisticas('Primario (V)', est('v'), fases, 0));
+  if (fases.some(x => P.U[x]?.max)) html += bloqueGraf(g('upmax', 'Tensión máxima en el primario', 'V', fasesSeries(fases, x => P.U[x]?.max, 'U'), extra), tablaEstadisticas('Máximos en el primario (V)', est('max'), fases, 0));
+  if (fases.some(x => P.U[x]?.min)) html += bloqueGraf(g('upmin', 'Tensión mínima en el primario', 'V', fasesSeries(fases, x => P.U[x]?.min, 'U'), extra), tablaEstadisticas('Mínimos en el primario (V)', est('min'), fases, 0));
   return html;
 }
 

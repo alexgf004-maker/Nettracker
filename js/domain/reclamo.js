@@ -120,6 +120,22 @@ export function factorMultiplicador(txt) {
   const f = m ? Number(m[1]) / Number(m[2]) : Number(t);
   return Number.isFinite(f) && f > 0 && f !== 1 ? f : null;
 }
+// Proyección al primario (pedido del equipo): la tensión medida (promedio, máximos y mínimos) multiplicada por el
+// multiplicador o la relación del trafo. est por fase: Máx = el mayor de los máximos, Prom = el promedio de la tensión
+// promedio y Mín = el menor de los mínimos (sin columnas de máx/mín, los de la tensión promedio)
+export function proyeccionPrimario(d, t, fases, factor) {
+  if (!d || !t || !factor) return null;
+  const por = x => (x === null || x === undefined ? null : x * factor);
+  const mult = arr => (arr ? arr.map(por) : null);
+  const U = {}; const est = {};
+  for (const p of fases) {
+    if (!d.U[p]) continue;
+    U[p] = { v: mult(d.U[p].v), max: mult(d.U[p].max), min: mult(d.U[p].min) };
+    const v = t.U.v?.[p] || {};
+    est[p] = { max: por(t.U.max?.[p]?.max ?? v.max), prom: por(v.prom), min: por(t.U.min?.[p]?.min ?? v.min) };
+  }
+  return { factor, U, est };
+}
 // La lectura de tensión con U (promedio, máximo y mínimo) dividida entre el factor; corriente, PST y S no cambian
 export function revertirTension(d, factor) {
   if (!d || !factor) return d;

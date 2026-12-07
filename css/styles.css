@@ -1998,3 +1998,7 @@ td.mono > .b-chico { margin-top: 4px; }
 .desp-rec-head input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary); flex: none; }
 .desp-rec-head small { display: block; color: var(--text3); font-size: 12px; margin-top: 2px; }
 .desp-rec-campos { margin-top: 10px; }
+
+/* Proyectar al primario: la tabla cabe en el teléfono */
+.tabla-primario { width: 100%; min-width: 0; }
+.tabla-primario th, .tabla-primario td { padding: 6px 6px; }

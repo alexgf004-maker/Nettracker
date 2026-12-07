@@ -3581,6 +3581,44 @@ test.describe('Análisis de reclamos', () => {
     expect(errores).toEqual([]);
   });
 
+  test('Graficar: proyectar al primario con un multiplicador: máximos, promedio y mínimos en tabla, gráficas y Excel', async ({ page }) => {
+    const errores = []; page.on('pageerror', e => errores.push(e.message));
+    app = await abrirApp(page, { excel: true });
+    await cerrarAlerta(page);
+    await nav(page, 'Graficar');
+    await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) });
+    // Medición en BT (240 V): se revierte 13200/240 y se proyecta al primario con la misma relación
+    await page.locator('#ar-revertir').fill('13200/240'); await page.locator('#ar-revertir').press('Tab');
+    await expect(page.locator('#ar-nominal')).toHaveValue('240');
+    await expect(page.locator('.tabla-primario')).toHaveCount(0);
+    await page.locator('#ar-primario').fill('abc'); await page.locator('#ar-primario').press('Tab');
+    await expect(page.locator('.bloque-primario')).toContainText('Escribe el multiplicador como 13200/240');
+    await page.locator('#ar-primario').fill('13200/240'); await page.locator('#ar-primario').press('Tab');
+    await expect(page.locator('.bloque-primario')).toContainText('Factor: × 55');
+    // Fase 1: el mayor de los máximos 14306 V, el promedio 13273 V y el menor de los mínimos 13150 V (la medición de MT)
+    const P = await page.evaluate(async () => {
+      const v = await import('/js/views/analisis-reclamo.js'); const r = await import('/js/domain/reclamo.js');
+      const c = v.calculoReclamo(); const p = r.proyeccionPrimario(c.d, c.t, c.t.fases, 55); return p.est['1'];
+    });
+    expect(P.max).toBeCloseTo(14306, 6); expect(P.prom).toBeCloseTo(13273.3333, 3); expect(P.min).toBeCloseTo(13150, 6);
+    const fila = n => page.locator('.tabla-primario tbody tr').nth(n).locator('td').nth(1);
+    await expect(fila(0)).toHaveText(/14.306/); await expect(fila(1)).toHaveText(/13.273/); await expect(fila(2)).toHaveText(/13.150/);
+    for (const g of ['up', 'upmax', 'upmin']) await expect(page.locator(`[data-graf="${g}"]`)).toHaveCount(1);
+    // Excel de tensión: una hoja por promedio, máximos y mínimos en el primario
+    const descarga = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Excel de tensión' }).click();
+    const XLSX = require('xlsx');
+    const libro = XLSX.readFile(await (await descarga).path());
+    expect(libro.SheetNames).toEqual(expect.arrayContaining(['Primario promedio', 'Primario máxima', 'Primario mínima']));
+    const hoja = XLSX.utils.sheet_to_json(libro.Sheets['Primario promedio'], { header: 1, defval: '' });
+    expect(hoja[0][1]).toBe('U1 primario [V]');
+    expect(hoja[144][1]).toBeCloseTo(13200, 3);
+    // Vacío: sin proyección
+    await page.locator('#ar-primario').fill(''); await page.locator('#ar-primario').press('Tab');
+    await expect(page.locator('.tabla-primario')).toHaveCount(0);
+    expect(errores).toEqual([]);
+  });
+
   test('Graficar: recortar la medición a un tramo (por fechas o el tramo acercado) y quitar el recorte', async ({ page }) => {
     const errores = []; page.on('pageerror', e => errores.push(e.message));
     app = await abrirApp(page);
