@@ -401,9 +401,11 @@ export function textoP95Corriente(f, x, dec = 3) {
 export const p95CorrienteFuera = (f, x) => (x.cargados && x.p95 > f.limite) || (!f.dati && x.sinCarga && x.p95A > f.limiteA);
 
 // Resumen corto que se guarda en el reclamo (para la lista y el Inicio)
-export function resumenGuardado(tension, arm) {
+// cuenta: el resumen que decide el DT/FT (el del primario si la medición se valida en el primario)
+export function resumenGuardado(tension, arm, { cuenta = null, enPrimario = false } = {}) {
   const out = {};
-  if (tension?.resumen) out.tension = { febNoPer: tension.resumen.febNoPer, estado: tension.resumen.estado };
+  const r = cuenta || tension?.resumen;
+  if (r) out.tension = { febNoPer: r.febNoPer, estado: r.estado, ...(enPrimario ? { evaluadoEn: 'primario', secundario: tension?.resumen ? { febNoPer: tension.resumen.febNoPer, estado: tension.resumen.estado } : null } : {}) };
   // Flicker: no cumple si el percentil 95 del PST de alguna fase pasa de 1 (tabla de la macro)
   const pst = Object.values(tension?.pstP95 || {}).filter(v => v !== null);
   if (pst.length) out.flicker = pst.some(v => v > LIMITE_PST) ? 'NO CUMPLE' : 'CUMPLE';

@@ -2,7 +2,7 @@
 // SVG propio, sin librerías. Cada gráfica tiene una sola escala; los límites van como líneas punteadas.
 import {
   analizarArmonicos, analizarTension, ARMONICAS, catalogoSeries, LIMITE_INVALIDO, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, NIVELES, PERC_MAX,
-  campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, textoP95Corriente, TIPOS_RED, VDAT_LIM,
+  campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, resumenGuardado, textoP95Corriente, TIPOS_RED, UMBRAL_FT, VDAT_LIM,
 } from '../domain/reclamo.js';
 import { diagnosticarArmonicos } from '../domain/diagnostico.js';
 import { minutosDeFecha } from '../domain/analisis.js';
@@ -55,7 +55,21 @@ export function calculoReclamo(a = analisisActivo()) {
   // La medición completa (para el aviso del recorte y los límites de las fechas)
   const recortada = desde !== null || hasta !== null;
   const completa = recortada ? memorizar(memo.completa, [a.tension?.texto || a.armonicos?.texto], () => { const tx = a.tension?.texto || a.armonicos?.texto; const l = tx ? leerTension(tx) : null; return l ? { n: l.n, inicio: l.inicio, fin: l.fin } : null; }) : null;
-  return { d, t, arm, tol, recortada, completa, preguntaCarga, tensionDe10: !!d && !a.tension };
+  // Proyección al primario y, si la medición se valida en el primario, su DT/FT es el que cuenta (confirmado)
+  const primario = d && t ? calculoPrimario(p, d, t) : null;
+  const cuentaPrimario = !!(p.primarioValida && primario?.r);
+  return { d, t, arm, tol, recortada, completa, preguntaCarga, tensionDe10: !!d && !a.tension, primario, cuentaPrimario, resumenCuenta: cuentaPrimario ? primario.r : t?.resumen || null };
+}
+function calculoPrimario(p, d, t) {
+  const factor = factorMultiplicador(p.primarioV);
+  if (!factor) return null;
+  const unHilo = !!p.primarioUnHilo;
+  const P = proyeccionPrimario(d, t, t.fases, factor, { unHilo });
+  if (!P || P.falta) return { factor, unHilo, P, falta: !!P?.falta };
+  const sugerida = nominalPrimarioSugerida(P);
+  const nomP = Number(p.primarioNominal) || sugerida || 0;
+  const tolP = tolPrimario(p.red);
+  return { factor, unHilo, P, sugerida, nomP, tolP, r: resumenPrimario(P, p.fases || 3, nomP, tolP) };
 }
 
 // Del primer al último registro de los TXT cargados: { desde, hasta } (texto como viene en el TXT)
@@ -277,21 +291,44 @@ function bloqueArchivos(a, c) {
     <div class="page-sub" style="margin-top:8px">Puedes subir los dos a la vez (o arrastrarlos y soltarlos aquí); la app reconoce cuál es cuál por sus columnas.</div></div>`;
 }
 
-function bloqueDatos(p) {
-  const opcion = (v, label, sel) => `<option value="${v}" ${String(sel) === String(v) ? 'selected' : ''}>${label}</option>`;
-  return `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Datos de la medición</div></div>
-    <div class="form-analisis">
+const opcionSel = (v, label, sel) => `<option value="${v}" ${String(sel) === String(v) ? 'selected' : ''}>${label}</option>`;
+function datosMedicion(p) {
+  return `<div class="form-analisis">
       <div class="field"><label>Usuario o empresa</label><input id="ar-usuario" value="${esc(p.usuario)}" onchange="setParamReclamo('usuario', this.value)" placeholder="Aparece en los títulos del Excel"></div>
-      <div class="field"><label>Tipo de instalación</label><select id="ar-fases" onchange="setParamReclamo('fases', this.value)">${opcion(1, 'Monofásico', p.fases)}${opcion(2, 'Bifásico', p.fases)}${opcion(3, 'Trifásico', p.fases)}</select></div>
+      <div class="field"><label>Tipo de instalación</label><select id="ar-fases" onchange="setParamReclamo('fases', this.value)">${opcionSel(1, 'Monofásico', p.fases)}${opcionSel(2, 'Bifásico', p.fases)}${opcionSel(3, 'Trifásico', p.fases)}</select></div>
       <div class="field"><label>Tensión nominal (V)</label><input id="ar-nominal" inputmode="numeric" list="ar-niveles" value="${esc(p.nominal)}" onchange="setParamReclamo('nominal', this.value)"><datalist id="ar-niveles">${NIVELES.map(n => `<option value="${n}">`).join('')}</datalist></div>
-      <div class="field"><label>Urbanidad y red</label><select id="ar-red" onchange="setParamReclamo('red', this.value)">${Object.entries(TIPOS_RED).map(([k, x]) => opcion(k, `${x.label} (±${Math.round(x.tol * 100)} %)`, p.red)).join('')}</select></div>
+      <div class="field"><label>Urbanidad y red</label><select id="ar-red" onchange="setParamReclamo('red', this.value)">${Object.entries(TIPOS_RED).map(([k, x]) => opcionSel(k, `${x.label} (±${Math.round(x.tol * 100)} %)`, p.red)).join('')}</select></div>
+    </div>`;
+}
+function datosTrafo(p) {
+  return `<div class="form-analisis">
       <div class="field"><label>Capacidad del trafo (kVA)</label><input id="ar-kva" inputmode="decimal" value="${esc(p.kva)}" onchange="setParamReclamo('kva', this.value)" placeholder="Para corriente máxima y cargabilidad"></div>
       <div class="field"><label>Voltaje L-L de salida del trafo (V)</label><input id="ar-vll" inputmode="decimal" value="${esc(p.vll)}" onchange="setParamReclamo('vll', this.value)" placeholder="Para la corriente máxima del trafo"></div>
       <div class="field"><label>Relación de voltaje (TP)</label><input id="ar-relv" value="${esc(p.relV || '')}" onchange="setParamReclamo('relV', this.value)" placeholder="Ej. 22290/240 · para el informe"></div>
       <div class="field"><label>Relación de corriente (TC)</label><input id="ar-reli" value="${esc(p.relI || '')}" onchange="setParamReclamo('relI', this.value)" placeholder="Ej. 800/5 · para el informe"></div>
-    </div>
-    <div class="field revertir-mult"><label>Revertir multiplicador de tensión</label><input id="ar-revertir" value="${esc(p.revertirV || '')}" onchange="setParamReclamo('revertirV', this.value)" placeholder="Ej. 22900/240 o 95.42">
-      <div class="page-sub">Si la medición ya viene multiplicada (en MT), la tensión se divide entre este multiplicador para trabajar con la del secundario (BT): gráficas, FebNoPer, proyección de TAP, Excel e informe. La corriente no cambia; la STOTAL (cargabilidad) también se divide. Déjalo vacío para usar la medición tal cual.</div></div></div>`;
+    </div>`;
+}
+function revertirMultiplicador(p) {
+  return `<div class="field revertir-mult"><label>Revertir multiplicador de tensión</label><input id="ar-revertir" value="${esc(p.revertirV || '')}" onchange="setParamReclamo('revertirV', this.value)" placeholder="Ej. 22900/240 o 95.42">
+      <div class="page-sub">Si la medición ya viene multiplicada (en MT), la tensión se divide entre este multiplicador para trabajar con la del secundario (BT): gráficas, FebNoPer, proyección de TAP, Excel e informe. La corriente no cambia; la STOTAL (cargabilidad) también se divide. Déjalo vacío para usar la medición tal cual.</div></div>`;
+}
+// Proyectar al primario: los datos (multiplicador, un hilo, nominal y si la medición se valida en el primario)
+function configPrimario(p, c) {
+  const pr = c.primario; const unHilo = !!p.primarioUnHilo;
+  let html = `<div class="bloque-primario"><div class="insp-sub">Proyectar al primario</div>
+    <div class="field"><label>Multiplicador o relación del trafo</label><input id="ar-primario" value="${esc(p.primarioV || '')}" onchange="setParamReclamo('primarioV', this.value)" placeholder="${unHilo ? 'Relación de placa, ej. 7620/240' : 'Ej. 13200/240 o 55'}">
+      <div class="page-sub">La tensión medida (máximos, promedio y mínimos) se multiplica por este factor para verla en el primario. Déjalo vacío para no proyectar.</div></div>
+    <label class="check-primario"><input type="checkbox" id="ar-primario-hilo" ${unHilo ? 'checked' : ''} onchange="setParamReclamo('primarioUnHilo', this.checked)"> Trafo monofásico 120/240 (un hilo en el primario)
+      <small>Medido en estrella con U1 y U2 de 120 V: las dos son mitades del mismo devanado. Primario = (U1 + U2) × relación de placa contra los 240 V (ej. 7620/240).</small></label>`;
+  if (p.primarioV && !factorMultiplicador(p.primarioV)) return html + aviso('Escribe el multiplicador como 13200/240 o como un número (55).') + '</div>';
+  if (pr && !pr.falta) {
+    html += `<div class="page-sub">Factor: × ${(Math.round(pr.factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}${pr.unHilo ? ' · sobre U1 + U2' : ''}</div>
+      <div class="field"><label>Tensión nominal del primario (V)</label><input id="ar-primario-nominal" inputmode="numeric" list="ar-niveles" value="${esc(p.primarioNominal || pr.sugerida || '')}" onchange="setParamReclamo('primarioNominal', this.value)">
+      <div class="page-sub">${p.primarioNominal ? '' : 'Sugerida: el nivel estándar más cercano a lo proyectado. Cámbiala si es otra. '}Límites con la tolerancia de MT, ${String(p.red || '').startsWith('rural') ? 'rural' : 'urbano'} ±${Math.round(pr.tolP * 100)} %${pr.nomP ? ` (${fmt(pr.nomP * (1 - pr.tolP))} a ${fmt(pr.nomP * (1 + pr.tolP))} V)` : ''}.</div></div>
+      <label class="check-primario"><input type="checkbox" id="ar-primario-valida" ${p.primarioValida ? 'checked' : ''} onchange="setParamReclamo('primarioValida', this.checked)"> La medición se valida en el primario
+        <small>El DT/FT que se guarda en el reclamo, el seguimiento FT y el informe salen del primario; el secundario queda como referencia.</small></label>`;
+  } else if (pr?.falta) html += aviso('Para un solo hilo se necesitan U1 y U2 en el TXT.');
+  return html + '</div>';
 }
 
 // Recortar la medición: desde / hasta (fecha y hora), el tramo que se ve en la gráfica o quitar el recorte
@@ -336,50 +373,104 @@ function htmlResumenTension(r, { etiquetaFase = p => `U${p}` } = {}) {
   return html;
 }
 
-function seccionTension(a, c) {
-  const { d, t, tol } = c;
-  if (!d) return a.tension ? aviso('No se pudo leer el TXT de tensión: no trae la columna U1 [V].') : aviso('Sube el TXT de tensión para ver los perfiles de tensión, corriente, PST y cargabilidad.', 'azul');
-  const p = a.params; const fases = t.fases; const nominal = Number(p.nominal) || 0;
+// Lo común a las gráficas de tensión, corriente y PST: zoom, escala sin ceros y la banda de la nominal
+function graficasDe(a, c) {
+  const { d, t, tol } = c; const p = a.params; const nominal = Number(p.nominal) || 0;
   const banda = nominal > 0 ? { nominal, tol, sup: nominal * (1 + tol), inf: nominal * (1 - tol) } : null;
-  let html = `<div class="graf-periodo">${esc(d.inicio)} al ${esc(d.fin)} · ${d.n} registros${banda ? ` · nominal ${fmt(nominal)} V, ${esc(TIPOS_RED[p.red]?.label)} ±${Math.round(tol * 100)} % (${fmt(banda.inf)} a ${fmt(banda.sup)} V)` : ''}</div>`;
-  if (c.tensionDe10) html += '<div class="aviso aviso-azul aviso-de10"><i class="ic ic-info"></i><div>Tensión, corriente y PST tomados del TXT de 10 minutos (no subiste el de 15). Ese archivo no trae máximos y mínimos ni STOTAL: no salen esas gráficas ni la cargabilidad.</div></div>';
-  if (d.revertida) html += `<div class="aviso aviso-azul aviso-revertida"><i class="ic ic-info"></i><div>Tensión revertida: la medida dividida entre ${fmt(d.revertida, 2)} (${esc(p.revertirV)}). Todo lo de abajo es con la tensión del secundario.</div></div>`;
-  if (!banda) html += aviso('Escribe la tensión nominal para calcular el FebNoPer y dibujar los límites.');
-  const r = t.resumen;
-  html += htmlResumenTension(r);
-  html += bloqueTap(a, d, fases, nominal, tol);
-  // Zoom (igual en todas) y escala de tensión sin los registros bajo el 70 % del nominal (ceros)
   const ventana = a.zoom || null;
   const piso = !a.escalaCompleta && nominal > 0 ? nominal * LIMITE_INVALIDO : null;
-  html += `<div class="graf-herramientas"><i class="ic ic-buscar"></i><span>${ventana ? `Viendo del ${esc(fechaDeMinuto(d.fechas[0], ventana.desde))} ${horaDeMinuto(minutoDelDia(d.fechas[0]) + ventana.desde)} al ${esc(fechaDeMinuto(d.fechas[0], ventana.hasta))} ${horaDeMinuto(minutoDelDia(d.fechas[0]) + ventana.hasta)}` : 'Arrastra sobre una gráfica para acercar ese tramo'}</span>
-    ${ventana ? '<button class="b b-g" onclick="restablecerZoomReclamo()">Restablecer zoom</button>' : ''}
-    ${nominal > 0 ? `<button class="b b-l" onclick="toggleEscalaReclamo()">${a.escalaCompleta ? 'Ocultar registros en cero' : 'Ver escala completa (con ceros)'}</button>` : ''}</div>`;
   const g = (id, titulo, unidad, series, extra = {}) => graficaLinea({ id, titulo, unidad, t: d.t, fechas: d.fechas, series, ventana, ...(unidad === 'V' ? { piso } : {}), ...extra });
   const bloqueGraf = (contenido, tabla) => `<div class="bloque graf-con-tabla">${contenido}${tabla}</div>`;
-  // Proyección con cambio de TAP (opcional): curva punteada sobre la tensión promedio
+  const herramientas = `<div class="graf-herramientas"><i class="ic ic-buscar"></i><span>${ventana ? `Viendo del ${esc(fechaDeMinuto(d.fechas[0], ventana.desde))} ${horaDeMinuto(minutoDelDia(d.fechas[0]) + ventana.desde)} al ${esc(fechaDeMinuto(d.fechas[0], ventana.hasta))} ${horaDeMinuto(minutoDelDia(d.fechas[0]) + ventana.hasta)}` : 'Arrastra sobre una gráfica para acercar ese tramo'}</span>
+    ${ventana ? '<button class="b b-g" onclick="restablecerZoomReclamo()">Restablecer zoom</button>' : ''}
+    ${nominal > 0 ? `<button class="b b-l" onclick="toggleEscalaReclamo()">${a.escalaCompleta ? 'Ocultar registros en cero' : 'Ver escala completa (con ceros)'}</button>` : ''}</div>`;
+  return { d, t, p, fases: t.fases, nominal, tol, banda, ventana, piso, g, bloqueGraf, herramientas };
+}
+const sinTension = (a, c) => (c.d ? '' : a.tension ? aviso('No se pudo leer el TXT de tensión: no trae la columna U1 [V].') : aviso('Sube el TXT de tensión para ver los perfiles de tensión, corriente, PST y cargabilidad.', 'azul'));
+
+// Periodo y avisos de la medición (tensión de 10 min, multiplicador revertido, falta la nominal)
+function avisosTension(a, c) {
+  const { d, t, tol } = c; const p = a.params; const nominal = Number(p.nominal) || 0;
+  let html = `<div class="graf-periodo">${esc(d.inicio)} al ${esc(d.fin)} · ${d.n} registros${nominal > 0 ? ` · nominal ${fmt(nominal)} V, ${esc(TIPOS_RED[p.red]?.label)} ±${Math.round(tol * 100)} % (${fmt(nominal * (1 - tol))} a ${fmt(nominal * (1 + tol))} V)` : ''}</div>`;
+  if (c.tensionDe10) html += '<div class="aviso aviso-azul aviso-de10"><i class="ic ic-info"></i><div>Tensión, corriente y PST tomados del TXT de 10 minutos (no subiste el de 15). Ese archivo no trae máximos y mínimos ni STOTAL: no salen esas gráficas ni la cargabilidad.</div></div>';
+  if (d.revertida) html += `<div class="aviso aviso-azul aviso-revertida"><i class="ic ic-info"></i><div>Tensión revertida: la medida dividida entre ${fmt(d.revertida, 2)} (${esc(p.revertirV)}). Todo lo de abajo es con la tensión del secundario.</div></div>`;
+  if (!nominal) html += aviso('Escribe la tensión nominal para calcular el FebNoPer y dibujar los límites.');
+  return html + (t ? '' : '');
+}
+
+// Pestaña Resumen: el análisis de la medición (secundario) y, si se proyecta, el del primario; marca cuál cuenta
+function tabResumen(a, c) {
+  let html = '';
+  if (c.d) {
+    html += avisosTension(a, c);
+    const pr = c.primario;
+    const etiqueta = (txt, cuenta) => `<div class="an-resumen-t"><b>${txt}</b>${cuenta ? '<span class="tg azul">Es el que cuenta</span>' : pr?.r ? '<span class="tg gris">Referencia</span>' : ''}</div>`;
+    if (pr?.r && c.cuentaPrimario) html += `<div class="primario-analisis">${etiqueta('Análisis en el primario', true)}${htmlResumenTension(pr.r)}</div>`;
+    html += `<div class="an-resumen-sec">${pr?.r ? etiqueta(pr ? 'Medición (secundario)' : 'Medición', !c.cuentaPrimario) : ''}${htmlResumenTension(c.t.resumen)}</div>`;
+    if (pr?.r && !c.cuentaPrimario) html += `<div class="primario-analisis">${etiqueta('Análisis en el primario', false)}${htmlResumenTension(pr.r)}<div class="page-sub">Para que cuente el primario, marca "La medición se valida en el primario" en Conversión de tensión.</div></div>`;
+    else if (pr && !pr.r && !pr.falta) html += `<div class="primario-analisis"><div class="an-resumen-t"><b>Análisis en el primario</b></div>${aviso('Escribe la tensión nominal del primario para calcular el FebNoPer.')}</div>`;
+  } else html += sinTension(a, c);
+  // Flicker y armónicos en una línea
+  const g = resumenGuardado(c.t, c.arm);
+  const lineas = [];
+  if (g.flicker) lineas.push(['Flicker (PST)', g.flicker === 'CUMPLE' ? 'Cumple' : 'No cumple', g.flicker === 'CUMPLE']);
+  if (g.armonicos) lineas.push(['Armónicos', `Tensión ${g.armonicos.tension === 'CUMPLE' ? 'cumple' : 'no cumple'} · corriente ${g.armonicos.corriente === 'CUMPLE' ? 'cumple' : 'no cumple'}`, g.armonicos.tension === 'CUMPLE' && g.armonicos.corriente === 'CUMPLE']);
+  if (lineas.length) html += `<div class="bloque an-otros">${lineas.map(([l, v, ok]) => `<div class="an-otro"><span>${l}</span><span class="tg ${ok ? 'verde' : 'rojo'}">${v}</span></div>`).join('')}</div>`;
+  return html;
+}
+
+// Pestaña Tensión: promedio, máximos y mínimos medidos y, si se proyecta, en el primario
+function tabTension(a, c) {
+  if (!c.d) return sinTension(a, c);
+  const x = graficasDe(a, c); const { d, t, p, fases, nominal, banda, g, bloqueGraf } = x;
+  let html = avisosTension(a, c) + x.herramientas;
   const proy = p.tapProy?.activo ? p.tapProy : null;
   const factor = proy && nominal > 0 ? factorTap(proy) : null;
   const Up = factor && factor !== 1 ? proyectarU(d.U, fases, factor) : null;
-  const seriesU = [...fasesSeries(fases, x => d.U[x]?.v, 'U'), ...(Up ? fasesSeries(fases, x => Up[x]?.v, 'U').map(s => ({ ...s, nombre: `${s.nombre} TAP ${proy.propuesta}`, proyectada: true })) : [])];
+  const seriesU = [...fasesSeries(fases, k => d.U[k]?.v, 'U'), ...(Up ? fasesSeries(fases, k => Up[k]?.v, 'U').map(s => ({ ...s, nombre: `${s.nombre} TAP ${proy.propuesta}`, proyectada: true })) : [])];
   html += bloqueGraf(g('u', Up ? `Tensión promedio · medida y proyectada en TAP ${proy.propuesta}` : 'Tensión promedio', 'V', seriesU, { banda }), tablaEstadisticas('Tensión (V)', t.U.v, fases, 1));
-  if (fases.some(x => d.U[x]?.max)) html += bloqueGraf(g('umax', 'Tensión máxima', 'V', fasesSeries(fases, x => d.U[x]?.max, 'U'), { banda }), tablaEstadisticas('Máximos (V)', t.U.max, fases, 1));
-  if (fases.some(x => d.U[x]?.min)) html += bloqueGraf(g('umin', 'Tensión mínima', 'V', fasesSeries(fases, x => d.U[x]?.min, 'U'), { banda }), tablaEstadisticas('Mínimos (V)', t.U.min, fases, 1));
-  html += bloquePrimario(a, c, g, bloqueGraf);
-  if (fases.some(x => d.I[x])) html += bloqueGraf(g('i', 'Corriente promedio', 'A', fasesSeries(fases, x => d.I[x]?.v, 'I'), { desdeCero: true }), tablaEstadisticas('Corriente (A)', t.I.v, fases));
-  if (fases.some(x => d.I[x]?.max)) {
+  if (fases.some(k => d.U[k]?.max)) html += bloqueGraf(g('umax', 'Tensión máxima', 'V', fasesSeries(fases, k => d.U[k]?.max, 'U'), { banda }), tablaEstadisticas('Máximos (V)', t.U.max, fases, 1));
+  if (fases.some(k => d.U[k]?.min)) html += bloqueGraf(g('umin', 'Tensión mínima', 'V', fasesSeries(fases, k => d.U[k]?.min, 'U'), { banda }), tablaEstadisticas('Mínimos (V)', t.U.min, fases, 1));
+  html += graficasPrimario(a, c, x);
+  return html;
+}
+
+// En el primario: tabla de máximos, promedio y mínimos y sus gráficas (banda con la nominal y la tolerancia del primario)
+function graficasPrimario(a, c, { g, bloqueGraf }) {
+  const pr = c.primario; if (!pr || pr.falta || !pr.P) return '';
+  const { P, nomP, tolP } = pr; const cols = pr.unHilo ? ['P'] : c.t.fases;
+  const nombreCol = k => (k === 'P' ? 'Primario' : `Fase ${k}`);
+  const colorCol = k => COLOR_FASE[k === 'P' ? '1' : k];
+  const filas = [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']];
+  let html = `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Tensión en el primario</div><span class="page-sub">× ${(Math.round(pr.factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}${pr.unHilo ? ' sobre U1 + U2' : ''}</span></div>
+    <table class="tabla-est tabla-primario"><thead><tr><th>Primario (V)</th>${cols.map(k => `<th><i style="background:${colorCol(k)}"></i>${nombreCol(k)}</th>`).join('')}</tr></thead><tbody>
+    ${filas.map(([l, k]) => `<tr><td>${l}</td>${cols.map(x => `<td><b>${fmt(P.est[x]?.[k], 0)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const extra = nomP ? { piso: a.escalaCompleta ? null : nomP * LIMITE_INVALIDO, banda: { nominal: nomP, tol: tolP, sup: nomP * (1 + tolP), inf: nomP * (1 - tolP) } } : { piso: null };
+  const series = campo => cols.filter(k => P.U[k]?.[campo]).map(k => ({ nombre: k === 'P' ? 'U primario' : `U${k}`, color: colorCol(k), v: P.U[k][campo] }));
+  const est = campo => Object.fromEntries(cols.filter(k => P.U[k]?.[campo]).map(k => [k, estadisticas(P.U[k][campo])]));
+  const tabla = (titulo, campo) => `<table class="tabla-est"><thead><tr><th>${esc(titulo)}</th>${cols.filter(k => P.U[k]?.[campo]).map(k => `<th><i style="background:${colorCol(k)}"></i>${nombreCol(k)}</th>`).join('')}</tr></thead><tbody>
+    ${filas.map(([l, kk]) => `<tr><td>${l}</td>${cols.filter(k => P.U[k]?.[campo]).map(k => `<td>${fmt(est(campo)[k]?.[kk], 0)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  html += bloqueGraf(g('up', 'Tensión promedio en el primario', 'V', series('v'), extra), tabla('Primario (V)', 'v'));
+  if (series('max').length) html += bloqueGraf(g('upmax', 'Tensión máxima en el primario', 'V', series('max'), extra), tabla('Máximos en el primario (V)', 'max'));
+  if (series('min').length) html += bloqueGraf(g('upmin', 'Tensión mínima en el primario', 'V', series('min'), extra), tabla('Mínimos en el primario (V)', 'min'));
+  return html;
+}
+
+// Pestaña Corriente y carga
+function tabCorriente(a, c) {
+  if (!c.d) return sinTension(a, c);
+  const x = graficasDe(a, c); const { d, t, p, fases, g, bloqueGraf } = x;
+  let html = x.herramientas;
+  if (fases.some(k => d.I[k])) html += bloqueGraf(g('i', 'Corriente promedio', 'A', fasesSeries(fases, k => d.I[k]?.v, 'I'), { desdeCero: true }), tablaEstadisticas('Corriente (A)', t.I.v, fases));
+  if (fases.some(k => d.I[k]?.max)) {
     const lin = t.iMaxTrafo ? [{ valor: t.iMaxTrafo, nombre: `I máx trafo ${fmt(t.iMaxTrafo, 1)} A`, tipo: 'trafo' }] : [];
-    html += bloqueGraf(g('imax', 'Corriente máxima', 'A', fasesSeries(fases, x => d.I[x]?.max, 'I'), { desdeCero: true, lineas: lin }),
-      tablaEstadisticas('Máximos (A)', t.I.max, fases) + (t.iMaxTrafo ? '' : '<div class="page-sub">Escribe los kVA y el voltaje L-L del trafo para ver su corriente máxima.</div>'));
-  }
-  if (fases.some(x => d.PST[x])) {
-    const p95 = `<table class="tabla-est"><thead><tr><th>Parámetro</th>${fases.map(x => `<th><i style="background:${COLOR_FASE[x]}"></i>Fase ${x}</th>`).join('')}</tr></thead>
-      <tbody><tr><td>Percentil 95 %</td>${fases.map(x => `<td class="${t.pstP95[x] > LIMITE_PST ? 'mal' : 'ok'}">${fmt(t.pstP95[x], 4)}</td>`).join('')}</tr></tbody></table>`;
-    html += bloqueGraf(g('pst', 'Flicker PST', 'p.u.', fasesSeries(fases, x => d.PST[x], 'PST'), { desdeCero: true, lineas: [{ valor: LIMITE_PST, nombre: 'Límite PST = 1' }] }), p95);
+    html += bloqueGraf(g('imax', 'Corriente máxima', 'A', fasesSeries(fases, k => d.I[k]?.max, 'I'), { desdeCero: true, lineas: lin }),
+      tablaEstadisticas('Máximos (A)', t.I.max, fases) + (t.iMaxTrafo ? '' : '<div class="page-sub">Escribe los kVA y el voltaje L-L del trafo (en Trafo) para ver su corriente máxima.</div>'));
   }
   const kva = Number(p.kva) || 0;
   if (d.cargaCorregida && t.S && !kva) html += notaCarga(a, d);
   if (!t.S) html += aviso('El TXT de tensión no trae STOTAL (ni por nombre ni en la columna 75): no se puede graficar la cargabilidad.');
-  else if (!kva) html += aviso('Escribe la capacidad del trafo (kVA) para ver la cargabilidad.', 'azul');
+  else if (!kva) html += aviso('Escribe la capacidad del trafo (kVA) en Trafo para ver la cargabilidad.', 'azul');
   else {
     if (d.cargaCorregida) html += notaCarga(a, d);
     html += bloqueGraf(g('carga', 'Cargabilidad', 'kVA', [{ nombre: 'STOTAL', color: COLOR_FASE[1], v: t.S }], {
@@ -387,50 +478,24 @@ function seccionTension(a, c) {
     }), `<table class="tabla-est"><thead><tr><th>STOTAL (kVA)</th><th>Valor</th><th>% de la capacidad</th></tr></thead><tbody>${[['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, k]) => { const pc = t.carga[k] === null ? null : (t.carga[k] / kva) * 100; return `<tr><td>${l}</td><td>${fmt(t.carga[k], 2)}</td><td class="${pc > 100 ? 'mal' : ''}">${fmt(pc, 1)} %</td></tr>`; }).join('')}</tbody></table>
       <div class="page-sub">STOTAL tomado de la ${esc(d.stotal.origen === 'nombre' ? 'columna ' + d.stotal.encabezado : d.stotal.origen + (d.stotal.encabezado ? ` (${d.stotal.encabezado})` : ''))}.</div>`);
   }
-  html += bloqueCombinadas(a, d, fases, ventana, piso);
   return html;
 }
 
-// Proyectar al primario (pedido del equipo): con el multiplicador o la relación del trafo, la tensión máxima, promedio
-// y mínima de cada fase en voltios del primario, en tabla y en gráficas (campo aparte de la relación TP del informe)
-function bloquePrimario(a, c, g, bloqueGraf) {
-  const { d, t } = c; const p = a.params;
-  const factor = factorMultiplicador(p.primarioV);
-  const unHilo = !!p.primarioUnHilo;
-  let html = `<div class="bloque bloque-primario"><div class="bloque-head"><div class="bloque-titulo">Proyectar al primario</div></div>
-    <div class="field"><label>Multiplicador o relación del trafo</label><input id="ar-primario" value="${esc(p.primarioV || '')}" onchange="setParamReclamo('primarioV', this.value)" placeholder="${unHilo ? 'Relación de placa, ej. 7620/240' : 'Ej. 13200/240 o 55'}">
-      <div class="page-sub">La tensión medida (máximos, promedio y mínimos) se multiplica por este factor para verla en el primario. Déjalo vacío para no proyectar.</div></div>
-    <label class="check-primario"><input type="checkbox" id="ar-primario-hilo" ${unHilo ? 'checked' : ''} onchange="setParamReclamo('primarioUnHilo', this.checked)"> Trafo monofásico 120/240 (un hilo en el primario)
-      <small>Medido en estrella con U1 y U2 de 120 V: las dos son mitades del mismo devanado. Primario = (U1 + U2) × relación de placa contra los 240 V (ej. 7620/240).</small></label>`;
-  if (p.primarioV && !factor) return html + aviso('Escribe el multiplicador como 13200/240 o como un número (55).') + '</div>';
-  const P = proyeccionPrimario(d, t, t.fases, factor, { unHilo });
-  if (!P) return html + '</div>';
-  if (P.falta) return html + aviso('Para un solo hilo se necesitan U1 y U2 en el TXT.') + '</div>';
-  // Límites del primario: la nominal la decides tú (se propone la estándar más cercana) y la tolerancia es la de MT
-  const sugerida = nominalPrimarioSugerida(P);
-  const nomP = Number(p.primarioNominal) || sugerida || 0;
-  const tolP = tolPrimario(p.red);
-  html += `<div class="field"><label>Tensión nominal del primario (V)</label><input id="ar-primario-nominal" inputmode="numeric" list="ar-niveles" value="${esc(p.primarioNominal || sugerida || '')}" onchange="setParamReclamo('primarioNominal', this.value)">
-    <div class="page-sub">${p.primarioNominal ? '' : 'Sugerida: el nivel estándar más cercano a lo proyectado. Cámbiala si es otra. '}Límites con la tolerancia de MT, ${String(p.red || '').startsWith('rural') ? 'rural' : 'urbano'} ±${Math.round(tolP * 100)} %${nomP ? ` (${fmt(nomP * (1 - tolP))} a ${fmt(nomP * (1 + tolP))} V)` : ''}.</div></div>`;
-  const cols = unHilo ? ['P'] : t.fases;
-  const nombreCol = x => (x === 'P' ? 'Primario' : `Fase ${x}`);
-  const colorCol = x => COLOR_FASE[x === 'P' ? '1' : x];
-  const filas = [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']];
-  html += `<div class="page-sub">Factor: × ${(Math.round(factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}${unHilo ? ' · sobre U1 + U2' : ''}</div>
-    <table class="tabla-est tabla-primario"><thead><tr><th>Primario (V)</th>${cols.map(x => `<th><i style="background:${colorCol(x)}"></i>${nombreCol(x)}</th>`).join('')}</tr></thead><tbody>
-    ${filas.map(([l, k]) => `<tr><td>${l}</td>${cols.map(x => `<td><b>${fmt(P.est[x]?.[k], 0)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  // Análisis como si fuera la medición (es lo que se sube): DT/FT, registros, FebNoPer y por fase, en el primario
-  const rP = resumenPrimario(P, p.fases || 3, nomP, tolP);
-  html += `<div class="primario-analisis"><div class="bloque-titulo">Análisis en el primario</div>${rP ? htmlResumenTension(rP) : aviso('Escribe la tensión nominal del primario para calcular el FebNoPer.')}</div>`;
-  const extra = nomP ? { piso: a.escalaCompleta ? null : nomP * LIMITE_INVALIDO, banda: { nominal: nomP, tol: tolP, sup: nomP * (1 + tolP), inf: nomP * (1 - tolP) } } : { piso: null };
-  const series = campo => cols.filter(x => P.U[x]?.[campo]).map(x => ({ nombre: x === 'P' ? 'U primario' : `U${x}`, color: colorCol(x), v: P.U[x][campo] }));
-  const est = campo => Object.fromEntries(cols.filter(x => P.U[x]?.[campo]).map(x => [x, estadisticas(P.U[x][campo])]));
-  const tabla = (titulo, campo) => `<table class="tabla-est"><thead><tr><th>${esc(titulo)}</th>${cols.filter(x => P.U[x]?.[campo]).map(x => `<th><i style="background:${colorCol(x)}"></i>${nombreCol(x)}</th>`).join('')}</tr></thead><tbody>
-    ${filas.map(([l, kk]) => `<tr><td>${l}</td>${cols.filter(x => P.U[x]?.[campo]).map(x => `<td>${fmt(est(campo)[x]?.[kk], 0)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  html += bloqueGraf(g('up', 'Tensión promedio en el primario', 'V', series('v'), extra), tabla('Primario (V)', 'v'));
-  if (series('max').length) html += bloqueGraf(g('upmax', 'Tensión máxima en el primario', 'V', series('max'), extra), tabla('Máximos en el primario (V)', 'max'));
-  if (series('min').length) html += bloqueGraf(g('upmin', 'Tensión mínima en el primario', 'V', series('min'), extra), tabla('Mínimos en el primario (V)', 'min'));
-  return html;
+// Pestaña PST
+function tabPST(a, c) {
+  if (!c.d) return sinTension(a, c);
+  const x = graficasDe(a, c); const { d, t, fases, g, bloqueGraf } = x;
+  if (!fases.some(k => d.PST[k])) return aviso('El TXT no trae PST.', 'azul');
+  const p95 = `<table class="tabla-est"><thead><tr><th>Parámetro</th>${fases.map(k => `<th><i style="background:${COLOR_FASE[k]}"></i>Fase ${k}</th>`).join('')}</tr></thead>
+      <tbody><tr><td>Percentil 95 %</td>${fases.map(k => `<td class="${t.pstP95[k] > LIMITE_PST ? 'mal' : 'ok'}">${fmt(t.pstP95[k], 4)}</td>`).join('')}</tr></tbody></table>`;
+  return x.herramientas + bloqueGraf(g('pst', 'Flicker PST', 'p.u.', fasesSeries(fases, k => d.PST[k], 'PST'), { desdeCero: true, lineas: [{ valor: LIMITE_PST, nombre: 'Límite PST = 1' }] }), p95);
+}
+
+// Pestaña Más: proyección con cambio de TAP y gráficas combinadas
+function tabMas(a, c) {
+  if (!c.d) return sinTension(a, c);
+  const x = graficasDe(a, c);
+  return bloqueTap(a, c.d, x.fases, x.nominal, x.tol) + x.herramientas + bloqueCombinadas(a, c.d, x.fases, x.ventana, x.piso);
 }
 
 // Proyección con cambio de TAP: placas por posición (predeterminadas por red), posición actual → propuesta, resumen
@@ -605,19 +670,50 @@ function notaCarga(a, d) {
   return `<div class="aviso aviso-azul carga-nota"><i class="ic ic-info"></i><div>STOTAL dividida entre ${fmt(d.cargaCorregida, Number.isInteger(Math.round(d.cargaCorregida * 100) / 100) ? 0 : 2)} (${esc(rev ? a.params.revertirV : a.params.cargaFactor)}): ${rev ? 'el multiplicador de tensión está revertido' : 'medición en BT con multiplicador de proyección'}.${rev ? '' : ' <button class="b b-g b-chico" onclick="quitarCargaReclamo()">Quitar la corrección</button>'}</div></div>`;
 }
 
+// Secciones que se abren y cierran (se recuerda cuáles están abiertas mientras dura el análisis)
+function seccion(a, clave, titulo, resumen, contenido, abiertaPorDefecto) {
+  // La primera vez queda como viene por defecto y desde ahí se recuerda (así no se cierra sola mientras escribes)
+  a.secciones ??= {};
+  a.secciones[clave] ??= !!abiertaPorDefecto;
+  const abierta = a.secciones[clave];
+  return `<details class="an-seccion" data-sec="${clave}" ${abierta ? 'open' : ''} ontoggle="toggleSeccionReclamo('${clave}', this.open)"><summary><b>${titulo}</b><span>${resumen}</span></summary><div class="an-seccion-cuerpo">${contenido}</div></details>`;
+}
+
+// Arriba, siempre visible: el DT/FT que cuenta (el del primario si la medición se valida en el primario)
+function resultadoFijo(c) {
+  const r = c.resumenCuenta;
+  if (!r) return '';
+  const err = r.validos === 0; const ft = r.estado === 'FUERA DE TOLERANCIA';
+  const pr = c.primario;
+  const donde = c.cuentaPrimario ? `Evaluado en el primario · ${fmt(pr.nomP)} V ±${Math.round(pr.tolP * 100)} %` : 'Evaluado en la medición';
+  const otro = c.cuentaPrimario && c.t?.resumen ? `Secundario: ${c.t.resumen.febNoPer > UMBRAL_FT ? 'FT' : 'DT'} ${fmt(c.t.resumen.febNoPer * 100, 2)} %` : pr?.r ? `Primario: ${pr.r.febNoPer > UMBRAL_FT ? 'FT' : 'DT'} ${fmt(pr.r.febNoPer * 100, 2)} %` : '';
+  return `<div class="an-fijo ${err ? 'error' : ft ? 'ft' : 'dt'}"><div><b>${err ? 'Revisar' : ft ? 'FT' : 'DT'}</b> FebNoPer ${fmt(r.febNoPer * 100, 2)} %<small>${esc(donde)}</small></div>${otro ? `<span>${esc(otro)}</span>` : ''}</div>`;
+}
+
+const PESTANAS = [['resumen', 'Resumen'], ['tension', 'Tensión'], ['corriente', 'Corriente y carga'], ['pst', 'PST'], ['armonicos', 'Armónicos'], ['mas', 'Más']];
+
 function cuerpoAnalisis(a, { guardar }) {
   let html = '';
   if (a.error) html += aviso(`No se pudieron cargar los archivos guardados: ${esc(a.error)}`);
-  const c = calculoReclamo(a);
-  html += bloqueArchivos(a, c);
-  html += bloqueDatos(a.params) + preguntaCarga(a, c) + bloqueRecorte(a, c);
-  if (a.tension || a.armonicos) {
-    const vista = a.vista || (a.tension ? 'tension' : 'armonicos');
-    html += `<div class="segmento segmento-ancho" style="margin-bottom:12px">
-      <button class="${vista === 'tension' ? 'active' : ''}" onclick="setVistaReclamo('tension')">Tensión, corriente y PST</button>
-      <button class="${vista === 'armonicos' ? 'active' : ''}" onclick="setVistaReclamo('armonicos')">Armónicos</button></div>`;
+  const c = calculoReclamo(a); const p = a.params;
+  const hay = !!(a.tension || a.armonicos);
+  html += resultadoFijo(c);
+  // 1. Archivos y recorte
+  const nombres = [a.tension?.nombre, a.armonicos?.nombre].filter(Boolean).join(' · ');
+  html += seccion(a, 'archivos', 'Archivos', hay ? `${esc(nombres)} · ${c.recortada ? 'recortada' : 'completa'}` : 'Sube los TXT', bloqueArchivos(a, c) + bloqueRecorte(a, c), !hay);
+  // 2. Datos de la medición y del trafo
+  const red = TIPOS_RED[p.red]?.label || '';
+  html += seccion(a, 'datos', 'Datos de la medición', [['', 'Monofásico', 'Bifásico', 'Trifásico'][p.fases], p.nominal ? `${fmt(Number(p.nominal))} V` : 'sin nominal', red].filter(Boolean).join(' · '), datosMedicion(p), hay && !p.nominal);
+  html += seccion(a, 'trafo', 'Trafo', [p.kva ? `${p.kva} kVA` : '', p.vll ? `${p.vll} V` : '', p.relV ? `TP ${p.relV}` : '', p.relI ? `TC ${p.relI}` : ''].filter(Boolean).join(' · ') || 'Opcional: kVA, voltaje L-L, TP y TC', datosTrafo(p), false);
+  // 3. Conversión de tensión (opcional)
+  const conv = [p.revertirV ? `revertido ${p.revertirV}` : '', c.primario ? `primario ${p.primarioV}${c.cuentaPrimario ? ' (cuenta)' : ''}` : ''].filter(Boolean).join(' · ') || 'Opcional: revertir multiplicador o proyectar al primario';
+  html += seccion(a, 'conversion', 'Conversión de tensión', esc(conv), revertirMultiplicador(p) + configPrimario(p, c), false);
+  html += preguntaCarga(a, c);
+  if (hay) {
+    const vista = PESTANAS.some(([k]) => k === a.vista) ? a.vista : 'resumen';
+    html += `<div class="an-pestanas" role="tablist">${PESTANAS.map(([k, l]) => `<button role="tab" class="${vista === k ? 'active' : ''}" onclick="setVistaReclamo('${k}')">${l}</button>`).join('')}</div>`;
     html += '<div class="graf-tooltip" id="graf-tooltip" hidden></div>';
-    html += vista === 'tension' ? seccionTension(a, c) : seccionArmonicos(a, c);
+    html += { resumen: tabResumen, tension: tabTension, corriente: tabCorriente, pst: tabPST, armonicos: seccionArmonicos, mas: tabMas }[vista](a, c);
     html += `<div class="barra-acciones analisis-acciones">
       ${guardar ? `<button class="b b-p" onclick="guardarAnalisisReclamo()" ${a.guardando ? 'disabled' : ''}><i class="ic ic-check"></i> ${a.guardando ? 'Guardando…' : a.parcial ? 'Guardar parcial en el reclamo' : instaladaPorContratista(state.records.find(x => x.id === a.id)) ? 'Guardar y marcar retirada' : 'Guardar en el reclamo'}</button>` : ''}
       ${c.d ? '<button class="b b-g" onclick="exportarTensionReclamo()"><i class="ic ic-excel"></i> Excel de tensión</button>' : ''}

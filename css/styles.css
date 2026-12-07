@@ -2007,3 +2007,32 @@ td.mono > .b-chico { margin-top: 4px; }
 .check-primario small { flex-basis: 100%; font-weight: 500; color: var(--text3); font-size: 11.5px; }
 .primario-analisis { margin: 4px 0 14px; }
 .primario-analisis > .bloque-titulo { margin: 6px 0 8px; }
+
+/* Análisis (Graficar y reclamos) ordenado: resultado fijo arriba, secciones que se abren y pestañas */
+.an-fijo { position: sticky; top: -20px; z-index: 8; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-radius: 12px; padding: 9px 14px; margin: 0 0 10px; color: #fff; font-weight: 700; font-size: 13.5px; box-shadow: 0 4px 14px rgba(15, 23, 42, .15); }
+.graf-pagina .an-fijo { top: var(--alto-header, 60px); }
+.an-fijo b { font-size: 22px; font-weight: 800; margin-right: 6px; }
+.an-fijo small { display: block; font-size: 11px; font-weight: 600; opacity: .85; }
+.an-fijo > span { font-size: 11.5px; font-weight: 600; opacity: .9; text-align: right; }
+.an-fijo.dt { background: linear-gradient(135deg, #047857, #10b981); }
+.an-fijo.ft { background: linear-gradient(135deg, #b91c1c, #ef4444); }
+.an-fijo.error { background: linear-gradient(135deg, #b45309, #f59e0b); }
+.an-seccion { background: var(--white); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; }
+.an-seccion > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 14px; }
+.an-seccion > summary::-webkit-details-marker { display: none; }
+.an-seccion > summary b { font-size: 14px; white-space: nowrap; }
+.an-seccion > summary span { font-size: 11.5px; color: var(--text3); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.an-seccion > summary::after { content: '▾'; color: var(--text3); font-size: 12px; }
+.an-seccion[open] > summary::after { content: '▴'; }
+.an-seccion-cuerpo { padding: 0 14px 12px; }
+.an-seccion-cuerpo > .bloque { border: 0; box-shadow: none; padding: 0; margin: 0 0 10px; background: none; }
+.an-pestanas { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 14px 0 12px; padding-bottom: 2px; }
+.an-pestanas button { flex: none; border: 1px solid var(--border); background: var(--white); border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--text2, #334155); cursor: pointer; }
+.an-pestanas button.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.an-resumen-t { display: flex; align-items: center; gap: 8px; margin: 10px 0 8px; }
+.an-resumen-t b { font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--text3); }
+.an-otros { display: flex; flex-direction: column; gap: 6px; }
+.an-otro { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+/* Botones del análisis en una sola fila (se desliza si no caben) para que no tapen la pantalla en el teléfono */
+.graf-modal .analisis-acciones { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.graf-modal .analisis-acciones .b { flex: none; white-space: nowrap; }

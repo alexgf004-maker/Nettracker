@@ -116,7 +116,8 @@ function ordenesFuera(lista, fases) {
 // ── Borrador completo ──
 // datos: { exp, inst, params, d, t, arm, hoy }
 // parcial: { desde, hasta } si es con la descarga de una medición en curso (informe preliminar)
-export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t = null, arm = null, hoy = '', parcial = null }) {
+// primario: { r, nomP, tolP, factor, unHilo, P } si la medición se valida en el primario (su DT/FT es el que cuenta)
+export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t = null, arm = null, hoy = '', parcial = null, primario = null }) {
   const B = [];
   const h = (texto, nivel = 1) => B.push({ t: 'h', texto, nivel });
   const p = texto => B.push({ t: 'p', texto });
@@ -273,6 +274,25 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     bullets.push(`Regulación de tensión. En el punto de medición, ${cumpleTension
       ? `la tensión se mantuvo dentro de la banda de tolerancia de ${tolTxt} (Art. 22-23) respecto a la tensión nominal de ${nominal} V durante el período del ${periodo}, con ${r.ft} ${r.ft === 1 ? 'registro' : 'registros'} fuera de tolerancia (FEBNoPer ${pct(r.febNoPer * 100)}, por debajo del 5%). La tensión entregada cumple desde la óptica normativa.`
       : `${r.ft} de ${r.validos} registros válidos quedaron fuera de la banda de ${tolTxt} (Art. 22-23) respecto a la tensión nominal de ${nominal} V durante el período del ${periodo} (FEBNoPer ${pct(r.febNoPer * 100)}, mayor al 5%). La tensión entregada no cumple con la calidad de producto exigida.`}`);
+
+    // Medición validada en el primario (confirmado): la proyección es la que cuenta; la del secundario queda como referencia
+    if (primario?.r) {
+      const rp = primario.r; const tolP = `±${Math.round(primario.tolP * 100)}%`;
+      h4('Resultados proyectados al primario');
+      p(`La medición se tomó en el secundario y se proyectó al primario ${primario.unHilo ? `sumando las dos mitades del secundario del transformador monofásico 120/240 V (U1 + U2) y multiplicando por la relación de placa (${params.primarioV})` : `multiplicando la tensión medida por la relación del transformador (${params.primarioV})`}. La evaluación se hace en el primario, con la tensión nominal de ${n(primario.nomP, 0)} V y un límite admisible de ${tolP} para media tensión. ${COMPLETAR} Justificar por qué se valida en el primario.`);
+      grafica(`Perfil de tensión promedio en el primario con las bandas de ${tolP} (Excel de tensión, hoja "Primario promedio")`);
+      p(`En el primario se obtuvo un total de ${rp.total} registros, de los cuales ${rp.invalidos} ${rp.invalidos === 1 ? 'registro es inválido' : 'registros son inválidos'} y ${rp.ft} ${rp.ft === 1 ? 'registro' : 'registros'} fuera de tolerancia:`);
+      formula(`FEBNoPer (primario) = ${rp.ft} / (${rp.total} − ${rp.invalidos}) × 100% = ${pct(rp.febNoPer * 100)}`);
+      const est = primario.P.est; const cols = Object.keys(est);
+      tabla(['Parámetro', ...cols.map(k => (k === 'P' ? 'Primario [V]' : `U${k} primario [V]`))], [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, k]) => [l, ...cols.map(c => n(est[c]?.[k], 0))]), { anchos: [25, ...cols.map(() => 75 / cols.length)] });
+      const cumpleP = rp.febNoPer <= UMBRAL_FT && rp.validos > 0;
+      // La conclusión de regulación de tensión sale del primario (reemplaza la del secundario)
+      conclusiones.pop(); bullets.pop();
+      conclusiones.push(['Regulación de tensión (proyectada al primario)', `${tolP} (Art. 22-23)`, `FEBNoPer ${pct(rp.febNoPer * 100, 1)}`, cumpleP ? 'CUMPLE' : 'NO CUMPLE']);
+      bullets.push(`Regulación de tensión. Evaluada en el primario (tensión medida proyectada, nominal ${n(primario.nomP, 0)} V), ${cumpleP
+        ? `la tensión se mantuvo dentro de la banda de ${tolP} durante el período del ${periodo}, con ${rp.ft} ${rp.ft === 1 ? 'registro' : 'registros'} fuera de tolerancia (FEBNoPer ${pct(rp.febNoPer * 100)}, por debajo del 5%). En el secundario, como referencia, el FEBNoPer fue de ${pct(r.febNoPer * 100)}.`
+        : `${rp.ft} de ${rp.validos} registros válidos quedaron fuera de la banda de ${tolP} durante el período del ${periodo} (FEBNoPer ${pct(rp.febNoPer * 100)}, mayor al 5%). En el secundario, como referencia, el FEBNoPer fue de ${pct(r.febNoPer * 100)}.`}`);
+    }
 
     // Perfil secundario: la tensión de MT sin la relación del TP
     if (enMT && relV) {
