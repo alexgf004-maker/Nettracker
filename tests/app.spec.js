@@ -3613,6 +3613,25 @@ test.describe('Análisis de reclamos', () => {
     const hoja = XLSX.utils.sheet_to_json(libro.Sheets['Primario promedio'], { header: 1, defval: '' });
     expect(hoja[0][1]).toBe('U1 primario [V]');
     expect(hoja[144][1]).toBeCloseTo(13200, 3);
+    // Trafo monofásico 120/240 (un hilo en el primario): primario = (U1 + U2) × relación de placa, una sola curva
+    await page.locator('#ar-primario-hilo').check();
+    await page.locator('#ar-primario').fill('7620/240'); await page.locator('#ar-primario').press('Tab');
+    await expect(page.locator('.tabla-primario thead')).toContainText('Primario');
+    await expect(page.locator('.tabla-primario thead')).not.toContainText('Fase 2');
+    const hilo = await page.evaluate(async () => {
+      const v = await import('/js/views/analisis-reclamo.js'); const r = await import('/js/domain/reclamo.js');
+      const c = v.calculoReclamo(); const P = r.proyeccionPrimario(c.d, c.t, c.t.fases, 7620 / 240, { unHilo: true });
+      const suma = c.d.U['1'].v.map((x, i) => (x + c.d.U['2'].v[i]) * 7620 / 240);
+      return { est: P.est.P, prom: suma.reduce((a, b) => a + b, 0) / suma.length, max: Math.max(...c.d.U['1'].max.map((x, i) => (x + c.d.U['2'].max[i]) * 7620 / 240)), claves: Object.keys(P.U) };
+    });
+    expect(hilo.claves).toEqual(['P']);
+    expect(hilo.est.prom).toBeCloseTo(hilo.prom, 6); expect(hilo.est.max).toBeCloseTo(hilo.max, 6);
+    await expect(page.locator('.graf-con-tabla', { has: page.locator('[data-graf="up"]') })).toContainText('U primario');
+    const desc2 = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Excel de tensión' }).click();
+    const libro2 = XLSX.readFile(await (await desc2).path());
+    expect(XLSX.utils.sheet_to_json(libro2.Sheets['Primario promedio'], { header: 1, defval: '' })[0].slice(0, 3)).toEqual(['Fecha/Hora', 'U primario [V]', expect.anything()]);
+    await page.locator('#ar-primario-hilo').uncheck();
     // Vacío: sin proyección
     await page.locator('#ar-primario').fill(''); await page.locator('#ar-primario').press('Tab');
     await expect(page.locator('.tabla-primario')).toHaveCount(0);

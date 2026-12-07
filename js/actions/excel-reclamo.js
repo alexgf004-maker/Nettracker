@@ -222,13 +222,14 @@ export function exportarTensionReclamo() {
   perfil('Tensión mínima', 'PERFIL DE TENSIÓN MÍNIMOS', serieFases(d.U, 'min', 'U', 'V'), t.U.min, limTension, { escalaY: escala });
   // Proyección al primario (si se escribió el multiplicador): una hoja por promedio, máximos y mínimos, como las de tensión
   const fP = factorMultiplicador(p.primarioV);
-  const P = fP ? proyeccionPrimario(d, t, fases, fP) : null;
-  if (P) {
-    const limP = limTension.map(l => ({ ...l, valor: l.valor * fP }));
-    const escP = nominal > 0 ? escalaTension(nominal * fP, tol) : null;
-    const nota = `Proyectado al primario: tensión medida × ${Math.round(fP * 10000) / 10000} (${p.primarioV})`;
+  const P = fP ? proyeccionPrimario(d, t, fases, fP, { unHilo: !!p.primarioUnHilo }) : null;
+  if (P && !P.falta) {
+    const kP = P.unHilo ? fP * 2 : fP; // un hilo: la nominal del primario sale de los 240 V (U1 + U2)
+    const limP = limTension.map(l => ({ ...l, valor: l.valor * kP }));
+    const escP = nominal > 0 ? escalaTension(nominal * kP, tol) : null;
+    const nota = `Proyectado al primario: ${P.unHilo ? 'trafo monofásico 120/240, (U1 + U2)' : 'tensión medida'} × ${Math.round(fP * 10000) / 10000} (${p.primarioV})`;
     [['v', 'promedio', 'PROMEDIO', ''], ['max', 'máxima', 'MÁXIMOS', 'Max'], ['min', 'mínima', 'MÍNIMOS', 'Min']].forEach(([campo, nombre, tit, suf]) => {
-      const series = fases.filter(x => P.U[x]?.[campo]).map(x => ({ nombre: `U${x}${suf} primario [V]`, v: P.U[x][campo], color: COLOR_FASE[x], clave: x }));
+      const series = Object.keys(P.U).filter(x => P.U[x]?.[campo]).map(x => ({ nombre: x === 'P' ? `U${suf} primario [V]` : `U${x}${suf} primario [V]`, v: P.U[x][campo], color: COLOR_FASE[x === 'P' ? '1' : x], clave: x }));
       if (!series.length) return;
       const est = Object.fromEntries(series.map(x => [x.clave, estadisticas(x.v)]));
       agregar(`Primario ${nombre}`, hojaPerfil({

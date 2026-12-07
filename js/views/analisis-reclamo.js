@@ -387,23 +387,35 @@ function seccionTension(a, c) {
 // Proyectar al primario (pedido del equipo): con el multiplicador o la relación del trafo, la tensión máxima, promedio
 // y mínima de cada fase en voltios del primario, en tabla y en gráficas (campo aparte de la relación TP del informe)
 function bloquePrimario(a, c, g, bloqueGraf, piso, banda) {
-  const { d, t } = c; const p = a.params; const fases = t.fases;
+  const { d, t } = c; const p = a.params;
   const factor = factorMultiplicador(p.primarioV);
+  const unHilo = !!p.primarioUnHilo;
   let html = `<div class="bloque bloque-primario"><div class="bloque-head"><div class="bloque-titulo">Proyectar al primario</div></div>
-    <div class="field"><label>Multiplicador o relación del trafo</label><input id="ar-primario" value="${esc(p.primarioV || '')}" onchange="setParamReclamo('primarioV', this.value)" placeholder="Ej. 13200/240 o 55">
-      <div class="page-sub">La tensión medida (máximos, promedio y mínimos) se multiplica por este factor para verla en el primario. Déjalo vacío para no proyectar.</div></div>`;
+    <div class="field"><label>Multiplicador o relación del trafo</label><input id="ar-primario" value="${esc(p.primarioV || '')}" onchange="setParamReclamo('primarioV', this.value)" placeholder="${unHilo ? 'Relación de placa, ej. 7620/240' : 'Ej. 13200/240 o 55'}">
+      <div class="page-sub">La tensión medida (máximos, promedio y mínimos) se multiplica por este factor para verla en el primario. Déjalo vacío para no proyectar.</div></div>
+    <label class="check-primario"><input type="checkbox" id="ar-primario-hilo" ${unHilo ? 'checked' : ''} onchange="setParamReclamo('primarioUnHilo', this.checked)"> Trafo monofásico 120/240 (un hilo en el primario)
+      <small>Medido en estrella con U1 y U2 de 120 V: las dos son mitades del mismo devanado. Primario = (U1 + U2) × relación de placa contra los 240 V (ej. 7620/240).</small></label>`;
   if (p.primarioV && !factor) return html + aviso('Escribe el multiplicador como 13200/240 o como un número (55).') + '</div>';
-  const P = proyeccionPrimario(d, t, fases, factor);
+  const P = proyeccionPrimario(d, t, t.fases, factor, { unHilo });
   if (!P) return html + '</div>';
+  if (P.falta) return html + aviso('Para un solo hilo se necesitan U1 y U2 en el TXT.') + '</div>';
+  const cols = unHilo ? ['P'] : t.fases;
+  const nombreCol = x => (x === 'P' ? 'Primario' : `Fase ${x}`);
+  const colorCol = x => COLOR_FASE[x === 'P' ? '1' : x];
   const filas = [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']];
-  html += `<div class="page-sub">Factor: × ${(Math.round(factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}</div>
-    <table class="tabla-est tabla-primario"><thead><tr><th>Primario (V)</th>${fases.map(x => `<th><i style="background:${COLOR_FASE[x]}"></i>Fase ${x}</th>`).join('')}</tr></thead><tbody>
-    ${filas.map(([l, k]) => `<tr><td>${l}</td>${fases.map(x => `<td><b>${fmt(P.est[x]?.[k], 0)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  const extra = { piso: piso ? piso * factor : null, ...(banda ? { banda: { nominal: banda.nominal * factor, tol: banda.tol, sup: banda.sup * factor, inf: banda.inf * factor } } : {}) };
-  const est = campo => Object.fromEntries(fases.filter(x => P.U[x]?.[campo]).map(x => [x, estadisticas(P.U[x][campo])]));
-  html += bloqueGraf(g('up', 'Tensión promedio en el primario', 'V', fasesSeries(fases, x => P.U[x]?.v, 'U'), extra), tablaEstadisticas('Primario (V)', est('v'), fases, 0));
-  if (fases.some(x => P.U[x]?.max)) html += bloqueGraf(g('upmax', 'Tensión máxima en el primario', 'V', fasesSeries(fases, x => P.U[x]?.max, 'U'), extra), tablaEstadisticas('Máximos en el primario (V)', est('max'), fases, 0));
-  if (fases.some(x => P.U[x]?.min)) html += bloqueGraf(g('upmin', 'Tensión mínima en el primario', 'V', fasesSeries(fases, x => P.U[x]?.min, 'U'), extra), tablaEstadisticas('Mínimos en el primario (V)', est('min'), fases, 0));
+  html += `<div class="page-sub">Factor: × ${(Math.round(factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}${unHilo ? ' · sobre U1 + U2' : ''}</div>
+    <table class="tabla-est tabla-primario"><thead><tr><th>Primario (V)</th>${cols.map(x => `<th><i style="background:${colorCol(x)}"></i>${nombreCol(x)}</th>`).join('')}</tr></thead><tbody>
+    ${filas.map(([l, k]) => `<tr><td>${l}</td>${cols.map(x => `<td><b>${fmt(P.est[x]?.[k], 0)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  // En un hilo la nominal del primario sale de los 240 V del secundario (dos mitades)
+  const k = unHilo ? factor * 2 : factor;
+  const extra = { piso: piso ? piso * k : null, ...(banda ? { banda: { nominal: banda.nominal * k, tol: banda.tol, sup: banda.sup * k, inf: banda.inf * k } } : {}) };
+  const series = campo => cols.filter(x => P.U[x]?.[campo]).map(x => ({ nombre: x === 'P' ? 'U primario' : `U${x}`, color: colorCol(x), v: P.U[x][campo] }));
+  const est = campo => Object.fromEntries(cols.filter(x => P.U[x]?.[campo]).map(x => [x, estadisticas(P.U[x][campo])]));
+  const tabla = (titulo, campo) => `<table class="tabla-est"><thead><tr><th>${esc(titulo)}</th>${cols.filter(x => P.U[x]?.[campo]).map(x => `<th><i style="background:${colorCol(x)}"></i>${nombreCol(x)}</th>`).join('')}</tr></thead><tbody>
+    ${filas.map(([l, kk]) => `<tr><td>${l}</td>${cols.filter(x => P.U[x]?.[campo]).map(x => `<td>${fmt(est(campo)[x]?.[kk], 0)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  html += bloqueGraf(g('up', 'Tensión promedio en el primario', 'V', series('v'), extra), tabla('Primario (V)', 'v'));
+  if (series('max').length) html += bloqueGraf(g('upmax', 'Tensión máxima en el primario', 'V', series('max'), extra), tabla('Máximos en el primario (V)', 'max'));
+  if (series('min').length) html += bloqueGraf(g('upmin', 'Tensión mínima en el primario', 'V', series('min'), extra), tabla('Mínimos en el primario (V)', 'min'));
   return html;
 }
 
