@@ -150,6 +150,15 @@ export function proyeccionPrimario(d, t, fases, factor, { unHilo = false } = {})
   return { factor, U, est };
 }
 
+// Nominal y tolerancia de los límites en el primario (confirmado): la nominal la decide quien analiza; la app propone
+// el nivel estándar más cercano al promedio proyectado. La tolerancia es la de MT según la urbanidad (±6 % urbano, ±7 % rural)
+export function nominalPrimarioSugerida(P) {
+  const proms = Object.values(P?.est || {}).map(e => e.prom).filter(x => x !== null && x !== undefined);
+  if (!proms.length) return null;
+  const m = proms.reduce((a, b) => a + b, 0) / proms.length;
+  return NIVELES.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
+}
+export const tolPrimario = red => (String(red || '').startsWith('rural') ? TIPOS_RED.rural_mt.tol : TIPOS_RED.urbano_mt.tol);
 // La lectura de tensión con U (promedio, máximo y mínimo) dividida entre el factor; corriente, PST y S no cambian
 export function revertirTension(d, factor) {
   if (!d || !factor) return d;

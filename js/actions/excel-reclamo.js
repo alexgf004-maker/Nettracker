@@ -3,7 +3,7 @@
 // - Armónicos (Armonicos_SIGET10): Detalle_V, Detalle_I, Resumen_Armonicos, Resumen_Compacto y Graficos.
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { ARMONICAS, catalogoSeries, estadisticas, factorMultiplicador, proyeccionPrimario, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, P_UMBRAL, p95CorrienteFuera, PERC_MAX, textoP95Corriente, TIPOS_RED, VDAT_LIM } from '../domain/reclamo.js';
+import { ARMONICAS, catalogoSeries, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, tolPrimario, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, P_UMBRAL, p95CorrienteFuera, PERC_MAX, textoP95Corriente, TIPOS_RED, VDAT_LIM } from '../domain/reclamo.js';
 import { compararPosiciones, factorTap, PLACAS_TAP, placaDe, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
 import { descargarXlsx, escribirConGraficas, rango } from '../excel-graficas.js';
 import { analisisActivo, calculoReclamo, seriesCombo } from '../views/analisis-reclamo.js';
@@ -224,9 +224,10 @@ export function exportarTensionReclamo() {
   const fP = factorMultiplicador(p.primarioV);
   const P = fP ? proyeccionPrimario(d, t, fases, fP, { unHilo: !!p.primarioUnHilo }) : null;
   if (P && !P.falta) {
-    const kP = P.unHilo ? fP * 2 : fP; // un hilo: la nominal del primario sale de los 240 V (U1 + U2)
-    const limP = limTension.map(l => ({ ...l, valor: l.valor * kP }));
-    const escP = nominal > 0 ? escalaTension(nominal * kP, tol) : null;
+    // Nominal del primario: la escrita o la sugerida; tolerancia de MT según la urbanidad
+    const nomP = Number(p.primarioNominal) || nominalPrimarioSugerida(P) || 0; const tolP = tolPrimario(p.red); const pctP = Math.round(tolP * 100);
+    const limP = nomP ? [{ nombre: `SOBRE+${pctP}%`, valor: nomP * (1 + tolP), color: '404040' }, { nombre: `SUB-${pctP}%`, valor: nomP * (1 - tolP), color: '404040' }] : [];
+    const escP = nomP ? escalaTension(nomP, tolP) : null;
     const nota = `Proyectado al primario: ${P.unHilo ? 'trafo monofásico 120/240, (U1 + U2)' : 'tensión medida'} × ${Math.round(fP * 10000) / 10000} (${p.primarioV})`;
     [['v', 'promedio', 'PROMEDIO', ''], ['max', 'máxima', 'MÁXIMOS', 'Max'], ['min', 'mínima', 'MÍNIMOS', 'Min']].forEach(([campo, nombre, tit, suf]) => {
       const series = Object.keys(P.U).filter(x => P.U[x]?.[campo]).map(x => ({ nombre: x === 'P' ? `U${suf} primario [V]` : `U${x}${suf} primario [V]`, v: P.U[x][campo], color: COLOR_FASE[x === 'P' ? '1' : x], clave: x }));
