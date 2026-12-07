@@ -17,6 +17,10 @@ export function asignarFecha(clave, id, fecha) {
   update(ref(db, `campanas/${clave}/casos/${id}/programa`), { fecha: fecha || null });
 }
 export function asignarEquipo(clave, id, serie) {
+  // También en memoria, sin esperar a la base: al elegir equipos seguidos, el siguiente caso se busca con lo ya elegido
+  // (si la base tardaba, volvía al caso anterior como si siguiera sin equipo)
+  const c = campana(clave)?.casos?.[id];
+  if (c) c.programa = { ...(c.programa || {}), equipo: serie || null };
   update(ref(db, `campanas/${clave}/casos/${id}/programa`), { equipo: serie || null });
 }
 // Ventana para elegir el equipo de un caso, con buscador (en BT son muchos equipos)
