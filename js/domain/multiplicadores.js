@@ -284,3 +284,16 @@ export function planificarMultiplicadores(filas, campanas) {
   });
   return { planes: planes.sort((a, b) => a.clave.localeCompare(b.clave)), sinCaso };
 }
+
+// ── LISTADO A MEDIR (pedido del equipo) ──
+// Después de la precampaña se le pasa al contratista para que arme su ruta: todos los casos menos los que no se pueden
+// medir según el multiplicador (confirmado): cliente de baja, acceso denegado y, en DF, conexión no posible.
+export const NO_SE_MIDEN = ['Cliente de baja', 'Acceso denegado', 'Conexión no posible'];
+export function listadoAMedir(casos) {
+  const medir = []; const fuera = [];
+  for (const c of casos) (NO_SE_MIDEN.includes(c.mult?.estado) ? fuera : medir).push(c);
+  return {
+    filas: medir.map(c => ({ codigo: c.codigo || c.codigoEnte || '', tipo: c.tipo || String(c.codigo || c.codigoEnte || '').slice(0, 2), nc: c.nc || '', nombre: c.nombre || '', direccion: c.direccion || c.direccionEnte || '', corte: c.ct || '', medidor: c.medidor || '' })),
+    descartados: fuera.map(c => ({ codigo: c.codigo || c.codigoEnte || '', motivo: c.mult.estado })),
+  };
+}

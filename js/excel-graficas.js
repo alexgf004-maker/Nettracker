@@ -126,3 +126,20 @@ export function descargarXlsx(bytes, nombre) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+// Ajustes de impresión que SheetJS no escribe: hoja horizontal y ajustada al ancho de la página (las filas siguen en las
+// hojas que hagan falta). bytes: xlsx; hoja: número de hoja desde 1. Devuelve los bytes del xlsx.
+export function conImpresionHorizontal(bytes, hoja = 1) {
+  const zip = XLSX.CFB.read(bytes, { type: 'array' });
+  const ruta = `/xl/worksheets/sheet${hoja}.xml`;
+  const e = XLSX.CFB.find(zip, ruta); if (!e) return bytes;
+  let xml = new TextDecoder().decode(e.content);
+  // <sheetPr> va primero dentro de <worksheet>; fitToPage activa el "ajustar a"
+  if (/<sheetPr[\s>/]/.test(xml)) xml = xml.replace(/<sheetPr([^>]*)\/>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>').replace(/<sheetPr([^>]*)>(?!<pageSetUpPr)/, '<sheetPr$1><pageSetUpPr fitToPage="1"/>');
+  else xml = xml.replace(/(<worksheet[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  // <pageSetup> va justo después de <pageMargins>
+  const setup = '<pageSetup paperSize="1" orientation="landscape" fitToWidth="1" fitToHeight="0"/>';
+  xml = /<pageMargins[^>]*\/>/.test(xml) ? xml.replace(/(<pageMargins[^>]*\/>)/, '$1' + setup) : xml;
+  const datos = new TextEncoder().encode(xml); e.content = datos; e.size = datos.length;
+  return new Uint8Array(XLSX.CFB.write(zip, { fileType: 'zip', type: 'array' }));
+}

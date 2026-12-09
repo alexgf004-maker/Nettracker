@@ -1605,6 +1605,38 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.toast')).toContainText('Sin coordenadas: CR1O2026202');
   });
 
+  test('multiplicadores: listado a medir para el contratista (sin cliente de baja, acceso denegado ni conexión no posible)', async ({ page }) => {
+    const XLSX = require('xlsx');
+    const datos = conCampana();
+    const casos = datos.campanas['2026-10_CPT-MT'].casos;
+    Object.assign(casos.CR1O2026201, { medidor: 'M-1', mult: { estado: 'Realizado' } });
+    Object.assign(casos.CR1O2026202, { mult: { estado: 'Pendiente de validar' } });
+    Object.assign(casos.DA1O2026011O00, { mult: { estado: 'Acceso denegado' } });
+    casos.CR1O2026203 = caso('CR1O2026203', '333', { mult: { estado: 'Cliente de baja' } });
+    casos.CR1O2026204 = caso('CR1O2026204', '444'); // sin estado: sí va
+    casos.DF1O2026012O00 = caso('DF1O2026012O00', '555', { mult: { estado: 'Conexión no posible' } });
+    casos.DF1O2026022O00 = caso('DF1O2026022O00', '666', { mult: { estado: 'Revisar' } });
+    app = await abrirApp(page, { datos, excel: true });
+    await cerrarAlerta(page);
+    await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('multiplicadores'); });
+    const descarga = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Listado a medir (4)' }).click();
+    const archivo = await descarga;
+    expect(archivo.suggestedFilename()).toBe('Listado_usuarios_a_medir_octubre_2026_MT.xlsx');
+    const ws = XLSX.readFile(await archivo.path()).Sheets.Listado;
+    const filas = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    expect(filas[0][0]).toBe('LISTADO DE USUARIOS A MEDIR');
+    expect(filas[1][0]).toBe('Campaña SIGET de regulación de media tensión · Octubre 2026');
+    expect(filas[3].filter(Boolean)).toEqual(['Periodo', 'Octubre 2026', 'Puntos a medir', '4 (3 CR · 1 DF)']);
+    expect(filas[6]).toEqual(['#', 'CÓDIGO SIGET', 'TIPO', 'NC', 'NOMBRE', 'DIRECCIÓN', 'CORTE', 'MEDIDOR', 'RUTA']);
+    expect(filas.slice(7, 11).map(f => f.slice(0, 4))).toEqual([[1, 'CR1O2026201', 'CR', 111], [2, 'CR1O2026202', 'CR', 222], [3, 'CR1O2026204', 'CR', 444], [4, 'DF1O2026022O00', 'DF', 666]]);
+    expect(filas[7].slice(6, 8)).toEqual(['', 'M-1']);
+    expect(filas[8][6]).toBe('CT1');
+    expect(filas[11][0]).toBe('TOTAL: 4 puntos a medir · 3 CR · 1 DF');
+    expect(filas[13][0]).toBe('No se miden (3): CR1O2026203 (cliente de baja), DA1O2026011O00 (acceso denegado), DF1O2026012O00 (conexión no posible).');
+    await expect(page.locator('.toast')).toContainText('Listado a medir: 4 puntos · 3 no se miden');
+  });
+
   test('multiplicadores: listado y mapa de los puntos por validar (pendientes y acceso denegado)', async ({ page }) => {
     const XLSX = require('xlsx');
     const datos = conCampana();
