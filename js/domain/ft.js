@@ -7,7 +7,7 @@
 import { corteSubida, instalacionDeCaso, obligatoriosDe } from './resultados.js';
 import { ordenarCasos } from './listados.js';
 import { minutosDeFecha } from './analisis.js';
-import { diasEntre, hoyLocal, MESES, sumarDias } from './trabajo.js';
+import { diasEntre, hoyLocal, lineaProceso, MESES, procesoDe, sumarDias } from './trabajo.js';
 
 export const DIAS_SOLUCION_FT = 90;
 export const RUTAS_FT = ['Estudio y propuesta de obras', 'Transferencia de alimentador', 'CPT DELSUR y Planificación'];
@@ -159,4 +159,12 @@ export function kmlFT(puntos, titulo) {
     return `<Placemark><name>${xml(p.codigo)}${p.febNoPer ? ` · ${xml(p.febNoPer)}` : ''}</name><description>${xml(detalle)}</description><styleUrl>#${p.plazo.clave}</styleUrl><ExtendedData>${tabla}</ExtendedData><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>`;
   }).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xml(titulo)}</name>${estilos}\n${marcas}\n</Document></kml>\n`;
+}
+
+// Línea del proceso de un caso FT de campaña (MT-CR o BT-CR): si salió FT ya pasó el listado, la precampaña, las
+// fechas y los resultados; el seguimiento queda hecho al haber remedición y la remedición al normalizarse
+export function procesoCasoFT(x) {
+  const p = procesoDe({ codigo: x.codigo, area: x.area });
+  const hecho = { listado: true, precampana: true, multiplicadores: true, fechas: true, resultados: true, seguimiento: x.cerrado || !!x.remedicionInstalada, remedicion: !!x.cerrado };
+  return { ...p, etapas: lineaProceso(p.clave, hecho, { esFT: true }) };
 }

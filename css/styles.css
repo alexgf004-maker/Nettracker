@@ -2036,3 +2036,15 @@ td.mono > .b-chico { margin-top: 4px; }
 /* Botones del análisis en una sola fila (se desliza si no caben) para que no tapen la pantalla en el teléfono */
 .graf-modal .analisis-acciones { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .graf-modal .analisis-acciones .b { flex: none; white-space: nowrap; }
+
+/* Línea de etapas del proceso (MT/BT × campaña/reclamo) */
+.proceso-linea { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 10px 0 12px; }
+.proceso-t { font-size: 10.5px; font-weight: 800; color: var(--text3); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 6px; }
+.proceso-etapas { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; }
+.proceso-etapas .pe { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text3); background: var(--bg); }
+.proceso-etapas .pe em { font-style: normal; font-weight: 600; opacity: .75; }
+.proceso-etapas .pe small { font-size: 9.5px; font-weight: 600; opacity: .85; }
+.proceso-etapas .pe.hecho { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+.proceso-etapas .pe.actual { background: var(--primary); border-color: var(--primary); color: #fff; }
+.proceso-etapas .pe.proximamente, .proceso-etapas .pe.no_aplica { border-style: dashed; opacity: .7; }
+.proceso-etapas .pe-flecha { color: var(--text3); font-weight: 400; padding: 0 1px; }

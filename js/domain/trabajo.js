@@ -196,3 +196,48 @@ export function buscarCasoImportado(p, campanas) {
   }
   return null;
 }
+
+// ── PROCESOS (CPT MT / CPT BT × campaña CR / reclamo RE) ──
+// Cuatro procesos distintos que la app trata por separado (confirmado). procesoDe acepta una instalación
+// ({ caso, areaInstalacion, reclamo… }), un expediente de reclamo ({ codigo, area }) o un caso/FT ({ codigo, area }).
+// Una instalación ligada a un reclamo (p. ej. el DS, con su propio código) es RE.
+export function procesoDe(x = {}) {
+  const area = x.areaInstalacion ? areaDeInstalacion(x) : x.area || 'CPT MT';
+  const codigo = normalizarCodigo(x.caso ?? x.codigo ?? x.codigoEnte);
+  const tipo = x.reclamo?.id || /^RE/.test(codigo) ? 'RE' : subtipoCampana(codigo) || 'REQ';
+  const a = area === 'CPT BT' ? 'BT' : 'MT';
+  return { area: a, tipo, clave: `${a}-${tipo}` };
+}
+
+// Etapas de cada proceso, como datos. ft: solo aplica si el caso salió fuera de tolerancia; proximamente: todavía no
+// existe en la app (se muestra sin acción). DA, DF y requerimientos no tienen línea de proceso por ahora (confirmado).
+// En BT-RE el memo se emite aunque el usuario salga DT (memos de "usuario con tendencia a bajo voltaje").
+const E = (k, label, extra = {}) => ({ k, label, ...extra });
+export const ETAPAS_PROCESO = {
+  'MT-CR': [E('listado', 'Listado'), E('precampana', 'Precampaña'), E('multiplicadores', 'Multiplicadores'), E('fechas', 'Fechas'), E('resultados', 'Resultados'),
+    E('seguimiento', 'Seguimiento', { ft: true }), E('remedicion', 'Remedición', { ft: true })],
+  'MT-RE': [E('expediente', 'Expediente'), E('instalacion', 'Instalación'), E('retiro', 'Retiro'), E('analisis', 'Análisis'), E('informe', 'Informe Word'),
+    E('seguimiento', 'Seguimiento', { ft: true })],
+  'BT-CR': [E('listado', 'Listado'), E('fechas', 'Fechas'), E('resultados', 'Resultados'), E('seguimiento', 'Seguimiento', { ft: true }),
+    E('estudio', 'Estudio', { ft: true, proximamente: true }), E('memo', 'Memo', { ft: true, proximamente: true }), E('remedicion', 'Remedición', { ft: true }),
+    E('cierre', 'Memo de cierre', { ft: true, proximamente: true })],
+  'BT-RE': [E('expediente', 'Expediente'), E('despacho', 'Despacho (usuario + DS)'), E('retiro', 'Retiro'), E('analisis', 'Análisis'),
+    E('estudio', 'Estudio', { proximamente: true }), E('memo', 'Memo', { proximamente: true }), E('seguimiento', 'Seguimiento', { ft: true }),
+    E('remedicion', 'Remedición', { ft: true }), E('cierre', 'Memo de cierre', { ft: true, proximamente: true })],
+};
+export const etapasProceso = clave => ETAPAS_PROCESO[clave] || [];
+export const NOMBRE_TIPO_PROCESO = { CR: 'Campaña', RE: 'Reclamo' };
+
+// Estado de cada etapa: hecho, actual (la primera que falta), pendiente, proximamente o no_aplica (las de FT si no es FT).
+// hecho: { [k]: true }; esFT: si el caso salió fuera de tolerancia.
+export function lineaProceso(clave, hecho = {}, { esFT = false } = {}) {
+  let actual = false;
+  return etapasProceso(clave).map(e => {
+    let estado;
+    if (e.ft && !esFT) estado = 'no_aplica';
+    else if (e.proximamente) estado = 'proximamente';
+    else if (hecho[e.k]) estado = 'hecho';
+    else if (!actual) { estado = 'actual'; actual = true; } else estado = 'pendiente';
+    return { ...e, estado };
+  });
+}
