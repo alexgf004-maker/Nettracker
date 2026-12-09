@@ -8,7 +8,7 @@ import { diagnosticarArmonicos } from '../domain/diagnostico.js';
 import { minutosDeFecha } from '../domain/analisis.js';
 import { claveExpediente, instaladaPorContratista } from '../domain/expedientes.js';
 import { normalizarInspeccion } from '../domain/inspeccion.js';
-import { compararPosiciones, factorTap, PLACAS_TAP, placaDe, POSICIONES, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
+import { compararPosiciones, factorTap, tapRecomendado, PLACAS_TAP, placaDe, POSICIONES, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate } from '../utils.js';
 import { COLOR_FASE } from './graficas.js';
@@ -515,6 +515,16 @@ function bloqueTap(a, d, fases, nominal, tol) {
   if (!nominal) return html + aviso('Escribe la tensión nominal para proyectar.') + '</div>';
   if (!placaDe(t, t.actual)) return html + `<div class="page-sub">${t.actual ? 'Escribe la placa de la posición actual.' : 'Elige la posición en que está el TAP.'}</div></div>`;
   const filas = compararPosiciones(d.U, a.params.fases || 3, nominal, tol, t);
+  // Recomendado: el menor cambio desde la actual que deja DT (confirmado); el de menor FebNoPer queda como dato
+  const rec = tapRecomendado([{ nombre: 'Medición', U: d.U, nFases: a.params.fases || 3, nominal, tol }], t);
+  const signo = x => `${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 2)} %`;
+  if (rec?.recomendado) {
+    const r0 = rec.recomendado;
+    html += `<div class="aviso aviso-verde tap-recomendado"><i class="ic ic-check"></i><div><b>Recomendado: menor cambio que deja DT: ${r0.pos === String(t.actual) ? `sin cambio (TAP ${esc(r0.pos)})` : `TAP ${esc(r0.pos)} (${signo(r0.cambio)})`}</b> · FebNoPer proyectado ${fmt(r0.puntos[0].febNoPer * 100, 2)} %. ${r0.pos === String(t.actual) ? 'La posición actual ya deja la medición dentro de tolerancia.' : `El paso sale de las placas: ${fmt(placaDe(t, t.actual))} ÷ ${fmt(r0.placa)}.`}</div></div>`;
+  } else if (rec) {
+    const ref = rec.referencia;
+    html += `<div class="aviso aviso-amarillo tap-recomendado"><i class="ic ic-alerta"></i><div><b>${esc(rec.motivo)}.</b>${ref ? ` Ninguna posición deja DT; la de menor FebNoPer es TAP ${esc(ref.pos)} (${signo(ref.cambio)}) con ${fmt(ref.maxFebNoPer * 100, 2)} %.` : ''}</div></div>`;
+  }
   // Resumen de la propuesta
   const factor = factorTap(t);
   if (t.propuesta && factor) {
@@ -531,8 +541,9 @@ function bloqueTap(a, d, fases, nominal, tol) {
     html += `<table class="tabla-est tap-tabla"><thead><tr><th>Posición</th><th>Placa (V)</th><th>Cambio</th><th>U prom (V)</th><th>U máx (V)</th><th>U mín (V)</th><th>FebNoPer</th><th></th></tr></thead><tbody>
       ${filas.map(f => {
         const r = f.resumen; const { prom, max: mx, min: mn } = totalesFases(f.est);
-        const nota = [f.pos === String(t.actual) ? 'actual' : '', f.pos === String(t.propuesta) ? 'propuesta' : '', f.mejor ? 'menor FebNoPer' : ''].filter(Boolean).join(' · ');
-        return `<tr class="${f.pos === String(t.propuesta) ? 'tap-prop' : ''} ${f.mejor ? 'tap-mejor' : ''}"><td><b>${f.pos}</b></td><td>${fmt(f.placa)}</td><td>${f.cambio >= 0 ? '+' : '−'}${fmt(Math.abs(f.cambio), 2)} %</td><td>${fmt(prom, 1)}</td><td>${fmt(mx, 1)}</td><td>${fmt(mn, 1)}</td>
+        const esRec = rec?.recomendado?.pos === f.pos;
+        const nota = [f.pos === String(t.actual) ? 'actual' : '', f.pos === String(t.propuesta) ? 'propuesta' : '', esRec ? 'recomendado' : '', f.mejor ? 'menor FebNoPer' : ''].filter(Boolean).join(' · ');
+        return `<tr class="${f.pos === String(t.propuesta) ? 'tap-prop' : ''} ${f.mejor ? 'tap-mejor' : ''} ${esRec ? 'tap-recom' : ''}"><td><b>${f.pos}</b></td><td>${fmt(f.placa)}</td><td>${f.cambio >= 0 ? '+' : '−'}${fmt(Math.abs(f.cambio), 2)} %</td><td>${fmt(prom, 1)}</td><td>${fmt(mx, 1)}</td><td>${fmt(mn, 1)}</td>
           <td class="${r.validos === 0 || r.febNoPer > 0.05 ? 'mal' : 'ok'}">${r.validos === 0 ? '—' : `${fmt(r.febNoPer * 100, 2)} % ${r.febNoPer > 0.05 ? 'FT' : 'DT'}`}</td><td class="page-sub">${nota}</td></tr>`;
       }).join('')}</tbody></table>
       <div class="page-sub">Cada posición multiplica la tensión medida por placa actual ÷ placa de la posición. Es una proyección: no considera cambios de carga ni del alimentador.</div>`;
