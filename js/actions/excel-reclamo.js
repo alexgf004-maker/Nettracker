@@ -4,7 +4,7 @@
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { ARMONICAS, catalogoSeries, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, P_UMBRAL, p95CorrienteFuera, PERC_MAX, textoP95Corriente, TIPOS_RED, VDAT_LIM } from '../domain/reclamo.js';
-import { compararPosiciones, factorTap, PLACAS_TAP, placaDe, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
+import { compararPosiciones, factorTap, tapRecomendado, PLACAS_TAP, placaDe, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
 import { descargarXlsx, escribirConGraficas, rango } from '../excel-graficas.js';
 import { analisisActivo, calculoReclamo, seriesCombo } from '../views/analisis-reclamo.js';
 
@@ -159,6 +159,7 @@ export function exportarTensionReclamo() {
     const sProy = Up ? fases.filter(x => Up[x]).map(x => ({ nombre: `U${x} TAP ${tp.propuesta} [V]`, v: Up[x].v, color: COLOR_FASE[x], clave: x, guion: true })) : [];
     const pr = factor ? resumenProyectado(d.U, p.fases || 3, nominal, tol, factor) : null;
     const filas = compararPosiciones(d.U, p.fases || 3, nominal, tol, tp);
+    const recPos = tapRecomendado([{ nombre: 'Medición', U: d.U, nFases: p.fases || 3, nominal, tol }], tp)?.recomendado?.pos || null;
     const desplazar = sProy.length;
     const encab = st(AZUL_TABLA); const etq = st('D9E1F2', { color: '000000' }); const valor = st(null, { color: '000000', negrita: false });
     const estadoCelda = (ws, c, r, res) => {
@@ -194,7 +195,7 @@ export function exportarTensionReclamo() {
           ['Posición', 'Placa (V)', 'Cambio', 'U prom (V)', 'U máx (V)', 'U mín (V)', 'FebNoPer', 'Estado', 'Nota'].forEach((h, i) => celda(ws, 7 + i, r + 1, h, encab));
           filas.forEach((f, j) => {
             const y = r + 2 + j; const tot = totalesFases(f.est); const red = v => (v === null || !Number.isFinite(v) ? '' : Math.round(v * 10) / 10);
-            const nota = [f.pos === String(tp.actual) ? 'actual' : '', f.pos === String(tp.propuesta) ? 'propuesta' : '', f.mejor ? 'menor FebNoPer' : ''].filter(Boolean).join(' · ');
+            const nota = [f.pos === String(tp.actual) ? 'actual' : '', f.pos === String(tp.propuesta) ? 'propuesta' : '', recPos === f.pos ? 'recomendado (menor cambio que deja DT)' : '', f.mejor ? 'menor FebNoPer' : ''].filter(Boolean).join(' · ');
             const fondo = f.mejor ? 'E2EFDA' : null;
             celda(ws, 7, y, Number(f.pos), st(fondo, { color: '000000' }));
             celda(ws, 8, y, f.placa, st(fondo, { color: '000000', negrita: false }));

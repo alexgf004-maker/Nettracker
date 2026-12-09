@@ -3471,6 +3471,42 @@ test.describe('Análisis de reclamos', () => {
     expect(eqUpd).toMatchObject({ sede: 'Plantel Central', prestado: false });
   });
 
+  test('TAP recomendado: el menor cambio que deja DT a todos los puntos (no el de menor FebNoPer) (Fase 2)', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const t = await import('/js/domain/tap.js');
+      const proy = { placas: [14400, 13800, 13200, 12870, 12540], actual: '4' };
+      const f45 = t.factorTap(proy, '4', '5');
+      // Un punto en 120 V ±7 %: 96 % de los registros en 110 V y 4 % en 108.5 V, TAP en 3
+      const v = Array.from({ length: 100 }, (_, i) => (i < 4 ? 108.5 : 110));
+      const punto = { nombre: 'Usuario', U: { 1: { v } }, nFases: 1, nominal: 120, tol: 0.07 };
+      const p3 = { ...proy, actual: '3' };
+      const rec = t.tapRecomendado([punto], p3);
+      const comp = t.compararPosiciones(punto.U, 1, 120, 0.07, p3);
+      // Un punto alto y otro bajo: ninguna posición deja DT a los dos
+      const alto = { nombre: 'Trafo', U: { 1: { v: Array(100).fill(134) } }, nFases: 1, nominal: 120, tol: 0.07 };
+      const bajo = { nombre: 'Usuario', U: { 1: { v: Array(100).fill(107) } }, nFases: 1, nominal: 120, tol: 0.07 };
+      const nada = t.tapRecomendado([alto, bajo], p3);
+      // Ya está bien: no se cambia
+      const bien = t.tapRecomendado([{ ...punto, U: { 1: { v: Array(100).fill(120) } } }], p3);
+      return {
+        f45, cambio45: (f45 - 1) * 100,
+        rec: [rec.recomendado.pos, Math.round(rec.recomendado.cambio * 100) / 100, Math.round(rec.recomendado.puntos[0].febNoPer * 10000) / 100],
+        mejor: comp.find(x => x.mejor).pos, orden: rec.posiciones.map(x => x.pos),
+        nada: [nada.recomendado, nada.motivo, nada.referencia?.pos], bien: bien.recomendado.pos,
+      };
+    });
+    expect(r.f45).toBeCloseTo(12870 / 12540, 10);
+    expect(r.cambio45).toBeCloseTo(2.63, 2); // el paso sale de las placas, no de un 2.5 % fijo
+    expect(r.rec).toEqual(['4', 2.56, 4]); // +1 ya deja DT (4 %)…
+    expect(r.mejor).toBe('5'); // …aunque +2 da menor FebNoPer
+    expect(r.orden).toEqual(['3', '4', '2', '5', '1']); // la actual, luego ±1 (primero el de menor cambio real: +2.56 % antes que −4.35 %), ±2
+    expect(r.nada[0]).toBeNull();
+    expect(r.nada[1]).toBe('El TAP no resuelve: revisar distribución de carga o red');
+    expect(r.nada[2]).toBeTruthy();
+    expect(r.bien).toBe('3');
+  });
+
   test('Graficar: proyección opcional con cambio de TAP (placas por red, curva punteada, resumen y todas las posiciones)', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
@@ -3496,6 +3532,7 @@ test.describe('Análisis de reclamos', () => {
     await expect(tabla.locator('tr.tap-mejor')).toContainText('0.00 % DT');
     await expect(tabla.locator('tbody tr').first()).toContainText('FT'); // posición 1: baja demasiado
     // Propuesta 2: resumen proyectado DT y curva punteada en la gráfica
+    await expect(page.locator('.tap-recomendado')).toContainText('Recomendado: menor cambio que deja DT');
     await page.locator('#ar-tap-propuesta').selectOption('2');
     const ver = page.locator('.tap-bloque .veredicto-dtft');
     await expect(ver).toContainText('DT');
@@ -4307,7 +4344,7 @@ test.describe('Análisis de reclamos', () => {
     const resumen = proy[proy.indexOf(fila('Registros Totales')) + 1].filter(v => v !== undefined && v !== null && v !== '');
     expect(resumen.slice(-2)).toEqual([0, 'DENTRO DE TOLERANCIA']);
     const pos2 = proy.find(f => f[10] === 2 && f[11] === 13800);
-    expect(pos2).toContain('propuesta · menor FebNoPer');
+    expect(pos2).toContain('propuesta · recomendado (menor cambio que deja DT) · menor FebNoPer');
     expect(proy.filter(f => typeof f[10] === 'number' && f[11] >= 12540 && f[11] <= 14400)).toHaveLength(5);
     const zp = XLSX.CFB.read(bp, { type: 'buffer' });
     const chartP = Buffer.from(XLSX.CFB.find(zp, '/xl/charts/chart2.xml').content).toString();

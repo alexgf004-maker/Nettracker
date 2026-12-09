@@ -2,7 +2,7 @@
 // El secundario es proporcional a la tensión del primario dividida entre la tensión de placa de la posición, así que al
 // pasar de la posición A a la B la tensión medida se multiplica por placa(A) / placa(B). La posición 1 es la de mayor
 // tensión de placa (la que da menos tensión en el secundario).
-import { estadisticas, fasesDe, resumenTension } from './reclamo.js';
+import { estadisticas, fasesDe, resumenTension, UMBRAL_FT } from './reclamo.js';
 
 export const POSICIONES = ['1', '2', '3', '4', '5'];
 // Placas de cada posición según la red (confirmado por el equipo; trafo monofásico, fase-neutro)
@@ -48,4 +48,29 @@ export function compararPosiciones(U, nFases, nominal, tol, proy) {
   const validas = filas.filter(f => f.resumen.validos > 0);
   const mejor = validas.sort((a, b) => a.resumen.febNoPer - b.resumen.febNoPer || Math.abs(a.pos - proy.actual) - Math.abs(b.pos - proy.actual))[0];
   return filas.map(f => ({ ...f, mejor: f === mejor }));
+}
+
+// TAP recomendado (confirmado): el CAMBIO MÁS PEQUEÑO desde la posición actual que deja DT (FebNoPer ≤ 5 %) a todos los
+// puntos evaluados. Subir de más arregla al usuario del final de la red pero puede dejar en sobretensión a los que están
+// cerca del transformador. Orden: la actual primero, luego ±1, ±2…; a igual distancia, el de menor cambio real según las
+// placas (confirmado). puntos: [{ nombre, U, nFases, nominal, tol }]. Si ninguna posición deja DT a todos, recomendado es
+// null y la referencia es la de menor FebNoPer máximo entre los puntos, con el motivo.
+export const MOTIVO_TAP_NO_RESUELVE = 'El TAP no resuelve: revisar distribución de carga o red';
+export function tapRecomendado(puntos, proy) {
+  const actual = proy?.actual;
+  if (!placaDe(proy, actual) || !puntos?.length) return null;
+  const posiciones = POSICIONES.filter(pos => placaDe(proy, pos)).map(pos => {
+    const factor = factorTap(proy, actual, pos);
+    const evaluados = puntos.map(pt => {
+      const r = resumenProyectado(pt.U, pt.nFases || 3, pt.nominal, pt.tol, factor).resumen;
+      return { nombre: pt.nombre, febNoPer: r.febNoPer, validos: r.validos, dt: r.validos > 0 && r.febNoPer <= UMBRAL_FT };
+    });
+    return {
+      pos, placa: placaDe(proy, pos), factor, cambio: (factor - 1) * 100, distancia: Math.abs(Number(pos) - Number(actual)), puntos: evaluados,
+      todosDT: evaluados.every(e => e.dt), maxFebNoPer: Math.max(...evaluados.map(e => (e.validos > 0 ? e.febNoPer : Infinity))),
+    };
+  }).sort((a, b) => a.distancia - b.distancia || Math.abs(a.cambio) - Math.abs(b.cambio));
+  const recomendado = posiciones.find(p => p.todosDT) || null;
+  const referencia = recomendado ? null : [...posiciones].sort((a, b) => a.maxFebNoPer - b.maxFebNoPer || a.distancia - b.distancia)[0] || null;
+  return { recomendado, referencia, motivo: recomendado ? '' : MOTIVO_TAP_NO_RESUELVE, posiciones };
 }
