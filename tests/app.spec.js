@@ -1616,6 +1616,7 @@ test.describe('Precampaña', () => {
     casos.CR1O2026204 = caso('CR1O2026204', '444'); // sin estado: sí va
     casos.DF1O2026012O00 = caso('DF1O2026012O00', '555', { mult: { estado: 'Conexión no posible' } });
     casos.DF1O2026022O00 = caso('DF1O2026022O00', '666', { mult: { estado: 'Revisar' } });
+    datos.config = { ...datos.config, cartas: { logo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' } };
     app = await abrirApp(page, { datos, excel: true });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('multiplicadores'); });
@@ -1623,10 +1624,15 @@ test.describe('Precampaña', () => {
     await page.getByRole('button', { name: 'Listado a medir (4)' }).click();
     const archivo = await descarga;
     expect(archivo.suggestedFilename()).toBe('Listado_usuarios_a_medir_octubre_2026_MT.xlsx');
-    const ws = XLSX.readFile(await archivo.path()).Sheets.Listado;
+    const ruta = await archivo.path();
+    const ws = XLSX.readFile(ruta).Sheets.Listado;
     const filas = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-    expect(filas[0][0]).toBe('LISTADO DE USUARIOS A MEDIR');
-    expect(filas[1][0]).toBe('Campaña SIGET de regulación de media tensión · Octubre 2026');
+    // El logo de "Datos de las cartas" arriba a la izquierda y el título a su lado
+    expect(filas[0][2]).toBe('LISTADO DE USUARIOS A MEDIR');
+    expect(filas[1][2]).toBe('Campaña SIGET de regulación de media tensión · Octubre 2026');
+    const zip = XLSX.CFB.read(require('fs').readFileSync(ruta), { type: 'buffer' });
+    expect(XLSX.CFB.find(zip, '/xl/media/logo1.png')).toBeTruthy();
+    expect(XLSX.CFB.find(zip, '/xl/worksheets/sheet1.xml').content.toString()).toContain('<pageSetup paperSize="1" orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
     expect(filas[3].filter(Boolean)).toEqual(['Periodo', 'Octubre 2026', 'Puntos a medir', '4 (3 CR · 1 DF)']);
     expect(filas[6]).toEqual(['#', 'CÓDIGO SIGET', 'TIPO', 'NC', 'NOMBRE', 'DIRECCIÓN', 'CORTE', 'MEDIDOR', 'RUTA']);
     expect(filas.slice(7, 11).map(f => f.slice(0, 4))).toEqual([[1, 'CR1O2026201', 'CR', 111], [2, 'CR1O2026202', 'CR', 222], [3, 'CR1O2026204', 'CR', 444], [4, 'DF1O2026022O00', 'DF', 666]]);

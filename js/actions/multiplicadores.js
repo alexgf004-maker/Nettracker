@@ -9,7 +9,7 @@ import { hoyLocal, MESES } from '../domain/trabajo.js';
 import { render } from '../views/render.js';
 import { BORDES, COLOR, hojaConEstilo } from '../excel.js';
 import { configCartas } from './documentos.js';
-import { conImpresionHorizontal, descargarXlsx } from '../excel-graficas.js';
+import { conImagen, conImpresionHorizontal, descargarXlsx } from '../excel-graficas.js';
 
 export const CAMPOS_MULT = ['estado', 'configuracion', 'tap', 'tensionTap', 'tensionBT', 'xMedidor', 'testblock', 'vab', 'vbc', 'vac', 'notas'];
 const caso = () => state.campanas?.[state.multEdit?.clave]?.casos?.[state.multEdit?.id];
@@ -214,7 +214,7 @@ export function guardarImportMultiplicadores() {
 }
 
 // ── LISTADO A MEDIR para el contratista (arma su ruta). Mismos datos del formato del equipo, con mejor presentación ──
-export function exportarListadoAMedir(clave) {
+export async function exportarListadoAMedir(clave) {
   const g = state.campanas?.[clave]; if (!g) return;
   const casos = ordenarCasos(Object.entries(g.casos || {}).map(([id, c]) => ({ id, ...c })));
   const { filas, descartados } = listadoAMedir(casos);
@@ -231,10 +231,13 @@ export function exportarListadoAMedir(clave) {
   const merges = [];
   // Título y datos de la campaña
   const fondo = rgb => ({ patternType: 'solid', fgColor: { rgb } });
-  for (let c = 0; c <= ultima; c++) { poner(0, c, '', { fill: fondo(COLOR.oscuro) }); poner(1, c, '', { fill: fondo(COLOR.oscuro) }); }
-  poner(0, 0, 'LISTADO DE USUARIOS A MEDIR', { fill: fondo(COLOR.oscuro), font: fuente({ sz: 16, bold: true, color: { rgb: 'FFFFFF' } }), alignment: { vertical: 'center' } });
-  poner(1, 0, `Campaña SIGET de regulación de ${nivel.toLowerCase()} tensión · ${mes} ${g.anio}`, { fill: fondo(COLOR.oscuro), font: fuente({ sz: 11, color: { rgb: 'BFE3EC' } }), alignment: { vertical: 'top' } });
-  merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: ultima } }, { s: { r: 1, c: 0 }, e: { r: 1, c: ultima } });
+  // Logo (el de "Datos de las cartas") a la izquierda y el título a su lado; una franja de color debajo
+  const logo = configCartas().logo;
+  const t0 = logo ? 2 : 0;
+  poner(0, t0, 'LISTADO DE USUARIOS A MEDIR', { font: fuente({ sz: 16, bold: true, color: { rgb: COLOR.oscuro } }), alignment: { vertical: 'bottom' } });
+  poner(1, t0, `Campaña SIGET de regulación de ${nivel.toLowerCase()} tensión · ${mes} ${g.anio}`, { font: fuente({ sz: 11, color: { rgb: COLOR.petroleo } }), alignment: { vertical: 'top' } });
+  merges.push({ s: { r: 0, c: t0 }, e: { r: 0, c: ultima } }, { s: { r: 1, c: t0 }, e: { r: 1, c: ultima } });
+  for (let c = 0; c <= ultima; c++) poner(2, c, '', { fill: fondo(COLOR.petroleo) });
   const etiqueta = { font: fuente({ bold: true, color: { rgb: '475569' } }), alignment: { vertical: 'center' } };
   const valor = { font: fuente({ bold: true, sz: 11 }), alignment: { vertical: 'center' } };
   [['Periodo', `${mes} ${g.anio}`, 'Puntos a medir', `${filas.length}${conteo ? ` (${conteo})` : ''}`],
@@ -277,7 +280,7 @@ export function exportarListadoAMedir(clave) {
   ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: ultimaFila, c: ultima } });
   ws['!merges'] = merges;
   ws['!cols'] = ANCHOS.map(wch => ({ wch }));
-  ws['!rows'] = [{ hpt: 30 }, { hpt: 20 }, { hpt: 8 }, { hpt: 18 }, { hpt: 18 }, { hpt: 10 }, { hpt: 24 }];
+  ws['!rows'] = [{ hpt: 30 }, { hpt: 22 }, { hpt: 4 }, { hpt: 18 }, { hpt: 18 }, { hpt: 10 }, { hpt: 24 }];
   if (descartados.length) ws['!rows'][ultimaFila] = { hpt: Math.min(90, 16 * Math.ceil(descartados.length / 4)) };
   ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: H, c: 0 }, e: { r: H + filas.length, c: ultima } }) };
   ws['!freeze'] = { xSplit: 0, ySplit: H + 1 };
@@ -286,7 +289,18 @@ export function exportarListadoAMedir(clave) {
   XLSX.utils.book_append_sheet(wb, ws, 'Listado');
   // Al imprimir: horizontal, ajustado al ancho y con el encabezado de la tabla en cada hoja
   wb.Workbook = { Names: [{ Name: '_xlnm.Print_Titles', Sheet: 0, Ref: `Listado!$${H + 1}:$${H + 1}` }] };
-  const bytes = conImpresionHorizontal(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })));
+  let bytes = conImpresionHorizontal(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })));
+  // Logo en las dos primeras filas (alto ~52 px), sin deformarlo
+  const tam = logo ? await tamanoImagen(logo) : null;
+  if (tam) { const alto = 48; bytes = conImagen(bytes, { dataUrl: logo, col: 0, fila: 0, dx: 4, dy: 3, alto, ancho: Math.min(150, Math.round(alto * tam.w / tam.h)) }); }
   descargarXlsx(bytes, `Listado_usuarios_a_medir_${mes.toLowerCase()}_${g.anio}_${g.area.replace('CPT ', '')}.xlsx`);
   showToast(`Listado a medir: ${filas.length} puntos${descartados.length ? ` · ${descartados.length} no se miden` : ''}`);
 }
+
+// Ancho y alto de una imagen (data URL)
+const tamanoImagen = src => new Promise(resolve => {
+  const img = new Image();
+  img.onload = () => resolve(img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth, h: img.naturalHeight } : null);
+  img.onerror = () => resolve(null);
+  img.src = src;
+});
