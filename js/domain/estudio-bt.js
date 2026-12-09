@@ -1,0 +1,125 @@
+// Estudio de varios puntos de un caso de BT (Fase 3): campaña CR con FT o reclamo RE. Reúne las mediciones del caso
+// (usuario, transformador y puntos de muestra) y calcula lo que lleva el memo: FebNoPer, cargabilidad, corriente
+// nominal, desbalance, diagnóstico de dónde está la caída, TAP para todos los puntos, traslado de carga y repotenciación.
+// Funciones puras (sin Firebase ni estado).
+import { analizarTension, corrienteMaxTrafo, estadisticas, fasesDe, LIMITE_INVALIDO, UMBRAL_FT } from './reclamo.js';
+import { tapRecomendado } from './tap.js';
+
+export const NOMINAL_BT = 120;
+// Tolerancia de BT según la urbanidad (confirmado): 7 % urbano, 8 % rural
+export const tolBT = urbanidad => (/^R/i.test(String(urbanidad || '')) ? 0.08 : 0.07);
+export const ROLES_PUNTO = { usuario: 'Usuario', transformador: 'Transformador', muestra: 'Punto de muestra' };
+// Repotenciación (confirmado): se recomienda si la cargabilidad pasa del 100 % o si la corriente máxima de alguna fase
+// supera la corriente nominal del trafo; el nuevo tamaño debe dejar la carga bajo el objetivo (80 %, confirmado).
+// Los tamaños estándar son un parámetro editable del estudio.
+export const PARAMETROS_ESTUDIO = { objetivo: 0.8, tamanos: [] };
+
+const num = x => { const n = Number(String(x ?? '').replace(',', '.')); return x !== '' && x !== null && x !== undefined && Number.isFinite(n) ? n : null; };
+
+// Un punto medido. d: lectura del TXT de tensión (leerTension); punto: { fases, urbanidad, kva, vll }
+export function analizarPunto(d, punto = {}) {
+  if (!d) return null;
+  const nFases = Number(punto.fases) || 3;
+  const tol = tolBT(punto.urbanidad);
+  const t = analizarTension(d, { fases: nFases, nominal: NOMINAL_BT, tol });
+  const fases = t.fases;
+  const inv = NOMINAL_BT * LIMITE_INVALIDO; const sup = NOMINAL_BT * (1 + tol); const inf = NOMINAL_BT * (1 - tol);
+  // U sin los registros inválidos (bajo el 70 % del nominal)
+  const sinInv = arr => (arr || []).map(x => (x === null || x < inv ? null : x));
+  const U = Object.fromEntries(fases.map(p => {
+    const v = estadisticas(sinInv(d.U[p].v)); const mx = estadisticas(sinInv(d.U[p].max || d.U[p].v)); const mn = estadisticas(sinInv(d.U[p].min || d.U[p].v));
+    return [p, { max: mx.max, prom: v.prom, min: mn.min }];
+  }));
+  const I = Object.fromEntries(fases.filter(p => d.I[p]).map(p => [p, { max: estadisticas(d.I[p].max || d.I[p].v).max, prom: estadisticas(d.I[p].v).prom }]));
+  // Registros fuera por arriba y por abajo: sobretensión o subtensión
+  let altos = 0; let bajos = 0;
+  const n = d.U[fases[0]]?.v.length || 0;
+  for (let i = 0; i < n; i++) {
+    const vs = fases.map(p => d.U[p]?.v[i] ?? 0);
+    if (vs.some(v => v === null || v < inv)) continue;
+    if (vs.some(v => v > sup)) altos++;
+    if (vs.some(v => v < inf)) bajos++;
+  }
+  const r = t.resumen;
+  const kva = num(punto.kva); const vll = num(punto.vll) || 240;
+  const demanda = t.carga ? { prom: t.carga.prom, max: t.carga.max } : null;
+  const iNominal = kva ? corrienteMaxTrafo(kva, vll, nFases) : null;
+  const fasesSobreNominal = iNominal ? Object.entries(I).filter(([, x]) => x.max !== null && x.max > iNominal).map(([p]) => p) : [];
+  return {
+    fases, tol, resumen: r, dtft: !r ? null : r.validos === 0 ? 'Revisar' : r.febNoPer > UMBRAL_FT ? 'FT' : 'DT',
+    condicion: altos > bajos ? 'sobretension' : bajos > 0 ? 'subtension' : 'normal', altos, bajos,
+    U, I, demanda, kva, iNominal, fasesSobreNominal,
+    cargabilidad: kva && demanda?.max != null ? demanda.max / kva : null,
+    lectura: d,
+  };
+}
+
+// Desbalance en amperios: diferencia entre la corriente máxima (y la promedio) de las fases. Sugerencia de balanceo:
+// trasladar la mitad de la diferencia de la fase más cargada a la menos cargada (confirmado)
+export function desbalance(I) {
+  const fases = Object.entries(I || {}).filter(([, x]) => x.max !== null && x.max !== undefined);
+  if (fases.length < 2) return null;
+  const porMax = [...fases].sort((a, b) => b[1].max - a[1].max);
+  const [alta, xa] = porMax[0]; const [baja, xb] = porMax[porMax.length - 1];
+  const proms = fases.map(([, x]) => x.prom).filter(x => x !== null && x !== undefined);
+  const difMax = xa.max - xb.max;
+  return { faseAlta: alta, faseBaja: baja, difMax, difProm: proms.length > 1 ? Math.max(...proms) - Math.min(...proms) : null, trasladar: difMax / 2 };
+}
+
+// Dónde está la caída (texto sugerido, editable). trafo y usuario: resultados de analizarPunto
+export const DIAGNOSTICOS = {
+  distribucion: 'El transformador está en sobretensión y el usuario en subtensión: la caída está en la distribución de la carga. El TAP solo no resuelve.',
+  tap: 'El transformador está fuera de tolerancia: se corrige con el TAP.',
+  red_bt: 'El transformador está dentro de tolerancia y el usuario fuera: la caída está en la red de BT o en la carga del usuario.',
+};
+export function diagnosticoEstudio(trafo, usuario) {
+  if (!trafo || !usuario) return null;
+  if (trafo.condicion === 'sobretension' && usuario.condicion === 'subtension') return { clave: 'distribucion', texto: DIAGNOSTICOS.distribucion };
+  if (trafo.dtft === 'FT') return { clave: 'tap', texto: DIAGNOSTICOS.tap };
+  if (trafo.dtft === 'DT' && usuario.dtft === 'FT') return { clave: 'red_bt', texto: DIAGNOSTICOS.red_bt };
+  return null;
+}
+
+// TAP con todos los puntos del estudio a la vez: recomendado y tabla punto × posición con DT/FT
+export function tapEstudio(puntos, proy) {
+  const evaluables = puntos.filter(p => p.analisis?.lectura).map(p => ({ nombre: p.nombre, U: p.analisis.lectura.U, nFases: Number(p.fases) || 3, nominal: NOMINAL_BT, tol: p.analisis.tol }));
+  if (!evaluables.length) return null;
+  return tapRecomendado(evaluables, proy);
+}
+
+// Escenario de traslado de carga: la demanda de un punto de muestra se resta de un transformador y se suma a otro
+export function trasladoCarga({ desde, hacia, carga }) {
+  const c = num(carga) || 0;
+  const res = (t, signo) => {
+    const demanda = (num(t?.demanda) || 0) + signo * c; const kva = num(t?.kva);
+    return { demanda, kva, cargabilidad: kva ? demanda / kva : null };
+  };
+  return { desde: res(desde, -1), hacia: res(hacia, 1) };
+}
+
+// Repotenciación: si hace falta (cargabilidad > 100 % o alguna fase sobre la corriente nominal) y el siguiente tamaño
+// estándar que deja la carga bajo el objetivo
+export function repotenciacion(a, { objetivo = PARAMETROS_ESTUDIO.objetivo, tamanos = PARAMETROS_ESTUDIO.tamanos } = {}) {
+  if (!a) return null;
+  const motivos = [];
+  if (a.cargabilidad !== null && a.cargabilidad > 1) motivos.push('cargabilidad mayor al 100 %');
+  if (a.fasesSobreNominal?.length) motivos.push(`corriente de la fase ${a.fasesSobreNominal.join(', ')} sobre la nominal`);
+  if (!motivos.length) return { necesaria: false, motivos };
+  const dem = a.demanda?.max;
+  const lista = (tamanos || []).map(num).filter(x => x > 0).sort((x, y) => x - y);
+  const sugerido = dem != null ? lista.find(k => k > (a.kva || 0) && dem / k <= objetivo) || null : null;
+  return { necesaria: true, motivos, sugerido, cargaSugerido: sugerido ? dem / sugerido : null, sinTamanos: !lista.length };
+}
+
+// Avisos de coherencia del estudio
+export function avisosEstudio(estudio = {}, puntos = []) {
+  const av = [];
+  for (const p of puntos) {
+    const kva = num(p.kva); const placa = num(p.kvaSistema);
+    if (kva && placa && kva !== placa) av.push(`${p.nombre}: el kVA del punto (${kva}) no coincide con el de la placa registrada (${placa}).`);
+    if (p.analisis?.cargabilidad > 1 && !estudio.escenario?.punto && !estudio.repotenciar) av.push(`${p.nombre}: cargabilidad mayor al 100 % sin una acción de carga propuesta (traslado o repotenciación).`);
+  }
+  const trafoCaso = String(estudio.trafoCaso || '').trim(); const verificado = String(estudio.trafoVerificado || '').trim();
+  if (trafoCaso && verificado && trafoCaso.toUpperCase() !== verificado.toUpperCase()) av.push(`El transformador del caso (${trafoCaso}) no es el verificado en campo (${verificado}).`);
+  return av;
+}

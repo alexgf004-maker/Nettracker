@@ -3471,6 +3471,48 @@ test.describe('Análisis de reclamos', () => {
     expect(eqUpd).toMatchObject({ sede: 'Plantel Central', prestado: false });
   });
 
+  test('estudio BT: cargabilidad, corriente nominal, desbalance, traslado de carga, repotenciación y diagnóstico (Fase 3)', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const e = await import('/js/domain/estudio-bt.js');
+      const n = 96;
+      const lectura = (u1, u2, i1, i2, sVA) => ({ n, U: { 1: { v: Array(n).fill(u1), max: Array(n).fill(u1 + 1), min: Array(n).fill(u1 - 1) }, 2: { v: Array(n).fill(u2), max: Array(n).fill(u2 + 1), min: Array(n).fill(u2 - 1) } },
+        I: { 1: { v: Array(n).fill(i1 * 0.6), max: Array(n).fill(i1) }, 2: { v: Array(n).fill(i2 * 0.6), max: Array(n).fill(i2) } }, PST: {}, S: Array(n).fill(sVA), t: [], fechas: [] });
+      // Trafo de 25 kVA (120/240): demanda máx 28.19 kVA; fase 1 con 110 A (sobre la nominal), fase 2 con 84 A
+      const trafo = e.analizarPunto(lectura(121, 120, 110, 84, 28190), { fases: 2, urbanidad: 'U', kva: 25, vll: 240 });
+      const des = e.desbalance(trafo.I);
+      const tras = e.trasladoCarga({ desde: { demanda: 28.19, kva: 25 }, hacia: { demanda: 25.74, kva: 50 }, carga: 11.48 });
+      const rep = e.repotenciacion(trafo, { objetivo: 0.8, tamanos: [10, 15, 25, 37.5, 50, 75] });
+      const sinTam = e.repotenciacion(trafo, { objetivo: 0.8, tamanos: [] });
+      // Diagnóstico: trafo FT por alto; trafo DT y usuario FT; trafo en sobretensión y usuario en subtensión
+      const p = (u, kva) => e.analizarPunto(lectura(u, u, 40, 40, 10000), { fases: 2, urbanidad: 'U', kva });
+      const tFT = p(130); const tDT = p(121); const uFT = p(108); const tSobre = { ...p(130), condicion: 'sobretension' };
+      return {
+        carg: Math.round(trafo.cargabilidad * 10000) / 100, iNom: Math.round(trafo.iNominal * 100) / 100, sobre: trafo.fasesSobreNominal,
+        des: [des.faseAlta, des.faseBaja, des.difMax, des.trasladar],
+        tras: [Math.round(tras.hacia.demanda * 100) / 100, Math.round(tras.hacia.cargabilidad * 10000) / 100, Math.round(tras.desde.demanda * 100) / 100, Math.round(tras.desde.cargabilidad * 10000) / 100],
+        rep: [rep.necesaria, rep.sugerido, Math.round(rep.cargaSugerido * 10000) / 100, rep.motivos.length], sinTam: [sinTam.necesaria, sinTam.sugerido, sinTam.sinTamanos],
+        diag: [e.diagnosticoEstudio(tFT, tDT)?.clave, e.diagnosticoEstudio(tDT, uFT)?.clave, e.diagnosticoEstudio(tSobre, uFT)?.clave, e.diagnosticoEstudio(tDT, tDT)],
+        cond: [tFT.condicion, uFT.condicion, tDT.dtft, uFT.dtft],
+        avisos: e.avisosEstudio({ trafoCaso: 'CT100', trafoVerificado: 'CT200' }, [{ nombre: 'Trafo', kva: 25, kvaSistema: 37.5, analisis: trafo }]),
+      };
+    });
+    expect(r.carg).toBe(112.76); // 28.19 kVA en 25 kVA
+    expect(r.iNom).toBe(104.17); // 25 kVA / 240 V
+    expect(r.sobre).toEqual(['1']); // 110 A > 104.17 A
+    expect(r.des).toEqual(['1', '2', 26, 13]); // 26 A de diferencia → trasladar 13 A
+    expect(r.tras).toEqual([37.22, 74.44, 16.71, 66.84]);
+    expect(r.rep).toEqual([true, 37.5, 75.17, 2]); // el siguiente tamaño mayor a 25 que deja la carga bajo el 80 %: 28.19 / 37.5 = 75.17 %
+    expect(r.sinTam).toEqual([true, null, true]);
+    expect(r.diag).toEqual(['tap', 'red_bt', 'distribucion', null]);
+    expect(r.cond).toEqual(['sobretension', 'subtension', 'DT', 'FT']);
+    expect(r.avisos).toEqual([
+      'Trafo: el kVA del punto (25) no coincide con el de la placa registrada (37.5).',
+      'Trafo: cargabilidad mayor al 100 % sin una acción de carga propuesta (traslado o repotenciación).',
+      'El transformador del caso (CT100) no es el verificado en campo (CT200).',
+    ]);
+  });
+
   test('TAP recomendado: el menor cambio que deja DT a todos los puntos (no el de menor FebNoPer) (Fase 2)', async ({ page }) => {
     app = await abrirApp(page);
     const r = await page.evaluate(async () => {
