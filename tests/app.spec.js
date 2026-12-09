@@ -3428,6 +3428,11 @@ test.describe('Análisis de reclamos', () => {
     const med = page.locator('.exp-medicion');
     await expect(med.locator('.tg.azul', { hasText: 'Campos y Servicios' })).toHaveCount(2);
     await expect(med.locator('.exp-punto')).toContainText('DS');
+    // Línea del proceso BT · Reclamo: despacho hecho (usuario + DS) y la actual es el retiro
+    await expect(page.locator('.proceso-linea')).toContainText('Proceso: BT · Reclamo');
+    await expect(page.locator('.proceso-linea .pe.hecho', { hasText: 'Despacho (usuario + DS)' })).toHaveCount(1);
+    await expect(page.locator('.proceso-linea .pe.actual')).toContainText('Retiro');
+    await expect(page.locator('.proceso-linea .pe.proximamente', { hasText: 'Estudio' })).toHaveCount(1);
     await expect(med.getByRole('button', { name: 'Analizar TXT (parcial)' })).toHaveCount(0);
     // Una sola planilla con los dos: arriba el usuario (CT) y en el recuadro DS el equipo del DS (corte del reclamo)
     await page.evaluate(() => { window.__docs = []; const o = URL.createObjectURL; URL.createObjectURL = b => { b.text?.().then(t => window.__docs.push(t)); return o(b); }; });
@@ -4345,6 +4350,41 @@ test.describe('Expedientes de reclamo', () => {
     'Centro MT/BT ó Corte:\tDS999999',
     'Medidor\t999999-XT',
   ].join('\n');
+
+  test('procesos: MT/BT × campaña/reclamo con sus etapas y la etapa actual (Fase 1)', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const t = await import('/js/domain/trabajo.js'); const ex = await import('/js/domain/expedientes.js');
+      const claves = [
+        t.procesoDe({ caso: 'CR112026001', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT' }),
+        t.procesoDe({ caso: 'RE1O2026203', areaInstalacion: 'CPT MT' }),
+        t.procesoDe({ codigo: 'CR1N2026201', area: 'CPT MT' }),
+        t.procesoDe({ codigo: 'RE1D2026777', area: 'CPT BT' }),
+        t.procesoDe({ caso: 'DS200002', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', reclamo: { id: 'RE-D2026777', n: 1, punto: 'DS' } }),
+        t.procesoDe({ caso: 'DA1O2026011O00', areaInstalacion: 'CPT MT' }),
+        t.procesoDe({ caso: 'MEDICION-ESPECIAL', areaInstalacion: 'CPT MT' }),
+      ].map(p => p.clave);
+      const meses = [t.periodoCampana('CR1O2026201'), t.periodoCampana('CR1N2026201'), t.periodoCampana('CR1D2026201'), ex.partesCodigoRE('RE1O2026203')];
+      const linea = t.lineaProceso('BT-RE', { expediente: true, despacho: true }, { esFT: false }).map(e => `${e.k}:${e.estado}`);
+      const lineaFT = t.lineaProceso('MT-RE', { expediente: true, instalacion: true, retiro: true, analisis: true, informe: true }, { esFT: true }).map(e => e.estado);
+      return { claves, meses, linea, lineaFT, da: t.etapasProceso('MT-DA').length, req: t.etapasProceso('MT-REQ').length, btcr: t.etapasProceso('BT-CR').map(e => e.k) };
+    });
+    expect(r.claves).toEqual(['BT-CR', 'MT-RE', 'MT-CR', 'BT-RE', 'BT-RE', 'MT-DA', 'MT-REQ']);
+    expect(r.meses.slice(0, 3).map(m => m.mes)).toEqual([10, 11, 12]);
+    expect(r.meses[3]).toEqual({ n: 1, resto: 'O2026203' });
+    expect(r.linea).toEqual(['expediente:hecho', 'despacho:hecho', 'retiro:actual', 'analisis:pendiente', 'estudio:proximamente', 'memo:proximamente', 'seguimiento:no_aplica', 'remedicion:no_aplica', 'cierre:no_aplica']);
+    expect(r.lineaFT).toEqual(['hecho', 'hecho', 'hecho', 'hecho', 'hecho', 'actual']);
+    expect([r.da, r.req]).toEqual([0, 0]); // DA, DF y requerimientos sin línea por ahora
+    expect(r.btcr).toEqual(['listado', 'fechas', 'resultados', 'seguimiento', 'estudio', 'memo', 'remedicion', 'cierre']);
+    // En el expediente (MT): la línea de su proceso debajo de los pasos
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
+    const linea = page.locator('.proceso-linea');
+    await expect(linea).toContainText('Proceso: MT · Reclamo');
+    await expect(page.locator('.exp-pasos')).toHaveCount(1); // la de siempre sigue
+    await expect(linea.locator('.pe.actual')).toHaveCount(1);
+  });
 
   test('lee el asunto y la tabla del correo de DELSUR', async ({ page }) => {
     app = await abrirApp(page);

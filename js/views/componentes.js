@@ -20,3 +20,13 @@ export function heroSeccion({ eyebrow = '', titulo, sub = '', derecha = '', kpis
 export function areaHero(mia, area) {
   return `<div class="segmento"><button class="${mia ? 'active' : ''}" onclick="setAreaFiltro('mia')">${esc(area)}</button><button class="${!mia ? 'active' : ''}" onclick="setAreaFiltro('todas')">Todas las áreas</button></div>`;
 }
+
+// Línea de etapas del proceso del caso (MT/BT × campaña/reclamo) con la etapa actual; las que aún no existen salen
+// como "próximamente" y las de FT, si el caso no es FT, como "no aplica"
+export function htmlLineaProceso(p) {
+  if (!p?.etapas?.length) return '';
+  const tipo = { CR: 'Campaña', RE: 'Reclamo' }[p.tipo] || p.tipo;
+  const nota = { proximamente: 'próximamente', no_aplica: 'no aplica' };
+  return `<div class="proceso-linea" data-proceso="${p.clave}"><div class="proceso-t">Proceso: ${p.area} · ${tipo}</div><div class="proceso-etapas">${p.etapas.map(e =>
+    `<span class="pe ${e.estado}" title="${escapeHtml(e.label)}${nota[e.estado] ? ' · ' + nota[e.estado] : ''}">${e.estado === 'hecho' ? '<i class="ic ic-check"></i>' : ''}${escapeHtml(e.label)}${e.ft ? ' <em>(FT)</em>' : ''}${nota[e.estado] ? `<small>${nota[e.estado]}</small>` : ''}</span>`).join('<b class="pe-flecha">›</b>')}</div></div>`;
+}

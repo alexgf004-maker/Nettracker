@@ -1,11 +1,11 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, plazoFT, puntosFT, RUTAS_FT } from '../domain/ft.js';
-import { todosFT } from '../domain/expedientes.js';
+import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT } from '../domain/ft.js';
+import { listaExpedientes, procesoExpediente, todosFT } from '../domain/expedientes.js';
 import { hoyLocal, nombreCampana } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate } from '../utils.js';
 import { areaVista, tagPlazo } from './trabajo.js';
-import { areaHero } from './componentes.js';
+import { areaHero, htmlLineaProceso } from './componentes.js';
 import { userArea } from '../config.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -98,6 +98,9 @@ export function renderFTModal() {
   const ft = x.ft; const rem = ft.remedicion || {};
   let html = '<div class="modal-overlay"><div class="modal hoja">';
   html += `<div class="modal-head"><div><div class="modal-titulo mono">${esc(x.codigo)}</div><div class="page-sub">${esc(x.caso.nombre)} · FebNoPer ${esc(x.caso.resultado?.febNoPer ?? '—')} %</div></div><button class="modal-cerrar" onclick="cerrarFT()" title="Cerrar">✕</button></div>`;
+  // Línea de etapas del proceso del caso (Fase 1)
+  const exp = x.tipo === 'reclamo' ? listaExpedientes(state.reclamos, state.records, hoyLocal()).find(e => e.id === x.id) : null;
+  html += htmlLineaProceso(x.tipo === 'reclamo' ? (exp ? procesoExpediente(exp) : null) : procesoCasoFT(x));
   if (x.tipo === 'reclamo' && x.instId) html += `<button class="btn btn-secondary" onclick="cerrarFT(); abrirAnalisisReclamo('${x.instId}')"><i class="ic ic-grafica"></i> Ver análisis de la medición</button>`;
   else if (x.caso.resultado?.graficas) html += `<button class="btn btn-secondary" onclick="verGraficas('${clave}', '${id}')"><i class="ic ic-grafica"></i> Ver gráficas de voltaje y corriente</button>`;
   html += `<div class="panel-fila"><span>${x.inicioTXT ? 'Inicio de la medición inicial (según el TXT, sin instalación registrada)' : 'Instalación de la medición inicial'}</span><b>${fmtDate(x.inicio)}</b></div>`;

@@ -1,7 +1,7 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // Lista como tarjetas (igual que campañas) y el expediente con pestañas Datos / Mediciones / Seguimiento.
 import { userArea } from '../config.js';
-import { CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, reclamosParaDespacho } from '../domain/expedientes.js';
+import { CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, procesoExpediente, reclamosParaDespacho } from '../domain/expedientes.js';
 import { equiposLibres } from './fechas.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { inspeccionVacia } from '../domain/inspeccion.js';
@@ -9,7 +9,7 @@ import { vistaInspeccion } from './inspeccion.js';
 import { hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate } from '../utils.js';
-import { areaHero, heroSeccion } from './componentes.js';
+import { areaHero, heroSeccion, htmlLineaProceso } from './componentes.js';
 import { tagPlazo, textoPlazo } from './trabajo.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -73,6 +73,7 @@ function renderExpediente(e, hoy) {
       <div class="hero-sub">${esc(e.nombre || '')}${e.motivo ? ' · ' + esc(e.motivo) : ''}</div></div>
       <div class="hero-acciones">${chipEstado(e, hoy)}</div></div>
     <div class="exp-pasos">${r.pasos.map(p => `<span class="${p.ok ? 'ok' : ''}"><i class="ic ic-${p.ok ? 'check' : 'reloj'}"></i>${p.label}</span>`).join('')}</div></div>`;
+  html += htmlLineaProceso(procesoExpediente(e));
   const secciones = [
     ['datos', 'Datos', 'usuarios', [e.wo, e.ct].filter(Boolean).join(' · ') || 'Del correo de DELSUR'],
     ['inspeccion', 'Inspección', 'archivo-editar', inspeccionVacia(e.inspeccion) ? 'Sin llenar' : e.inspeccion.fecha ? 'Visita ' + fmtDate(e.inspeccion.fecha) : 'En curso'],

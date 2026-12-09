@@ -189,6 +189,14 @@ No hay registros aparte: todo se deduce de las instalaciones según el código d
 - El área de una instalación de Campos y Servicios es su `areaBeneficiaria`.
 - Etapa de cada instalación: programada → en campo → descarga pendiente → retirada.
 
+### Procesos (Fase 1 de las instrucciones de CPT BT)
+Cuatro procesos que la app trata por separado (confirmado): CPT MT y CPT BT × campaña CR y reclamo RE. `procesoDe(x)` en `domain/trabajo.js` devuelve `{ area: 'MT'|'BT', tipo: 'CR'|'RE'|'DA'|'DF'|'REQ', clave }` desde una instalación (área de la instalación o beneficiaria; ligada a un reclamo, como el DS con su código, es RE), un expediente o un caso/FT. Las etapas son datos (`ETAPAS_PROCESO`, `etapasProceso`):
+- MT-CR: listado → precampaña → multiplicadores → fechas → resultados → (FT) seguimiento → remedición
+- MT-RE: expediente → instalación → retiro → análisis → informe Word → (FT) seguimiento
+- BT-CR: listado → fechas → resultados → (FT) seguimiento → estudio → memo → remedición → memo de cierre
+- BT-RE: expediente → despacho (usuario + DS) → retiro → análisis → estudio → memo → (FT) seguimiento → remedición → memo de cierre (el memo se emite aunque el usuario salga DT)
+DA, DF y requerimientos no tienen línea de proceso por ahora (confirmado). `lineaProceso` marca cada etapa como hecho, actual (la primera que falta), pendiente, próximamente (estudio, memo y memo de cierre, que aún no existen) o no aplica (las de FT si el caso no es FT). La línea sale en el expediente, debajo de los pasos de la medición (confirmado: se agrega, no reemplaza), y en la ventana de seguimiento de un caso FT (`procesoExpediente`, `procesoCasoFT`, `htmlLineaProceso`). En BT-RE el despacho cuenta como hecho al existir la instalación del usuario y la del DS, aunque se hayan registrado a mano (confirmado). El seguimiento FT queda hecho al haber remedición instalada y la remedición al normalizarse.
+
 ## Diseño de las pantallas de campaña (identidad propia: degradado petróleo → turquesa)
 
 Componentes en `css/styles.css` (sección "REDISEÑO DE CAMPAÑAS"); usarlos en pantallas nuevas en vez de inventar estilos:
