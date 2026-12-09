@@ -126,3 +126,54 @@ export function descargarXlsx(bytes, nombre) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+// Ajustes de impresión que SheetJS no escribe: hoja horizontal y ajustada al ancho de la página (las filas siguen en las
+// hojas que hagan falta). bytes: xlsx; hoja: número de hoja desde 1. Devuelve los bytes del xlsx.
+export function conImpresionHorizontal(bytes, hoja = 1) {
+  const zip = XLSX.CFB.read(bytes, { type: 'array' });
+  const ruta = `/xl/worksheets/sheet${hoja}.xml`;
+  const e = XLSX.CFB.find(zip, ruta); if (!e) return bytes;
+  let xml = new TextDecoder().decode(e.content);
+  // <sheetPr> va primero dentro de <worksheet>; fitToPage activa el "ajustar a"
+  if (/<sheetPr[\s>/]/.test(xml)) xml = xml.replace(/<sheetPr([^>]*)\/>/, '<sheetPr$1><pageSetUpPr fitToPage="1"/></sheetPr>').replace(/<sheetPr([^>]*)>(?!<pageSetUpPr)/, '<sheetPr$1><pageSetUpPr fitToPage="1"/>');
+  else xml = xml.replace(/(<worksheet[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  // <pageSetup> va justo después de <pageMargins>
+  const setup = '<pageSetup paperSize="1" orientation="landscape" fitToWidth="1" fitToHeight="0"/>';
+  xml = /<pageMargins[^>]*\/>/.test(xml) ? xml.replace(/(<pageMargins[^>]*\/>)/, '$1' + setup) : xml;
+  const datos = new TextEncoder().encode(xml); e.content = datos; e.size = datos.length;
+  return new Uint8Array(XLSX.CFB.write(zip, { fileType: 'zip', type: 'array' }));
+}
+
+// Imagen (logo PNG en data URL) en una hoja, anclada en una celda con su tamaño en píxeles. Para hojas sin gráficas.
+export function conImagen(bytes, { hoja = 1, dataUrl, col = 0, fila = 0, ancho, alto, dx = 0, dy = 0 }) {
+  const m = /^data:image\/png;base64,(.+)$/.exec(String(dataUrl || ''));
+  if (!m || !ancho || !alto) return bytes;
+  const zip = XLSX.CFB.read(bytes, { type: 'array' });
+  const enc = new TextEncoder(); const dec = new TextDecoder();
+  const leer = ruta => { const e = XLSX.CFB.find(zip, '/' + ruta); return e ? dec.decode(e.content) : null; };
+  const escribir = (ruta, contenido) => {
+    const e = XLSX.CFB.find(zip, '/' + ruta);
+    const datos = typeof contenido === 'string' ? enc.encode(contenido) : contenido;
+    if (e) { e.content = datos; e.size = datos.length; } else XLSX.CFB.utils.cfb_add(zip, '/' + ruta, datos);
+  };
+  const png = Uint8Array.from(atob(m[1]), c => c.charCodeAt(0));
+  escribir('xl/media/logo1.png', png);
+  const EMU = 9525;
+  escribir('xl/drawings/drawingLogo1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="${NS_A}" xmlns:r="${NS_R}"><xdr:oneCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:colOff>${Math.round(dx * EMU)}</xdr:colOff><xdr:row>${fila}</xdr:row><xdr:rowOff>${Math.round(dy * EMU)}</xdr:rowOff></xdr:from><xdr:ext cx="${Math.round(ancho * EMU)}" cy="${Math.round(alto * EMU)}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${Math.round(ancho * EMU)}" cy="${Math.round(alto * EMU)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`);
+  escribir('xl/drawings/_rels/drawingLogo1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${NS_REL}"><Relationship Id="rIdLogo" Type="${NS_R}/image" Target="../media/logo1.png"/></Relationships>`);
+  let tipos = leer('[Content_Types].xml');
+  if (!/Extension="png"/.test(tipos)) tipos = tipos.replace('</Types>', '<Default Extension="png" ContentType="image/png"/></Types>');
+  tipos = tipos.replace('</Types>', '<Override PartName="/xl/drawings/drawingLogo1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>');
+  escribir('[Content_Types].xml', tipos);
+  const rutaRels = `xl/worksheets/_rels/sheet${hoja}.xml.rels`;
+  const rel = `<Relationship Id="rIdDibujoLogo" Type="${NS_R}/drawing" Target="../drawings/drawingLogo1.xml"/>`;
+  const previas = leer(rutaRels);
+  escribir(rutaRels, previas ? previas.replace('</Relationships>', rel + '</Relationships>') : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${NS_REL}">${rel}</Relationships>`);
+  let xml = leer(`xl/worksheets/sheet${hoja}.xml`);
+  if (!/xmlns:r=/.test(xml)) xml = xml.replace('<worksheet ', `<worksheet xmlns:r="${NS_R}" `);
+  const antes = xml.search(/<(legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)[\s>/]/);
+  const pos = antes >= 0 ? antes : xml.lastIndexOf('</worksheet>');
+  escribir(`xl/worksheets/sheet${hoja}.xml`, xml.slice(0, pos) + '<drawing r:id="rIdDibujoLogo"/>' + xml.slice(pos));
+  return new Uint8Array(XLSX.CFB.write(zip, { fileType: 'zip', type: 'array' }));
+}

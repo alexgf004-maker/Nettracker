@@ -2,7 +2,7 @@
 import { codigosPorAjustar, ordenarCasos } from '../domain/listados.js';
 import {
   calcularMultiplicador, redDeCaso, CONFIGURACIONES, estadosDe, GRUPOS_ESTADO, grupoDeEstado, historicoDe, POSICIONES_TAP,
-  casosPorValidar, redondear, resumenMultiplicadores, TENSIONES_BT, usuariosParaValidacion,
+  casosPorValidar, listadoAMedir, redondear, resumenMultiplicadores, TENSIONES_BT, usuariosParaValidacion,
 } from '../domain/multiplicadores.js';
 import { MESES, nombreCampana } from '../domain/trabajo.js';
 import { obligatoriosDe } from '../domain/resultados.js';
@@ -28,6 +28,7 @@ export function renderMultiplicadores(c) {
   const casos = ordenarCasos(c.casos);
   const r = resumenMultiplicadores(casos);
   const nValidar = casosPorValidar(casos).length;
+  const nMedir = listadoAMedir(casos).filas.length;
   const nTap = usuariosParaValidacion(casos).length;
   const filtro = state.multFiltro || 'todos';
   const visibles = casos.filter(x => filtro === 'todos' || grupoDeEstado(x.mult?.estado) === filtro);
@@ -48,6 +49,7 @@ export function renderMultiplicadores(c) {
   html += `<div class="barra-acciones">
     <button class="b b-p" onclick="exportarMultiplicadores('${c.clave}')"><i class="ic ic-descargar"></i> Exportar multiplicadores</button>
     <label class="b b-g"><i class="ic ic-subir"></i> Importar desde Excel<input type="file" accept=".xlsx,.xlsm,.xls" hidden onchange="importarMultiplicadores(this.files)"></label>
+    <button class="b b-g" onclick="exportarListadoAMedir('${c.clave}')" title="Para que el contratista arme su ruta: todos menos cliente de baja, acceso denegado y conexión no posible"><i class="ic ic-excel"></i> Listado a medir (${nMedir})</button>
     <span class="sep"></span>
     <button class="b b-g" onclick="exportarPorValidar('${c.clave}', 'listado')" ${nValidar ? '' : 'disabled'} title="Excel con los Pendiente de validar y Acceso denegado"><i class="ic ic-excel"></i> Listado por validar (${nValidar})</button>
     <button class="b b-g" onclick="exportarPorValidar('${c.clave}', 'mapa')" ${nValidar ? '' : 'disabled'} title="Archivo KML para importar en Google My Maps"><i class="ic ic-map-pin"></i> Mapa por validar</button>
