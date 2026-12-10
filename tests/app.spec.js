@@ -5294,6 +5294,8 @@ test.describe('Herramienta Dibujar', () => {
     await nav(page, 'Dibujar');
     await subirImagen(page, 1600, 900);
     const vb = () => page.locator('#dib-svg').getAttribute('viewBox');
+    // La lámina toma el tamaño de la imagen al terminar de cargarla (en CI puede tardar): esperarla antes de leer la vista
+    await expect(page.locator('#dib-svg')).toHaveAttribute('viewBox', '0 0 1600 900');
     const completa = await vb();
     await expect(page.locator('#dib-zoom-pct')).toHaveText('100 %');
     await page.getByRole('button', { name: 'Acercar' }).click();
