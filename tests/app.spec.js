@@ -1643,13 +1643,13 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.toast')).toContainText('Listado a medir: 4 puntos · 3 no se miden');
   });
 
-  test('fechas: Excel de la programación con todos los casos a medir, su equipo y las fechas de instalación y retiro', async ({ page }) => {
+  test('fechas: Excel de la programación con todos los casos a medir ordenados por código, su equipo y las fechas de instalación y retiro', async ({ page }) => {
     const XLSX = require('xlsx');
     const datos = conCampana();
     const g = datos.campanas['2026-10_CPT-MT'];
     const casos = g.casos;
-    Object.assign(casos.CR1O2026201, { lat: 13.67, lng: -89.28, mult: { estado: 'Realizado', configuracion: 'Delta' }, programa: { fecha: '1', equipo: 'EQ-7' } });
-    Object.assign(casos.CR1O2026202, { mult: { estado: 'Realizado' }, programa: { fecha: '2' } });
+    Object.assign(casos.CR1O2026201, { lat: 13.67, lng: -89.28, mult: { estado: 'Realizado', configuracion: 'Delta' }, programa: { fecha: '2', equipo: 'EQ-7' } });
+    Object.assign(casos.CR1O2026202, { mult: { estado: 'Realizado' }, programa: { fecha: '1' } });
     Object.assign(casos.DA1O2026011O00, { mult: { estado: 'Acceso denegado' } }); // no se mide: no va
     casos.CR1O2026204 = caso('CR1O2026204', '444', { mult: { estado: 'Validado con usuario' } }); // se mide, sin fecha
     g.fechas = { 1: { instalacion: '2026-10-05', retiro: '2026-10-12' }, 2: { instalacion: '2026-10-06', retiro: '2026-10-13' } };
@@ -1666,8 +1666,8 @@ test.describe('Precampaña', () => {
     expect(filas[7]).toEqual(['#', 'FECHA', 'CÓDIGO SIGET', 'TIPO', 'NC', 'NOMBRE', 'DIRECCIÓN', 'TIPO DE INSTALACIÓN', 'MULTIPLICADOR ECAMEC', 'TI', 'TESTBLOCK', 'EQUIPO', 'INSTALACIÓN', 'RETIRO', 'COORDENADAS']);
     const col = n => filas[7].indexOf(n);
     expect(filas.slice(8, 11).map(f => [f[1], f[2], f[col('EQUIPO')], f[col('INSTALACIÓN')], f[col('RETIRO')]])).toEqual([
-      ['Fecha 1', 'CR1O2026201', 'EQ-7', '05/10/2026', '12/10/2026'],
-      ['Fecha 2', 'CR1O2026202', 'Sin asignar', '06/10/2026', '13/10/2026'],
+      ['Fecha 2', 'CR1O2026201', 'EQ-7', '06/10/2026', '13/10/2026'], // por código, aunque su Fecha sea la 2
+      ['Fecha 1', 'CR1O2026202', 'Sin asignar', '05/10/2026', '12/10/2026'],
       ['Sin fecha', 'CR1O2026204', 'Sin asignar', '', '']]);
     expect(filas[8][col('TIPO DE INSTALACIÓN')]).toBe('Delta');
     expect(filas[8][col('COORDENADAS')]).toBe('13.67, -89.28');

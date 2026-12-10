@@ -94,7 +94,7 @@ export function exportarFecha(clave, n) {
   showToast(`Fecha ${n} exportada`);
 }
 
-// Programación completa de la campaña en un Excel: todos los casos que se miden, por Fecha, con su equipo y las fechas
+// Programación completa de la campaña en un Excel: todos los casos que se miden, ordenados por código, con su equipo y las fechas
 // de instalación y retiro (mismo formato que el listado a medir: logo, título, datos y tabla con filtro)
 export async function exportarProgramacion(clave) {
   const g = campana(clave); if (!g) return;
@@ -129,13 +129,12 @@ export async function exportarProgramacion(clave) {
     poner(r, 6, l2, { ...etiqueta, alignment: { horizontal: 'right', vertical: 'center' } });
     poner(r, 7, v2, valor); merges.push({ s: { r, c: 7 }, e: { r, c: ultima } });
   });
-  // Tabla: cada Fecha con su tono (alterno) para distinguir los grupos; el equipo que falta, en amarillo
+  // Tabla en el orden de los casos, con filas alternas; el equipo que falta, en amarillo
   const H = 7;
   COLS.forEach(([t], c) => poner(H, c, t, { fill: fondo(COLOR.petroleo), font: fuente({ bold: true, color: { rgb: 'FFFFFF' } }), alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: BORDES }));
-  const grupos = [...new Set(filas.map(f => f.fecha))];
   const centradas = new Set(['#', 'fecha', 'tipo', 'nc', 'ct', 'medidor', 'configuracion', 'ecamec', 'ti', 'testblock', 'equipo', 'instalacion', 'retiro']);
   filas.forEach((f, i) => {
-    const r = H + 1 + i; const tono = grupos.indexOf(f.fecha) % 2 ? fondo(COLOR.zebra) : undefined;
+    const r = H + 1 + i; const tono = i % 2 ? fondo(COLOR.zebra) : undefined;
     COLS.forEach(([, , k], c) => {
       let v = k === '#' ? i + 1 : k === 'fecha' ? (f.fecha ? `Fecha ${f.fecha}` : 'Sin fecha') : k === 'instalacion' || k === 'retiro' ? dma(f[k]) : f[k];
       if (k === 'nc' && /^\d+$/.test(String(v))) v = Number(v);
