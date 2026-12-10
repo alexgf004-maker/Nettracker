@@ -1,5 +1,7 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
+import { graficaLinea } from './analisis-reclamo.js';
+import { COLOR_FASE } from './graficas.js';
 import { listaExpedientes, procesoExpediente, todosFT } from '../domain/expedientes.js';
 import { hoyLocal, nombreCampana } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -141,9 +143,14 @@ export function renderFTModal() {
   if (x.remedicionInstalada) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Instalación encontrada: ${esc(x.remedicionInstalada.codigo)} desde el ${fmtDate(x.remedicionInstalada.fecha)}${x.remedicionInstalada.retirado ? ' (retirada)' : ''}</div>`;
   html += `<div class="row"><div class="field"><label>Código</label><input value="${esc(rem.codigo || x.remedicionInstalada?.codigo || '')}" onchange="setRemedicionFT('${clave}', '${id}', 'codigo', this.value)"></div>
     <div class="field"><label>Fecha</label><input type="date" value="${esc(rem.fecha || '')}" onchange="setRemedicionFT('${clave}', '${id}', 'fecha', this.value)"></div></div>`;
+  // Análisis del TXT de la remedición (casos de campaña, MT y BT): solo sugiere la respuesta (confirmado)
+  const ra = rem.analisis; const sug = sugerenciaNormalizado(ra);
+  if (x.tipo !== 'reclamo') html += bloqueRemedicion(clave, id, ra, sug);
+  else html += '<div class="page-sub">La remedición del reclamo (RE2…) se analiza en su expediente, como las demás mediciones.</div>';
+  const marca = v => (sug === v && rem.normalizado !== v ? ' sugerido' : '');
   html += `<div class="field"><label>¿La remedición demuestra que el voltaje se normalizó?</label><div class="segmento segmento-ancho">
-    <button class="${rem.normalizado === true ? 'active' : ''}" onclick="setRemedicionFT('${clave}', '${id}', 'normalizado', true)">Sí, se normalizó</button>
-    <button class="${rem.normalizado === false ? 'active' : ''}" onclick="setRemedicionFT('${clave}', '${id}', 'normalizado', false)">No</button></div></div>`;
+    <button class="${rem.normalizado === true ? 'active' : ''}${marca(true)}" onclick="setRemedicionFT('${clave}', '${id}', 'normalizado', true)">Sí, se normalizó</button>
+    <button class="${rem.normalizado === false ? 'active' : ''}${marca(false)}" onclick="setRemedicionFT('${clave}', '${id}', 'normalizado', false)">No</button></div></div>`;
   html += x.cerrado ? '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Caso cerrado por remedición normalizada</div>' : '';
   html += '<button class="btn btn-secondary" style="margin-top:8px" onclick="cerrarFT()">Cerrar</button>';
   return html + '</div></div>';
@@ -161,4 +168,24 @@ export function avisoRemedicionHTML(codigo) {
   const x = ftDeRemedicion(codigo, todosFT(state.campanas, state.reclamos, state.records, hoyLocal()));
   if (!x) return '';
   return `<div class="aviso-remedicion-tit">Remedición del caso FT ${esc(x.codigo)}</div>` + (avisoFotos(x.ft.fotos) || '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Fotos de los trabajos ya subidas a MEMOS</div>');
+}
+
+// Remedición de un caso de campaña: subir el TXT, su resultado (mismos criterios de Resultados) y su gráfica
+function bloqueRemedicion(clave, id, a, sug) {
+  let html = `<div class="rem-analisis"><div class="rem-cab"><b>Análisis de la remedición</b>
+    <label class="btn-accion"><i class="ic ic-subir"></i> ${a ? 'Cambiar TXT' : 'Subir TXT de la remedición'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTRemedicionFT('${clave}', '${id}', this.files); this.value=''"></label></div>`;
+  if (!a) return html + '<div class="page-sub">Sube el TXT de la remedición (CR2…) para calcular su FebNoPer con los datos del caso.</div></div>';
+  const dt = a.medicion === 'valida' && a.tolerancia ? (a.tolerancia === 'dentro' ? '<span class="tg verde">DT</span>' : '<span class="tg rojo">FT</span>') : '';
+  const est = { valida: 'Válida', fallida: 'Fallida', revisar: 'Por revisar' }[a.medicion] || a.estado;
+  html += `<div class="rem-datos"><span>Archivo <b>${esc(a.archivo)}</b></span><span>Registros <b>${a.registros ?? '—'}</b></span><span>Válidos <b>${a.validos ?? '—'}</b></span><span>FT <b>${a.ft ?? '—'}</b></span>
+    <span>FebNoPer <b>${a.febNoPer !== null && a.febNoPer !== undefined ? `${esc(a.febNoPer)} %` : '—'}</b> ${dt}</span><span>Medición <b>${esc(est)}</b></span></div>`;
+  if (a.medicion !== 'valida' && a.detalle) html += `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> ${esc(a.detalle)}</div>`;
+  if (sug !== null) html += `<div class="aviso ${sug ? 'aviso-verde' : 'aviso-rojo'}"><i class="ic ${sug ? 'ic-check' : 'ic-alerta'}"></i> Sugerencia: <b>${sug ? 'Sí, se normalizó' : 'No se normalizó'}</b> (remedición válida ${sug ? 'dentro' : 'fuera'} de tolerancia). Confírmalo abajo.</div>`;
+  const l = state.remLectura;
+  if (l?.clave === clave && l.id === id && l.d) {
+    const fases = Object.keys(l.d.U || {}).filter(p => l.d.U[p]?.v?.some(v => v > 0));
+    const banda = a.nominal && a.tol ? { nominal: a.nominal, tol: a.tol, sup: a.nominal * (1 + a.tol), inf: a.nominal * (1 - a.tol) } : null;
+    html += graficaLinea({ id: 'rem-' + id, titulo: `Tensión de la remedición ${a.archivo}`, unidad: 'V', t: l.d.t, fechas: l.d.fechas, series: fases.map(p => ({ nombre: `U${p}`, color: COLOR_FASE[p], v: l.d.U[p].v })), banda, piso: banda ? banda.nominal * 0.7 : null });
+  } else html += `<button class="b b-g b-chico" onclick="verGraficaRemedicionFT('${clave}', '${id}')"><i class="ic ic-grafica"></i> Ver gráfica de tensión</button>`;
+  return html + '</div>';
 }

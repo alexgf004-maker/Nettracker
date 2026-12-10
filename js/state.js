@@ -61,6 +61,7 @@ export const state = {
   datosListos: false, // ya llegaron todos los datos de la base al entrar (hasta entonces se ve "Cargando…")
   firmasMemo: null, // { tipo: 'equipos' | 'despacho' | 'danio', id } ventana de firmas de un memo
   puntoReclamo: null, // { id, n, nombre } agregar un punto de medición al reclamo
+  remLectura: null, // { clave, id, d } TXT de la remedición leído para su gráfica (Seguimiento FT)
   configMemoBT: null, // config/memoBT: { firmantes, ultimos: { [año]: n } } del memo CPT I
   estudio: null, // { tipo, clave, id, codigo, lecturas, cargando } estudio de varios puntos de BT (Fase 3)
   despachoReclamos: null, // { sel: { [id]: { fecha, usuario, ds } } } despacho de reclamos BT a Campos y Servicios

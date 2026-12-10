@@ -6,10 +6,37 @@
 //   (el cálculo de montos todavía no está definido: solo se anota la compensación informada)
 import { corteSubida, instalacionDeCaso, obligatoriosDe } from './resultados.js';
 import { ordenarCasos } from './listados.js';
-import { minutosDeFecha } from './analisis.js';
+import { analizarMedicion, minutosDeFecha, resultadoDeAnalisis } from './analisis.js';
+import { analizarMedicionBT } from './analisis-bt.js';
 import { diasEntre, hoyLocal, lineaProceso, MESES, procesoDe, sumarDias } from './trabajo.js';
 
 export const DIAS_SOLUCION_FT = 90;
+
+// ── ANÁLISIS DE LA REMEDICIÓN (CR2…) ── Con los mismos criterios de Resultados y los datos del caso (MT: configuración,
+// alimentador y urbanidad; BT: tipo de instalación y urbanidad). Confirmado: la app solo SUGIERE "se normalizó"; lo
+// confirma el equipo.
+export function analizarRemedicion(nombre, texto, caso = {}, bt = false) {
+  const a = bt
+    ? analizarMedicionBT(nombre, texto, { tipoInstalacion: caso.tipoInstalacion, urbanidad: caso.urbanidad })
+    : analizarMedicion(nombre, texto, { configuracion: caso.mult?.configuracion, alimentador: caso.alimentador, urbanidad: caso.urbanidad });
+  const r = resultadoDeAnalisis(a);
+  return {
+    archivo: a.archivo, registros: a.registros, validos: a.registrosValidos ?? null, ft: a.registrosFT ?? null, inicio: a.inicio || '', fin: a.fin || '',
+    estado: a.estado, detalle: a.detalle || '', medicion: r.medicion, febNoPer: r.febNoPer ?? null, tolerancia: r.tolerancia || null,
+    nominal: a.nominal ?? null, tol: a.tolerancia ?? null,
+  };
+}
+// Sugerencia para "¿Se normalizó?": true si la remedición es válida y dentro de tolerancia, false si es válida y fuera;
+// null si no es válida (fallida o por revisar) o no se calculó el FebNoPer
+export function sugerenciaNormalizado(a) {
+  if (!a || a.medicion !== 'valida' || !a.tolerancia) return null;
+  return a.tolerancia === 'dentro';
+}
+// Fecha de la remedición (AAAA-MM-DD) a partir del inicio del TXT ("dd/mm/aaaa hh:mm:ss")
+export function fechaDeInicioTXT(inicio) {
+  const m = String(inicio || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+}
 export const RUTAS_FT = ['Estudio y propuesta de obras', 'Transferencia de alimentador', 'CPT DELSUR y Planificación'];
 
 // Código de la remedición: el mismo caso con el número de medición siguiente (CR1… → CR2…)

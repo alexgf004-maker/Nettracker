@@ -1,10 +1,12 @@
 // Seguimiento FT: aviso a DELSUR, ruta de solución, bitácora, compensación informada y remedición
-import { db, ref, remove, set, update } from '../firebase.js';
+import { db, get, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { hoyLocal } from '../domain/trabajo.js';
+import { flujoBT, hoyLocal } from '../domain/trabajo.js';
+import { leerTension } from '../domain/reclamo.js';
+import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
-import { kmlFT, puntosFT } from '../domain/ft.js';
+import { analizarRemedicion, fechaDeInicioTXT, kmlFT, puntosFT } from '../domain/ft.js';
 import { listaFTVista } from '../views/ft.js';
 import { bajarTexto } from './resultados.js';
 
@@ -13,8 +15,8 @@ const ruta = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/ft` : `campan
 const ftActual = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id]?.ft : state.campanas?.[clave]?.casos?.[id]?.ft);
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
-export function abrirFT(clave, id) { state.ftEdit = { clave, id }; state.ftNota = ''; render(); }
-export function cerrarFT() { state.ftEdit = null; render(); }
+export function abrirFT(clave, id) { state.ftEdit = { clave, id }; state.ftNota = ''; state.remLectura = null; render(); }
+export function cerrarFT() { state.ftEdit = null; state.remLectura = null; render(); }
 
 export function marcarAvisoFT(clave, id) {
   set(ref(db, ruta(clave, id) + '/aviso'), firma()).then(() => showToast('Aviso a DELSUR registrado'));
@@ -62,4 +64,31 @@ export function bajarKMLFT() {
   const f = hoyLocal().split('-').reverse().join('-');
   bajarTexto(`FT abiertos ${f}.kml`, kmlFT(puntos, `FT abiertos al ${f.replace(/-/g, '/')}`));
   showToast(`KML con ${puntos.length} ${puntos.length === 1 ? 'caso' : 'casos'}${sinGPS.length ? ` · ${sinGPS.length} sin GPS no van: ${sinGPS.join(', ')}` : ''}`);
+}
+
+// ── REMEDICIÓN: análisis del TXT (casos de campaña, MT y BT) ──
+// El resultado va en ft/remedicion/analisis y el TXT comprimido en archivosRemedicion/{clave}/{id}. Si el código o la
+// fecha de la remedición están vacíos, se llenan con el nombre del archivo y el inicio del TXT. Solo se SUGIERE la
+// respuesta de "¿Se normalizó?" (confirmado).
+export async function subirTXTRemedicionFT(clave, id, files) {
+  const f = files?.[0]; const caso = state.campanas?.[clave]?.casos?.[id];
+  if (!f || !caso) return;
+  const texto = await f.text();
+  const a = analizarRemedicion(f.name, texto, caso, flujoBT(state.campanas[clave].area));
+  const rem = caso.ft?.remedicion || {};
+  await set(ref(db, `archivosRemedicion/${clave}/${id}`), { nombre: f.name, gz: await comprimir(texto) });
+  await update(ref(db, ruta(clave, id) + '/remedicion'), {
+    analisis: { ...a, por: state.sesionUsuario?.nombre || '', fecha: hoyLocal() },
+    ...(rem.codigo ? {} : { codigo: a.archivo.toUpperCase() }), ...(rem.fecha || !fechaDeInicioTXT(a.inicio) ? {} : { fecha: fechaDeInicioTXT(a.inicio) }),
+  });
+  state.remLectura = { clave, id, d: leerTension(texto) };
+  showToast(`${f.name}: ${a.medicion === 'valida' ? `FebNoPer ${a.febNoPer ?? '—'} %` : a.estado.toLowerCase()}`);
+  render();
+}
+// Gráfica de la remedición: se lee el TXT guardado al pedirla
+export async function verGraficaRemedicionFT(clave, id) {
+  const gz = (await get(ref(db, `archivosRemedicion/${clave}/${id}`))).val()?.gz;
+  if (!gz) return showToast('No está guardado el TXT de la remedición: súbelo de nuevo');
+  state.remLectura = { clave, id, d: leerTension(await descomprimir(gz)) };
+  render();
 }
