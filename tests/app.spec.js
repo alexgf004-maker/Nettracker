@@ -2437,6 +2437,24 @@ test.describe('Precampaña', () => {
     await expect(caso.locator('.ft-pasos')).toContainText('5 de 6');
   });
 
+  test('caso FT de campaña BT: botón Estudio en el seguimiento, guardado en ft/estudio (Fase 3)', async ({ page }) => {
+    const datos = conCampanaBT();
+    datos.analizadores = { ...datos.analizadores, r30: { serie: 'SN-300', caso: 'CR1O2026001', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
+    datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
+    await cerrarAlerta(page);
+    await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
+    await expect(page.locator('.modal .proceso-linea')).toContainText('Proceso: BT · Campaña');
+    await page.getByRole('button', { name: 'Estudio' }).click();
+    await expect(page.locator('.est-modal')).toContainText('Estudio · CR1O2026001');
+    await expect(page.locator('#est-trafo-caso')).toHaveValue('CT9');
+    await page.locator('.est-modal').getByRole('button', { name: 'Transformador' }).click();
+    await expect(page.locator('.est-punto')).toHaveCount(1);
+    const est = await page.evaluate(() => window.__DB__.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft.estudio);
+    expect(est.trafoCaso).toBe('CT9');
+    expect(Object.values(est.puntos)[0]).toMatchObject({ rol: 'transformador', nombre: 'CT9' });
+  });
+
   test('seguimiento FT: pasados los 90 días queda vencido', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores, r20: { serie: 'SN-300', caso: 'CR1O2026201', fechaInstalacion: '2026-06-01', fechaRetiro: '2026-06-09', areaInstalacion: 'CPT MT', retirado: true, fechaRetiroReal: '2026-06-09', fechaRegistro: '2026-06-01' } };
@@ -3134,6 +3152,25 @@ test.describe('Precampaña', () => {
 // TXT sintéticos con el mismo formato del ECAMEC: 144 registros de 10 minutos.
 const fechaTXT = i => { const d = new Date(Date.UTC(2026, 8, 1) + i * 600000); const z = n => String(n).padStart(2, '0'); return `${z(d.getUTCDate())}/${z(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}:00`; };
 // Tensión (74 columnas): 13.2 kV, los primeros 10 registros 8 % arriba (FT); PST 2 en el primero
+// TXT de tensión de BT (dos fases de 120 V) con STOTAL en VA: u(i) da la tensión del registro i
+function txtBT({ u = () => 120, i1 = 50, i2 = 50, sVA = 10000 } = {}) {
+  const enc = ['Fecha y Hora'];
+  for (const p of [1, 2, 3]) enc.push(`U${p}Max [V]`, `U${p} [V]`, `U${p}Min [V]`);
+  for (const p of [1, 2, 3]) enc.push(`I${p}Max [A]`, `I${p} [A]`, `I${p}Min [A]`);
+  while (enc.length < 71) enc.push(`Otra${enc.length} [x]`);
+  enc.push('PST1 [p.u]', 'PST2 [p.u]', 'PST3 [p.u]', '');
+  const filas = [enc.join(',')];
+  for (let i = 0; i < 144; i++) {
+    const v = u(i); const f = [fechaTXT(i)];
+    f.push(v + 1, v, v - 1, v + 1, v, v - 1, 0, 0, 0);
+    f.push(i1, i1 * 0.6, i1 * 0.3, i2, i2 * 0.6, i2 * 0.3, 0, 0, 0);
+    while (f.length < 71) f.push(0);
+    f.push(0.5, 0.5, 0);
+    f.push(sVA);
+    filas.push(f.join(','));
+  }
+  return filas.join('\r\n');
+}
 function txtTension({ stotal = false } = {}) {
   const enc = ['Fecha y Hora'];
   for (const p of [1, 2, 3]) enc.push(`U${p}Max [V]`, `U${p} [V]`, `U${p}Min [V]`);
@@ -3432,7 +3469,8 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.proceso-linea')).toContainText('Proceso: BT · Reclamo');
     await expect(page.locator('.proceso-linea .pe.hecho', { hasText: 'Despacho (usuario + DS)' })).toHaveCount(1);
     await expect(page.locator('.proceso-linea .pe.actual')).toContainText('Retiro');
-    await expect(page.locator('.proceso-linea .pe.proximamente', { hasText: 'Estudio' })).toHaveCount(1);
+    await expect(page.locator('.proceso-linea .pe.proximamente', { hasText: 'Memo de cierre' })).toHaveCount(0); // no aplica (no es FT)
+    await expect(page.locator('.proceso-linea .pe.proximamente', { hasText: 'Memo' })).toHaveCount(1);
     await expect(med.getByRole('button', { name: 'Analizar TXT (parcial)' })).toHaveCount(0);
     // Una sola planilla con los dos: arriba el usuario (CT) y en el recuadro DS el equipo del DS (corte del reclamo)
     await page.evaluate(() => { window.__docs = []; const o = URL.createObjectURL; URL.createObjectURL = b => { b.text?.().then(t => window.__docs.push(t)); return o(b); }; });
@@ -3511,6 +3549,61 @@ test.describe('Análisis de reclamos', () => {
       'Trafo: cargabilidad mayor al 100 % sin una acción de carga propuesta (traslado o repotenciación).',
       'El transformador del caso (CT100) no es el verificado en campo (CT200).',
     ]);
+  });
+
+  test('estudio de un reclamo BT: puntos con su TXT, TAP para todos, repotenciación, diagnóstico y avisos (Fase 3)', async ({ page }) => {
+    const datos = { ...fixture, reclamos: { ...fixture.reclamos,
+      'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20' } } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
+    await page.getByRole('button', { name: /Estudio/ }).click();
+    const modal = page.locator('.est-modal');
+    await expect(modal).toContainText('Estudio · RE192026777');
+    await expect(page.locator('#est-trafo-caso')).toHaveValue('CT20002');
+    // Usuario en subtensión (108 V) y transformador de 25 kVA en sobretensión (130 V) con 28.19 kVA y 110 A en la fase 1
+    await modal.getByRole('button', { name: 'Usuario' }).click();
+    await modal.getByRole('button', { name: 'Transformador' }).click();
+    await expect(modal.locator('.est-punto')).toHaveCount(2);
+    const usuario = modal.locator('.est-punto').nth(0); const trafo = modal.locator('.est-punto').nth(1);
+    await usuario.locator('input[type=file]').setInputFiles({ name: 'usuario.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 108 })) });
+    await expect(usuario).toContainText('FT');
+    await trafo.locator('input[type=file]').setInputFiles({ name: 'trafo.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 130, i1: 110, i2: 84, sVA: 28190 })) });
+    await trafo.locator('input[id$="-kva"]').fill('25'); await trafo.locator('input[id$="-kva"]').press('Tab');
+    await expect(trafo).toContainText('112.76 %');
+    await expect(trafo).toContainText('104.17 A');
+    await expect(trafo).toContainText('fase 1 la supera');
+    await expect(trafo).toContainText('Sugerencia: trasladar 13.0 A de la fase 1 a la 2');
+    // Repotenciar: pide los tamaños; con la lista sugiere 37.5 kVA (75.17 %)
+    await expect(modal.locator('.est-carga')).toContainText('Escribe los tamaños estándar');
+    await page.locator('#est-tamanos').fill('10, 15, 25, 37.5, 50'); await page.locator('#est-tamanos').press('Tab');
+    await expect(modal.locator('.est-carga')).toContainText('37.5 kVA (75.17 %)');
+    // Aviso: cargabilidad > 100 % sin acción de carga; desaparece al proponer repotenciar
+    await expect(modal.locator('.avisos-lista')).toContainText('cargabilidad mayor al 100 % sin una acción de carga');
+    await modal.locator('.est-carga input[type=checkbox]').check();
+    await expect(modal.locator('.avisos-lista')).toHaveCount(0);
+    // TAP para todos los puntos: un punto alto y otro bajo → el TAP no resuelve
+    await modal.locator('.est-tap select').first().selectOption('13.2kv');
+    await modal.locator('.est-tap select').nth(1).selectOption('3');
+    await expect(modal.locator('.est-tap')).toContainText('El TAP no resuelve: revisar distribución de carga o red');
+    await expect(modal.locator('.est-tap-tabla tbody tr')).toHaveCount(2);
+    // Diagnóstico sugerido: distribución de carga
+    await expect(modal.locator('.est-diag')).toContainText('la caída está en la distribución de la carga');
+    await modal.getByRole('button', { name: 'Usar el sugerido' }).click();
+    await expect(page.locator('#est-diagnostico')).toHaveValue(/distribución de la carga/);
+    // Quedó guardado en el reclamo y los TXT aparte; la línea del proceso marca el estudio
+    const db = await page.evaluate(() => window.__DB__);
+    const est = db.reclamos['RE-92026777'].estudio;
+    expect(Object.values(est.puntos).map(p => [p.rol, p.archivo]).sort()).toEqual([['transformador', 'trafo.txt'], ['usuario', 'usuario.txt']]);
+    expect(est).toMatchObject({ tamanos: '10, 15, 25, 37.5, 50', repotenciar: true, tap: { red: '13.2kv', actual: '3' } });
+    expect(Object.keys(db.archivosEstudio.reclamo['RE-92026777'])).toHaveLength(2);
+    await page.locator('.est-modal .modal-cerrar').first().click();
+    await expect(page.locator('.proceso-linea .pe.hecho', { hasText: 'Estudio' })).toHaveCount(1);
+    // Al volver a abrir, los TXT se leen de la base
+    await page.getByRole('button', { name: /Estudio \(2\)/ }).click();
+    await expect(page.locator('.est-punto').nth(1)).toContainText('112.76 %');
   });
 
   test('TAP recomendado: el menor cambio que deja DT a todos los puntos (no el de menor FebNoPer) (Fase 2)', async ({ page }) => {
@@ -4451,7 +4544,7 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.claves).toEqual(['BT-CR', 'MT-RE', 'MT-CR', 'BT-RE', 'BT-RE', 'MT-DA', 'MT-REQ']);
     expect(r.meses.slice(0, 3).map(m => m.mes)).toEqual([10, 11, 12]);
     expect(r.meses[3]).toEqual({ n: 1, resto: 'O2026203' });
-    expect(r.linea).toEqual(['expediente:hecho', 'despacho:hecho', 'retiro:actual', 'analisis:pendiente', 'estudio:proximamente', 'memo:proximamente', 'seguimiento:no_aplica', 'remedicion:no_aplica', 'cierre:no_aplica']);
+    expect(r.linea).toEqual(['expediente:hecho', 'despacho:hecho', 'retiro:actual', 'analisis:pendiente', 'estudio:pendiente', 'memo:proximamente', 'seguimiento:no_aplica', 'remedicion:no_aplica', 'cierre:no_aplica']);
     expect(r.lineaFT).toEqual(['hecho', 'hecho', 'hecho', 'hecho', 'hecho', 'actual']);
     expect([r.da, r.req]).toEqual([0, 0]); // DA, DF y requerimientos sin línea por ahora
     expect(r.btcr).toEqual(['listado', 'fechas', 'resultados', 'seguimiento', 'estudio', 'memo', 'remedicion', 'cierre']);

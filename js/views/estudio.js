@@ -1,0 +1,147 @@
+// Pantalla del estudio de varios puntos de BT (Fase 3): puntos como tarjetas (cada uno con su análisis y su gráfica),
+// TAP para todos los puntos, traslado de carga, repotenciación, diagnóstico y avisos de coherencia. Todo editable.
+import { datosEstudio } from '../actions/estudio.js';
+import { analizarPunto, avisosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
+import { medicionesExpediente } from '../domain/expedientes.js';
+import { PLACAS_TAP, POSICIONES, placaDe } from '../domain/tap.js';
+import { hoyLocal } from '../domain/trabajo.js';
+import { state } from '../state.js';
+import { escapeHtml } from '../utils.js';
+import { COLOR_FASE } from './graficas.js';
+import { fmt, graficaLinea } from './analisis-reclamo.js';
+
+const esc = s => escapeHtml(s ?? '');
+const pct = (v, dec = 2) => (v === null || v === undefined ? '—' : `${fmt(v * 100, dec)} %`);
+const opcion = (v, label, sel) => `<option value="${esc(v)}" ${String(sel ?? '') === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
+const aviso = (texto, color = 'amarillo') => `<div class="aviso aviso-${color}"><i class="ic ic-alerta"></i> ${texto}</div>`;
+
+// Puntos del estudio con su análisis (en el orden en que se agregaron)
+export function puntosConAnalisis(est = datosEstudio(), lecturas = state.estudio?.lecturas || {}) {
+  return Object.entries(est.puntos || {}).sort(([, a], [, b]) => (a.orden || 0) - (b.orden || 0))
+    .map(([pid, p]) => ({ ...p, pid, analisis: lecturas[pid] ? analizarPunto(lecturas[pid], p) : null }));
+}
+const listaTamanos = est => String(est.tamanos ?? PARAMETROS_ESTUDIO.tamanos.join(', ')).split(/[,;\s]+/).filter(Boolean);
+
+// Mediciones del reclamo con su TXT guardado (para usarlas como punto)
+function medicionesDelReclamo(id) {
+  const exp = state.reclamos?.[id]; if (!exp) return [];
+  const out = [];
+  medicionesExpediente({ ...exp, id }, state.records, hoyLocal()).forEach(m => {
+    [m.inst, ...m.puntos.map(x => x.inst)].filter(Boolean).forEach(i => {
+      if (i.analisisReclamo?.archivos?.tension) out.push({ id: i.id, nombre: `${i.reclamo?.punto ? i.reclamo.punto + ' · ' : ''}${i.caso} · ${i.serie || ''}` });
+    });
+  });
+  return out;
+}
+
+function tarjetaPunto(p, e) {
+  const a = p.analisis;
+  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio('${p.pid}', '${k}', this.value)"></div>`;
+  let html = `<div class="est-punto est-${p.rol}"><div class="est-punto-head"><select onchange="setPuntoEstudio('${p.pid}', 'rol', this.value)">${Object.entries(ROLES_PUNTO).map(([k, l]) => opcion(k, l, p.rol)).join('')}</select>
+    <input class="est-nombre" value="${esc(p.nombre)}" placeholder="Nombre (DS115966, P9…)" onchange="setPuntoEstudio('${p.pid}', 'nombre', this.value)">
+    ${a?.dtft ? `<span class="tg ${a.dtft === 'DT' ? 'verde' : 'rojo'}">${a.dtft} · ${pct(a.resumen.febNoPer)}</span>` : ''}
+    <button class="modal-cerrar" title="Quitar punto" onclick="quitarPuntoEstudio('${p.pid}')">✕</button></div>`;
+  // Fuente de los datos
+  const meds = e.tipo === 'reclamo' ? medicionesDelReclamo(e.id) : [];
+  html += `<div class="est-fuente"><label class="btn-accion"><i class="ic ic-subir"></i> ${p.archivo ? 'Cambiar TXT' : 'Subir TXT de tensión'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTPunto('${p.pid}', this.files); this.value=''"></label>
+    ${meds.length ? `<select onchange="usarMedicionPunto('${p.pid}', this.value)"><option value="">o usar una medición del reclamo…</option>${meds.map(m => opcion(m.id, m.nombre, p.instId)).join('')}</select>` : ''}
+    <span class="page-sub">${p.archivo ? esc(p.archivo) : p.instId ? 'Medición del reclamo' : 'Sin TXT'}${a ? ` · ${a.lectura.n} registros` : ''}</span></div>`;
+  html += `<div class="form-analisis">
+    <div class="field"><label>Tipo de instalación</label><select onchange="setPuntoEstudio('${p.pid}', 'fases', this.value)">${opcion(1, 'Monofásico', p.fases)}${opcion(2, 'Bifásico', p.fases)}${opcion(3, 'Trifásico', p.fases)}</select></div>
+    <div class="field"><label>Urbanidad</label><select onchange="setPuntoEstudio('${p.pid}', 'urbanidad', this.value)">${opcion('U', 'Urbano (±7 %)', p.urbanidad)}${opcion('R', 'Rural (±8 %)', p.urbanidad)}</select></div>
+    ${campo('kva', 'kVA de placa', 'inputmode="decimal"')}${campo('kvaSistema', 'kVA en el sistema', 'inputmode="decimal"')}${campo('vll', 'Voltaje L-L (V)', 'inputmode="decimal"')}
+    ${campo('distancia', 'Distancia a la fuente (m)', 'inputmode="decimal"')}${p.rol === 'usuario' ? campo('faseConexion', 'Fase de conexión') : ''}
+    </div>`;
+  if (p.rol === 'transformador') {
+    html += `<div class="form-analisis"><label class="check-primario"><input type="checkbox" ${p.tapon ? 'checked' : ''} onchange="setPuntoEstudio('${p.pid}', 'tapon', this.checked)"> TAP con tapón o no visible</label>
+      ${p.tapon ? campo('tapDeducido', 'Posición deducida') + campo('tapReferencia', 'Tomada del trafo vecino (misma fase MT)') : campo('tapActual', 'Posición de TAP actual')}</div>`;
+  }
+  html += `<div class="field"><label>Notas de inspección</label><input value="${esc(p.notas)}" onchange="setPuntoEstudio('${p.pid}', 'notas', this.value)"></div>`;
+  if (!a) return html + '</div>';
+  // Resultados del punto
+  const fases = a.fases;
+  const fila = (l, f) => `<tr><td>${l}</td>${fases.map(x => `<td>${f(x)}</td>`).join('')}</tr>`;
+  html += `<table class="tabla-est est-tabla"><thead><tr><th>Fase</th>${fases.map(x => `<th><i style="background:${COLOR_FASE[x]}"></i>${x}</th>`).join('')}</tr></thead><tbody>
+    ${fila('FebNoPer', x => pct(a.resumen.porFase?.[x]?.febNoPer))}
+    ${fila('U máx (V)', x => fmt(a.U[x]?.max, 1))}${fila('U prom (V)', x => fmt(a.U[x]?.prom, 1))}${fila('U mín (V)', x => fmt(a.U[x]?.min, 1))}
+    ${fila('I máx (A)', x => `<span class="${a.fasesSobreNominal.includes(x) ? 'mal' : ''}">${fmt(a.I[x]?.max, 1)}</span>`)}${fila('I prom (A)', x => fmt(a.I[x]?.prom, 1))}</tbody></table>`;
+  const cond = { sobretension: 'sobretensión', subtension: 'subtensión', normal: 'sin registros fuera' }[a.condicion];
+  html += `<div class="est-datos"><span>Condición: <b>${cond}</b></span><span>Demanda prom / máx: <b>${a.demanda ? `${fmt(a.demanda.prom, 2)} / ${fmt(a.demanda.max, 2)} kVA` : 'sin STOTAL'}</b></span>
+    <span>Cargabilidad: <b class="${a.cargabilidad > 1 ? 'txt-rojo' : ''}">${a.cargabilidad === null ? '—' : pct(a.cargabilidad)}</b></span>
+    <span>Corriente nominal: <b>${a.iNominal ? `${fmt(a.iNominal, 2)} A` : 'falta el kVA'}</b>${a.fasesSobreNominal.length ? ` <span class="tg rojo">fase ${a.fasesSobreNominal.join(', ')} la supera</span>` : ''}</span></div>`;
+  const des = desbalance(a.I);
+  if (des && des.difMax > 0) {
+    html += `<div class="page-sub est-desb">Desbalance: ${fmt(des.difMax, 1)} A entre la fase ${des.faseAlta} y la ${des.faseBaja}${des.difProm !== null ? ` (promedio ${fmt(des.difProm, 1)} A)` : ''}. Sugerencia: trasladar ${fmt(des.trasladar, 1)} A de la fase ${des.faseAlta} a la ${des.faseBaja}. ${p.rol === 'usuario' ? 'Es desbalance interno: lo corrige el usuario con personal acreditado por SIGET.' : 'Es balanceo de la red BT.'}</div>`;
+  }
+  const t0 = a.lectura.t;
+  html += `<details class="est-graf"><summary>Gráfica de tensión</summary>${graficaLinea({ id: 'est-' + p.pid, titulo: `Tensión promedio · ${p.nombre || ''}`, unidad: 'V', t: t0, fechas: a.lectura.fechas, series: fases.map(x => ({ nombre: `U${x}`, color: COLOR_FASE[x], v: a.lectura.U[x].v })), banda: { nominal: NOMINAL_BT, tol: a.tol, sup: NOMINAL_BT * (1 + a.tol), inf: NOMINAL_BT * (1 - a.tol) }, piso: NOMINAL_BT * 0.7 })}</details>`;
+  return html + '</div>';
+}
+
+export function renderEstudio() {
+  const e = state.estudio; const est = datosEstudio(e);
+  const puntos = puntosConAnalisis(est, e.lecturas);
+  let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha est-modal">';
+  html += `<div class="modal-head"><div><div class="modal-titulo">Estudio · <span class="mono">${esc(e.codigo)}</span></div><div class="page-sub">Todas las mediciones del caso: usuario, transformador y puntos de muestra</div></div><button class="modal-cerrar" onclick="cerrarEstudio()" title="Cerrar">✕</button></div>`;
+  if (e.cargando) return html + '<div class="graf-vacio">Cargando los TXT del estudio…</div></div></div>';
+  const avisos = avisosEstudio(est, puntos);
+  if (avisos.length) html += `<div class="aviso aviso-rojo avisos-lista"><i class="ic ic-alerta"></i><div>${avisos.map(esc).join('<br>')}</div></div>`;
+  html += `<div class="form-analisis"><div class="field"><label>Transformador del caso</label><input id="est-trafo-caso" value="${esc(est.trafoCaso)}" onchange="setEstudio('trafoCaso', this.value)"></div>
+    <div class="field"><label>Transformador verificado en campo</label><input id="est-trafo-verificado" value="${esc(est.trafoVerificado)}" onchange="setEstudio('trafoVerificado', this.value)"></div></div>`;
+  // Puntos
+  html += `<div class="section-title">Puntos medidos (${puntos.length})</div>`;
+  html += puntos.map(p => tarjetaPunto(p, e)).join('') || '<div class="page-sub">Agrega los puntos medidos del caso.</div>';
+  html += `<div class="barra-acciones">${Object.entries(ROLES_PUNTO).map(([k, l]) => `<button class="b b-g" onclick="agregarPuntoEstudio('${k}')"><i class="ic ic-plus"></i> ${l}</button>`).join('')}</div>`;
+  const analizados = puntos.filter(p => p.analisis);
+  // TAP para todos los puntos
+  const tap = { red: '', placas: ['', '', '', '', ''], actual: '', ...(est.tap || {}) };
+  html += `<div class="bloque est-tap"><div class="bloque-head"><div class="bloque-titulo">TAP para todos los puntos</div></div>
+    <div class="form-analisis"><div class="field"><label>Red y transformador</label><select onchange="setTapEstudio('red', this.value)"><option value="">Elige la red</option>${Object.entries(PLACAS_TAP).map(([k, x]) => opcion(k, x.nombre, tap.red)).join('')}</select></div>
+    <div class="field"><label>Posición actual</label><select onchange="setTapEstudio('actual', this.value)"><option value="">—</option>${POSICIONES.map(pos => opcion(pos, `${pos}${placaDe(tap, pos) ? ` · ${fmt(placaDe(tap, pos))} V` : ''}`, tap.actual)).join('')}</select></div></div>
+    <div class="tap-placas"><small>Tensión de placa por posición (V)</small><div>${POSICIONES.map((pos, i) => `<label>${pos}<input inputmode="numeric" value="${esc(tap.placas?.[i] || '')}" onchange="setTapEstudio('placa', this.value, ${i})"></label>`).join('')}</div></div>`;
+  const rt = analizados.length && placaDe(tap, tap.actual) ? tapEstudio(analizados, tap) : null;
+  if (rt) {
+    const signo = x => `${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 2)} %`;
+    html += rt.recomendado
+      ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i><div><b>Recomendado: menor cambio que deja DT a todos: ${rt.recomendado.pos === String(tap.actual) ? 'sin cambio' : `TAP ${esc(rt.recomendado.pos)} (${signo(rt.recomendado.cambio)})`}</b></div></div>`
+      : `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i><div><b>${esc(rt.motivo)}.</b>${rt.referencia ? ` La de menor FebNoPer máximo es TAP ${esc(rt.referencia.pos)} (${signo(rt.referencia.cambio)}).` : ''}</div></div>`;
+    const orden = [...rt.posiciones].sort((a, b) => Number(a.pos) - Number(b.pos));
+    html += `<div class="tabla-scroll"><table class="tabla-est est-tap-tabla"><thead><tr><th>Punto</th>${orden.map(x => `<th>TAP ${x.pos}<small>${signo(x.cambio)}</small></th>`).join('')}</tr></thead><tbody>
+      ${analizados.map((p, i) => `<tr><td>${esc(p.nombre)}</td>${orden.map(x => { const y = x.puntos[i]; return `<td class="${y.dt ? 'ok' : 'mal'} ${rt.recomendado?.pos === x.pos ? 'est-recom' : ''}">${y.dt ? 'DT' : 'FT'} ${pct(y.febNoPer)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  } else html += '<div class="page-sub">Elige la red y la posición actual del TAP para comparar todas las posiciones con todos los puntos.</div>';
+  html += '</div>';
+  // Cargabilidad: traslado de carga y repotenciación
+  const trafos = analizados.filter(p => p.rol === 'transformador');
+  const esc0 = est.escenario || {};
+  html += '<div class="bloque est-carga"><div class="bloque-head"><div class="bloque-titulo">Carga del transformador</div></div>';
+  html += `<div class="form-analisis"><div class="field"><label>Objetivo de carga al repotenciar (%)</label><input inputmode="decimal" value="${esc(est.objetivo ?? PARAMETROS_ESTUDIO.objetivo * 100)}" onchange="setEstudio('objetivo', this.value)"></div>
+    <div class="field"><label>Tamaños estándar (kVA, separados por coma)</label><input id="est-tamanos" value="${esc(est.tamanos ?? '')}" placeholder="Escribe la lista de tamaños" onchange="setEstudio('tamanos', this.value)"></div></div>`;
+  trafos.forEach(p => {
+    const rep = repotenciacion(p.analisis, { objetivo: (Number(est.objetivo) || PARAMETROS_ESTUDIO.objetivo * 100) / 100, tamanos: listaTamanos(est) });
+    if (!rep?.necesaria) { html += `<div class="page-sub">${esc(p.nombre)}: no necesita repotenciación${p.analisis.cargabilidad !== null ? ` (cargabilidad ${pct(p.analisis.cargabilidad)})` : ''}.</div>`; return; }
+    html += aviso(`<b>${esc(p.nombre)}: repotenciar</b> (${esc(rep.motivos.join(' y '))}). ${rep.sugerido ? `Siguiente tamaño que deja la carga bajo el objetivo: <b>${fmt(rep.sugerido, 1)} kVA</b> (${pct(rep.cargaSugerido)}).` : rep.sinTamanos ? 'Escribe los tamaños estándar para sugerir uno.' : 'Ningún tamaño de la lista deja la carga bajo el objetivo.'}`);
+  });
+  html += `<label class="check-primario"><input type="checkbox" ${est.repotenciar ? 'checked' : ''} onchange="setEstudio('repotenciar', this.checked)"> Se propone repotenciar</label>`;
+  // Escenario de traslado
+  const opcionesTrafo = sel => '<option value="">—</option>' + trafos.map(p => opcion(p.pid, p.nombre, sel)).join('');
+  const muestras = analizados.filter(p => p.rol !== 'transformador');
+  html += `<div class="insp-sub">Escenario de traslado de carga</div><div class="form-analisis">
+    <div class="field"><label>Carga de (punto)</label><select onchange="setEstudio('escenario/punto', this.value)"><option value="">—</option>${muestras.map(p => opcion(p.pid, p.nombre, esc0.punto)).join('')}</select></div>
+    <div class="field"><label>Se resta de (trafo)</label><select onchange="setEstudio('escenario/desde', this.value)">${opcionesTrafo(esc0.desde)}</select></div>
+    <div class="field"><label>Se suma a (trafo)</label><select onchange="setEstudio('escenario/hacia', this.value)">${opcionesTrafo(esc0.hacia)}</select></div></div>`;
+  const pM = muestras.find(p => p.pid === esc0.punto); const tD = trafos.find(p => p.pid === esc0.desde); const tH = trafos.find(p => p.pid === esc0.hacia);
+  if (pM && tD && tH && pM.analisis.demanda) {
+    const r = trasladoCarga({ desde: { demanda: tD.analisis.demanda?.max, kva: tD.analisis.kva }, hacia: { demanda: tH.analisis.demanda?.max, kva: tH.analisis.kva }, carga: pM.analisis.demanda.max });
+    html += `<table class="tabla-est est-traslado"><thead><tr><th>Transformador</th><th>Demanda máx (kVA)</th><th>Cargabilidad</th></tr></thead><tbody>
+      <tr><td>${esc(tD.nombre)} (− ${fmt(pM.analisis.demanda.max, 2)})</td><td>${fmt(r.desde.demanda, 2)}</td><td class="${r.desde.cargabilidad > 1 ? 'mal' : 'ok'}">${pct(r.desde.cargabilidad)}</td></tr>
+      <tr><td>${esc(tH.nombre)} (+ ${fmt(pM.analisis.demanda.max, 2)})</td><td>${fmt(r.hacia.demanda, 2)}</td><td class="${r.hacia.cargabilidad > 1 ? 'mal' : 'ok'}">${pct(r.hacia.cargabilidad)}</td></tr></tbody></table>`;
+  }
+  html += '</div>';
+  // Diagnóstico
+  const usuario = analizados.find(p => p.rol === 'usuario'); const trafo = trafos[0];
+  const sug = diagnosticoEstudio(trafo?.analisis, usuario?.analisis);
+  html += `<div class="bloque est-diag"><div class="bloque-head"><div class="bloque-titulo">Diagnóstico</div>${sug && est.diagnostico !== sug.texto ? `<button class="b b-g b-chico" onclick="setEstudio('diagnostico', ${esc(JSON.stringify(sug.texto))})">Usar el sugerido</button>` : ''}</div>
+    ${sug ? `<div class="page-sub">Sugerido: ${esc(sug.texto)}</div>` : '<div class="page-sub">Con el transformador y el usuario medidos se sugiere dónde está la caída.</div>'}
+    <textarea id="est-diagnostico" rows="4" onchange="setEstudio('diagnostico', this.value)" placeholder="Dónde está la caída y qué se recomienda">${esc(est.diagnostico || '')}</textarea></div>`;
+  return html + '</div></div>';
+}
