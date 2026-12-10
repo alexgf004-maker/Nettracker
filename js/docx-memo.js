@@ -1,16 +1,16 @@
 // Word del memo CPT I de BT (Fase 5) a partir de modeloMemo (js/domain/memo-bt.js). Misma estructura que los memos
 // del equipo (encabezado, apertura, resumen, recomendaciones con viñeta de verificación, adjuntos con la tabla de
-// ejecución del TAP, fecha límite, firmas y anexos), con un diseño más limpio: una sola fuente, encabezado en tabla con
-// línea turquesa, firmas alineadas y pie con el código y el número de página.
+// ejecución del TAP, fecha límite, firmas y anexos), con un diseño más limpio: una sola fuente, encabezado en tabla,
+// firmas alineadas y pie con el código y el número de página.
 import { NS_W, corridas, cuerpoBloques, generarDocx, parrafo, xml } from './docx.js';
 
-// Opciones de diseño (el equipo elige una). acento: color de títulos, líneas y viñetas
+// Opciones de diseño. El equipo eligió "Clásico sobrio" (negro, Arial, doble línea en el encabezado); las otras quedan por si se cambia. acento: color de títulos, líneas y viñetas
 export const TEMAS_MEMO = {
   turquesa: { nombre: 'Turquesa', fuente: 'Calibri', acento: '0E7490', gris: '64748B', texto: '1F2937', encabezado: 'linea' },
   clasico: { nombre: 'Clásico sobrio', fuente: 'Arial', sz: 19, acento: '000000', gris: '404040', texto: '000000', encabezado: 'doble' },
   azul: { nombre: 'Azul con franja', fuente: 'Calibri', acento: '1F4E79', gris: '5B6B7F', texto: '1F2937', encabezado: 'caja' },
 };
-let T = TEMAS_MEMO.turquesa;
+let T = TEMAS_MEMO.clasico;
 const ANCHO = 9972; // carta con márgenes de 2 cm, en twips
 let SZ = 20; // 10 pt (9.5 pt con Arial, que es más ancha)
 
@@ -113,7 +113,7 @@ const estilosMemo = () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"
 </w:styles>`;
 
 // Bytes del .docx del memo
-export function generarDocxMemo(m, tema = 'turquesa') {
-  T = TEMAS_MEMO[tema] || TEMAS_MEMO.turquesa; SZ = T.sz || 20;
+export function generarDocxMemo(m, tema = 'clasico') {
+  T = TEMAS_MEMO[tema] || TEMAS_MEMO.clasico; SZ = T.sz || 20;
   return generarDocx(null, { documento: documentoMemoXML(m), estilos: estilosMemo(), pie: pieXML(m) });
 }

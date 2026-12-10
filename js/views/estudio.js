@@ -1,7 +1,8 @@
 // Pantalla del estudio de varios puntos de BT (Fase 3): puntos como tarjetas (cada uno con su análisis y su gráfica),
 // TAP para todos los puntos, traslado de carga, repotenciación, diagnóstico y avisos de coherencia. Todo editable.
-import { datosEstudio } from '../actions/estudio.js';
-import { analizarPunto, avisosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
+import { codigoPropuesto, contextoMemo, datosEstudio, firmantesMemo, puntosEstudio } from '../actions/estudio.js';
+import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
+import { avisosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { PLACAS_TAP, POSICIONES, placaDe } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -16,10 +17,7 @@ const opcion = (v, label, sel) => `<option value="${esc(v)}" ${String(sel ?? '')
 const aviso = (texto, color = 'amarillo') => `<div class="aviso aviso-${color}"><i class="ic ic-alerta"></i> ${texto}</div>`;
 
 // Puntos del estudio con su análisis (en el orden en que se agregaron)
-export function puntosConAnalisis(est = datosEstudio(), lecturas = state.estudio?.lecturas || {}) {
-  return Object.entries(est.puntos || {}).sort(([, a], [, b]) => (a.orden || 0) - (b.orden || 0))
-    .map(([pid, p]) => ({ ...p, pid, analisis: lecturas[pid] ? analizarPunto(lecturas[pid], p) : null }));
-}
+export const puntosConAnalisis = puntosEstudio;
 const listaTamanos = est => String(est.tamanos ?? PARAMETROS_ESTUDIO.tamanos.join(', ')).split(/[,;\s]+/).filter(Boolean);
 
 // Mediciones del reclamo con su TXT guardado (para usarlas como punto)
@@ -143,5 +141,51 @@ export function renderEstudio() {
   html += `<div class="bloque est-diag"><div class="bloque-head"><div class="bloque-titulo">Diagnóstico</div>${sug && est.diagnostico !== sug.texto ? `<button class="b b-g b-chico" onclick="setEstudio('diagnostico', ${esc(JSON.stringify(sug.texto))})">Usar el sugerido</button>` : ''}</div>
     ${sug ? `<div class="page-sub">Sugerido: ${esc(sug.texto)}</div>` : '<div class="page-sub">Con el transformador y el usuario medidos se sugiere dónde está la caída.</div>'}
     <textarea id="est-diagnostico" rows="4" onchange="setEstudio('diagnostico', this.value)" placeholder="Dónde está la caída y qué se recomienda">${esc(est.diagnostico || '')}</textarea></div>`;
+  html += bloqueMemo(e);
   return html + '</div></div>';
+}
+
+// ── MEMO CPT I (Fase 5) ── Borrador editable del memorando; el Word se descarga con el diseño "Clásico sobrio"
+function bloqueMemo(e) {
+  const ctx = contextoMemo(e); const memo = ctx.est.memo || {};
+  const hoy = hoyLocal(); const fecha = memo.fecha || hoy;
+  const usuario = ctx.puntos.find(p => p.rol === 'usuario' && p.analisis)?.analisis;
+  const asunto = ASUNTOS_MEMO[memo.asunto] ? memo.asunto : asuntoSugerido({ tipo: ctx.tipo, usuario });
+  const prop = codigoPropuesto({ ...memo, fecha });
+  const m = modeloMemo(ctx, { fecha, codigoCPTI: memo.codigo || prop.codigo, firmantes: firmantesMemo() });
+  const revision = revisarMemo(ctx, m);
+  const restablecer = campo => `<button class="link-btn" onclick="setMemo('textos/${campo}', '')">Volver al texto sugerido</button>`;
+  let html = `<div class="bloque est-memo"><div class="bloque-head"><div class="bloque-titulo">Memo CPT I</div>
+    ${memo.codigo ? `<span class="tg verde">${esc(memo.codigo)}${memo.descargado ? ` · descargado ${esc(memo.descargado.fecha.split('-').reverse().join('/'))}` : ''}</span>` : ''}</div>`;
+  if (revision.length) html += `<div class="memo-revision">${revision.map(a => `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`).join('')}</div>`;
+  else html += '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Revisión de coherencia sin observaciones.</div>';
+  // Datos del encabezado
+  html += `<div class="form-analisis">
+    <div class="field"><label>Asunto</label><select id="memo-asunto" onchange="setMemo('asunto', this.value)">${Object.entries(ASUNTOS_MEMO).map(([k, l]) => opcion(k, l, asunto)).join('')}</select></div>
+    <div class="field"><label>Fecha del memo</label><input type="date" value="${esc(fecha)}" onchange="setMemo('fecha', this.value)"></div>
+    <div class="field"><label>Fecha límite de los trabajos</label><input id="memo-limite" type="date" value="${esc(memo.fechaLimite || fechaLimiteSugerida(fecha))}" onchange="setMemo('fechaLimite', this.value)"></div>
+    ${memo.codigo
+      ? `<div class="field"><label>Código</label><input id="memo-codigo" value="${esc(memo.codigo)}" onchange="setMemo('codigo', this.value)"></div>`
+      : `<div class="field"><label>Correlativo (se asigna al descargar)</label><input id="memo-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="setMemo('numero', this.value)"><small class="page-sub">${esc(prop.codigo)}</small></div>`}
+    <div class="field"><label>Alimentador</label><input id="memo-alimentador" value="${esc(memo.alimentador ?? ctx.caso.alimentador)}" placeholder="AL000-23KV" onchange="setMemo('alimentador', this.value)"></div>
+    <div class="field"><label>Región</label><input id="memo-region" value="${esc(memo.region)}" placeholder="2" onchange="setMemo('region', this.value)"></div>
+    </div>
+    <label class="check-primario"><input type="checkbox" ${memo.privada ? 'checked' : ''} onchange="setMemo('privada', this.checked)"> La red o el transformador son privados</label>`;
+  // Textos
+  html += `<div class="field"><label>Párrafo de apertura ${memo.textos?.apertura ? restablecer('apertura') : ''}</label><textarea id="memo-apertura" rows="5" onchange="setMemo('textos/apertura', this.value)">${esc(memo.textos?.apertura || textoApertura(ctx))}</textarea></div>
+    <div class="field"><label>Resumen (un párrafo por línea) ${memo.textos?.resumen ? restablecer('resumen') : ''}</label><textarea id="memo-resumen" rows="8" onchange="setMemo('textos/resumen', this.value)">${esc(memo.textos?.resumen || textoResumen(ctx).join('\n'))}</textarea></div>`;
+  // Recomendaciones
+  const sug = recomendacionesSugeridas(ctx);
+  html += `<div class="insp-sub">Recomendaciones</div><div class="memo-recs">${sug.map(r => `<div class="memo-rec">
+      <input type="checkbox" aria-label="Incluir recomendación" ${recomendacionMarcada(r, memo) ? 'checked' : ''} onchange="marcarRecMemo('${r.clave}', this.checked)">
+      <input class="memo-rec-tx" value="${esc(memo.rec?.[r.clave] ?? r.texto)}" onchange="textoRecMemo('${r.clave}', this.value)"></div>`).join('') || '<div class="page-sub">Con el estudio completo (TAP, carga, desbalance) se sugieren recomendaciones.</div>'}</div>
+    <div class="field"><label>Otras recomendaciones y trabajos de red (una por línea)</label><textarea id="memo-extras" rows="3" onchange="setMemo('extras', this.value)" placeholder="Trasladar al área de mantenimiento de redes…">${esc(memo.extras || '')}</textarea></div>
+    <div class="page-sub">"${NOTIFICAR}" va siempre al final.</div>`;
+  // Firmantes
+  html += `<details class="memo-firmantes"><summary>Firmantes (se guardan para todos los memos)</summary><div class="form-analisis">${firmantesMemo().map((f, i) => `
+    <div class="field"><label>Firmante ${i + 1}</label><input id="memo-firmante-${i}" value="${esc(f.nombre)}" placeholder="Nombre" onchange="setFirmanteMemo(${i}, 'nombre', this.value)"></div>
+    <div class="field"><label>Unidad</label><input value="${esc(f.unidad)}" onchange="setFirmanteMemo(${i}, 'unidad', this.value)"></div>`).join('')}</div></details>`;
+  const rojos = revision.filter(a => a.nivel === 'rojo').length;
+  html += `<div class="barra-acciones"><button class="b b-p" onclick="descargarMemo()"><i class="ic ic-descargar"></i> Descargar memo (Word)</button>${rojos ? `<span class="txt-rojo">${rojos} ${rojos === 1 ? 'observación' : 'observaciones'} en rojo: revísalas antes de enviarlo</span>` : ''}</div>`;
+  return html + '</div>';
 }
