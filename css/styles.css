@@ -628,6 +628,7 @@ button.hero-kpi { cursor: pointer; }
 /* Bloque blanco con título en mayúsculas (como .card de Daily-log) */
 .bloque { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow); }
 .bloque-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.bloque-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
 .bloque-titulo { font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--text2); display: flex; align-items: center; gap: 8px; }
 .bloque-titulo::before { content: ''; width: 4px; height: 14px; background: var(--azul2); border-radius: 3px; }
 .bloque-titulo .cuenta { margin-left: 2px; font-size: 10.5px; font-weight: 800; color: #fff; background: var(--navy); padding: 1px 8px; border-radius: 20px; letter-spacing: 0; }

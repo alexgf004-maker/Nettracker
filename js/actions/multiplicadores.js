@@ -298,7 +298,7 @@ export async function exportarListadoAMedir(clave) {
 }
 
 // Ancho y alto de una imagen (data URL)
-const tamanoImagen = src => new Promise(resolve => {
+export const tamanoImagen = src => new Promise(resolve => {
   const img = new Image();
   img.onload = () => resolve(img.naturalWidth && img.naturalHeight ? { w: img.naturalWidth, h: img.naturalHeight } : null);
   img.onerror = () => resolve(null);

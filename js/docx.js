@@ -3,21 +3,21 @@
 // las gráficas del Excel. Century Gothic, encabezados de tabla azules y veredictos en verde o rojo.
 const FUENTE = 'Century Gothic';
 const AZUL = '4472C4';
-const NS_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+export const NS_W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const NS_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const ANCHO_TEXTO = 9638; // A4 con márgenes de 2 cm, en twips
 
-const xml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const xml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // Texto con [completar] resaltado en amarillo para encontrarlo rápido
-function corridas(texto, { negrita = false, color = null, sz = 20, italica = false } = {}) {
+export function corridas(texto, { negrita = false, color = null, sz = 20, italica = false } = {}) {
   return String(texto ?? '').split(/(\[completar\])/).filter(Boolean).map(parte => {
     const marca = parte === '[completar]';
     const rpr = `<w:rPr>${negrita ? '<w:b/>' : ''}${italica ? '<w:i/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}<w:sz w:val="${sz}"/>${marca ? '<w:highlight w:val="yellow"/>' : ''}</w:rPr>`;
     return `<w:r>${rpr}<w:t xml:space="preserve">${xml(parte)}</w:t></w:r>`;
   }).join('');
 }
-const parrafo = (contenido, { estilo = null, alineado = null, antes = 0, despues = 120, sangria = null } = {}) =>
+export const parrafo = (contenido, { estilo = null, alineado = null, antes = 0, despues = 120, sangria = null } = {}) =>
   `<w:p><w:pPr>${estilo ? `<w:pStyle w:val="${estilo}"/>` : ''}<w:spacing w:before="${antes}" w:after="${despues}"/>${sangria ? `<w:ind w:left="${sangria}" w:hanging="240"/>` : ''}${alineado ? `<w:jc w:val="${alineado}"/>` : ''}</w:pPr>${contenido}</w:p>`;
 
 const colorVeredicto = v => (/^NO CUMPLE/.test(v) ? 'C00000' : /^CUMPLE/.test(v) ? '00863D' : null);
@@ -40,8 +40,9 @@ function tablaXML({ encabezado, filas, anchos = null, veredicto = false }) {
     + '</w:tbl>' + parrafo('', { despues: 120 });
 }
 
-export function documentoXML(bloques) {
-  const cuerpo = bloques.map(b => {
+// Cuerpo de los bloques del informe (también los anexos del memo)
+export function cuerpoBloques(bloques) {
+  return bloques.map(b => {
     switch (b.t) {
       case 'titulo': return parrafo(corridas(b.texto, { negrita: true, sz: 32, color: '0B2E3B' }), { alineado: 'center', despues: 60 })
         + (b.sub ? parrafo(corridas(b.sub, { sz: 22, color: '475569' }), { alineado: 'center', despues: 240 }) : '');
@@ -52,9 +53,16 @@ export function documentoXML(bloques) {
       case 'formula': return parrafo(corridas(b.texto, { negrita: true, sz: 22 }), { alineado: 'center', antes: 60, despues: 180 });
       case 'grafica': return parrafo(corridas(`[${b.foto ? 'Foto' : 'Gráfica'}: ${b.texto}]`, { italica: true, color: '0E7490' }), { alineado: 'center', antes: 60, despues: 180 });
       case 'tabla': return tablaXML(b);
+      // Marco para pegar una gráfica, foto o plano (anexos del memo)
+      case 'marco': return `<w:p><w:pPr><w:pBdr><w:top w:val="dashed" w:sz="6" w:space="10" w:color="94A3B8"/><w:left w:val="dashed" w:sz="6" w:space="10" w:color="94A3B8"/><w:bottom w:val="dashed" w:sz="6" w:space="10" w:color="94A3B8"/><w:right w:val="dashed" w:sz="6" w:space="10" w:color="94A3B8"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="F8FAFC"/><w:spacing w:before="200" w:after="240"/><w:ind w:left="400" w:right="400"/><w:jc w:val="center"/></w:pPr>${corridas(`[insertar ${b.doc ? 'documento' : b.foto ? 'foto' : 'gráfica'}: ${b.texto}]`, { italica: true, color: '64748B', sz: 18 })}</w:p>`;
+      case 'salto': return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       default: return '';
     }
   }).join('');
+}
+
+export function documentoXML(bloques) {
+  const cuerpo = cuerpoBloques(bloques);
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="${NS_W}"><w:body>${cuerpo}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
 }
@@ -66,20 +74,21 @@ const ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:style w:type="paragraph" w:styleId="Titulo2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="0E7490"/><w:sz w:val="21"/></w:rPr></w:style>
 </w:styles>`;
 
-// Bytes del .docx
-export function generarDocx(bloques) {
+// Bytes del .docx. opciones: { documento, estilos, pie } para otros formatos (memo de BT)
+export function generarDocx(bloques, { documento = null, estilos = ESTILOS, pie = null } = {}) {
   const C = XLSX.CFB;
   const zip = C.utils.cfb_new();
   const enc = new TextEncoder();
   const agregar = (ruta, contenido) => C.utils.cfb_add(zip, '/' + ruta, enc.encode(contenido));
   agregar('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`);
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${pie ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}</Types>`);
   agregar('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="${NS_REL}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
   agregar('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="${NS_REL}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
-  agregar('word/styles.xml', ESTILOS);
-  agregar('word/document.xml', documentoXML(bloques));
+<Relationships xmlns="${NS_REL}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${pie ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}</Relationships>`);
+  agregar('word/styles.xml', estilos);
+  if (pie) agregar('word/footer1.xml', pie);
+  agregar('word/document.xml', documento || documentoXML(bloques));
   return new Uint8Array(C.write(zip, { fileType: 'zip', type: 'array', compression: true }));
 }
 

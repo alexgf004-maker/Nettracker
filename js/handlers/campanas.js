@@ -8,7 +8,7 @@ import {
   guardarConfigCartas, marcarPaso, toggleExcluirCaso,
 } from '../actions/documentos.js';
 import { ajustarCodigosSistema, abrirMultiplicador, cambiarMultiplicador, crearValidacionTap, cerrarImportMultiplicadores, cerrarMultiplicador, exportarMultiplicadores, exportarListadoAMedir, exportarPorValidar, guardarImportMultiplicadores, guardarMultiplicador, importarMultiplicadores, procesarMultiplicadores, usarHistorico } from '../actions/multiplicadores.js';
-import { abrirEquipoFecha, asignarEquipo, asignarFecha, buscarEquipoFecha, cerrarEquipoFecha, cerrarProgramacion, copiarFecha, elegirEquipoFecha, enviarFechaADespachos, exportarFecha, guardarProgramacion, importarProgramacion, procesarProgramacion, setDatoFecha, setFechaTab } from '../actions/fechas.js';
+import { abrirEquipoFecha, asignarEquipo, asignarFecha, buscarEquipoFecha, cerrarEquipoFecha, cerrarProgramacion, copiarFecha, elegirEquipoFecha, enviarFechaADespachos, exportarFecha, exportarProgramacion, guardarProgramacion, importarProgramacion, procesarProgramacion, setDatoFecha, setFechaTab } from '../actions/fechas.js';
 import { abrirResultado, analizarArchivos, analizarTXT, cerrarAnalisis, cerrarGraficas, cerrarResultado, exportarAnalisis, exportarCuadroResumen, exportarSeries, guardarAnalisis, guardarResultado, recalcularTXT, verGraficas, corregirInstalacionBT, corregirDatoMedicion, descargarTXTCorregido, descargarCorregidosAnalisis, corregirArchivosTXT, abrirRecorte, cerrarRecorte, verMasRecorte, setRecorte, aplicarRecorte, bajarRecortado } from '../actions/resultados.js';
 import { moverCursorGrafica, salirCursorGrafica } from '../views/graficas.js';
 import { agregarComboReclamo, limpiarComboReclamo, limpiarGraficar, quitarComboReclamo, restablecerZoomReclamo, setZoomReclamo, toggleEscalaReclamo, toggleSerieComboReclamo } from '../actions/analisis-reclamo.js';
@@ -64,7 +64,7 @@ window.setMultField = (k, v) => {
 };
 
 // Fechas 1, 2 y 3
-Object.assign(window, { setFechaTab, copiarFecha, asignarFecha, asignarEquipo, abrirEquipoFecha, cerrarEquipoFecha, elegirEquipoFecha, buscarEquipoFecha, setDatoFecha, exportarFecha, enviarFechaADespachos, importarProgramacion, procesarProgramacion, guardarProgramacion, cerrarProgramacion });
+Object.assign(window, { setFechaTab, copiarFecha, asignarFecha, asignarEquipo, abrirEquipoFecha, cerrarEquipoFecha, elegirEquipoFecha, buscarEquipoFecha, setDatoFecha, exportarFecha, exportarProgramacion, enviarFechaADespachos, importarProgramacion, procesarProgramacion, guardarProgramacion, cerrarProgramacion });
 
 // Resultados
 Object.assign(window, { abrirRecorte, cerrarRecorte, verMasRecorte, setRecorte, aplicarRecorte, bajarRecortado, descargarTXTCorregido, descargarCorregidosAnalisis, corregirArchivosTXT, abrirResultado, cerrarResultado, guardarResultado, exportarCuadroResumen, analizarTXT, analizarArchivos, recalcularTXT, corregirInstalacionBT, corregirDatoMedicion, cerrarAnalisis, guardarAnalisis, exportarAnalisis });

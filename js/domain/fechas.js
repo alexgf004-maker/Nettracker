@@ -1,7 +1,7 @@
 // Fechas 1, 2 y 3: grupos de instalación de una campaña. Cada caso se asigna a una fecha con su equipo.
 // El Excel de cada fecha tiene las columnas que lee Despachos (carga masiva). Funciones puras.
 import { normalizar, normalizarNC } from './listados.js';
-import { redDeCaso, calcularMultiplicador } from './multiplicadores.js';
+import { redDeCaso, calcularMultiplicador, grupoDeEstado, NO_SE_MIDEN } from './multiplicadores.js';
 import { buscarCasoImportado } from './trabajo.js';
 
 export const FECHAS = ['1', '2', '3'];
@@ -52,6 +52,34 @@ export function revisarFecha(casos, fecha = {}, bt = false) {
   const repetidos = Object.entries(vistos).filter(([, n]) => n > 1).map(([e]) => e);
   if (repetidos.length) avisos.push(`Equipo repetido: ${repetidos.join(', ')}`);
   return avisos;
+}
+
+// Programación completa de la campaña (Excel para el equipo y el contratista): todos los casos que se miden, por Fecha,
+// con su equipo y las fechas de instalación y retiro de su Fecha. Los que se miden pero aún no tienen Fecha van al final
+// ("Sin fecha"). En MT se miden los listos de multiplicadores; en BT todos menos los que no se miden.
+// casos: ordenados; devuelve { filas, porFecha: [{ fecha, instalacion, retiro, casos, conEquipo }], sinFecha }
+export function programacionCampana(g = {}, casos = [], bt = false) {
+  const seMide = c => (bt ? !NO_SE_MIDEN.includes(c.mult?.estado) : grupoDeEstado(c.mult?.estado) === 'listos');
+  const fila = (c, n) => {
+    const f = (n && g.fechas?.[n]) || {}; const m = c.mult || {}; const k = calcularMultiplicador(m, redDeCaso(c));
+    return {
+      fecha: n || '', codigo: c.codigo || c.codigoEnte || '', tipo: c.tipo || String(c.codigo || c.codigoEnte || '').slice(0, 2), nc: c.nc || '',
+      nombre: c.nombre || '', direccion: c.direccion || c.direccionEnte || '', ct: c.ct || '', medidor: c.medidor || '',
+      configuracion: m.configuracion || '', ecamec: k.ecamec || '', ti: k.ti || '', testblock: m.testblock || '',
+      equipo: c.programa?.equipo || '', instalacion: f.instalacion || '', retiro: f.retiro || '',
+      coordenadas: c.lat != null && c.lat !== '' && c.lng != null && c.lng !== '' ? `${c.lat}, ${c.lng}` : '',
+    };
+  };
+  const filas = []; const porFecha = [];
+  for (const n of fechasDe(g)) {
+    const lista = casosDeFecha(casos, n); if (!lista.length) continue;
+    const f = g.fechas?.[n] || {};
+    porFecha.push({ fecha: n, instalacion: f.instalacion || '', retiro: f.retiro || '', casos: lista.length, conEquipo: lista.filter(c => c.programa?.equipo).length });
+    lista.forEach(c => filas.push(fila(c, n)));
+  }
+  const sin = casos.filter(c => !c.programa?.fecha && seMide(c));
+  sin.forEach(c => filas.push(fila(c, '')));
+  return { filas, porFecha, sinFecha: sin.length };
 }
 
 // ── PROGRAMACIÓN (Excel "Usuarios seleccionados" con la fecha de instalación de cada caso) ──
