@@ -54,9 +54,9 @@ export function revisarFecha(casos, fecha = {}, bt = false) {
   return avisos;
 }
 
-// Programación completa de la campaña (Excel para el equipo y el contratista): todos los casos que se miden, por Fecha,
-// con su equipo y las fechas de instalación y retiro de su Fecha. Los que se miden pero aún no tienen Fecha van al final
-// ("Sin fecha"). En MT se miden los listos de multiplicadores; en BT todos menos los que no se miden.
+// Programación completa de la campaña (Excel para el equipo y el contratista): todos los casos que se miden, ordenados
+// por código (CR…201, 202, 203…), con su Fecha, su equipo y las fechas de instalación y retiro de su Fecha. Los que se
+// miden pero aún no tienen Fecha dicen "Sin fecha". En MT se miden los listos de multiplicadores; en BT todos menos los que no se miden.
 // casos: ordenados; devuelve { filas, porFecha: [{ fecha, instalacion, retiro, casos, conEquipo }], sinFecha }
 export function programacionCampana(g = {}, casos = [], bt = false) {
   const seMide = c => (bt ? !NO_SE_MIDEN.includes(c.mult?.estado) : grupoDeEstado(c.mult?.estado) === 'listos');
@@ -70,15 +70,13 @@ export function programacionCampana(g = {}, casos = [], bt = false) {
       coordenadas: c.lat != null && c.lat !== '' && c.lng != null && c.lng !== '' ? `${c.lat}, ${c.lng}` : '',
     };
   };
-  const filas = []; const porFecha = [];
-  for (const n of fechasDe(g)) {
-    const lista = casosDeFecha(casos, n); if (!lista.length) continue;
-    const f = g.fechas?.[n] || {};
-    porFecha.push({ fecha: n, instalacion: f.instalacion || '', retiro: f.retiro || '', casos: lista.length, conEquipo: lista.filter(c => c.programa?.equipo).length });
-    lista.forEach(c => filas.push(fila(c, n)));
-  }
-  const sin = casos.filter(c => !c.programa?.fecha && seMide(c));
-  sin.forEach(c => filas.push(fila(c, '')));
+  // Filas en el orden de los casos (CR primero y por código: CR…201, 202, 203…), con su Fecha en una columna
+  const filas = casos.filter(c => c.programa?.fecha || seMide(c)).map(c => fila(c, c.programa?.fecha ? String(c.programa.fecha) : ''));
+  const porFecha = fechasDe(g).map(n => {
+    const lista = casosDeFecha(casos, n); const f = g.fechas?.[n] || {};
+    return { fecha: n, instalacion: f.instalacion || '', retiro: f.retiro || '', casos: lista.length, conEquipo: lista.filter(c => c.programa?.equipo).length };
+  }).filter(x => x.casos);
+  const sin = filas.filter(f => !f.fecha);
   return { filas, porFecha, sinFecha: sin.length };
 }
 
