@@ -15,6 +15,7 @@ export const USUARIOS = [
   { nombre: 'Bryan Francia', area: 'CPT MT' },
   { nombre: 'Francisco Chulo', area: 'CPT BT' },
   { nombre: 'Samuel Villalobos', area: 'CPT BT' },
+  { nombre: 'Javier Domínguez', area: 'CPT BT' },
 ];
 
 export const userArea = () => { const u = USUARIOS.find(x => x.nombre === state.sesionUsuario?.nombre); return u?.area || 'CPT MT'; };
