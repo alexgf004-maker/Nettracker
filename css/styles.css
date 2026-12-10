@@ -2049,3 +2049,21 @@ td.mono > .b-chico { margin-top: 4px; }
 .proceso-etapas .pe.proximamente, .proceso-etapas .pe.no_aplica { border-style: dashed; opacity: .7; }
 .proceso-etapas .pe-flecha { color: var(--text3); font-weight: 400; padding: 0 1px; }
 .tap-tabla tr.tap-recom td { box-shadow: inset 0 -2px 0 #10b981; font-weight: 700; }
+
+/* Estudio de varios puntos (BT, Fase 3) */
+.est-modal .section-title { margin-top: 14px; }
+.est-punto { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--white); border-left: 4px solid var(--primary); }
+.est-punto.est-transformador { border-left-color: #7c3aed; }
+.est-punto.est-muestra { border-left-color: #c2410c; }
+.est-punto-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.est-punto-head select { flex: none; width: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 12.5px; }
+.est-punto-head .est-nombre { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-weight: 700; }
+.est-fuente { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.est-fuente select { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 12.5px; max-width: 100%; }
+.est-tabla { width: 100%; margin: 6px 0; }
+.est-datos { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; margin: 4px 0; }
+.est-desb { margin: 4px 0; }
+.est-graf summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--primary); margin-top: 6px; }
+.est-tap-tabla th small { display: block; font-weight: 600; opacity: .8; }
+.est-tap-tabla td.est-recom { box-shadow: inset 0 -2px 0 #10b981; font-weight: 700; }
+.est-diag textarea { width: 100%; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 13px; }

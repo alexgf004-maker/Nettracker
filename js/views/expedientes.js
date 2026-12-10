@@ -71,7 +71,7 @@ function renderExpediente(e, hoy) {
   let html = '<div class="content">';
   html += `<div class="hero ${r.estado === 'ft' ? 'hero-rojo' : ''}"><div class="hero-top"><div><div class="hero-eyebrow">Reclamo · ${esc(e.area || '')}</div><h1 class="hero-titulo mono">${esc(r.actual?.codigo || e.codigo)}</h1>
       <div class="hero-sub">${esc(e.nombre || '')}${e.motivo ? ' · ' + esc(e.motivo) : ''}</div></div>
-      <div class="hero-acciones">${chipEstado(e, hoy)}</div></div>
+      <div class="hero-acciones">${chipEstado(e, hoy)}${e.area === 'CPT BT' ? `<button class="hero-btn btn-estudio" onclick='abrirEstudio("reclamo", "reclamo", ${JSON.stringify(e.id)}, ${esc(JSON.stringify({ codigo: r.actual?.codigo || e.codigo, trafoCaso: e.ct || e.corte || '' }))})'><i class="ic ic-grafica"></i> Estudio${Object.keys(e.estudio?.puntos || {}).length ? ` (${Object.keys(e.estudio.puntos).length})` : ''}</button>` : ''}</div></div>
     <div class="exp-pasos">${r.pasos.map(p => `<span class="${p.ok ? 'ok' : ''}"><i class="ic ic-${p.ok ? 'check' : 'reloj'}"></i>${p.label}</span>`).join('')}</div></div>`;
   html += htmlLineaProceso(procesoExpediente(e));
   const secciones = [

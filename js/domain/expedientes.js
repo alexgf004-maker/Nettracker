@@ -276,6 +276,7 @@ export function procesoExpediente(e) {
   const hecho = {
     expediente: true, instalacion: paso('instalado'), despacho: conDS, retiro: paso('retirado'), analisis: paso('analizado'),
     informe: paso('informe'), seguimiento: !!ft && (ft.cerrado || !!ft.remedicionInstalada), remedicion: !!ft?.cerrado,
+    estudio: !!e.estudio?.diagnostico, // estudio con diagnóstico escrito
   };
   return { ...p, etapas: lineaProceso(p.clave, hecho, { esFT: !!ft }) };
 }

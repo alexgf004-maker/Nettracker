@@ -165,6 +165,6 @@ export function kmlFT(puntos, titulo) {
 // fechas y los resultados; el seguimiento queda hecho al haber remedición y la remedición al normalizarse
 export function procesoCasoFT(x) {
   const p = procesoDe({ codigo: x.codigo, area: x.area });
-  const hecho = { listado: true, precampana: true, multiplicadores: true, fechas: true, resultados: true, seguimiento: x.cerrado || !!x.remedicionInstalada, remedicion: !!x.cerrado };
+  const hecho = { listado: true, precampana: true, multiplicadores: true, fechas: true, resultados: true, seguimiento: x.cerrado || !!x.remedicionInstalada, remedicion: !!x.cerrado, estudio: !!x.ft?.estudio?.diagnostico };
   return { ...p, etapas: lineaProceso(p.clave, hecho, { esFT: true }) };
 }

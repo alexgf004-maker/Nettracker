@@ -219,10 +219,10 @@ export const ETAPAS_PROCESO = {
   'MT-RE': [E('expediente', 'Expediente'), E('instalacion', 'Instalación'), E('retiro', 'Retiro'), E('analisis', 'Análisis'), E('informe', 'Informe Word'),
     E('seguimiento', 'Seguimiento', { ft: true })],
   'BT-CR': [E('listado', 'Listado'), E('fechas', 'Fechas'), E('resultados', 'Resultados'), E('seguimiento', 'Seguimiento', { ft: true }),
-    E('estudio', 'Estudio', { ft: true, proximamente: true }), E('memo', 'Memo', { ft: true, proximamente: true }), E('remedicion', 'Remedición', { ft: true }),
+    E('estudio', 'Estudio', { ft: true }), E('memo', 'Memo', { ft: true, proximamente: true }), E('remedicion', 'Remedición', { ft: true }),
     E('cierre', 'Memo de cierre', { ft: true, proximamente: true })],
   'BT-RE': [E('expediente', 'Expediente'), E('despacho', 'Despacho (usuario + DS)'), E('retiro', 'Retiro'), E('analisis', 'Análisis'),
-    E('estudio', 'Estudio', { proximamente: true }), E('memo', 'Memo', { proximamente: true }), E('seguimiento', 'Seguimiento', { ft: true }),
+    E('estudio', 'Estudio'), E('memo', 'Memo', { proximamente: true }), E('seguimiento', 'Seguimiento', { ft: true }),
     E('remedicion', 'Remedición', { ft: true }), E('cierre', 'Memo de cierre', { ft: true, proximamente: true })],
 };
 export const etapasProceso = clave => ETAPAS_PROCESO[clave] || [];
