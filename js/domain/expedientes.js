@@ -278,6 +278,7 @@ export function procesoExpediente(e) {
     informe: paso('informe'), seguimiento: !!ft && (ft.cerrado || !!ft.remedicionInstalada), remedicion: !!ft?.cerrado,
     estudio: !!e.estudio?.diagnostico, // estudio con diagnóstico escrito
     memo: !!e.estudio?.memo?.codigo, // memo CPT I descargado (con su código)
+    cierre: !!e.estudio?.cierre?.codigo, // memo de cierre descargado
   };
   return { ...p, etapas: lineaProceso(p.clave, hecho, { esFT: !!ft }) };
 }

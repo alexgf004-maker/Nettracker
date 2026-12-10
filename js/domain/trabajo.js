@@ -220,10 +220,10 @@ export const ETAPAS_PROCESO = {
     E('seguimiento', 'Seguimiento', { ft: true })],
   'BT-CR': [E('listado', 'Listado'), E('fechas', 'Fechas'), E('resultados', 'Resultados'), E('seguimiento', 'Seguimiento', { ft: true }),
     E('estudio', 'Estudio', { ft: true }), E('memo', 'Memo', { ft: true }), E('remedicion', 'Remedición', { ft: true }),
-    E('cierre', 'Memo de cierre', { ft: true, proximamente: true })],
+    E('cierre', 'Memo de cierre', { ft: true })],
   'BT-RE': [E('expediente', 'Expediente'), E('despacho', 'Despacho (usuario + DS)'), E('retiro', 'Retiro'), E('analisis', 'Análisis'),
     E('estudio', 'Estudio'), E('memo', 'Memo'), E('seguimiento', 'Seguimiento', { ft: true }),
-    E('remedicion', 'Remedición', { ft: true }), E('cierre', 'Memo de cierre', { ft: true, proximamente: true })],
+    E('remedicion', 'Remedición', { ft: true }), E('cierre', 'Memo de cierre', { ft: true })],
 };
 export const etapasProceso = clave => ETAPAS_PROCESO[clave] || [];
 export const NOMBRE_TIPO_PROCESO = { CR: 'Campaña', RE: 'Reclamo' };
