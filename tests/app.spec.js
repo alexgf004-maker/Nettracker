@@ -3502,7 +3502,7 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.proceso-linea .pe.hecho', { hasText: 'Despacho (usuario + DS)' })).toHaveCount(1);
     await expect(page.locator('.proceso-linea .pe.actual')).toContainText('Retiro');
     await expect(page.locator('.proceso-linea .pe.proximamente', { hasText: 'Memo de cierre' })).toHaveCount(0); // no aplica (no es FT)
-    await expect(page.locator('.proceso-linea .pe.proximamente', { hasText: 'Memo' })).toHaveCount(1);
+    await expect(page.locator('.proceso-linea .pe.pendiente', { hasText: /^Memo$/ })).toHaveCount(1); // el memo ya existe (Fase 5)
     await expect(med.getByRole('button', { name: 'Analizar TXT (parcial)' })).toHaveCount(0);
     // Una sola planilla con los dos: arriba el usuario (CT) y en el recuadro DS el equipo del DS (corte del reclamo)
     await page.evaluate(() => { window.__docs = []; const o = URL.createObjectURL; URL.createObjectURL = b => { b.text?.().then(t => window.__docs.push(t)); return o(b); }; });
@@ -3636,6 +3636,100 @@ test.describe('Análisis de reclamos', () => {
     // Al volver a abrir, los TXT se leen de la base
     await page.getByRole('button', { name: /Estudio \(2\)/ }).click();
     await expect(page.locator('.est-punto').nth(1)).toContainText('112.76 %');
+  });
+
+  test('memo CPT I: borrador desde el estudio, revisión de coherencia, correlativo del año y Word (Fase 5)', async ({ page }) => {
+    const XLSX = require('xlsx');
+    const datos = { ...fixture, reclamos: { ...fixture.reclamos,
+      'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', medidor: '555111', direccion: 'CALLE DE PRUEBA 1', area: 'CPT BT', recibido: '2026-09-20' } } };
+    datos.config = { ...(datos.config || {}), memoBT: { ultimos: { 2026: 76, 2027: 3 }, firmantes: { 0: { nombre: 'Firmante Uno' } } } };
+    app = await abrirApp(page, { datos, excel: true });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
+    await page.getByRole('button', { name: /Estudio/ }).click();
+    const modal = page.locator('.est-modal');
+    await modal.getByRole('button', { name: 'Usuario' }).click();
+    await modal.getByRole('button', { name: 'Transformador' }).click();
+    const usuario = modal.locator('.est-punto').nth(0); const trafo = modal.locator('.est-punto').nth(1);
+    await usuario.locator('input[type=file]').setInputFiles({ name: 'usuario.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 108 })) });
+    await trafo.locator('input[type=file]').setInputFiles({ name: 'trafo.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 130, i1: 110, i2: 84, sVA: 28190 })) });
+    await trafo.locator('input[id$="-kva"]').fill('25'); await trafo.locator('input[id$="-kva"]').press('Tab');
+    await expect(trafo).toContainText('112.76 %');
+    const memo = modal.locator('.est-memo');
+    // Reclamo con el usuario FT: asunto "estudio por variaciones"; apertura con el NC, el medidor y el trafo
+    await expect(page.locator('#memo-asunto')).toHaveValue('estudio');
+    await expect(page.locator('#memo-apertura')).toHaveValue(/^En atención a requerimiento por estudio de variaciones de voltaje, el usuario resultó fuera de tolerancia/);
+    await expect(page.locator('#memo-apertura')).toHaveValue(/número de contrato NC900200 y medidor 555111; ubicados en CALLE DE PRUEBA 1\. .*con código CT20002, alimentado por \[completar\], en la REGION \[completar\]\./);
+    await expect(page.locator('#memo-resumen')).toHaveValue(/unidad de 25 KVA con TAP \[completar\]\. En el transformador se registra una demanda promedio de .* KVA y una demanda máxima de 28\.19 KVA\. Este se encuentra operando a 112\.76% de su capacidad nominal\. El transformador presenta transgresiones por alto voltaje\./);
+    await expect(page.locator('#memo-resumen')).toHaveValue(/En el usuario se registró un FEBNOPER de 100\.00% por bajo voltaje/);
+    // Revisión: carga > 100 % sin recomendación de carga (rojo); al proponer repotenciar se sugiere y desaparece
+    await expect(memo.locator('.aviso-rojo', { hasText: 'La cargabilidad pasa del 100 %' })).toHaveCount(1); // el balanceo no es acción de carga
+    await page.locator('#est-tamanos').fill('10, 15, 25, 37.5, 50'); await page.locator('#est-tamanos').press('Tab');
+    await modal.locator('.est-carga input[type=checkbox]').check();
+    await expect(memo.locator('.memo-rec-tx').first()).toHaveValue(/Realizar balanceo de carga en la red alimentada por el CT20002, trasladar 13 A de la fase A a la fase B/);
+    await expect(memo.locator('.memo-rec-tx', { hasText: '' }).nth(1)).toHaveValue('Se recomienda repotenciar la unidad CT20002 a capacidad de 37.5 KVA');
+    await expect(memo.locator('.aviso-rojo', { hasText: 'cargabilidad' })).toHaveCount(0);
+    // Quitar una recomendación y escribir otra; datos del encabezado
+    await memo.locator('.memo-rec input[type=checkbox]').first().uncheck();
+    await page.locator('#memo-extras').fill('Poda en tramo de P1 a P2'); await page.locator('#memo-extras').press('Tab');
+    await page.locator('#memo-region').fill('4'); await page.locator('#memo-region').press('Tab');
+    await page.locator('#memo-alimentador').fill('AL123-13.2KV'); await page.locator('#memo-alimentador').press('Tab');
+    await expect(page.locator('#memo-apertura')).toHaveValue(/alimentado por AL123-13\.2KV, en la REGION 4\./);
+    // Correlativo: el siguiente del año de la fecha del memo
+    const anio = await page.evaluate(async () => (await import('/js/domain/trabajo.js')).hoyLocal().slice(0, 4));
+    const esperado = anio === '2026' ? 77 : anio === '2027' ? 4 : 1;
+    await expect(page.locator('#memo-numero')).toHaveValue(String(esperado));
+    const codigo = `CPT I-${String(esperado).padStart(3, '0')}-${anio}`;
+    const descarga = page.waitForEvent('download');
+    await memo.getByRole('button', { name: 'Descargar memo (Word)' }).click();
+    const archivo = await descarga;
+    expect(archivo.suggestedFilename()).toBe(`MEMO_${codigo.replace(' ', '_')}_RE192026777.docx`);
+    await expect(page.locator('#memo-codigo')).toHaveValue(codigo);
+    const db = await page.evaluate(() => window.__DB__);
+    expect(db.config.memoBT.ultimos[anio]).toBe(esperado);
+    expect(db.reclamos['RE-92026777'].estudio.memo).toMatchObject({ codigo, region: '4', extras: 'Poda en tramo de P1 a P2' });
+    // El Word: diseño clásico, asunto, código, recomendaciones elegidas, notificar al final y los firmantes
+    const zip = XLSX.CFB.read(require('fs').readFileSync(await archivo.path()), { type: 'buffer' });
+    const doc = XLSX.CFB.find(zip, '/word/document.xml').content.toString();
+    const texto = doc.replace(/<[^>]+>/g, '');
+    expect(texto).toContain('MEMORANDO');
+    expect(texto).toContain('ESTUDIO POR VARIACIONES DE VOLTAJE');
+    expect(texto).toContain(codigo);
+    expect(texto).not.toContain('trasladar 13 A');
+    expect(texto).toMatch(/repotenciar la unidad CT20002 a capacidad de 37\.5 KVA.*Poda en tramo de P1 a P2.*Notificar al finalizar los trabajos/);
+    expect(texto).toContain('Firmante Uno');
+    expect(texto).toContain('Ejecutado por:');
+    expect(texto).toContain('ANEXOS');
+    expect(XLSX.CFB.find(zip, '/word/styles.xml').content.toString()).toContain('w:ascii="Arial"');
+    // La línea del proceso marca el memo
+    await page.locator('.est-modal .modal-cerrar').first().click();
+    await expect(page.locator('.proceso-linea .pe.hecho', { hasText: /^Memo$/ })).toHaveCount(1);
+  });
+
+  test('memo CPT I: textos, fechas, correlativo y revisión (dominio, Fase 5)', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const m = await import('/js/domain/memo-bt.js');
+      return {
+        fecha: m.fechaMemo('2026-01-06'), limite: m.fechaLimiteSugerida('2026-01-06'), limiteTx: m.fechaLimiteTexto('2026-01-26'),
+        codigo: m.codigoCPTI(4, 2026), sig: [m.siguienteCorrelativo({ 2026: 76 }, 2026), m.siguienteCorrelativo({ 2026: 76 }, 2027)],
+        leer: m.leerCodigoCPTI('cpt i-012-2026'),
+        asuntos: [m.asuntoSugerido({ tipo: 'campana' }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'FT' } }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'DT', bajos: 3 } }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'DT', bajos: 0 } })],
+        marcada: [m.recomendacionMarcada({ clave: 'a' }, {}), m.recomendacionMarcada({ clave: 'a', marcada: false }, {}), m.recomendacionMarcada({ clave: 'a', marcada: false }, { quitar: { a: false } }), m.recomendacionMarcada({ clave: 'a' }, { quitar: { a: true } })],
+        plazo: m.revisarMemo({ caso: {}, est: {}, puntos: [], limite: '2026-03-01' }, { fechaLimite: '2026-03-05', resumen: [], recomendaciones: [] }).map(a => a.texto),
+      };
+    });
+    expect(r.fecha).toBe('06 de enero del 2026');
+    expect(r.limite).toBe('2026-01-26'); // + 20 días
+    expect(r.limiteTx).toBe('26/enero/2026');
+    expect(r.codigo).toBe('CPT I-004-2026');
+    expect(r.sig).toEqual([77, 1]);
+    expect(r.leer).toEqual({ n: 12, anio: 2026 });
+    expect(r.asuntos).toEqual(['ft', 'estudio', 'tendencia', 'estudio']);
+    expect(r.marcada).toEqual([true, false, true, false]);
+    expect(r.plazo).toContain('La fecha límite (05/marzo/2026) pasa de los 90 días del caso (01/marzo/2026).');
   });
 
   test('TAP recomendado: el menor cambio que deja DT a todos los puntos (no el de menor FebNoPer) (Fase 2)', async ({ page }) => {
@@ -4576,7 +4670,7 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.claves).toEqual(['BT-CR', 'MT-RE', 'MT-CR', 'BT-RE', 'BT-RE', 'MT-DA', 'MT-REQ']);
     expect(r.meses.slice(0, 3).map(m => m.mes)).toEqual([10, 11, 12]);
     expect(r.meses[3]).toEqual({ n: 1, resto: 'O2026203' });
-    expect(r.linea).toEqual(['expediente:hecho', 'despacho:hecho', 'retiro:actual', 'analisis:pendiente', 'estudio:pendiente', 'memo:proximamente', 'seguimiento:no_aplica', 'remedicion:no_aplica', 'cierre:no_aplica']);
+    expect(r.linea).toEqual(['expediente:hecho', 'despacho:hecho', 'retiro:actual', 'analisis:pendiente', 'estudio:pendiente', 'memo:pendiente', 'seguimiento:no_aplica', 'remedicion:no_aplica', 'cierre:no_aplica']);
     expect(r.lineaFT).toEqual(['hecho', 'hecho', 'hecho', 'hecho', 'hecho', 'actual']);
     expect([r.da, r.req]).toEqual([0, 0]); // DA, DF y requerimientos sin línea por ahora
     expect(r.btcr).toEqual(['listado', 'fechas', 'resultados', 'seguimiento', 'estudio', 'memo', 'remedicion', 'cierre']);

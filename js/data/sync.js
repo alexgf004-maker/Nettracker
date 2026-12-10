@@ -90,6 +90,11 @@ export function iniciarSync() {
     state.configCartas = snap.exists() ? snap.val() : null;
     render();
   });
+  // Memo CPT I de BT: firmantes y último correlativo de cada año
+  onValue(ref(db, 'config/memoBT'), snap => {
+    state.configMemoBT = snap.exists() ? snap.val() : null;
+    render();
+  });
 
   onValue(validacionesRef, snap => {
     state.validaciones = [];

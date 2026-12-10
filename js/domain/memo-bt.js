@@ -288,7 +288,7 @@ export function revisarMemo(ctx, textos) {
   const u = usuarioDe(puntos);
   if (t?.analisis?.condicion === 'sobretension' && u?.analisis?.condicion === 'subtension' && !(ctx.rt && est.tap?.actual)) rojo('El transformador está en sobretensión y el usuario en subtensión: falta la simulación de TAP del usuario con todas las acciones.');
   if (!u) amarillo('El estudio no tiene la medición del usuario: el memo debe mencionar su condición y su FEBNOPER.');
-  if (t?.analisis?.cargabilidad > 1 && !(textos.recomendaciones || []).some(r => /traslad|seccionar|repotenci/i.test(r))) rojo('La cargabilidad pasa del 100 %: falta una recomendación de carga (traslado o repotenciación), no solo TAP.');
+  if (t?.analisis?.cargabilidad > 1 && !(textos.recomendaciones || []).some(r => /trasladar la carga|seccionar|repotenci/i.test(r))) rojo('La cargabilidad pasa del 100 %: falta una recomendación de carga (traslado o repotenciación), no solo TAP.');
   if (u?.analisis && esFT(u.analisis) && !/FEBNOPER/i.test((textos.resumen || []).join(' '))) rojo('El usuario está fuera de tolerancia y el resumen no menciona su FEBNOPER.');
   if (memo.privada) amarillo('La red o el transformador son privados: revisa a quién se dirigen las acciones.');
   if (textos.fechaLimite && ctx.limite && textos.fechaLimite > ctx.limite) rojo(`La fecha límite (${fechaLimiteTexto(textos.fechaLimite)}) pasa de los 90 días del caso (${fechaLimiteTexto(ctx.limite)}).`);

@@ -22,8 +22,8 @@ import { abrirPuntoReclamo, cerrarPuntoReclamo, desvincularPuntoReclamo, registr
 import { abrirExpediente, abrirNuevoReclamo, cerrarExpediente, cerrarNuevoReclamo, completarCoordenadasReclamo, eliminarExpediente, guardarDatoExpediente, guardarNuevoReclamo, leerCorreoNuevoReclamo, registrarInstalacionReclamo, setCampoNuevoReclamo, setExpedienteVista } from '../actions/expedientes.js';
 import { abrirFT, agregarNotaFT, bajarKMLFT, setFTVista, cerrarFT, marcarAvisoFT, marcarPasoFT, quitarAvisoFT, quitarPasoFT, setCompensacionFT, setRemedicionFT, setRutaFT } from '../actions/ft.js';
 import { codigoConSistema } from '../domain/listados.js';
-import { abrirEstudio, agregarPuntoEstudio, cerrarEstudio, quitarPuntoEstudio, setEstudio, setPuntoEstudio, setTapEstudio, subirTXTPunto, usarMedicionPunto } from '../actions/estudio.js';
-Object.assign(window, { abrirEstudio, agregarPuntoEstudio, cerrarEstudio, quitarPuntoEstudio, setEstudio, setPuntoEstudio, setTapEstudio, subirTXTPunto, usarMedicionPunto });
+import { abrirEstudio, agregarPuntoEstudio, cerrarEstudio, descargarMemo, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto } from '../actions/estudio.js';
+Object.assign(window, { abrirEstudio, agregarPuntoEstudio, cerrarEstudio, descargarMemo, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto });
 import { state } from '../state.js';
 import { htmlCalculo } from '../views/multiplicadores.js';
 import { render } from '../views/render.js';

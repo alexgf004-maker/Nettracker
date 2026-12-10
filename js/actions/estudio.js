@@ -5,7 +5,13 @@ import { db, get, push, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { leerTension, tipoDeTXT } from '../domain/reclamo.js';
-import { PLACAS_TAP } from '../domain/tap.js';
+import { PLACAS_TAP, placaDe } from '../domain/tap.js';
+import { analizarPunto, tapEstudio } from '../domain/estudio-bt.js';
+import { codigoCPTI, FIRMANTES_VACIOS, modeloMemo, siguienteCorrelativo } from '../domain/memo-bt.js';
+import { todosFT } from '../domain/expedientes.js';
+import { hoyLocal } from '../domain/trabajo.js';
+import { descargarDocx } from '../docx.js';
+import { generarDocxMemo } from '../docx-memo.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 
@@ -107,4 +113,68 @@ export function setTapEstudio(campo, valor, i = null) {
   else if (campo === 'placa') { tap.placas = [...(tap.placas || [])]; tap.placas[i] = String(valor || '').trim(); }
   else tap[campo] = valor;
   update(ref(db, rutaEstudio(e)), { tap });
+}
+
+// ── MEMO CPT I (Fase 5) ──
+
+// Puntos del estudio con su análisis (en el orden en que se agregaron)
+export function puntosEstudio(est = datosEstudio(), lecturas = state.estudio?.lecturas || {}) {
+  return Object.entries(est.puntos || {}).sort(([, a], [, b]) => (a.orden || 0) - (b.orden || 0))
+    .map(([pid, p]) => ({ ...p, pid, analisis: lecturas[pid] ? analizarPunto(lecturas[pid], p) : null }));
+}
+
+// Datos del caso que lleva el memo (del caso de la campaña o del expediente del reclamo) y su fecha límite de 90 días
+export function contextoMemo(e = state.estudio) {
+  const est = datosEstudio(e); const puntos = puntosEstudio(est, e.lecturas);
+  const c = e.tipo === 'reclamo' ? state.reclamos?.[e.id] || {} : state.campanas?.[e.clave]?.casos?.[e.id] || {};
+  const hoy = hoyLocal();
+  const ft = todosFT(e.tipo === 'reclamo' ? {} : { [e.clave]: state.campanas?.[e.clave] }, e.tipo === 'reclamo' ? state.reclamos : {}, state.records, hoy).find(f => f.id === e.id);
+  const tap = est.tap || {};
+  const analizados = puntos.filter(p => p.analisis);
+  const rt = analizados.length && placaDe(tap, tap.actual) ? tapEstudio(analizados, tap) : null;
+  return {
+    tipo: e.tipo, est, puntos, rt, limite: ft?.limite || null,
+    caso: { codigo: e.codigo || c.codigo || c.codigoEnte || '', nc: c.nc || '', nombre: c.nombre || '', direccion: c.direccion || c.direccionEnte || '', medidor: c.medidor || '', alimentador: c.alimentador || '', ft: !!ft },
+  };
+}
+export const firmantesMemo = () => FIRMANTES_VACIOS.map((f, i) => ({ ...f, ...(state.configMemoBT?.firmantes?.[i] || {}) }));
+// Código que se asignará al descargar: el escrito a mano o el siguiente del año de la fecha del memo
+export function codigoPropuesto(memo = {}) {
+  const anio = Number(String(memo.fecha || hoyLocal()).slice(0, 4));
+  const n = Number(memo.numero) || siguienteCorrelativo(state.configMemoBT?.ultimos, anio);
+  return { n, anio, codigo: codigoCPTI(n, anio) };
+}
+
+const rutaMemo = () => `${rutaEstudio(state.estudio)}/memo`;
+// Campos del memo: asunto, fecha, fechaLimite, numero, codigo, region, alimentador, privada, extras, textos/apertura…
+export function setMemo(campo, valor) {
+  if (!state.estudio) return;
+  const v = typeof valor === 'boolean' ? valor : String(valor ?? '');
+  update(ref(db, rutaMemo()), { [campo]: typeof v === 'string' && !v.trim() ? null : v });
+}
+// Recomendación sugerida: marcarla o quitarla, o editar su texto
+export function marcarRecMemo(clave, marcada) { setMemo(`quitar/${clave}`, !marcada); }
+export function textoRecMemo(clave, texto) { setMemo(`rec/${clave}`, texto); }
+// Firmantes (para todos los memos): config/memoBT/firmantes/{i}
+export function setFirmanteMemo(i, campo, valor) {
+  update(ref(db, `config/memoBT/firmantes/${i}`), { [campo]: String(valor || '').trim() || null });
+}
+
+// Descarga el Word. La primera vez asigna el código CPT I (correlativo del año) y lo guarda en el memo
+export async function descargarMemo() {
+  const e = state.estudio; if (!e) return;
+  const ctx = contextoMemo(e); const memo = ctx.est.memo || {};
+  const fecha = memo.fecha || hoyLocal();
+  let codigo = memo.codigo;
+  if (!codigo) {
+    const p = codigoPropuesto({ ...memo, fecha });
+    codigo = p.codigo;
+    const ultimo = Number(state.configMemoBT?.ultimos?.[p.anio]) || 0;
+    if (p.n > ultimo) await set(ref(db, `config/memoBT/ultimos/${p.anio}`), p.n);
+    await update(ref(db, rutaMemo()), { codigo, fecha, numero: null });
+  }
+  const m = modeloMemo({ ...ctx, est: { ...ctx.est, memo: { ...memo, fecha, codigo } } }, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
+  await update(ref(db, rutaMemo()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
+  descargarDocx(generarDocxMemo(m), `MEMO_${codigo.replace(/\s+/g, '_')}_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
+  showToast(`Memo ${codigo} descargado`);
 }
