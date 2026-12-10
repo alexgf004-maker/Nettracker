@@ -2487,6 +2487,62 @@ test.describe('Precampaña', () => {
     expect(Object.values(est.puntos)[0]).toMatchObject({ rol: 'transformador', nombre: 'CT9' });
   });
 
+  test('remedición de un caso FT de campaña: se analiza el TXT con los criterios de Resultados y solo se sugiere "se normalizó"', async ({ page }) => {
+    // TXT de BT de 7 días a 15 min (672 registros, 74 columnas), dos fases; u(i): tensión del registro i
+    const txtRem = u => {
+      const enc = ['Fecha y Hora'];
+      for (const p of [1, 2, 3]) enc.push(`U${p}Max [V]`, `U${p} [V]`, `U${p}Min [V]`);
+      for (const p of [1, 2, 3]) enc.push(`I${p}Max [A]`, `I${p} [A]`, `I${p}Min [A]`);
+      while (enc.length < 71) enc.push(`Otra${enc.length} [x]`);
+      enc.push('PST1 [p.u]', 'PST2 [p.u]', 'PST3 [p.u]');
+      const z = n => String(n).padStart(2, '0');
+      const filas = [enc.join(',')];
+      for (let i = 0; i < 672; i++) {
+        const d = new Date(Date.UTC(2026, 10, 2) + i * 900000); const v = u(i);
+        const f = [`${z(d.getUTCDate())}/${z(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}:00`, v + 1, v, v - 1, v + 1, v, v - 1, 0, 0, 0];
+        while (f.length < 71) f.push(0);
+        f.push(0.5, 0.5, 0); filas.push(f.join(','));
+      }
+      return filas.join('\r\n');
+    };
+    const datos = conCampanaBT();
+    datos.analizadores = { ...datos.analizadores, r30: { serie: 'SN-300', caso: 'CR1O2026001', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
+    Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { tipoInstalacion: 'BIFASICO', urbanidad: 'U', resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 } });
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
+    await cerrarAlerta(page);
+    await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
+    const modal = page.locator('.modal');
+    await expect(modal.locator('.rem-analisis')).toContainText('Sube el TXT de la remedición');
+    // Remedición con 120 V y 20 registros a 110 V (2.98 % < 5 %): válida y DT → sugiere "Sí, se normalizó"
+    await modal.locator('.rem-analisis input[type=file]').setInputFiles({ name: 'CR2O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txtRem(i => (i < 20 ? 110 : 120))) });
+    await expect(modal.locator('.rem-datos')).toContainText('FebNoPer 2.98 %');
+    await expect(modal.locator('.rem-datos')).toContainText('Registros 672');
+    await expect(modal.locator('.rem-datos .tg')).toHaveText('DT');
+    await expect(modal.locator('.rem-analisis')).toContainText('Sugerencia: Sí, se normalizó');
+    await expect(modal.locator('.rem-analisis .graf-svg')).toHaveCount(1);
+    await expect(modal.getByRole('button', { name: 'Sí, se normalizó' })).toHaveClass(/sugerido/);
+    // No se marca solo: el caso sigue abierto hasta confirmarlo
+    let ft = await page.evaluate(() => window.__DB__.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft);
+    expect(ft.remedicion).toMatchObject({ codigo: 'CR2O2026001', fecha: '2026-11-02', analisis: { medicion: 'valida', febNoPer: 2.98, tolerancia: 'dentro', registros: 672 } });
+    expect(ft.remedicion.normalizado).toBeUndefined();
+    expect(await page.evaluate(() => Object.keys(window.__DB__.archivosRemedicion['2026-10_CPT-BT']))).toEqual(['CR1O2026001']);
+    await modal.getByRole('button', { name: 'Sí, se normalizó' }).click();
+    await expect(modal).toContainText('Caso cerrado por remedición normalizada');
+    // Con una remedición FT la sugerencia es "No"
+    await modal.locator('.rem-analisis input[type=file]').setInputFiles({ name: 'CR2O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txtRem(i => (i < 100 ? 110 : 120))) });
+    await expect(modal.locator('.rem-datos .tg')).toHaveText('FT');
+    await expect(modal.locator('.rem-analisis')).toContainText('Sugerencia: No se normalizó');
+    await expect(modal.getByRole('button', { name: 'No', exact: true })).toHaveClass(/sugerido/);
+    // Al volver a abrir, la gráfica se lee del TXT guardado
+    await app.ejecutar(() => cerrarFT());
+    await app.ejecutar(() => abrirFT('2026-10_CPT-BT', 'CR1O2026001'));
+    await page.locator('.modal').getByRole('button', { name: 'Ver gráfica de tensión' }).click();
+    await expect(page.locator('.modal .rem-analisis .graf-svg')).toHaveCount(1);
+    // Dominio: sugerencia
+    const s = await page.evaluate(async () => { const f = await import('/js/domain/ft.js'); return [f.sugerenciaNormalizado({ medicion: 'valida', tolerancia: 'dentro' }), f.sugerenciaNormalizado({ medicion: 'valida', tolerancia: 'fuera' }), f.sugerenciaNormalizado({ medicion: 'fallida' }), f.sugerenciaNormalizado(null)]; });
+    expect(s).toEqual([true, false, null, null]);
+  });
+
   test('seguimiento FT: pasados los 90 días queda vencido', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores, r20: { serie: 'SN-300', caso: 'CR1O2026201', fechaInstalacion: '2026-06-01', fechaRetiro: '2026-06-09', areaInstalacion: 'CPT MT', retirado: true, fechaRetiroReal: '2026-06-09', fechaRegistro: '2026-06-01' } };
