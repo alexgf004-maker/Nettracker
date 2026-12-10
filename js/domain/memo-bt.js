@@ -1,0 +1,312 @@
+// Memo CPT I de BT (Fase 5): borrador del memorando de la Unidad de Calidad INNOVA a la Unidad de Calidad DELSUR, armado
+// con el caso y su estudio (Fase 3). La redacción es la de los memos actuales del equipo. Lo que la app no sabe queda
+// como [completar] (texto) o [insertar] (gráficas, fotos y planos que se pegan en Word). Funciones puras.
+// Confirmado por el equipo:
+// - Código CPT I-NNN-AAAA: correlativo por año (NNN) que da la app; vuelve a 001 cada año.
+// - Fecha límite de los trabajos: se sugiere la fecha del memo + 20 días (editable); aviso si pasa de los 90 días.
+// - Firmantes: casi nunca cambian; se configuran una vez (config/memoBT) y se pueden editar.
+// - La tabla "Ejecutado por / voltajes antes y después / posición del TAP" va siempre (en blanco: se llena en campo).
+import { desbalance, repotenciacion, trasladoCarga } from './estudio-bt.js';
+import { MESES } from './trabajo.js';
+
+export const ASUNTOS_MEMO = {
+  ft: 'USUARIO FUERA DE TOLERANCIA',
+  estudio: 'ESTUDIO POR VARIACIONES DE VOLTAJE',
+  tendencia: 'USUARIO CON TENDENCIA A BAJO VOLTAJE',
+};
+export const DIAS_FECHA_LIMITE = 20;
+export const FIRMANTES_VACIOS = [
+  { nombre: '', unidad: 'Unidad de Calidad INNOVA' }, { nombre: '', unidad: 'Unidad de Calidad DELSUR' },
+  { nombre: '', unidad: 'Unidad de Calidad INNOVA' }, { nombre: '', unidad: 'Unidad de Calidad DELSUR' },
+];
+export const ADJUNTOS_MEMO = ['Perfil de voltaje del cliente.', 'Parámetros de centro de transformador', 'Plano de ubicación IGEA.', 'Plano de ubicación de los suministros.', 'Anexos'];
+export const NOTIFICAR = 'Notificar al finalizar los trabajos';
+const C = '[completar]';
+
+const LETRA_FASE = { 1: 'A', 2: 'B', 3: 'C' };
+const n2 = v => (v === null || v === undefined || !Number.isFinite(Number(v)) ? C : Number(v).toFixed(2));
+const pctTxt = (f, dec = 2) => (f === null || f === undefined ? C : `${(f * 100).toFixed(dec)}%`);
+const corto = v => String(Number(Number(v).toFixed(2))); // 2.50 → "2.5"
+const num = x => { const n = Number(String(x ?? '').replace(',', '.')); return x !== '' && x !== null && x !== undefined && Number.isFinite(n) ? n : null; };
+const nc = v => { const s = String(v ?? '').trim(); return !s ? C : /^NC/i.test(s) ? s.toUpperCase() : `NC${s}`; };
+const o = v => String(v ?? '').trim() || C;
+
+// "06 de enero del 2026"
+export function fechaMemo(fecha) {
+  const [y, m, d] = String(fecha || '').split('-').map(Number);
+  return y && m && d ? `${String(d).padStart(2, '0')} de ${MESES[m - 1].toLowerCase()} del ${y}` : C;
+}
+// "26/enero/2026" (como en la frase de la fecha límite)
+export function fechaLimiteTexto(fecha) {
+  const [y, m, d] = String(fecha || '').split('-').map(Number);
+  return y && m && d ? `${String(d).padStart(2, '0')}/${MESES[m - 1].toLowerCase()}/${y}` : C;
+}
+const sumar = (fecha, dias) => { const t = new Date(`${fecha}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + dias); return t.toISOString().slice(0, 10); };
+export const fechaLimiteSugerida = fecha => (fecha ? sumar(fecha, DIAS_FECHA_LIMITE) : '');
+
+// Correlativo: "CPT I-004-2026"; el siguiente es el último usado en el año + 1
+export const codigoCPTI = (n, anio) => `CPT I-${String(n).padStart(3, '0')}-${anio}`;
+export const siguienteCorrelativo = (ultimos = {}, anio) => (Number(ultimos?.[anio]) || 0) + 1;
+export function leerCodigoCPTI(texto) {
+  const m = String(texto || '').toUpperCase().match(/CPT\s*I\s*-\s*(\d{1,4})\s*-\s*(\d{4})/);
+  return m ? { n: Number(m[1]), anio: Number(m[2]) } : null;
+}
+
+// Puntos principales del estudio
+const usuarioDe = puntos => puntos.find(p => p.rol === 'usuario' && p.analisis) || null;
+const trafosDe = puntos => puntos.filter(p => p.rol === 'transformador');
+// El transformador del caso: el que se llama como el verificado (o el del caso); si no, el primero
+export function trafoPrincipal(puntos, est = {}) {
+  const ts = trafosDe(puntos); const nombre = String(est.trafoVerificado || est.trafoCaso || '').trim().toUpperCase();
+  return ts.find(p => String(p.nombre || '').trim().toUpperCase() === nombre) || ts[0] || null;
+}
+const nombreTrafo = (t, est) => String(est.trafoVerificado || t?.nombre || est.trafoCaso || '').trim() || C;
+const tapTexto = p => (p?.tapon ? 'TAP de tapón (no es posible identificar la posición)' : p?.tapActual ? `TAP ${p.tapActual}` : `TAP ${C}`);
+const kvaTxt = p => (num(p?.kva) !== null ? corto(num(p.kva)) : C);
+const condicionTxt = a => (a?.condicion === 'sobretension' ? 'alto voltaje' : a?.condicion === 'subtension' ? 'bajo voltaje' : '');
+const esFT = a => a?.dtft === 'FT';
+// FebNoPer por fase: "un FEBNOPER de 54.52% en la fase A y un FEBNOPER de 80.36% en la fase B"
+function febPorFase(a) {
+  const partes = a.fases.map(f => `un FEBNOPER de ${pctTxt(a.resumen.porFase?.[f]?.febNoPer)} en la fase ${LETRA_FASE[f]}`);
+  return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}` : partes[0];
+}
+
+// Asunto sugerido: CR → fuera de tolerancia; RE FT → estudio por variaciones; RE DT con registros bajos → tendencia
+export function asuntoSugerido({ tipo, usuario }) {
+  if (tipo !== 'reclamo') return 'ft';
+  if (esFT(usuario)) return 'estudio';
+  return usuario?.bajos > 0 || usuario?.condicion === 'subtension' ? 'tendencia' : 'estudio';
+}
+
+// ctx: { tipo: 'campana'|'reclamo', caso: { codigo, nc, nombre, direccion, medidor, alimentador }, est, puntos, rt }
+// usuarioFT: del análisis del punto del usuario (si no hay, del resultado del caso)
+const usuarioFT = ctx => { const u = usuarioDe(ctx.puntos); return u ? esFT(u.analisis) : !!ctx.caso?.ft; };
+
+export function textoApertura(ctx) {
+  const { caso = {}, est = {} } = ctx; const memo = est.memo || {};
+  const ft = usuarioFT(ctx); const t = trafoPrincipal(ctx.puntos, est);
+  const origen = ctx.tipo === 'reclamo' ? 'requerimiento por estudio de variaciones de voltaje' : 'campaña por regulación de tensión';
+  const region = String(memo.region || '').trim();
+  return `En atención a ${origen}, el usuario resultó ${ft ? 'fuera' : 'dentro'} de tolerancia respecto a los límites permisibles que se establecen por normativa SIGET. `
+    + `El usuario${ft ? ' fuera de tolerancia' : ''} corresponde a ${o(caso.nombre).toUpperCase()} con número de contrato ${nc(caso.nc)} y medidor ${o(caso.medidor)}; ubicados en ${o(caso.direccion).toUpperCase()}. `
+    + `Posteriormente, en levantamiento de campo se pudo corroborar que se encuentra conectado al centro de transformación, con código ${nombreTrafo(t, est)}, `
+    + `alimentado por ${o(memo.alimentador || caso.alimentador)}, en la ${region ? (/^\d+$/.test(region) ? `REGION ${region}` : region.toUpperCase()) : `REGION ${C}`}.`;
+}
+
+// Resumen: párrafos (el primero va después de "Resumen:")
+export function textoResumen(ctx) {
+  const { est = {}, puntos = [] } = ctx; const memo = est.memo || {};
+  const t = trafoPrincipal(puntos, est); const ta = t?.analisis; const u = usuarioDe(puntos); const ua = u?.analisis;
+  const P = [];
+  let p1 = `En inspección se identificó que el usuario está siendo alimentado por el transformador${memo.privada ? ' privado' : ''} ${nombreTrafo(t, est)}, unidad de ${kvaTxt(t)} KVA con ${tapTexto(t)}.`;
+  if (ta?.demanda) p1 += ` En el transformador se registra una demanda promedio de ${n2(ta.demanda.prom)} KVA y una demanda máxima de ${n2(ta.demanda.max)} KVA. Este se encuentra operando a ${pctTxt(ta.cargabilidad)} de su capacidad nominal.`;
+  if (esFT(ta) && condicionTxt(ta)) p1 += ` El transformador presenta transgresiones por ${condicionTxt(ta)}.`;
+  P.push(p1);
+  if (memo.privada && !puntos.some(x => /privad/i.test(x.notas || ''))) P.push('La red que alimenta al usuario es de propiedad privada.');
+  // Muestras en otros transformadores y puntos de la red
+  for (const p of puntos) {
+    if (p === t || p === u || !p.analisis) continue;
+    const a = p.analisis;
+    if (p.rol === 'transformador') {
+      let s = `Se instaló muestra en ${o(p.nombre)}, unidad de ${kvaTxt(p)} KVA en ${tapTexto(p)}.`;
+      if (a.demanda) s += ` Se registró una demanda promedio de ${n2(a.demanda.prom)} KVA y una demanda máxima de ${n2(a.demanda.max)} KVA. Se encuentra operando a ${pctTxt(a.cargabilidad)} de su capacidad instalada.`;
+      if (esFT(a) && condicionTxt(a)) s += ` Presenta transgresión por ${condicionTxt(a)}.`;
+      P.push(s);
+    } else {
+      P.push(`Se instaló muestra en ${o(p.nombre)}.${a.demanda ? ` En este punto se registró una demanda promedio de ${n2(a.demanda.prom)} KVA y una demanda máxima de ${n2(a.demanda.max)} KVA.` : ''}`);
+    }
+  }
+  // Escenario de traslado de carga
+  const tr = escenarioTraslado(est, puntos);
+  if (tr) P.push(`Al trasladar la carga de ${o(tr.punto.nombre)} al ${o(tr.hacia.nombre)}, considerando los parámetros medidos en las muestras, este quedaría operando aproximadamente a ${pctTxt(tr.r.hacia.cargabilidad)} de su capacidad nominal. Por otro lado, el ${o(tr.desde.nombre)} quedaría operando a ${pctTxt(tr.r.desde.cargabilidad)} de su capacidad nominal.`);
+  // Condición del usuario (siempre, con su FEBNOPER)
+  if (ua?.resumen) {
+    P.push(esFT(ua)
+      ? `En el usuario se registró un FEBNOPER de ${pctTxt(ua.resumen.febNoPer)}${condicionTxt(ua) ? ` por ${condicionTxt(ua)}` : ''}: ${febPorFase(ua)}.`
+      : `El usuario se encuentra dentro de tolerancia, con un FEBNOPER de ${pctTxt(ua.resumen.febNoPer)}.${ua.bajos > 0 ? ' Sin embargo, mantiene una tendencia con bajo voltaje.' : ''}`);
+  }
+  // Notas de inspección de los puntos (daños, red privada, trabajos en la zona…)
+  puntos.filter(p => String(p.notas || '').trim()).forEach(p => P.push(String(p.notas).trim().replace(/([^.])$/, '$1.')));
+  const dist = num(u?.distancia); const fase = String(u?.faseConexion || '').trim();
+  P.push(`El usuario se encuentra conectado a una distancia aproximada de ${dist !== null ? corto(dist) : C} m de la fuente de alimentación${fase ? `, conectado en la fase ${fase.toUpperCase()}` : ''}.`);
+  return P;
+}
+
+export function escenarioTraslado(est = {}, puntos = []) {
+  const e = est.escenario || {};
+  const punto = puntos.find(p => p.pid === e.punto); const desde = puntos.find(p => p.pid === e.desde); const hacia = puntos.find(p => p.pid === e.hacia);
+  if (!punto?.analisis?.demanda || !desde?.analisis || !hacia?.analisis) return null;
+  const r = trasladoCarga({ desde: { demanda: desde.analisis.demanda?.max, kva: desde.analisis.kva }, hacia: { demanda: hacia.analisis.demanda?.max, kva: hacia.analisis.kva }, carga: punto.analisis.demanda.max });
+  return { punto, desde, hacia, r };
+}
+
+// Cambio de TAP que propone el estudio: el recomendado o, si el TAP solo no resuelve, el de menor FebNoPer
+export function cambioTap(ctx) {
+  const rt = ctx.rt; const actual = ctx.est?.tap?.actual;
+  const pos = rt?.recomendado || rt?.referencia;
+  if (!pos || String(pos.pos) === String(actual)) return null;
+  return { pos: pos.pos, pasos: Math.abs(Number(pos.pos) - Number(actual)), cambio: pos.cambio, sube: pos.cambio > 0, resuelve: !!rt.recomendado, puntos: pos.puntos };
+}
+const pasoTxt = c => `${corto(Math.abs(c.cambio))}%`;
+
+// Recomendaciones sugeridas: [{ clave, texto }] (el equipo las quita o las edita; "Notificar…" va siempre al final)
+export function recomendacionesSugeridas(ctx) {
+  const { est = {}, puntos = [], caso = {} } = ctx;
+  const t = trafoPrincipal(puntos, est); const nt = nombreTrafo(t, est); const u = usuarioDe(puntos);
+  const tol = Math.round((t?.analisis?.tol || u?.analisis?.tol || 0.07) * 100);
+  const R = [];
+  if (t?.tapon) R.push({ clave: 'validar_tap', texto: `Validar posición de TAP en el ${nt}` });
+  const c = cambioTap(ctx);
+  if (c) R.push({ clave: 'regular_tap', texto: `Regular TAP en el ${nt}, ${c.sube ? 'aumentar' : 'disminuir'} ${c.pasos} TAP [${pasoTxt(c)}], dejar en TAP ${c.pos}. Considerando una banda de regulación de ±${tol}% la tensión nominal` });
+  for (const p of trafosDe(puntos)) {
+    const d = p.analisis && desbalance(p.analisis.I);
+    if (d && d.trasladar >= 0.5) R.push({ clave: `balanceo_${p.pid}`, texto: `Realizar balanceo de carga en la red alimentada por el ${p === t ? nt : o(p.nombre)}, trasladar ${Math.round(d.trasladar)} A de la fase ${LETRA_FASE[d.faseAlta]} a la fase ${LETRA_FASE[d.faseBaja]}` });
+  }
+  const tr = escenarioTraslado(est, puntos);
+  if (tr) R.push({ clave: 'traslado', texto: `Trasladar la carga de ${o(tr.punto.nombre)} al ${o(tr.hacia.nombre)}` });
+  if (est.repotenciar && t) {
+    const rep = repotenciacion(t.analisis, { objetivo: (num(est.objetivo) || 80) / 100, tamanos: String(est.tamanos || '').split(/[,;\s]+/) });
+    R.push({ clave: 'repotenciar', texto: `Se recomienda repotenciar la unidad ${nt} a capacidad de ${rep?.sugerido ? corto(rep.sugerido) : C} KVA` });
+  }
+  const du = u?.analisis && desbalance(u.analisis.I);
+  if (du && du.trasladar >= 0.5) R.push({ clave: 'usuario_balanceo', marcada: false, texto: `Se recomienda al usuario ${nc(caso.nc)} realizar un balanceo de carga en su red interna con personal acreditado por SIGET` });
+  return R;
+}
+
+// Una sugerida va en el memo si está marcada (las que no van marcadas de entrada llevan marcada: false)
+export const recomendacionMarcada = (r, memo = {}) => (memo.quitar?.[r.clave] === undefined ? r.marcada !== false : !memo.quitar[r.clave]);
+
+// Recomendaciones finales: las sugeridas que siguen marcadas (con su texto editado), las que se escribieron aparte
+// (una por línea) y "Notificar al finalizar los trabajos"
+export function recomendacionesMemo(ctx) {
+  const memo = ctx.est?.memo || {};
+  const sug = recomendacionesSugeridas(ctx).filter(r => recomendacionMarcada(r, memo)).map(r => String(memo.rec?.[r.clave] ?? r.texto).trim()).filter(Boolean);
+  const extra = String(memo.extras || '').split('\n').map(s => s.trim()).filter(Boolean);
+  return [...sug, ...extra, NOTIFICAR];
+}
+
+// Anexos: bloques como los del informe (h, p, grafica, tabla) con la redacción de los memos actuales
+export function anexosMemo(ctx) {
+  const { est = {}, puntos = [], caso = {} } = ctx;
+  const t = trafoPrincipal(puntos, est); const nt = nombreTrafo(t, est); const u = usuarioDe(puntos);
+  const B = [];
+  const h = texto => B.push({ t: 'h', nivel: 2, texto });
+  const p = texto => B.push({ t: 'p', texto });
+  const g = texto => B.push({ t: 'grafica', texto });
+  B.push({ t: 'h', nivel: 1, texto: 'ANEXOS' });
+  h('Resumen de punto medido');
+  B.push({ t: 'grafica', doc: true, texto: 'Resumen de punto medido descargado del sistema de DELSUR' });
+  for (const pt of puntos) {
+    const a = pt.analisis; if (!a?.resumen) continue;
+    const esU = pt === u; const esT = pt.rol === 'transformador';
+    const nombre = esU ? `el usuario ${nc(caso.nc)}` : esT ? `el ${pt === t ? nt : o(pt.nombre)}` : o(pt.nombre);
+    const unidad = esT ? `, unidad de ${kvaTxt(pt)} KVA en ${tapTexto(pt)}` : '';
+    h(`Parámetros eléctricos en ${nombre}`);
+    let s = `Se presenta el perfil de tensión promedio en ${nombre}${unidad}.`;
+    if (esFT(a)) s += ` ${esT ? 'El transformador presenta' : 'Presenta'} transgresión${condicionTxt(a) ? ` por ${condicionTxt(a)}` : ''}: ${febPorFase(a)}.`;
+    else if (!a.resumen.febNoPer) s += ' En el periodo de medición todos sus registros están dentro de los límites permisibles.';
+    else s += ` En el periodo de medición se registró un FEBNOPER de ${pctTxt(a.resumen.febNoPer)}, dentro de tolerancia.`;
+    if (!esFT(a) && a.bajos > 0 && esU) s += ' Sin embargo, mantiene una tendencia con bajo voltaje.';
+    p(s); g(`Perfil de tensión promedio en ${nombre}`);
+    const fases = a.fases.filter(f => a.I[f]);
+    if (fases.length) {
+      const [f0, ...resto] = fases;
+      let si = `Se presenta el perfil de corriente promedio en ${nombre}. Se registró una corriente promedio de ${n2(a.I[f0].prom)} A y una corriente máxima de ${n2(a.I[f0].max)} A en la fase ${LETRA_FASE[f0]}.`;
+      resto.forEach(f => { si += ` En la fase ${LETRA_FASE[f]} se registró una corriente promedio de ${n2(a.I[f].prom)} A y una corriente máxima de ${n2(a.I[f].max)} A.`; });
+      if (esT && a.iNominal) si += a.fasesSobreNominal.length ? ` Se supera la corriente nominal (${n2(a.iNominal)} A) en la fase ${a.fasesSobreNominal.map(f => LETRA_FASE[f]).join(' y ')}.` : ` No se supera la corriente nominal, ${n2(a.iNominal)} A.`;
+      const d = desbalance(a.I);
+      if (d && d.difMax >= 1) si += ` Existe desbalance de carga, aproximadamente ${Math.round(d.difMax)} A.`;
+      p(si); g(`Perfil de corriente promedio en ${nombre}`);
+    }
+    if (a.demanda) {
+      p(`Se presenta el perfil de demanda en ${nombre}. Se registró una demanda promedio de ${n2(a.demanda.prom)} KVA y una demanda máxima de ${n2(a.demanda.max)} KVA.${esT && a.cargabilidad !== null ? ` El transformador se encuentra operando a ${pctTxt(a.cargabilidad)} de su capacidad nominal.` : ''}`);
+      g(`Perfil de demanda en ${nombre}`);
+    }
+  }
+  // Escenario de traslado de carga
+  const tr = escenarioTraslado(est, puntos);
+  if (tr) {
+    h('Escenario de traslado de carga');
+    B.push({ t: 'tabla', encabezado: ['Transformador', 'Demanda máxima (KVA)', 'Cargabilidad'], filas: [
+      [`${o(tr.desde.nombre)} (− ${n2(tr.punto.analisis.demanda.max)})`, n2(tr.r.desde.demanda), pctTxt(tr.r.desde.cargabilidad)],
+      [`${o(tr.hacia.nombre)} (+ ${n2(tr.punto.analisis.demanda.max)})`, n2(tr.r.hacia.demanda), pctTxt(tr.r.hacia.cargabilidad)],
+    ] });
+  }
+  // Placa y simulación de TAP en el transformador y en el usuario
+  if (t) { h(`Placa técnica del ${nt}`); B.push({ t: 'grafica', foto: true, texto: `Placa técnica del ${nt}` }); }
+  const c = cambioTap(ctx);
+  if (c) {
+    const verbo = `${c.sube ? 'aumentando' : 'disminuyendo'} ${c.pasos} TAP [${pasoTxt(c)}]`;
+    const resultado = (nombrePt, quien) => {
+      const i = puntos.filter(x => x.analisis?.lectura).findIndex(x => x.nombre === nombrePt);
+      const r = c.puntos?.[i];
+      if (!r) return '';
+      return r.dt ? ` Con el cambio, ${quien} se mantiene dentro de los límites permisibles por normativa SIGET.` : ` Con el cambio, ${quien} queda con un FEBNOPER de ${pctTxt(r.febNoPer)}.`;
+    };
+    if (t?.analisis) {
+      h(`Simulación en el ${nt}`);
+      p(`Se presenta la simulación del perfil de tensión promedio en el ${nt}, ${verbo}.${resultado(t.nombre, 'el transformador')}`);
+      g(`Simulación del perfil de tensión promedio en el ${nt}`);
+    }
+    if (u) {
+      h('Simulación en el usuario');
+      p(`Se presenta la simulación del perfil de tensión promedio en el usuario ${nc(caso.nc)}, ${verbo} en el ${nt}.${resultado(u.nombre, 'el usuario')}`);
+      g('Simulación del perfil de tensión promedio en el usuario');
+    }
+  }
+  h('Ubicación aproximada'); g('Ubicación aproximada');
+  h('Referencia eléctrica'); g('Referencia eléctrica');
+  h('Plano de ubicación IGEA'); g('Plano de ubicación IGEA');
+  h('Fotografías'); B.push({ t: 'grafica', foto: true, texto: 'Fotografías de la inspección' });
+  return B;
+}
+
+// Revisión de coherencia antes de descargar: [{ nivel: 'rojo'|'amarillo', texto }]
+export function revisarMemo(ctx, textos) {
+  const { est = {}, puntos = [], caso = {} } = ctx; const memo = est.memo || {};
+  const A = []; const rojo = texto => A.push({ nivel: 'rojo', texto }); const amarillo = texto => A.push({ nivel: 'amarillo', texto });
+  const todo = [textos.apertura, ...(textos.resumen || []), ...(textos.recomendaciones || [])].join('\n');
+  const codigo = String(caso.codigo || '').trim();
+  if (codigo && String(textos.codigoCaso || '').trim().toUpperCase() !== codigo.toUpperCase()) rojo(`El código del asunto (${textos.codigoCaso || 'vacío'}) no es el del caso (${codigo}).`);
+  const ncCaso = String(caso.nc || '').replace(/^NC/i, '').trim();
+  if (ncCaso && !todo.includes(ncCaso)) rojo(`El NC del caso (${ncCaso}) no aparece en el memo.`);
+  const med = String(caso.medidor || '').trim();
+  if (med && !todo.includes(med)) rojo(`El medidor del caso (${med}) no aparece en el memo.`);
+  const t = trafoPrincipal(puntos, est);
+  if (t) {
+    const kva = num(t.kva); const sist = num(t.kvaSistema);
+    if (kva === null) rojo(`Falta el kVA de placa del ${t.nombre || 'transformador'}: sin él no se calcula la cargabilidad.`);
+    else {
+      if (sist !== null && sist !== kva) rojo(`El kVA de placa del ${t.nombre} (${corto(kva)}) no coincide con el del sistema (${corto(sist)}).`);
+      if (textos.resumen?.[0] && !new RegExp(`de ${corto(kva).replace('.', '\\.')} KVA`, 'i').test(textos.resumen[0])) rojo(`El kVA del transformador en el resumen no es el de la placa (${corto(kva)} KVA).`);
+    }
+  }
+  const c = cambioTap(ctx);
+  const recTap = (textos.recomendaciones || []).find(r => /regular tap/i.test(r));
+  if (c && recTap && !recTap.includes(pasoTxt(c))) rojo(`El paso de TAP de la recomendación no coincide con la simulación (${pasoTxt(c)}).`);
+  if (c && !c.resuelve) amarillo('Con ninguna posición de TAP quedan todos los puntos dentro de tolerancia: el TAP propuesto es el de menor FebNoPer; acompáñalo con otra acción.');
+  const u = usuarioDe(puntos);
+  if (t?.analisis?.condicion === 'sobretension' && u?.analisis?.condicion === 'subtension' && !(ctx.rt && est.tap?.actual)) rojo('El transformador está en sobretensión y el usuario en subtensión: falta la simulación de TAP del usuario con todas las acciones.');
+  if (!u) amarillo('El estudio no tiene la medición del usuario: el memo debe mencionar su condición y su FEBNOPER.');
+  if (t?.analisis?.cargabilidad > 1 && !(textos.recomendaciones || []).some(r => /traslad|seccionar|repotenci/i.test(r))) rojo('La cargabilidad pasa del 100 %: falta una recomendación de carga (traslado o repotenciación), no solo TAP.');
+  if (u?.analisis && esFT(u.analisis) && !/FEBNOPER/i.test((textos.resumen || []).join(' '))) rojo('El usuario está fuera de tolerancia y el resumen no menciona su FEBNOPER.');
+  if (memo.privada) amarillo('La red o el transformador son privados: revisa a quién se dirigen las acciones.');
+  if (textos.fechaLimite && ctx.limite && textos.fechaLimite > ctx.limite) rojo(`La fecha límite (${fechaLimiteTexto(textos.fechaLimite)}) pasa de los 90 días del caso (${fechaLimiteTexto(ctx.limite)}).`);
+  if (/\[completar\]/.test(todo)) amarillo('Quedan datos por completar ([completar]) en el texto.');
+  return A;
+}
+
+// Todo el memo listo para el Word
+export function modeloMemo(ctx, { fecha, codigoCPTI: codigo, firmantes = FIRMANTES_VACIOS } = {}) {
+  const memo = ctx.est?.memo || {};
+  const asunto = ASUNTOS_MEMO[memo.asunto] ? memo.asunto : asuntoSugerido({ tipo: ctx.tipo, usuario: usuarioDe(ctx.puntos)?.analisis });
+  const resumen = memo.textos?.resumen ? String(memo.textos.resumen).split(/\n+/).map(s => s.trim()).filter(Boolean) : textoResumen(ctx);
+  const f = memo.fecha || fecha; const limite = memo.fechaLimite || fechaLimiteSugerida(f);
+  return {
+    asunto: ASUNTOS_MEMO[asunto], codigoCaso: String(ctx.caso?.codigo || '').trim() || C, fecha: fechaMemo(f), fechaISO: f,
+    codigo: codigo || C, apertura: memo.textos?.apertura ? String(memo.textos.apertura).trim() : textoApertura(ctx), resumen,
+    recomendaciones: recomendacionesMemo(ctx), adjuntos: ADJUNTOS_MEMO,
+    fechaLimite: limite, fechaLimiteTexto: fechaLimiteTexto(limite), firmantes: firmantes.map((x, i) => ({ ...FIRMANTES_VACIOS[i], ...x })),
+    anexos: anexosMemo(ctx),
+  };
+}
