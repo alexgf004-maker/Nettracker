@@ -1,0 +1,116 @@
+// Memo de cierre de BT (Fase 6): "INFORME DE CIERRE" cuando la remedición (CR2…/RE2…) sale dentro de tolerancia. Misma
+// estructura que el memo de cierre del equipo (CPT I-024-2026): encabezado, apertura, resumen del problema original,
+// trabajos ejecutados (fecha, orden de trabajo, unidad nueva y posición final del TAP), frase de cierre con el resultado
+// de la remedición, "Trabajos de mejora", adjuntos, firmas y anexos separados en "Medición inicial" y "Remedición".
+// Sin fecha límite ni tabla de ejecución del TAP. Usa el mismo correlativo CPT I. Funciones puras.
+// Confirmado: si la remedición sale fuera de tolerancia solo se avisa (no se bloquea la descarga).
+import { ADJUNTOS_MEMO, FIRMANTES_VACIOS, anexosMemo, fechaMemo, textoApertura, textoResumen } from './memo-bt.js';
+
+export const ASUNTO_CIERRE = 'INFORME DE CIERRE';
+const C = '[completar]';
+const dma = f => (/^\d{4}-\d{2}-\d{2}$/.test(String(f || '')) ? String(f).split('-').reverse().join('/') : '');
+const corto = v => String(Number(Number(v).toFixed(2)));
+const num = x => { const n = Number(String(x ?? '').replace(',', '.')); return x !== '' && x !== null && x !== undefined && Number.isFinite(n) ? n : null; };
+const minuscula = s => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+
+// Remedición del caso, en un solo formato: { codigo, fecha, febNoPer (%), dt (true/false/null), valida }
+// - campaña: el análisis del TXT del seguimiento FT (ft.remedicion.analisis)
+// - reclamo: la medición siguiente a la FT del expediente (RE2…) con su resultado de tensión
+export function remedicionDeCampana(rem = {}) {
+  const a = rem.analisis;
+  if (!a) return rem.codigo ? { codigo: rem.codigo, fecha: rem.fecha || '', febNoPer: null, dt: null, valida: false } : null;
+  return { codigo: rem.codigo || a.archivo || '', fecha: rem.fecha || '', febNoPer: a.febNoPer ?? null, dt: a.tolerancia ? a.tolerancia === 'dentro' : null, valida: a.medicion === 'valida' };
+}
+export function remedicionDeReclamo(mediciones = []) {
+  const inicial = mediciones.find(m => m.ft);
+  const rem = inicial && mediciones.find(m => m.n > inicial.n && m.inst);
+  if (!rem) return null;
+  const t = rem.resultado?.tension;
+  return {
+    codigo: rem.codigo, fecha: rem.inst?.fechaInstalacion || '', febNoPer: typeof t?.febNoPer === 'number' ? Math.round(t.febNoPer * 10000) / 100 : null,
+    dt: t?.estado ? t.estado !== 'FUERA DE TOLERANCIA' : null, valida: !!t,
+  };
+}
+
+// Trabajos ejecutados en orden: [{ id, texto, wo, fecha }]
+export const trabajosCierre = (cierre = {}) => Object.entries(cierre.trabajos || {}).map(([id, t]) => ({ id, ...t })).sort((a, b) => (a.orden || 0) - (b.orden || 0));
+
+// Párrafo de los trabajos ejecutados: "El día 17/04/2026, bajo la orden de trabajo WO-735955, se ejecutó: cambio de la
+// unidad… Se instaló nueva unidad de 15 KVA, dejando el TAP en posición 3."
+export function textoTrabajos(cierre = {}) {
+  const P = trabajosCierre(cierre).filter(t => String(t.texto || '').trim()).map(t => {
+    const fecha = dma(t.fecha); const wo = String(t.wo || '').trim();
+    return `El día ${fecha || C}, bajo la orden de trabajo ${wo || C}, se ejecutó: ${minuscula(String(t.texto).trim()).replace(/\.$/, '')}.`;
+  });
+  const kva = num(cierre.unidadNueva); const tap = String(cierre.tapFinal || '').trim();
+  if (kva !== null) P.push(`Se instaló nueva unidad de ${corto(kva)} KVA${tap ? `, dejando el TAP en posición ${tap}` : ''}.`);
+  else if (tap) P.push(`Se dejó el TAP en posición ${tap}.`);
+  return P;
+}
+
+// Frase de cierre con el resultado de la remedición
+export function textoFraseCierre(rem) {
+  if (!rem) return `Se instaló analizador de red en la acometida del usuario para validar la mejora de voltaje (remedición ${C}). El usuario se encuentra ${C}.`;
+  const feb = rem.febNoPer !== null && rem.febNoPer !== undefined ? `, con un FEBNOPER de ${Number(rem.febNoPer).toFixed(2)}%` : '';
+  const estado = rem.dt === true ? 'DENTRO DE TOLERANCIA' : rem.dt === false ? 'FUERA DE TOLERANCIA' : C;
+  return `Se instaló analizador de red en la acometida del usuario para validar la mejora de voltaje (remedición ${rem.codigo || C}${feb}). El usuario se encuentra ${estado}.`;
+}
+
+// Anexos: medición inicial (los puntos del estudio), remedición y, al final, ubicación y fotografías
+const FINALES = ['Ubicación aproximada', 'Referencia eléctrica', 'Plano de ubicación IGEA', 'Fotografías'];
+export function anexosCierre(ctx, rem) {
+  const inicial = anexosMemo(ctx).slice(1); // sin el título "ANEXOS"
+  const corte = inicial.findIndex(b => b.t === 'h' && FINALES.includes(b.texto));
+  const medicion = corte >= 0 ? inicial.slice(0, corte) : inicial;
+  const B = [{ t: 'h', nivel: 1, texto: 'MEDICIÓN INICIAL' }, ...medicion, { t: 'salto' }, { t: 'h', nivel: 1, texto: 'REMEDICIÓN' }];
+  const codigo = rem?.codigo || C;
+  B.push({ t: 'h', nivel: 2, texto: `Resumen de punto medido de la remedición ${codigo}` }, { t: 'grafica', doc: true, texto: `Resumen de punto medido de la remedición ${codigo} descargado del sistema de DELSUR` });
+  B.push({ t: 'h', nivel: 2, texto: 'Parámetros eléctricos en el usuario' });
+  const feb = rem?.febNoPer !== null && rem?.febNoPer !== undefined ? ` Se registró un FEBNOPER de ${Number(rem.febNoPer).toFixed(2)}%` : '';
+  const estado = rem?.dt === true ? '; el usuario se encuentra dentro de los límites permisibles por normativa SIGET.' : rem?.dt === false ? '; el usuario se mantiene fuera de los límites permisibles por normativa SIGET.' : '.';
+  B.push({ t: 'p', texto: `Se presenta el perfil de tensión promedio en el usuario en la remedición ${codigo}.${feb}${feb ? estado : ''}` });
+  B.push({ t: 'grafica', texto: `Perfil de tensión promedio en el usuario, remedición ${codigo}` });
+  B.push({ t: 'salto' }, { t: 'h', nivel: 1, texto: 'UBICACIÓN Y FOTOGRAFÍAS' });
+  for (const titulo of FINALES) {
+    B.push({ t: 'h', nivel: 2, texto: titulo === 'Fotografías' ? 'Fotografías de los trabajos realizados' : titulo });
+    B.push({ t: 'grafica', foto: titulo === 'Fotografías', texto: titulo === 'Fotografías' ? 'Fotografías de los trabajos realizados' : titulo });
+  }
+  return B;
+}
+
+// Revisión antes de descargar: [{ nivel, texto }]
+export function revisarCierre(ctx, rem, m) {
+  const A = []; const rojo = texto => A.push({ nivel: 'rojo', texto }); const amarillo = texto => A.push({ nivel: 'amarillo', texto });
+  if (!rem) rojo('Falta la remedición: analiza su TXT en el seguimiento FT (campaña) o la medición RE2 en el expediente (reclamo).');
+  else {
+    if (rem.dt === false) rojo(`La remedición ${rem.codigo} está FUERA DE TOLERANCIA${rem.febNoPer !== null ? ` (FEBNOPER ${Number(rem.febNoPer).toFixed(2)}%)` : ''}: el caso no se puede cerrar con este memo.`);
+    else if (rem.dt === null) amarillo(`La remedición ${rem.codigo} no tiene FEBNOPER calculado.`);
+    if (rem.dt !== null && !rem.valida) amarillo(`La remedición ${rem.codigo} no es una medición válida.`);
+  }
+  const trabajos = trabajosCierre(ctx.est?.cierre).filter(t => String(t.texto || '').trim());
+  if (!trabajos.length) rojo('Faltan los trabajos ejecutados.');
+  trabajos.forEach(t => {
+    if (!String(t.wo || '').trim()) rojo(`Falta la orden de trabajo de: ${t.texto}.`);
+    if (!t.fecha) amarillo(`Falta la fecha de: ${t.texto}.`);
+  });
+  if (!String(ctx.est?.cierre?.tapFinal || '').trim()) amarillo('Falta la posición final del TAP.');
+  const todo = [m.apertura, ...m.resumen, ...m.trabajosTexto, m.fraseCierre].join('\n');
+  if (/\[completar\]/.test(todo)) amarillo('Quedan datos por completar ([completar]) en el texto.');
+  return A;
+}
+
+// Todo el memo de cierre listo para el Word (mismo modelo que el memo CPT I, con tipo 'cierre')
+export function modeloCierre(ctx, rem, { fecha, codigoCPTI: codigo, firmantes = FIRMANTES_VACIOS } = {}) {
+  const cierre = ctx.est?.cierre || {}; const memo = ctx.est?.memo || {};
+  const lineas = v => String(v).split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const resumen = cierre.textos?.resumen ? lineas(cierre.textos.resumen) : memo.textos?.resumen ? lineas(memo.textos.resumen) : textoResumen(ctx);
+  const f = cierre.fecha || fecha;
+  return {
+    tipo: 'cierre', asunto: ASUNTO_CIERRE, codigoCaso: String(ctx.caso?.codigo || '').trim() || C, fecha: fechaMemo(f), fechaISO: f, codigo: codigo || C,
+    apertura: cierre.textos?.apertura ? String(cierre.textos.apertura).trim() : memo.textos?.apertura ? String(memo.textos.apertura).trim() : textoApertura(ctx),
+    resumen, trabajosTexto: cierre.textos?.trabajos ? lineas(cierre.textos.trabajos) : textoTrabajos(cierre),
+    fraseCierre: cierre.textos?.frase ? String(cierre.textos.frase).trim() : textoFraseCierre(rem),
+    recomendaciones: trabajosCierre(cierre).map(t => String(t.texto || '').trim()).filter(Boolean),
+    adjuntos: ADJUNTOS_MEMO, firmantes: firmantes.map((x, i) => ({ ...FIRMANTES_VACIOS[i], ...x })), anexos: anexosCierre(ctx, rem),
+  };
+}

@@ -2543,6 +2543,67 @@ test.describe('Precampaña', () => {
     expect(s).toEqual([true, false, null, null]);
   });
 
+  test('memo de cierre: remedición DT, trabajos ejecutados con su orden de trabajo, Word con medición inicial y remedición (Fase 6)', async ({ page }) => {
+    const XLSX = require('xlsx');
+    const datos = conCampanaBT();
+    datos.analizadores = { ...datos.analizadores, r30: { serie: 'SN-300', caso: 'CR1O2026001', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
+    Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 }, ft: {
+      remedicion: { codigo: 'CR2O2026001', fecha: '2026-11-02', analisis: { archivo: 'CR2O2026001', medicion: 'valida', febNoPer: 2.98, tolerancia: 'dentro', registros: 672 } },
+      estudio: { trafoCaso: 'CT9', memo: { codigo: 'CPT I-010-2026', region: '4', alimentador: 'AL124-23.2KV', extras: 'Cambio de unidad de 15 KVA dañada en CT9' } } } });
+    datos.config = { ...datos.config, memoBT: { ultimos: { 2026: 10 } } };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos, excel: true });
+    await cerrarAlerta(page);
+    await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
+    await page.getByRole('button', { name: 'Estudio' }).click();
+    const bloque = page.locator('.est-cierre');
+    await expect(bloque).toHaveAttribute('open', '');
+    await expect(bloque.locator('.rem-datos')).toContainText('Remedición CR2O2026001');
+    await expect(bloque.locator('.rem-datos .tg')).toHaveText('DT');
+    await expect(bloque.locator('.aviso-rojo', { hasText: 'Faltan los trabajos ejecutados' })).toHaveCount(1);
+    // Trabajos: se traen las recomendaciones del memo CPT I y se completan con la orden de trabajo y la fecha
+    await bloque.getByRole('button', { name: 'Traer las recomendaciones del memo CPT I' }).click();
+    await expect(bloque.locator('.ct-texto')).toHaveValue('Cambio de unidad de 15 KVA dañada en CT9');
+    await expect(bloque.locator('.aviso-rojo', { hasText: 'Falta la orden de trabajo de: Cambio de unidad' })).toHaveCount(1);
+    await bloque.locator('.ct-wo').fill('WO-735955'); await bloque.locator('.ct-wo').press('Tab');
+    await bloque.locator('.ct-fecha').fill('2026-10-17'); await bloque.locator('.ct-fecha').press('Tab');
+    await page.locator('#cierre-unidad').fill('15'); await page.locator('#cierre-unidad').press('Tab');
+    await page.locator('#cierre-tap').fill('3'); await page.locator('#cierre-tap').press('Tab');
+    await expect(page.locator('#cierre-trabajos-texto')).toHaveValue('El día 17/10/2026, bajo la orden de trabajo WO-735955, se ejecutó: cambio de unidad de 15 KVA dañada en CT9.\nSe instaló nueva unidad de 15 KVA, dejando el TAP en posición 3.');
+    await expect(page.locator('#cierre-frase')).toHaveValue('Se instaló analizador de red en la acometida del usuario para validar la mejora de voltaje (remedición CR2O2026001, con un FEBNOPER de 2.98%). El usuario se encuentra DENTRO DE TOLERANCIA.');
+    await expect(bloque.locator('.aviso-rojo')).toHaveCount(0);
+    // Mismo correlativo que los memos CPT I
+    await expect(page.locator('#cierre-numero')).toHaveValue('11');
+    const descarga = page.waitForEvent('download');
+    await bloque.getByRole('button', { name: 'Descargar memo de cierre (Word)' }).click();
+    const archivo = await descarga;
+    expect(archivo.suggestedFilename()).toBe('MEMO_CPT_I-011-2026_CIERRE_CR1O2026001.docx');
+    const db = await page.evaluate(() => window.__DB__);
+    expect(db.config.memoBT.ultimos['2026']).toBe(11);
+    expect(db.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft.estudio.cierre).toMatchObject({ codigo: 'CPT I-011-2026', tapFinal: '3', unidadNueva: '15' });
+    const texto = XLSX.CFB.find(XLSX.CFB.read(require('fs').readFileSync(await archivo.path()), { type: 'buffer' }), '/word/document.xml').content.toString().replace(/<[^>]+>/g, '');
+    expect(texto).toContain('INFORME DE CIERRE');
+    expect(texto).toContain('CR1O2026001');
+    expect(texto).toContain('CPT I-011-2026');
+    expect(texto).toContain('alimentado por AL124-23.2KV, en la REGION 4');
+    expect(texto).toMatch(/Trabajos de mejora:.*Cambio de unidad de 15 KVA dañada en CT9/);
+    expect(texto).toMatch(/MEDICIÓN INICIAL.*REMEDICIÓN.*Resumen de punto medido de la remedición CR2O2026001.*UBICACIÓN Y FOTOGRAFÍAS/);
+    expect(texto).not.toContain('Ejecutado por:'); // sin tabla de ejecución
+    expect(texto).not.toContain('Dichos trabajos deberán'); // sin fecha límite
+    expect(texto).not.toContain('Notificar al finalizar');
+    // La línea del proceso marca el memo de cierre
+    await page.locator('.est-modal .modal-cerrar').first().click();
+    await app.ejecutar(() => abrirFT('2026-10_CPT-BT', 'CR1O2026001'));
+    await expect(page.locator('.modal .proceso-linea .pe.hecho', { hasText: 'Memo de cierre' })).toHaveCount(1);
+    // Dominio: remedición FT → aviso en rojo, sin bloquear
+    const avisos = await page.evaluate(async () => {
+      const m = await import('/js/domain/memo-cierre.js');
+      const rem = m.remedicionDeCampana({ codigo: 'CR2X', analisis: { medicion: 'valida', febNoPer: 8.5, tolerancia: 'fuera' } });
+      return { rem, avisos: m.revisarCierre({ est: { cierre: {} } }, rem, { apertura: '', resumen: [], trabajosTexto: [], fraseCierre: '' }).map(a => a.texto) };
+    });
+    expect(avisos.rem).toEqual({ codigo: 'CR2X', fecha: '', febNoPer: 8.5, dt: false, valida: true });
+    expect(avisos.avisos[0]).toBe('La remedición CR2X está FUERA DE TOLERANCIA (FEBNOPER 8.50%): el caso no se puede cerrar con este memo.');
+  });
+
   test('seguimiento FT: pasados los 90 días queda vencido', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores, r20: { serie: 'SN-300', caso: 'CR1O2026201', fechaInstalacion: '2026-06-01', fechaRetiro: '2026-06-09', areaInstalacion: 'CPT MT', retirado: true, fechaRetiroReal: '2026-06-09', fechaRegistro: '2026-06-01' } };

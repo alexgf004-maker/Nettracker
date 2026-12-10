@@ -7,8 +7,9 @@ import { showToast } from '../ui.js';
 import { leerTension, tipoDeTXT } from '../domain/reclamo.js';
 import { PLACAS_TAP, placaDe } from '../domain/tap.js';
 import { analizarPunto, tapEstudio } from '../domain/estudio-bt.js';
-import { codigoCPTI, FIRMANTES_VACIOS, modeloMemo, siguienteCorrelativo } from '../domain/memo-bt.js';
-import { todosFT } from '../domain/expedientes.js';
+import { codigoCPTI, FIRMANTES_VACIOS, modeloMemo, NOTIFICAR, recomendacionesMemo, siguienteCorrelativo } from '../domain/memo-bt.js';
+import { modeloCierre, remedicionDeCampana, remedicionDeReclamo, trabajosCierre } from '../domain/memo-cierre.js';
+import { medicionesExpediente, todosFT } from '../domain/expedientes.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { descargarDocx } from '../docx.js';
 import { generarDocxMemo } from '../docx-memo.js';
@@ -177,4 +178,65 @@ export async function descargarMemo() {
   await update(ref(db, rutaMemo()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
   descargarDocx(generarDocxMemo(m), `MEMO_${codigo.replace(/\s+/g, '_')}_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
   showToast(`Memo ${codigo} descargado`);
+}
+
+// ── MEMO DE CIERRE (Fase 6) ──
+
+// Remedición del caso: el análisis del TXT del seguimiento FT (campaña) o la medición RE2 del expediente (reclamo)
+export function remedicionEstudio(e = state.estudio) {
+  if (e.tipo === 'reclamo') {
+    const exp = state.reclamos?.[e.id];
+    return exp ? remedicionDeReclamo(medicionesExpediente({ ...exp, id: e.id }, state.records, hoyLocal())) : null;
+  }
+  return remedicionDeCampana(state.campanas?.[e.clave]?.casos?.[e.id]?.ft?.remedicion);
+}
+const rutaCierre = () => `${rutaEstudio(state.estudio)}/cierre`;
+// Campos del cierre: fecha, numero, codigo, tapFinal, unidadNueva, textos/resumen, textos/trabajos, textos/frase…
+export function setCierre(campo, valor) {
+  if (!state.estudio) return;
+  const v = String(valor ?? '');
+  update(ref(db, rutaCierre()), { [campo]: v.trim() ? v : null });
+}
+export function agregarTrabajoCierre(texto = '') {
+  if (!state.estudio) return;
+  push(ref(db, rutaCierre() + '/trabajos'), { texto, orden: Date.now() });
+}
+// Trae como trabajos las recomendaciones del memo CPT I (sin "Notificar…"), las que todavía no están
+export function traerRecomendacionesCierre() {
+  const e = state.estudio; if (!e) return;
+  const ctx = contextoMemo(e);
+  const ya = new Set(trabajosCierre(ctx.est.cierre).map(t => String(t.texto || '').trim()));
+  const nuevas = recomendacionesMemo(ctx).filter(r => r !== NOTIFICAR && !ya.has(r));
+  if (!nuevas.length) return showToast('No hay recomendaciones nuevas que traer');
+  const base = Date.now();
+  const datos = Object.fromEntries(nuevas.map((texto, i) => [push(ref(db, rutaCierre() + '/trabajos')).key, { texto, orden: base + i }]));
+  update(ref(db, rutaCierre() + '/trabajos'), datos);
+}
+export function setTrabajoCierre(tid, campo, valor) {
+  if (!state.estudio) return;
+  update(ref(db, `${rutaCierre()}/trabajos/${tid}`), { [campo]: String(valor || '').trim() || null });
+}
+export function quitarTrabajoCierre(tid) {
+  if (!state.estudio) return;
+  remove(ref(db, `${rutaCierre()}/trabajos/${tid}`));
+}
+
+// Descarga el Word del cierre; la primera vez asigna el código CPT I (mismo correlativo que los memos)
+export async function descargarCierre() {
+  const e = state.estudio; if (!e) return;
+  const ctx = contextoMemo(e); const cierre = ctx.est.cierre || {};
+  const fecha = cierre.fecha || hoyLocal();
+  let codigo = cierre.codigo;
+  if (!codigo) {
+    const p = codigoPropuesto({ ...cierre, fecha });
+    codigo = p.codigo;
+    const ultimo = Number(state.configMemoBT?.ultimos?.[p.anio]) || 0;
+    if (p.n > ultimo) await set(ref(db, `config/memoBT/ultimos/${p.anio}`), p.n);
+    await update(ref(db, rutaCierre()), { codigo, fecha, numero: null });
+  }
+  const est = { ...ctx.est, cierre: { ...cierre, fecha, codigo } };
+  const m = modeloCierre({ ...ctx, est }, remedicionEstudio(e), { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
+  await update(ref(db, rutaCierre()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
+  descargarDocx(generarDocxMemo(m), `MEMO_${codigo.replace(/\s+/g, '_')}_CIERRE_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
+  showToast(`Memo de cierre ${codigo} descargado`);
 }

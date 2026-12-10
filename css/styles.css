@@ -2087,3 +2087,11 @@ td.mono > .b-chico { margin-top: 4px; }
 .rem-datos { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--text2); margin-bottom: 8px; }
 .rem-datos b { color: var(--text); }
 .segmento button.sugerido { outline: 2px dashed var(--primary); outline-offset: -4px; }
+/* Memo de cierre: trabajos ejecutados (trabajo, orden de trabajo, fecha) */
+.est-cierre > summary { cursor: pointer; list-style: none; }
+.est-cierre textarea { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 13px; line-height: 1.45; }
+.est-cierre .field label { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.cierre-trabajos { display: grid; gap: 6px; margin-bottom: 8px; }
+.cierre-trabajo { display: grid; grid-template-columns: 1fr 130px 150px auto; gap: 6px; align-items: center; }
+.cierre-trabajo input { min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 13px; }
+@media (max-width: 640px) { .cierre-trabajo { grid-template-columns: 1fr 1fr auto; } .cierre-trabajo .ct-texto { grid-column: 1 / -1; } }

@@ -1,6 +1,7 @@
 // Pantalla del estudio de varios puntos de BT (Fase 3): puntos como tarjetas (cada uno con su análisis y su gráfica),
 // TAP para todos los puntos, traslado de carga, repotenciación, diagnóstico y avisos de coherencia. Todo editable.
-import { codigoPropuesto, contextoMemo, datosEstudio, firmantesMemo, puntosEstudio } from '../actions/estudio.js';
+import { codigoPropuesto, contextoMemo, datosEstudio, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
+import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
 import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
 import { avisosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
@@ -142,6 +143,7 @@ export function renderEstudio() {
     ${sug ? `<div class="page-sub">Sugerido: ${esc(sug.texto)}</div>` : '<div class="page-sub">Con el transformador y el usuario medidos se sugiere dónde está la caída.</div>'}
     <textarea id="est-diagnostico" rows="4" onchange="setEstudio('diagnostico', this.value)" placeholder="Dónde está la caída y qué se recomienda">${esc(est.diagnostico || '')}</textarea></div>`;
   html += bloqueMemo(e);
+  html += bloqueCierre(e);
   return html + '</div></div>';
 }
 
@@ -188,4 +190,45 @@ function bloqueMemo(e) {
   const rojos = revision.filter(a => a.nivel === 'rojo').length;
   html += `<div class="barra-acciones"><button class="b b-p" onclick="descargarMemo()"><i class="ic ic-descargar"></i> Descargar memo (Word)</button>${rojos ? `<span class="txt-rojo">${rojos} ${rojos === 1 ? 'observación' : 'observaciones'} en rojo: revísalas antes de enviarlo</span>` : ''}</div>`;
   return html + '</div>';
+}
+
+// ── MEMO DE CIERRE (Fase 6) ── Cuando la remedición sale DT: trabajos ejecutados, frase de cierre y Word
+function bloqueCierre(e) {
+  const ctx = contextoMemo(e); const cierre = ctx.est.cierre || {}; const memo = ctx.est.memo || {};
+  const rem = remedicionEstudio(e);
+  const fecha = cierre.fecha || hoyLocal();
+  const prop = codigoPropuesto({ ...cierre, fecha });
+  const m = modeloCierre(ctx, rem, { fecha, codigoCPTI: cierre.codigo || prop.codigo, firmantes: firmantesMemo() });
+  const revision = revisarCierre(ctx, rem, m);
+  const restablecer = campo => `<button class="link-btn" onclick="setCierre('textos/${campo}', '')">Volver al texto sugerido</button>`;
+  let html = `<details class="bloque est-cierre" ${rem || cierre.codigo ? 'open' : ''}><summary class="bloque-head"><span class="bloque-titulo">Memo de cierre</span>
+    ${cierre.codigo ? `<span class="tg verde">${esc(cierre.codigo)}${cierre.descargado ? ` · descargado ${esc(cierre.descargado.fecha.split('-').reverse().join('/'))}` : ''}</span>` : ''}</summary>`;
+  // Remedición
+  html += rem
+    ? `<div class="rem-datos"><span>Remedición <b>${esc(rem.codigo)}</b></span>${rem.fecha ? `<span>Fecha <b>${esc(rem.fecha.split('-').reverse().join('/'))}</b></span>` : ''}<span>FebNoPer <b>${rem.febNoPer !== null ? `${esc(rem.febNoPer)} %` : '—'}</b> ${rem.dt === true ? '<span class="tg verde">DT</span>' : rem.dt === false ? '<span class="tg rojo">FT</span>' : ''}</span></div>`
+    : `<div class="page-sub">Todavía no hay remedición analizada: ${e.tipo === 'reclamo' ? 'analiza la medición RE2 en el expediente' : 'sube su TXT en el seguimiento FT del caso'}.</div>`;
+  html += revision.length ? `<div class="memo-revision">${revision.map(a => `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`).join('')}</div>` : '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Revisión sin observaciones.</div>';
+  // Trabajos ejecutados
+  const trabajos = trabajosCierre(cierre);
+  html += `<div class="insp-sub">Trabajos ejecutados</div><div class="cierre-trabajos">${trabajos.map(t => `<div class="cierre-trabajo">
+      <input class="ct-texto" aria-label="Trabajo" value="${esc(t.texto)}" placeholder="Cambio de la unidad…" onchange="setTrabajoCierre('${t.id}', 'texto', this.value)">
+      <input class="ct-wo" aria-label="Orden de trabajo" value="${esc(t.wo)}" placeholder="WO-000000" onchange="setTrabajoCierre('${t.id}', 'wo', this.value)">
+      <input class="ct-fecha" aria-label="Fecha del trabajo" type="date" value="${esc(t.fecha)}" onchange="setTrabajoCierre('${t.id}', 'fecha', this.value)">
+      <button class="modal-cerrar" title="Quitar trabajo" onclick="quitarTrabajoCierre('${t.id}')">✕</button></div>`).join('') || '<div class="page-sub">Agrega los trabajos que se ejecutaron (o trae las recomendaciones del memo CPT I y deja las que se hicieron).</div>'}</div>
+    <div class="barra-acciones"><button class="b b-g" onclick="traerRecomendacionesCierre()"><i class="ic ic-clipboard"></i> Traer las recomendaciones del memo CPT I</button><button class="b b-g" onclick="agregarTrabajoCierre()"><i class="ic ic-plus"></i> Agregar trabajo</button></div>`;
+  html += `<div class="form-analisis">
+    <div class="field"><label>Unidad nueva (kVA, si se cambió)</label><input id="cierre-unidad" inputmode="decimal" value="${esc(cierre.unidadNueva)}" onchange="setCierre('unidadNueva', this.value)"></div>
+    <div class="field"><label>Posición final del TAP</label><input id="cierre-tap" value="${esc(cierre.tapFinal)}" onchange="setCierre('tapFinal', this.value)"></div>
+    <div class="field"><label>Fecha del memo</label><input type="date" value="${esc(fecha)}" onchange="setCierre('fecha', this.value)"></div>
+    ${cierre.codigo
+      ? `<div class="field"><label>Código</label><input id="cierre-codigo" value="${esc(cierre.codigo)}" onchange="setCierre('codigo', this.value)"></div>`
+      : `<div class="field"><label>Correlativo (se asigna al descargar)</label><input id="cierre-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="setCierre('numero', this.value)"><small class="page-sub">${esc(prop.codigo)}</small></div>`}</div>`;
+  // Textos (la apertura es la del memo CPT I)
+  html += `<div class="field"><label>Resumen del problema original (un párrafo por línea) ${cierre.textos?.resumen ? restablecer('resumen') : ''}</label><textarea id="cierre-resumen" rows="6" onchange="setCierre('textos/resumen', this.value)">${esc(cierre.textos?.resumen || m.resumen.join('\n'))}</textarea></div>
+    <div class="field"><label>Trabajos ejecutados (texto) ${cierre.textos?.trabajos ? restablecer('trabajos') : ''}</label><textarea id="cierre-trabajos-texto" rows="4" onchange="setCierre('textos/trabajos', this.value)">${esc(cierre.textos?.trabajos || textoTrabajos(cierre).join('\n'))}</textarea></div>
+    <div class="field"><label>Frase de cierre ${cierre.textos?.frase ? restablecer('frase') : ''}</label><textarea id="cierre-frase" rows="3" onchange="setCierre('textos/frase', this.value)">${esc(cierre.textos?.frase || textoFraseCierre(rem))}</textarea></div>`;
+  if (!memo.codigo) html += '<div class="page-sub">La apertura, la región y el alimentador se toman del memo CPT I del caso.</div>';
+  const rojos = revision.filter(a => a.nivel === 'rojo').length;
+  html += `<div class="barra-acciones"><button class="b b-p" onclick="descargarCierre()"><i class="ic ic-descargar"></i> Descargar memo de cierre (Word)</button>${rojos ? `<span class="txt-rojo">${rojos} ${rojos === 1 ? 'observación' : 'observaciones'} en rojo: revísalas antes de enviarlo</span>` : ''}</div>`;
+  return html + '</details>';
 }
