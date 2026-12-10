@@ -4,11 +4,14 @@ import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { validarFilaCarga } from './carga.js';
 import { leerArchivo } from './campanas.js';
-import { casosDeFecha, leerProgramacion, planificarFechas, filaFecha, filasFecha, tablaParaCopiar } from '../domain/fechas.js';
+import { casosDeFecha, leerProgramacion, planificarFechas, filaFecha, filasFecha, programacionCampana, tablaParaCopiar } from '../domain/fechas.js';
 import { ordenarCasos } from '../domain/listados.js';
-import { flujoBT, MESES } from '../domain/trabajo.js';
+import { flujoBT, hoyLocal, MESES } from '../domain/trabajo.js';
 import { alRedibujar, render } from '../views/render.js';
-import { darEstilo } from '../excel.js';
+import { BORDES, COLOR, darEstilo } from '../excel.js';
+import { configCartas } from './documentos.js';
+import { tamanoImagen } from './multiplicadores.js';
+import { conImagen, conImpresionHorizontal, descargarXlsx } from '../excel-graficas.js';
 
 const campana = clave => state.campanas?.[clave];
 const casosDe = clave => ordenarCasos(Object.entries(campana(clave)?.casos || {}).map(([id, c]) => ({ id, ...c })));
@@ -89,6 +92,79 @@ export function exportarFecha(clave, n) {
   XLSX.utils.book_append_sheet(wb, ws, 'Fecha' + n);
   XLSX.writeFile(wb, `Fecha${n}_${MESES[g.mes - 1]}_${g.anio}_${g.area.replace(/\s+/g, '_')}.xlsx`);
   showToast(`Fecha ${n} exportada`);
+}
+
+// Programación completa de la campaña en un Excel: todos los casos que se miden, por Fecha, con su equipo y las fechas
+// de instalación y retiro (mismo formato que el listado a medir: logo, título, datos y tabla con filtro)
+export async function exportarProgramacion(clave) {
+  const g = campana(clave); if (!g) return;
+  const bt = flujoBT(g.area);
+  const { filas, porFecha, sinFecha } = programacionCampana(g, casosDe(clave), bt);
+  if (!filas.length) return showToast('No hay casos para medir');
+  const mes = MESES[g.mes - 1]; const nivel = bt ? 'baja' : 'media';
+  const dma = f => (f ? f.split('-').reverse().join('/') : '');
+  const COLS = bt
+    ? [['#', 5, '#'], ['FECHA', 9, 'fecha'], ['CÓDIGO SIGET', 17, 'codigo'], ['TIPO', 6, 'tipo'], ['NC', 12, 'nc'], ['NOMBRE', 32, 'nombre'], ['DIRECCIÓN', 50, 'direccion'], ['CT/DS', 12, 'ct'], ['MEDIDOR', 12, 'medidor'], ['EQUIPO', 12, 'equipo'], ['INSTALACIÓN', 12, 'instalacion'], ['RETIRO', 12, 'retiro'], ['COORDENADAS', 24, 'coordenadas']]
+    : [['#', 5, '#'], ['FECHA', 9, 'fecha'], ['CÓDIGO SIGET', 17, 'codigo'], ['TIPO', 6, 'tipo'], ['NC', 12, 'nc'], ['NOMBRE', 30, 'nombre'], ['DIRECCIÓN', 44, 'direccion'], ['TIPO DE INSTALACIÓN', 14, 'configuracion'], ['MULTIPLICADOR ECAMEC', 13, 'ecamec'], ['TI', 8, 'ti'], ['TESTBLOCK', 10, 'testblock'], ['EQUIPO', 12, 'equipo'], ['INSTALACIÓN', 12, 'instalacion'], ['RETIRO', 12, 'retiro'], ['COORDENADAS', 24, 'coordenadas']];
+  const ws = {}; const ultima = COLS.length - 1; const merges = [];
+  const fuente = (extra = {}) => ({ name: 'Calibri', sz: 10, color: { rgb: COLOR.texto }, ...extra });
+  const fondo = rgb => ({ patternType: 'solid', fgColor: { rgb } });
+  const poner = (r, c, v, st) => { ws[XLSX.utils.encode_cell({ r, c })] = { t: typeof v === 'number' ? 'n' : 's', v: v ?? '', s: st }; };
+  const logo = configCartas().logo; const t0 = logo ? 2 : 0;
+  poner(0, t0, 'PROGRAMACIÓN DE INSTALACIONES', { font: fuente({ sz: 16, bold: true, color: { rgb: COLOR.oscuro } }), alignment: { vertical: 'bottom' } });
+  poner(1, t0, `Campaña SIGET de regulación de ${nivel} tensión · ${mes} ${g.anio}`, { font: fuente({ sz: 11, color: { rgb: COLOR.petroleo } }), alignment: { vertical: 'top' } });
+  merges.push({ s: { r: 0, c: t0 }, e: { r: 0, c: ultima } }, { s: { r: 1, c: t0 }, e: { r: 1, c: ultima } });
+  for (let c = 0; c <= ultima; c++) poner(2, c, '', { fill: fondo(COLOR.petroleo) });
+  const etiqueta = { font: fuente({ bold: true, color: { rgb: '475569' } }), alignment: { vertical: 'center' } };
+  const valor = { font: fuente({ bold: true, sz: 11 }), alignment: { vertical: 'center', wrapText: true } };
+  const conEquipo = filas.filter(f => f.equipo).length;
+  const resumen = porFecha.map(f => `Fecha ${f.fecha}: ${f.casos}${f.instalacion ? ` (${dma(f.instalacion).slice(0, 5)}${f.retiro ? ` al ${dma(f.retiro).slice(0, 5)}` : ''})` : ''}`).join(' · ') + (sinFecha ? ` · Sin fecha: ${sinFecha}` : '');
+  [['Periodo', `${mes} ${g.anio}`, 'Casos a medir', `${filas.length} · ${conEquipo} con equipo`],
+    ['Empresa contratista', configCartas().contratista || 'Campos & Servicios', 'Generado', dma(hoyLocal())],
+    ['Fechas', resumen, '', '']].forEach(([l1, v1, l2, v2], i) => {
+    const r = 3 + i;
+    poner(r, 0, l1, etiqueta); merges.push({ s: { r, c: 0 }, e: { r, c: 1 } });
+    if (!l2) { poner(r, 2, v1, valor); merges.push({ s: { r, c: 2 }, e: { r, c: ultima } }); return; }
+    poner(r, 2, v1, valor); merges.push({ s: { r, c: 2 }, e: { r, c: 5 } });
+    poner(r, 6, l2, { ...etiqueta, alignment: { horizontal: 'right', vertical: 'center' } });
+    poner(r, 7, v2, valor); merges.push({ s: { r, c: 7 }, e: { r, c: ultima } });
+  });
+  // Tabla: cada Fecha con su tono (alterno) para distinguir los grupos; el equipo que falta, en amarillo
+  const H = 7;
+  COLS.forEach(([t], c) => poner(H, c, t, { fill: fondo(COLOR.petroleo), font: fuente({ bold: true, color: { rgb: 'FFFFFF' } }), alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: BORDES }));
+  const grupos = [...new Set(filas.map(f => f.fecha))];
+  const centradas = new Set(['#', 'fecha', 'tipo', 'nc', 'ct', 'medidor', 'configuracion', 'ecamec', 'ti', 'testblock', 'equipo', 'instalacion', 'retiro']);
+  filas.forEach((f, i) => {
+    const r = H + 1 + i; const tono = grupos.indexOf(f.fecha) % 2 ? fondo(COLOR.zebra) : undefined;
+    COLS.forEach(([, , k], c) => {
+      let v = k === '#' ? i + 1 : k === 'fecha' ? (f.fecha ? `Fecha ${f.fecha}` : 'Sin fecha') : k === 'instalacion' || k === 'retiro' ? dma(f[k]) : f[k];
+      if (k === 'nc' && /^\d+$/.test(String(v))) v = Number(v);
+      const falta = k === 'equipo' && !v;
+      if (falta) v = 'Sin asignar';
+      const negrita = k === 'codigo' || k === 'equipo' || k === 'fecha';
+      poner(r, c, v, { font: fuente({ bold: negrita && !falta, italic: falta, color: { rgb: falta ? 'B45309' : k === '#' ? '64748B' : COLOR.texto } }), alignment: { vertical: 'center', horizontal: centradas.has(k) ? 'center' : undefined, wrapText: k === 'nombre' || k === 'direccion' }, border: BORDES, ...(falta ? { fill: fondo('FFF8DB') } : tono ? { fill: tono } : {}) });
+      if (k === 'nc' && typeof v === 'number') ws[XLSX.utils.encode_cell({ r, c })].z = '0';
+    });
+  });
+  const rt = H + 1 + filas.length;
+  for (let c = 0; c <= ultima; c++) poner(rt, c, '', { fill: fondo('E2EEF2'), border: BORDES });
+  poner(rt, 0, `TOTAL: ${filas.length} casos a medir · ${conEquipo} con equipo${filas.length - conEquipo ? ` · ${filas.length - conEquipo} sin asignar` : ''}`, { fill: fondo('E2EEF2'), font: fuente({ bold: true, sz: 11, color: { rgb: COLOR.oscuro } }), border: BORDES });
+  merges.push({ s: { r: rt, c: 0 }, e: { r: rt, c: ultima } });
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rt, c: ultima } });
+  ws['!merges'] = merges;
+  ws['!cols'] = COLS.map(([, wch]) => ({ wch }));
+  ws['!rows'] = [{ hpt: 30 }, { hpt: 22 }, { hpt: 4 }, { hpt: 18 }, { hpt: 18 }, { hpt: 18 }, { hpt: 10 }, { hpt: 30 }];
+  ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: H, c: 0 }, e: { r: H + filas.length, c: ultima } }) };
+  ws['!freeze'] = { xSplit: 0, ySplit: H + 1 };
+  ws['!margins'] = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Programacion');
+  wb.Workbook = { Names: [{ Name: '_xlnm.Print_Titles', Sheet: 0, Ref: `Programacion!$${H + 1}:$${H + 1}` }] };
+  let bytes = conImpresionHorizontal(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })));
+  const tam = logo ? await tamanoImagen(logo) : null;
+  if (tam) { const alto = 48; bytes = conImagen(bytes, { dataUrl: logo, col: 0, fila: 0, dx: 4, dy: 3, alto, ancho: Math.min(150, Math.round(alto * tam.w / tam.h)) }); }
+  descargarXlsx(bytes, `Programacion_instalaciones_${mes.toLowerCase()}_${g.anio}_${bt ? 'BT' : 'MT'}.xlsx`);
+  showToast(`Programación: ${filas.length} casos${filas.length - conEquipo ? ` · ${filas.length - conEquipo} sin equipo` : ''}`);
 }
 
 // Lleva la fecha a Despachos con las mismas validaciones que la carga desde Excel
