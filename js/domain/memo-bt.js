@@ -6,7 +6,8 @@
 // - Fecha límite de los trabajos: se sugiere la fecha del memo + 20 días (editable); aviso si pasa de los 90 días.
 // - Firmantes: casi nunca cambian; se configuran una vez (config/memoBT) y se pueden editar.
 // - La tabla "Ejecutado por / voltajes antes y después / posición del TAP" va siempre (en blanco: se llena en campo).
-import { desbalance, repotenciacion, trasladoCarga } from './estudio-bt.js';
+import { desbalance, repotenciacion, repotenciarPropuesto, trasladoCarga } from './estudio-bt.js';
+import { placaDe } from './tap.js';
 import { MESES } from './trabajo.js';
 
 export const ASUNTOS_MEMO = {
@@ -155,8 +156,14 @@ export function recomendacionesSugeridas(ctx) {
   const t = trafoPrincipal(puntos, est); const nt = nombreTrafo(t, est); const u = usuarioDe(puntos);
   const tol = Math.round((t?.analisis?.tol || u?.analisis?.tol || 0.07) * 100);
   const R = [];
-  if (t?.tapon) R.push({ clave: 'validar_tap', texto: `Validar posición de TAP en el ${nt}` });
   const c = cambioTap(ctx);
+  // Sin la red o la posición actual del TAP no se puede simular: si hay registros fuera por alto o bajo voltaje se
+  // propone validar y regular "1 o 2 TAP según la posición actual" (redacción del memo CPT I-010-2026). Primero manda
+  // la condición del trafo; si el trafo está bien, la del usuario.
+  const sinPosicion = !placaDe(est.tap, est.tap?.actual);
+  const cond = [t?.analisis, u?.analisis].map(a => (a && (a.altos > 0 || a.bajos > 0) ? a.condicion : null)).find(x => x && x !== 'normal') || null;
+  if (t?.tapon || (sinPosicion && cond)) R.push({ clave: 'validar_tap', texto: `Validar posición de TAP en el ${nt}` });
+  if (sinPosicion && cond) R.push({ clave: 'regular_tap', texto: `Regular TAP en el ${nt}, ${cond === 'subtension' ? 'aumentar' : 'disminuir'} 1 o 2 TAP según la posición actual. Considerando una banda de regulación de ±${tol}% la tensión nominal` });
   if (c) R.push({ clave: 'regular_tap', texto: `Regular TAP en el ${nt}, ${c.sube ? 'aumentar' : 'disminuir'} ${c.pasos} TAP [${pasoTxt(c)}], dejar en TAP ${c.pos}. Considerando una banda de regulación de ±${tol}% la tensión nominal` });
   for (const p of trafosDe(puntos)) {
     const d = p.analisis && desbalance(p.analisis.I);
@@ -164,7 +171,7 @@ export function recomendacionesSugeridas(ctx) {
   }
   const tr = escenarioTraslado(est, puntos);
   if (tr) R.push({ clave: 'traslado', texto: `Trasladar la carga de ${o(tr.punto.nombre)} al ${o(tr.hacia.nombre)}` });
-  if (est.repotenciar && t) {
+  if (t && repotenciarPropuesto(est, puntos)) {
     const rep = repotenciacion(t.analisis, { objetivo: (num(est.objetivo) || 80) / 100, tamanos: String(est.tamanos || '').split(/[,;\s]+/) });
     R.push({ clave: 'repotenciar', texto: `Se recomienda repotenciar la unidad ${nt} a capacidad de ${rep?.sugerido ? corto(rep.sugerido) : C} KVA` });
   }

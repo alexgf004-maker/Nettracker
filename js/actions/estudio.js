@@ -6,7 +6,8 @@ import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { leerTension, tipoDeTXT } from '../domain/reclamo.js';
 import { PLACAS_TAP, placaDe } from '../domain/tap.js';
-import { analizarPunto, tapEstudio } from '../domain/estudio-bt.js';
+import { analizarPunto, diagnosticoEstudio, tapEstudio } from '../domain/estudio-bt.js';
+import { digitoInstalacion } from '../domain/analisis-bt.js';
 import { codigoCPTI, FIRMANTES_VACIOS, modeloMemo, NOTIFICAR, recomendacionesMemo, siguienteCorrelativo } from '../domain/memo-bt.js';
 import { modeloCierre, remedicionDeCampana, remedicionDeReclamo, trabajosCierre } from '../domain/memo-cierre.js';
 import { medicionesExpediente, todosFT } from '../domain/expedientes.js';
@@ -58,10 +59,14 @@ async function cargarLectura(pid, p) {
   }
 }
 
+// La urbanidad (todos los puntos) y el tipo de instalación (el usuario) se toman del caso si los tiene (pedido del equipo)
 export function agregarPuntoEstudio(rol) {
   const e = state.estudio; if (!e) return;
+  const c = (e.tipo === 'reclamo' ? state.reclamos?.[e.id] : state.campanas?.[e.clave]?.casos?.[e.id]) || {};
   const nombres = { usuario: 'Usuario', transformador: e.trafoCaso || 'Transformador', muestra: 'P1' };
-  push(ref(db, rutaEstudio(e) + '/puntos'), { rol, nombre: nombres[rol] || '', fases: 2, urbanidad: 'U', vll: 240, orden: Date.now() });
+  const urbanidad = /^R/i.test(String(c.urbanidad || '')) ? 'R' : 'U';
+  const fases = (rol === 'usuario' && digitoInstalacion(c.tipoInstalacion)) || 2;
+  push(ref(db, rutaEstudio(e) + '/puntos'), { rol, nombre: nombres[rol] || '', fases, urbanidad, vll: 240, orden: Date.now() });
 }
 export function quitarPuntoEstudio(pid) {
   const e = state.estudio; if (!e) return;
@@ -98,6 +103,18 @@ export async function usarMedicionPunto(pid, instId) {
   await cargarLectura(pid, { instId });
   if (!state.estudio?.lecturas[pid]) showToast('Esa medición no tiene guardado su TXT de tensión: analízala primero en el reclamo');
   render();
+}
+
+// Diagnóstico de entrada (pedido del equipo): si el estudio todavía no tiene, se guarda el sugerido en cuanto el usuario y
+// el trafo están medidos. Sigue siendo editable; si se borra, vuelve a sugerirse al abrir el estudio otra vez.
+export function diagnosticoDeEntrada(e = state.estudio) {
+  if (!e || e.cargando || e.diagPuesto) return;
+  const est = datosEstudio(e); if (est.diagnostico) return;
+  const puntos = puntosEstudio(est, e.lecturas).filter(p => p.analisis);
+  const sug = diagnosticoEstudio(puntos.find(p => p.rol === 'transformador')?.analisis, puntos.find(p => p.rol === 'usuario')?.analisis);
+  if (!sug) return;
+  e.diagPuesto = true;
+  update(ref(db, rutaEstudio(e)), { diagnostico: sug.texto });
 }
 
 // Datos generales del estudio: trafoCaso, trafoVerificado, diagnostico, repotenciar, objetivo, tamanos, escenario/…, tap/…
