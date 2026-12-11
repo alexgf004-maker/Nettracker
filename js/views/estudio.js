@@ -1,9 +1,9 @@
 // Pantalla del estudio de varios puntos de BT (Fase 3): puntos como tarjetas (cada uno con su análisis y su gráfica),
 // TAP para todos los puntos, traslado de carga, repotenciación, diagnóstico y avisos de coherencia. Todo editable.
-import { codigoPropuesto, contextoMemo, datosEstudio, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
+import { codigoPropuesto, contextoMemo, datosEstudio, diagnosticoDeEntrada, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
 import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
 import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
-import { avisosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
+import { avisosEstudio, repotenciarPropuesto, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { PLACAS_TAP, POSICIONES, placaDe } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -120,7 +120,7 @@ export function renderEstudio() {
     if (!rep?.necesaria) { html += `<div class="page-sub">${esc(p.nombre)}: no necesita repotenciación${p.analisis.cargabilidad !== null ? ` (cargabilidad ${pct(p.analisis.cargabilidad)})` : ''}.</div>`; return; }
     html += aviso(`<b>${esc(p.nombre)}: repotenciar</b> (${esc(rep.motivos.join(' y '))}). ${rep.sugerido ? `Siguiente tamaño que deja la carga bajo el objetivo: <b>${fmt(rep.sugerido, 1)} kVA</b> (${pct(rep.cargaSugerido)}).` : rep.sinTamanos ? 'Escribe los tamaños estándar para sugerir uno.' : 'Ningún tamaño de la lista deja la carga bajo el objetivo.'}`);
   });
-  html += `<label class="check-primario"><input type="checkbox" ${est.repotenciar ? 'checked' : ''} onchange="setEstudio('repotenciar', this.checked)"> Se propone repotenciar</label>`;
+  html += `<label class="check-primario"><input type="checkbox" ${repotenciarPropuesto(est, analizados) ? 'checked' : ''} onchange="setEstudio('repotenciar', this.checked)"> Se propone repotenciar${typeof est.repotenciar === 'boolean' ? '' : ' <small class="page-sub">(sugerido por la carga)</small>'}</label>`;
   // Escenario de traslado
   const opcionesTrafo = sel => '<option value="">—</option>' + trafos.map(p => opcion(p.pid, p.nombre, sel)).join('');
   const muestras = analizados.filter(p => p.rol !== 'transformador');
@@ -139,6 +139,7 @@ export function renderEstudio() {
   // Diagnóstico
   const usuario = analizados.find(p => p.rol === 'usuario'); const trafo = trafos[0];
   const sug = diagnosticoEstudio(trafo?.analisis, usuario?.analisis);
+  if (sug && !est.diagnostico) queueMicrotask(() => diagnosticoDeEntrada(e)); // se guarda el sugerido de entrada
   html += `<div class="bloque est-diag"><div class="bloque-head"><div class="bloque-titulo">Diagnóstico</div>${sug && est.diagnostico !== sug.texto ? `<button class="b b-g b-chico" onclick="setEstudio('diagnostico', ${esc(JSON.stringify(sug.texto))})">Usar el sugerido</button>` : ''}</div>
     ${sug ? `<div class="page-sub">Sugerido: ${esc(sug.texto)}</div>` : '<div class="page-sub">Con el transformador y el usuario medidos se sugiere dónde está la caída.</div>'}
     <textarea id="est-diagnostico" rows="4" onchange="setEstudio('diagnostico', this.value)" placeholder="Dónde está la caída y qué se recomienda">${esc(est.diagnostico || '')}</textarea></div>`;

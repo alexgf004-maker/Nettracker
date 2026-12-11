@@ -2472,7 +2472,7 @@ test.describe('Precampaña', () => {
   test('caso FT de campaña BT: botón Estudio en el seguimiento, guardado en ft/estudio (Fase 3)', async ({ page }) => {
     const datos = conCampanaBT();
     datos.analizadores = { ...datos.analizadores, r30: { serie: 'SN-300', caso: 'CR1O2026001', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
-    datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 };
+    Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 }, tipoInstalacion: 'MONOFÁSICO', urbanidad: 'R' });
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
     await cerrarAlerta(page);
     await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
@@ -2484,7 +2484,12 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.est-punto')).toHaveCount(1);
     const est = await page.evaluate(() => window.__DB__.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft.estudio);
     expect(est.trafoCaso).toBe('CT9');
-    expect(Object.values(est.puntos)[0]).toMatchObject({ rol: 'transformador', nombre: 'CT9' });
+    expect(Object.values(est.puntos)[0]).toMatchObject({ rol: 'transformador', nombre: 'CT9', urbanidad: 'R', fases: 2 });
+    // El usuario toma del caso el tipo de instalación (monofásico) y la urbanidad (rural)
+    await page.locator('.est-modal').getByRole('button', { name: 'Usuario' }).click();
+    await expect(page.locator('.est-punto')).toHaveCount(2);
+    const puntos = await page.evaluate(() => Object.values(window.__DB__.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft.estudio.puntos));
+    expect(puntos.find(p => p.rol === 'usuario')).toMatchObject({ fases: 1, urbanidad: 'R' });
   });
 
   test('remedición de un caso FT de campaña: se analiza el TXT con los criterios de Resultados y solo se sugiere "se normalizó"', async ({ page }) => {
@@ -3729,7 +3734,11 @@ test.describe('Análisis de reclamos', () => {
     await expect(modal.locator('.est-carga')).toContainText('Escribe los tamaños estándar');
     await page.locator('#est-tamanos').fill('10, 15, 25, 37.5, 50'); await page.locator('#est-tamanos').press('Tab');
     await expect(modal.locator('.est-carga')).toContainText('37.5 kVA (75.17 %)');
-    // Aviso: cargabilidad > 100 % sin acción de carga; desaparece al proponer repotenciar
+    // "Se propone repotenciar" viene marcada por la carga (> 100 %); si se desmarca, aparece el aviso de la acción de carga
+    await expect(modal.locator('.est-carga .check-primario')).toContainText('(sugerido por la carga)');
+    await expect(modal.locator('.est-carga input[type=checkbox]')).toBeChecked();
+    await expect(modal.locator('.avisos-lista')).toHaveCount(0);
+    await modal.locator('.est-carga input[type=checkbox]').uncheck();
     await expect(modal.locator('.avisos-lista')).toContainText('cargabilidad mayor al 100 % sin una acción de carga');
     await modal.locator('.est-carga input[type=checkbox]').check();
     await expect(modal.locator('.avisos-lista')).toHaveCount(0);
@@ -3740,8 +3749,9 @@ test.describe('Análisis de reclamos', () => {
     await expect(modal.locator('.est-tap-tabla tbody tr')).toHaveCount(2);
     // Diagnóstico sugerido: distribución de carga
     await expect(modal.locator('.est-diag')).toContainText('la caída está en la distribución de la carga');
-    await modal.getByRole('button', { name: 'Usar el sugerido' }).click();
+    // El sugerido queda puesto de entrada (y guardado), sin tocar "Usar el sugerido"
     await expect(page.locator('#est-diagnostico')).toHaveValue(/distribución de la carga/);
+    await expect(modal.getByRole('button', { name: 'Usar el sugerido' })).toHaveCount(0);
     // Quedó guardado en el reclamo y los TXT aparte; la línea del proceso marca el estudio
     const db = await page.evaluate(() => window.__DB__);
     const est = db.reclamos['RE-92026777'].estudio;
@@ -3781,15 +3791,18 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('#memo-apertura')).toHaveValue(/número de contrato NC900200 y medidor 555111; ubicados en CALLE DE PRUEBA 1\. .*con código CT20002, alimentado por \[completar\], en la REGION \[completar\]\./);
     await expect(page.locator('#memo-resumen')).toHaveValue(/unidad de 25 KVA con TAP \[completar\]\. En el transformador se registra una demanda promedio de .* KVA y una demanda máxima de 28\.19 KVA\. Este se encuentra operando a 112\.76% de su capacidad nominal\. El transformador presenta transgresiones por alto voltaje\./);
     await expect(page.locator('#memo-resumen')).toHaveValue(/En el usuario se registró un FEBNOPER de 100\.00% por bajo voltaje/);
-    // Revisión: carga > 100 % sin recomendación de carga (rojo); al proponer repotenciar se sugiere y desaparece
-    await expect(memo.locator('.aviso-rojo', { hasText: 'La cargabilidad pasa del 100 %' })).toHaveCount(1); // el balanceo no es acción de carga
-    await page.locator('#est-tamanos').fill('10, 15, 25, 37.5, 50'); await page.locator('#est-tamanos').press('Tab');
-    await modal.locator('.est-carga input[type=checkbox]').check();
-    await expect(memo.locator('.memo-rec-tx').first()).toHaveValue(/Realizar balanceo de carga en la red alimentada por el CT20002, trasladar 13 A de la fase A a la fase B/);
-    await expect(memo.locator('.memo-rec-tx', { hasText: '' }).nth(1)).toHaveValue('Se recomienda repotenciar la unidad CT20002 a capacidad de 37.5 KVA');
+    // Lo que detecta el estudio entra solo: sin la posición del TAP y con el trafo en sobretensión, validar y bajar 1 o 2 TAP;
+    // balanceo; y la repotenciación por la carga > 100 % (sin tamaños, el tamaño queda por completar)
+    const recs = memo.locator('.memo-rec-tx');
+    await expect(recs.nth(0)).toHaveValue('Validar posición de TAP en el CT20002');
+    await expect(recs.nth(1)).toHaveValue('Regular TAP en el CT20002, disminuir 1 o 2 TAP según la posición actual. Considerando una banda de regulación de ±7% la tensión nominal');
+    await expect(recs.nth(2)).toHaveValue(/Realizar balanceo de carga en la red alimentada por el CT20002, trasladar 13 A de la fase A a la fase B/);
+    await expect(recs.nth(3)).toHaveValue('Se recomienda repotenciar la unidad CT20002 a capacidad de [completar] KVA');
     await expect(memo.locator('.aviso-rojo', { hasText: 'cargabilidad' })).toHaveCount(0);
-    // Quitar una recomendación y escribir otra; datos del encabezado
-    await memo.locator('.memo-rec input[type=checkbox]').first().uncheck();
+    await page.locator('#est-tamanos').fill('10, 15, 25, 37.5, 50'); await page.locator('#est-tamanos').press('Tab');
+    await expect(recs.nth(3)).toHaveValue('Se recomienda repotenciar la unidad CT20002 a capacidad de 37.5 KVA');
+    // Quitar una recomendación (el balanceo) y escribir otra; datos del encabezado
+    await memo.locator('.memo-rec input[type=checkbox]').nth(2).uncheck();
     await page.locator('#memo-extras').fill('Poda en tramo de P1 a P2'); await page.locator('#memo-extras').press('Tab');
     await page.locator('#memo-region').fill('4'); await page.locator('#memo-region').press('Tab');
     await page.locator('#memo-alimentador').fill('AL123-13.2KV'); await page.locator('#memo-alimentador').press('Tab');
@@ -3835,6 +3848,10 @@ test.describe('Análisis de reclamos', () => {
         leer: m.leerCodigoCPTI('cpt i-012-2026'),
         asuntos: [m.asuntoSugerido({ tipo: 'campana' }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'FT' } }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'DT', bajos: 3 } }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'DT', bajos: 0 } })],
         marcada: [m.recomendacionMarcada({ clave: 'a' }, {}), m.recomendacionMarcada({ clave: 'a', marcada: false }, {}), m.recomendacionMarcada({ clave: 'a', marcada: false }, { quitar: { a: false } }), m.recomendacionMarcada({ clave: 'a' }, { quitar: { a: true } })],
+        // Sin la posición del TAP: el trafo bien y el usuario en subtensión → validar y AUMENTAR 1 o 2 TAP (banda ±8 % rural)
+        tapSinPosicion: m.recomendacionesSugeridas({ caso: {}, est: { trafoVerificado: 'DS1' }, puntos: [
+          { pid: 'a', rol: 'transformador', nombre: 'DS1', analisis: { condicion: 'normal', altos: 0, bajos: 0, I: {}, tol: 0.08 } },
+          { pid: 'b', rol: 'usuario', nombre: 'Usuario', analisis: { condicion: 'subtension', altos: 0, bajos: 5, I: {}, tol: 0.08 } }] }).map(x => x.texto),
         plazo: m.revisarMemo({ caso: {}, est: {}, puntos: [], limite: '2026-03-01' }, { fechaLimite: '2026-03-05', resumen: [], recomendaciones: [] }).map(a => a.texto),
       };
     });
@@ -3846,6 +3863,7 @@ test.describe('Análisis de reclamos', () => {
     expect(r.leer).toEqual({ n: 12, anio: 2026 });
     expect(r.asuntos).toEqual(['ft', 'estudio', 'tendencia', 'estudio']);
     expect(r.marcada).toEqual([true, false, true, false]);
+    expect(r.tapSinPosicion).toEqual(['Validar posición de TAP en el DS1', 'Regular TAP en el DS1, aumentar 1 o 2 TAP según la posición actual. Considerando una banda de regulación de ±8% la tensión nominal']);
     expect(r.plazo).toContain('La fecha límite (05/marzo/2026) pasa de los 90 días del caso (01/marzo/2026).');
   });
 

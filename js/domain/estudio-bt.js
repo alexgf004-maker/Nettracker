@@ -111,13 +111,21 @@ export function repotenciacion(a, { objetivo = PARAMETROS_ESTUDIO.objetivo, tama
   return { necesaria: true, motivos, sugerido, cargaSugerido: sugerido ? dem / sugerido : null, sinTamanos: !lista.length };
 }
 
+// "Se propone repotenciar": lo que eligió el equipo o, si no ha elegido, sí cuando algún trafo lo necesita (cargabilidad
+// mayor al 100 % o una fase sobre la corriente nominal). Pedido del equipo: el estudio propone solo lo que detecta.
+export function repotenciarPropuesto(estudio = {}, puntos = []) {
+  if (typeof estudio.repotenciar === 'boolean') return estudio.repotenciar;
+  const lista = String(estudio.tamanos ?? '').split(/[,;\s]+/).filter(Boolean);
+  return puntos.some(p => p.rol === 'transformador' && repotenciacion(p.analisis, { tamanos: lista })?.necesaria);
+}
+
 // Avisos de coherencia del estudio
 export function avisosEstudio(estudio = {}, puntos = []) {
   const av = [];
   for (const p of puntos) {
     const kva = num(p.kva); const placa = num(p.kvaSistema);
     if (kva && placa && kva !== placa) av.push(`${p.nombre}: el kVA del punto (${kva}) no coincide con el de la placa registrada (${placa}).`);
-    if (p.analisis?.cargabilidad > 1 && !estudio.escenario?.punto && !estudio.repotenciar) av.push(`${p.nombre}: cargabilidad mayor al 100 % sin una acción de carga propuesta (traslado o repotenciación).`);
+    if (p.analisis?.cargabilidad > 1 && !estudio.escenario?.punto && !repotenciarPropuesto(estudio, puntos)) av.push(`${p.nombre}: cargabilidad mayor al 100 % sin una acción de carga propuesta (traslado o repotenciación).`);
   }
   const trafoCaso = String(estudio.trafoCaso || '').trim(); const verificado = String(estudio.trafoVerificado || '').trim();
   if (trafoCaso && verificado && trafoCaso.toUpperCase() !== verificado.toUpperCase()) av.push(`El transformador del caso (${trafoCaso}) no es el verificado en campo (${verificado}).`);
