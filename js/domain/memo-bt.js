@@ -6,7 +6,7 @@
 // - Fecha límite de los trabajos: se sugiere la fecha del memo + 20 días (editable); aviso si pasa de los 90 días.
 // - Firmantes: casi nunca cambian; se configuran una vez (config/memoBT) y se pueden editar.
 // - La tabla "Ejecutado por / voltajes antes y después / posición del TAP" va siempre (en blanco: se llena en campo).
-import { desbalance, repotenciacion, repotenciarPropuesto, trasladoCarga } from './estudio-bt.js';
+import { desbalance, repotenciacion, repotenciarPropuesto, tamanosEstudio, trasladoCarga } from './estudio-bt.js';
 import { placaDe } from './tap.js';
 import { MESES } from './trabajo.js';
 
@@ -172,7 +172,7 @@ export function recomendacionesSugeridas(ctx) {
   const tr = escenarioTraslado(est, puntos);
   if (tr) R.push({ clave: 'traslado', texto: `Trasladar la carga de ${o(tr.punto.nombre)} al ${o(tr.hacia.nombre)}` });
   if (t && repotenciarPropuesto(est, puntos)) {
-    const rep = repotenciacion(t.analisis, { objetivo: (num(est.objetivo) || 80) / 100, tamanos: String(est.tamanos || '').split(/[,;\s]+/) });
+    const rep = repotenciacion(t.analisis, { objetivo: (num(est.objetivo) || 80) / 100, tamanos: tamanosEstudio(est) });
     R.push({ clave: 'repotenciar', texto: `Se recomienda repotenciar la unidad ${nt} a capacidad de ${rep?.sugerido ? corto(rep.sugerido) : C} KVA` });
   }
   const du = u?.analisis && desbalance(u.analisis.I);

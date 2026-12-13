@@ -3,7 +3,7 @@
 import { codigoPropuesto, contextoMemo, datosEstudio, diagnosticoDeEntrada, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
 import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
 import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
-import { avisosEstudio, repotenciarPropuesto, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
+import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { PLACAS_TAP, POSICIONES, placaDe } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -19,7 +19,7 @@ const aviso = (texto, color = 'amarillo') => `<div class="aviso aviso-${color}">
 
 // Puntos del estudio con su análisis (en el orden en que se agregaron)
 export const puntosConAnalisis = puntosEstudio;
-const listaTamanos = est => String(est.tamanos ?? PARAMETROS_ESTUDIO.tamanos.join(', ')).split(/[,;\s]+/).filter(Boolean);
+const listaTamanos = est => tamanosEstudio(est);
 
 // Mediciones del reclamo con su TXT guardado (para usarlas como punto)
 function medicionesDelReclamo(id) {
@@ -114,7 +114,7 @@ export function renderEstudio() {
   const esc0 = est.escenario || {};
   html += '<div class="bloque est-carga"><div class="bloque-head"><div class="bloque-titulo">Carga del transformador</div></div>';
   html += `<div class="form-analisis"><div class="field"><label>Objetivo de carga al repotenciar (%)</label><input inputmode="decimal" value="${esc(est.objetivo ?? PARAMETROS_ESTUDIO.objetivo * 100)}" onchange="setEstudio('objetivo', this.value)"></div>
-    <div class="field"><label>Tamaños estándar (kVA, separados por coma)</label><input id="est-tamanos" value="${esc(est.tamanos ?? '')}" placeholder="Escribe la lista de tamaños" onchange="setEstudio('tamanos', this.value)"></div></div>`;
+    <div class="field"><label>Tamaños estándar (kVA, separados por coma)</label><input id="est-tamanos" value="${esc(est.tamanos ?? PARAMETROS_ESTUDIO.tamanos.join(', '))}" onchange="setEstudio('tamanos', this.value)"></div></div>`;
   trafos.forEach(p => {
     const rep = repotenciacion(p.analisis, { objetivo: (Number(est.objetivo) || PARAMETROS_ESTUDIO.objetivo * 100) / 100, tamanos: listaTamanos(est) });
     if (!rep?.necesaria) { html += `<div class="page-sub">${esc(p.nombre)}: no necesita repotenciación${p.analisis.cargabilidad !== null ? ` (cargabilidad ${pct(p.analisis.cargabilidad)})` : ''}.</div>`; return; }
