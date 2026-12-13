@@ -3730,8 +3730,9 @@ test.describe('Análisis de reclamos', () => {
     await expect(trafo).toContainText('104.17 A');
     await expect(trafo).toContainText('fase 1 la supera');
     await expect(trafo).toContainText('Sugerencia: trasladar 13.0 A de la fase 1 a la 2');
-    // Repotenciar: pide los tamaños; con la lista sugiere 37.5 kVA (75.17 %)
-    await expect(modal.locator('.est-carga')).toContainText('Escribe los tamaños estándar');
+    // Repotenciar: con los tamaños estándar del equipo sugiere 37.5 kVA (75.17 %); la lista se puede cambiar en el estudio
+    await expect(page.locator('#est-tamanos')).toHaveValue('15, 25, 37.5, 50, 75, 100, 167');
+    await expect(modal.locator('.est-carga')).toContainText('37.5 kVA (75.17 %)');
     await page.locator('#est-tamanos').fill('10, 15, 25, 37.5, 50'); await page.locator('#est-tamanos').press('Tab');
     await expect(modal.locator('.est-carga')).toContainText('37.5 kVA (75.17 %)');
     // "Se propone repotenciar" viene marcada por la carga (> 100 %); si se desmarca, aparece el aviso de la acción de carga
@@ -3792,12 +3793,12 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('#memo-resumen')).toHaveValue(/unidad de 25 KVA con TAP \[completar\]\. En el transformador se registra una demanda promedio de .* KVA y una demanda máxima de 28\.19 KVA\. Este se encuentra operando a 112\.76% de su capacidad nominal\. El transformador presenta transgresiones por alto voltaje\./);
     await expect(page.locator('#memo-resumen')).toHaveValue(/En el usuario se registró un FEBNOPER de 100\.00% por bajo voltaje/);
     // Lo que detecta el estudio entra solo: sin la posición del TAP y con el trafo en sobretensión, validar y bajar 1 o 2 TAP;
-    // balanceo; y la repotenciación por la carga > 100 % (sin tamaños, el tamaño queda por completar)
+    // balanceo; y la repotenciación por la carga > 100 % con el tamaño estándar que deja la carga bajo el 80 %
     const recs = memo.locator('.memo-rec-tx');
     await expect(recs.nth(0)).toHaveValue('Validar posición de TAP en el CT20002');
     await expect(recs.nth(1)).toHaveValue('Regular TAP en el CT20002, disminuir 1 o 2 TAP según la posición actual. Considerando una banda de regulación de ±7% la tensión nominal');
     await expect(recs.nth(2)).toHaveValue(/Realizar balanceo de carga en la red alimentada por el CT20002, trasladar 13 A de la fase A a la fase B/);
-    await expect(recs.nth(3)).toHaveValue('Se recomienda repotenciar la unidad CT20002 a capacidad de [completar] KVA');
+    await expect(recs.nth(3)).toHaveValue('Se recomienda repotenciar la unidad CT20002 a capacidad de 37.5 KVA');
     await expect(memo.locator('.aviso-rojo', { hasText: 'cargabilidad' })).toHaveCount(0);
     await page.locator('#est-tamanos').fill('10, 15, 25, 37.5, 50'); await page.locator('#est-tamanos').press('Tab');
     await expect(recs.nth(3)).toHaveValue('Se recomienda repotenciar la unidad CT20002 a capacidad de 37.5 KVA');

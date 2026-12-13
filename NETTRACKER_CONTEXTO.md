@@ -204,7 +204,7 @@ Botón "Estudio" en la ventana de seguimiento de un caso FT de campaña BT y en 
 - `diagnosticoEstudio` (texto sugerido, editable): trafo en sobretensión y usuario en subtensión → distribución de carga (el TAP solo no resuelve); trafo FT → TAP; trafo DT y usuario FT → red BT o carga del usuario.
 - `tapEstudio`: `tapRecomendado` con todos los puntos y tabla punto × posición con DT/FT.
 - `trasladoCarga`: la demanda de un punto se resta de un trafo y se suma a otro, con la cargabilidad de ambos.
-- `repotenciacion` (confirmado): se recomienda si la cargabilidad pasa del 100 % o si la corriente máxima de alguna fase supera la corriente nominal del trafo; sugiere el siguiente tamaño estándar que deja la carga bajo el objetivo (80 %, confirmado). Los tamaños son un parámetro editable del estudio.
+- `repotenciacion` (confirmado): se recomienda si la cargabilidad pasa del 100 % o si la corriente máxima de alguna fase supera la corriente nominal del trafo; sugiere el siguiente tamaño estándar que deja la carga bajo el objetivo (80 %, confirmado). Tamaños estándar (confirmado): 15, 25, 37.5, 50, 75, 100 y 167 kVA (`PARAMETROS_ESTUDIO.tamanos`); se pueden cambiar en cada estudio (`tamanosEstudio`).
 - `avisosEstudio`: kVA del punto distinto al del sistema, cargabilidad > 100 % sin acción de carga (traslado o "Se propone repotenciar") y trafo del caso distinto al verificado.
 El estudio propone solo lo que detecta (pedido del equipo):
 - Al agregar un punto, la urbanidad sale del caso y, en el usuario, también el tipo de instalación (`digitoInstalacion`).

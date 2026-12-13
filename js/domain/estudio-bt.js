@@ -11,8 +11,14 @@ export const tolBT = urbanidad => (/^R/i.test(String(urbanidad || '')) ? 0.08 : 
 export const ROLES_PUNTO = { usuario: 'Usuario', transformador: 'Transformador', muestra: 'Punto de muestra' };
 // Repotenciación (confirmado): se recomienda si la cargabilidad pasa del 100 % o si la corriente máxima de alguna fase
 // supera la corriente nominal del trafo; el nuevo tamaño debe dejar la carga bajo el objetivo (80 %, confirmado).
-// Los tamaños estándar son un parámetro editable del estudio.
-export const PARAMETROS_ESTUDIO = { objetivo: 0.8, tamanos: [] };
+// Tamaños estándar de transformador que usa el equipo (confirmado): 15, 25, 37.5, 50, 75, 100 y 167 kVA; se pueden
+// cambiar en cada estudio.
+export const PARAMETROS_ESTUDIO = { objetivo: 0.8, tamanos: [15, 25, 37.5, 50, 75, 100, 167] };
+// Lista de tamaños del estudio: la escrita en el estudio o, si no hay, la estándar
+export const tamanosEstudio = (est = {}) => {
+  const propia = String(est.tamanos ?? '').split(/[,;\s]+/).filter(Boolean);
+  return propia.length ? propia : PARAMETROS_ESTUDIO.tamanos.map(String);
+};
 
 const num = x => { const n = Number(String(x ?? '').replace(',', '.')); return x !== '' && x !== null && x !== undefined && Number.isFinite(n) ? n : null; };
 
@@ -115,8 +121,7 @@ export function repotenciacion(a, { objetivo = PARAMETROS_ESTUDIO.objetivo, tama
 // mayor al 100 % o una fase sobre la corriente nominal). Pedido del equipo: el estudio propone solo lo que detecta.
 export function repotenciarPropuesto(estudio = {}, puntos = []) {
   if (typeof estudio.repotenciar === 'boolean') return estudio.repotenciar;
-  const lista = String(estudio.tamanos ?? '').split(/[,;\s]+/).filter(Boolean);
-  return puntos.some(p => p.rol === 'transformador' && repotenciacion(p.analisis, { tamanos: lista })?.necesaria);
+  return puntos.some(p => p.rol === 'transformador' && repotenciacion(p.analisis, { tamanos: tamanosEstudio(estudio) })?.necesaria);
 }
 
 // Avisos de coherencia del estudio
