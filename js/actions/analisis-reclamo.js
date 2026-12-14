@@ -29,7 +29,7 @@ export async function descomprimir(b64) {
   return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
 
-const paramsIniciales = r => ({
+export const paramsIniciales = r => ({
   usuario: '', fases: 3, nominal: '', red: r.areaInstalacion === 'CPT BT' ? 'urbano_bt' : 'urbano_mt', kva: '', vll: '',
 });
 

@@ -14,7 +14,7 @@ import { moverCursorGrafica, salirCursorGrafica } from '../views/graficas.js';
 import { agregarComboReclamo, limpiarComboReclamo, limpiarGraficar, quitarComboReclamo, restablecerZoomReclamo, setZoomReclamo, toggleEscalaReclamo, toggleSerieComboReclamo } from '../actions/analisis-reclamo.js';
 import { abrirRecorteTablaReclamo, aplicarRecorteTablaReclamo, bajarRecortadoReclamo, bajarTXTRecortadoReclamo, abrirAnalisisReclamo, cargarTXTReclamo, confirmarCargaReclamo, quitarCargaReclamo, cerrarAnalisisReclamo, guardarAnalisisReclamo, quitarRecorteReclamo, recorteDelZoomReclamo, setParamReclamo, setRecorteReclamo, setTapReclamo, setVistaReclamo, subirTXTReclamo, setFechaContratista, toggleSeccionReclamo } from '../actions/analisis-reclamo.js';
 import { exportarArmonicosReclamo, exportarTensionReclamo } from '../actions/excel-reclamo.js';
-import { exportarBorradorInforme } from '../actions/informe.js';
+import { exportarBorradorInforme, exportarInformeExpediente } from '../actions/informe.js';
 import { abrirFirma, agregarItemInspeccion, borrarFirma, cerrarFirma, firmaFin, firmaInicio, firmaMover, generarFormularioInspeccion, guardarFirma, guardarInspeccion, limpiarFirma, marcarInspeccion, quitarItemInspeccion } from '../actions/inspeccion.js';
 import { cursorReclamo, salirCursorReclamo, zoomFin, zoomInicio } from '../views/analisis-reclamo.js';
 import { abrirDespachoReclamos, cerrarDespachoReclamos, enviarReclamosADespachos, marcarDespachoReclamo, setDespachoReclamo } from '../actions/expedientes.js';
@@ -79,7 +79,7 @@ window.setFTNota = v => { state.ftNota = v; };
 Object.assign(window, { verGraficas, cerrarGraficas, exportarSeries, moverCursorGrafica, salirCursorGrafica });
 
 // Análisis de reclamos (macros Graficar y Armónicos)
-Object.assign(window, { abrirRecorteTablaReclamo, aplicarRecorteTablaReclamo, bajarRecortadoReclamo, bajarTXTRecortadoReclamo, confirmarCargaReclamo, quitarCargaReclamo, setRecorteReclamo, recorteDelZoomReclamo, quitarRecorteReclamo, abrirAnalisisReclamo, cerrarAnalisisReclamo, subirTXTReclamo, cargarTXTReclamo, setParamReclamo, setTapReclamo, setVistaReclamo, guardarAnalisisReclamo, setFechaContratista, toggleSeccionReclamo, exportarTensionReclamo, exportarArmonicosReclamo, exportarBorradorInforme, cursorReclamo, salirCursorReclamo, zoomInicio, zoomFin });
+Object.assign(window, { abrirRecorteTablaReclamo, aplicarRecorteTablaReclamo, bajarRecortadoReclamo, bajarTXTRecortadoReclamo, confirmarCargaReclamo, quitarCargaReclamo, setRecorteReclamo, recorteDelZoomReclamo, quitarRecorteReclamo, abrirAnalisisReclamo, cerrarAnalisisReclamo, subirTXTReclamo, cargarTXTReclamo, setParamReclamo, setTapReclamo, setVistaReclamo, guardarAnalisisReclamo, setFechaContratista, toggleSeccionReclamo, exportarTensionReclamo, exportarArmonicosReclamo, exportarBorradorInforme, exportarInformeExpediente, cursorReclamo, salirCursorReclamo, zoomInicio, zoomFin });
 
 // Expedientes de reclamo
 Object.assign(window, { abrirDespachoReclamos, cerrarDespachoReclamos, enviarReclamosADespachos, marcarDespachoReclamo, setDespachoReclamo });
