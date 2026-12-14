@@ -4409,14 +4409,23 @@ test.describe('Análisis de reclamos', () => {
     expect(doc).toContain('w:highlight w:val="yellow"'); // lo que falta va resaltado
     expect(XLSX.CFB.find(zip, '/word/styles.xml')).toBeTruthy();
     expect(XLSX.CFB.find(zip, '/[Content_Types].xml')).toBeTruthy();
-    // Las gráficas van puestas como imágenes, con su pie (pedido del equipo): tensión, corrientes, PST y los dos
-    // espectros armónicos (sin relación del TP no hay perfil secundario)
-    const medios = zip.FullPaths.filter(r => /\/word\/media\/grafica\d+\.png$/.test(r));
-    expect(medios).toHaveLength(5);
-    expect(Buffer.from(XLSX.CFB.find(zip, medios[0]).content).subarray(1, 4).toString()).toBe('PNG');
+    // Las gráficas del Excel van puestas como gráficas de Word, con su libro de datos incrustado y su pie (pedido del
+    // equipo): tensión, corrientes, PST y los dos espectros (sin relación del TP no hay perfil secundario)
+    const graficas = zip.FullPaths.filter(r => /\/word\/charts\/chart\d+\.xml$/.test(r));
+    expect(graficas).toHaveLength(5);
+    const g1 = Buffer.from(XLSX.CFB.find(zip, '/word/charts/chart1.xml').content).toString();
+    expect(g1).toContain('PERFIL DE TENSIÓN PROMEDIO - USUARIO DE PRUEBA');
+    expect(g1).toContain('SOBRE+6%');
+    expect(g1).toContain('<a:srgbClr val="FFC000"/>'); // U1 amarilla, como en el Excel
+    expect(g1).toContain('<c:numCache>'); // se dibuja sin abrir el libro
+    expect(g1).toContain('<c:externalData r:id="rId1">');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/word/charts/chart5.xml').content).toString()).toContain('Espectro Armonico de Corriente - DAII Percentil 95 vs Limite Tabla 5');
+    expect(XLSX.CFB.find(zip, '/word/embeddings/Datos_grafica1.xlsx')).toBeTruthy();
+    const datos = XLSX.read(XLSX.CFB.find(zip, '/word/embeddings/Datos_grafica1.xlsx').content, { type: 'buffer' });
+    expect(XLSX.utils.sheet_to_json(datos.Sheets.Datos, { header: 1 })[0]).toEqual(['Categoría', 'U1 [V]', 'U2 [V]', 'U3 [V]', 'SOBRE+6%', 'SUB-6%']);
     const rels = Buffer.from(XLSX.CFB.find(zip, '/word/_rels/document.xml.rels').content).toString();
-    expect(rels).toContain('Target="media/grafica5.png"');
-    expect(Buffer.from(XLSX.CFB.find(zip, '/[Content_Types].xml').content).toString()).toContain('Extension="png"');
+    expect(rels).toContain('Target="charts/chart5.xml"');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/[Content_Types].xml').content).toString()).toContain('/word/charts/chart1.xml');
     const texto = doc.replace(/<[^>]+>/g, '');
     expect(texto).toContain('Gráfica 1. Perfil de tensión promedio con las bandas de ±6%');
     expect(texto).toContain('Gráfica 5. Espectro armónico de corriente, DAII percentil 95 con el límite SIGET');

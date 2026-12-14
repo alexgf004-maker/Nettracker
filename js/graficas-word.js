@@ -1,0 +1,102 @@
+// Las gráficas del Excel del análisis, para meterlas en los Word como gráficas nativas (pedido del equipo: en los
+// informes de MT pegaban las gráficas del Excel). Una sola definición para el Excel y el Word: mismos títulos, colores,
+// límites, escala y etiquetas. En el Word cada gráfica lleva su libro de datos incrustado (se puede editar en Word) y
+// una copia de los valores para dibujarse sin abrirlo.
+import { rango, xmlGrafica } from './excel-graficas.js';
+
+// Colores de fase de los informes CPT (los de las macros)
+export const COLOR_FASE_XLS = { 1: 'FFC000', 2: '0070C0', 3: 'FF0000' };
+export const COLOR_FASE_ARM = { 1: 'FFC000', 2: '0070C0', 3: 'C00000' };
+export const AZUL_ARM = '003366'; // el de la hoja Graficos del Excel de armónicos
+
+// "dd/mm/aaaa hh:mm:ss" → "d/m/aaaa hh:mm" (como la escribe la macro)
+export function fechaMacro(f) {
+  const [fecha, hora = ''] = String(f).split(' ');
+  const [d, m, a] = fecha.split('/');
+  return `${Number(d)}/${Number(m)}/${a} ${hora.slice(0, 5)}`;
+}
+const intervaloMin = t => (t.length > 1 && t[1] > t[0] ? t[1] - t[0] : 15);
+export const saltoEtiquetas = t => Math.min(48, Math.max(1, Math.round(240 / intervaloMin(t)))); // etiqueta cada ~4 horas
+// Escala del eje de tensión: la banda ±tolerancia con 3 % de margen, redondeada a un paso acorde al nivel
+// (la macro redondeaba a centenas: en 120 V el eje quedaba de 100 a 200 y la curva se veía aplastada)
+export function escalaTension(nominal, tol) {
+  const paso = 10 ** Math.max(0, Math.floor(Math.log10(nominal)) - 2);
+  return { min: Math.floor((nominal * (1 - tol) * 0.97) / paso) * paso, max: Math.ceil((nominal * (1 + tol) * 1.03) / paso) * paso };
+}
+
+// Gráfica de un perfil en el tiempo (las hojas de la macro de tensión). series: [{ nombre, v, color, eje, guion }];
+// limites: [{ nombre, valor, color, guion }]. Devuelve la definición con los valores (sin referencias a hojas).
+export function defPerfil({ fechas, t, series, limites = [], titulo, usuario = '', escalaY = null }) {
+  const n = fechas.length;
+  return {
+    titulo: `${titulo}${usuario ? ' - ' + String(usuario).toUpperCase() : ''}`,
+    categorias: fechas.map(fechaMacro),
+    series: [
+      ...series.map(s => ({ nombre: s.nombre, valores: s.v.map(v => (v === null || v === undefined ? null : v)), color: s.color, ancho: 1.5, eje: s.eje, guion: !!s.guion })),
+      ...limites.map(l => ({ nombre: l.nombre, valores: Array(n).fill(Math.round(l.valor * 1000) / 1000), color: l.color, guion: l.guion !== false, ancho: 2 })),
+    ],
+    y: escalaY || undefined, saltoEtiquetas: saltoEtiquetas(t), rotarEtiquetas: true,
+  };
+}
+
+// Espectro armónico (hoja Graficos): barras P95 por fase contra el límite SIGET de cada armónico
+export function defEspectro(arm, tension = true) {
+  const tipoTxt = ['', 'Monofásico (F1)', 'Bifásico (F1, F2)', 'Trifásico (F1, F2, F3)'][arm.nf] || '';
+  const enA = !tension && arm.regimenCorriente === 'A';
+  const titulo = tension ? 'Espectro Armonico de Voltaje - TDI Percentil 95 vs Limite Tabla 4'
+    : enA ? 'Espectro Armonico de Corriente - Ii Percentil 95 (A) vs Limite Tabla 5 (P < 3.5 kW)' : 'Espectro Armonico de Corriente - DAII Percentil 95 vs Limite Tabla 5';
+  const prefijo = tension ? 'P95 TDI' : enA ? 'P95 Ii' : 'P95 DAII';
+  const campo = tension ? 'tdi' : enA ? 'daiiA' : 'daii';
+  const lim = tension ? 'limTDI' : enA ? 'limIiA' : 'limDAII';
+  const r3 = x => Math.round(x * 1000) / 1000;
+  return {
+    titulo: `${titulo} (${tipoTxt})`, colorTitulo: tension ? AZUL_ARM : '006100', tituloX: 'Armonico', tituloY: tension ? 'TDI P95 (%)' : enA ? 'Ii P95 (A)' : 'DAII P95 (%)',
+    categorias: arm.espectro.map(e => `H${e.n}`),
+    series: [...arm.fases.map(p => ({ nombre: `${prefijo} F${p}${tension ? ' (%)' : ''}`, valores: arm.espectro.map(e => r3(e[campo][p])), color: COLOR_FASE_ARM[p], tipo: 'barra' })),
+      { nombre: 'Limite SIGET', valores: arm.espectro.map(e => r3(e[lim])), color: '404040', guion: true, ancho: 2.5 }],
+  };
+}
+
+// Para el Word: el XML de la gráfica (con la copia de los valores) y el libro de datos incrustado
+export function partesGraficaWord(def) {
+  const n = def.categorias.length; const H = 'Datos';
+  const filas = [['Categoría', ...def.series.map(s => s.nombre)], ...def.categorias.map((c, i) => [c, ...def.series.map(s => s.valores[i] ?? null)])];
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), H);
+  const xlsx = new Uint8Array(XLSX.write(libro, { type: 'array', bookType: 'xlsx' }));
+  const spec = {
+    ...def, categorias: rango(H, 1, 2, n + 1), catCache: def.categorias, externo: true,
+    series: def.series.map((s, k) => ({ ...s, valores: undefined, ref: rango(H, 2 + k, 2, n + 1), cache: s.valores })),
+  };
+  return { chart: xmlGrafica(spec), xlsx };
+}
+
+// Gráfica del borrador del informe de reclamo (bloque { t: 'grafica', g } de js/domain/informe.js), con los títulos,
+// colores y límites de las hojas del Excel de tensión y de armónicos. null si no hay datos (queda el recuadro).
+// datos: { d, t, arm, primario: { P }, usuario }
+export function defInforme(g, { d = null, t = null, arm = null, primario = null, usuario = '' } = {}) {
+  if (!g) return null;
+  const fases = (t?.fases || arm?.fases || ['1', '2', '3']).map(String);
+  const hay = arr => Array.isArray(arr) && arr.some(v => v !== null && v !== undefined && Number.isFinite(v));
+  const pct = tol => Math.round(tol * 100);
+  const lim = (nom, tol) => [{ nombre: `SOBRE+${pct(tol)}%`, valor: nom * (1 + tol), color: '404040' }, { nombre: `SUB-${pct(tol)}%`, valor: nom * (1 - tol), color: '404040' }];
+  const perfil = (titulo, series, limites = [], escalaY = null) => (series.length && d ? defPerfil({ fechas: d.fechas, t: d.t, series, limites, titulo, usuario, escalaY }) : null);
+  const tension = (k = 1, sufijo = '') => fases.filter(f => hay(d?.U?.[f]?.v)).map(f => ({ nombre: `U${f}${sufijo} [V]`, v: d.U[f].v.map(x => (x === null || x === undefined ? null : x * k)), color: COLOR_FASE_XLS[f] }));
+  switch (g.tipo) {
+    case 'tension': return g.nominal ? perfil('PERFIL DE TENSIÓN PROMEDIO', tension(), lim(g.nominal, g.tol), escalaTension(g.nominal, g.tol)) : null;
+    case 'primario': {
+      const U = primario?.P?.U; if (!U || !g.nominal) return null;
+      const series = Object.keys(U).filter(x => hay(U[x]?.v)).map(x => ({ nombre: x === 'P' ? 'U primario [V]' : `U${x} primario [V]`, v: U[x].v, color: COLOR_FASE_XLS[x === 'P' ? '1' : x] }));
+      return perfil('PERFIL DE TENSIÓN PROMEDIO EN EL PRIMARIO', series, lim(g.nominal, g.tol), escalaTension(g.nominal, g.tol));
+    }
+    case 'secundario': return g.factor && g.nominal ? perfil('PERFIL DE TENSIÓN PROMEDIO SECUNDARIO', tension(1 / g.factor, ' secundario'), lim(g.nominal, g.tol), escalaTension(g.nominal, g.tol)) : null;
+    case 'equipo': return perfil(`PERFIL DE TENSIÓN VS RANGO DEL ${String(g.nombre || 'EQUIPO').toUpperCase()}`, tension(g.k || 1), [
+      { nombre: `Máx. equipo (${g.vmax} V)`, valor: g.vmax, color: '404040' }, { nombre: `Mín. equipo (${g.vmin} V)`, valor: g.vmin, color: '404040' }]);
+    case 'corriente': return perfil('PERFIL DE CORRIENTES PROMEDIO', fases.filter(f => hay(d?.I?.[f]?.v)).map(f => ({ nombre: `I${f} [A]`, v: d.I[f].v, color: COLOR_FASE_XLS[f] })));
+    case 'pst': return perfil('PERFIL DE DISTORSIÓN POR EFECTO PARPADEO', fases.filter(f => hay(d?.PST?.[f])).map(f => ({ nombre: `PST${f} [p.u]`, v: d.PST[f], color: COLOR_FASE_XLS[f] })), [{ nombre: 'Límite PST = 1', valor: 1, color: 'C00000' }]);
+    case 'cargabilidad': return t?.S && g.kva ? perfil('PERFIL DE CARGABILIDAD', [{ nombre: 'STOTAL [KVA]', v: t.S, color: '0070C0' }],
+      [{ nombre: `Capacidad (${g.kva} KVA)`, valor: g.kva, color: 'FF0000', guion: false }, { nombre: `85% Capacidad (${Math.round(g.kva * 0.85 * 100) / 100} KVA)`, valor: g.kva * 0.85, color: 'FFC000' }]) : null;
+    case 'arm_tension': case 'arm_corriente': return arm?.espectro?.length ? defEspectro(arm, g.tipo === 'arm_tension') : null;
+    default: return null;
+  }
+}

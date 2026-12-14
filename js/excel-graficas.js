@@ -23,22 +23,26 @@ const linea = (color, { guion = false, ancho = 1.5 } = {}) =>
 const texto = (sz, { negrita = false, rot = null, color = null } = {}) =>
   `<c:txPr><a:bodyPr${rot !== null ? ` rot="${rot}" vert="horz"` : ''}/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${negrita ? 1 : 0}">${color ? `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>` : ''}<a:latin typeface="${FUENTE}"/></a:defRPr></a:pPr><a:endParaRPr lang="es-SV"/></a:p></c:txPr>`;
 
+// Copia de los valores dentro de la gráfica (en Word la gráfica se dibuja con ella, sin abrir el libro incrustado)
+const cacheNum = vs => `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${vs.length}"/>${vs.map((v, i) => (v === null || v === undefined || !Number.isFinite(v) ? '' : `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`)).join('')}</c:numCache>`;
+const cacheTxt = vs => `<c:strCache><c:ptCount val="${vs.length}"/>${vs.map((v, i) => `<c:pt idx="${i}"><c:v>${xml(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
+
 function valores(s) {
-  if (s.ref) return `<c:val><c:numRef><c:f>${xml(s.ref)}</c:f></c:numRef></c:val>`;
+  if (s.ref) return `<c:val><c:numRef><c:f>${xml(s.ref)}</c:f>${s.cache ? cacheNum(s.cache) : ''}</c:numRef></c:val>`;
   // Valores fijos (p. ej. un límite constante): se escriben dentro de la gráfica
   return `<c:val><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val="${s.valores.length}"/>${s.valores.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numLit></c:val>`;
 }
 
-function serie(s, i, cat, tipo) {
+function serie(s, i, cat, tipo, catCache = null) {
   const base = `<c:idx val="${i}"/><c:order val="${i}"/><c:tx><c:v>${xml(s.nombre)}</c:v></c:tx>`;
-  const categorias = cat ? `<c:cat><c:strRef><c:f>${xml(cat)}</c:f></c:strRef></c:cat>` : '';
+  const categorias = cat ? `<c:cat><c:strRef><c:f>${xml(cat)}</c:f>${catCache ? cacheTxt(catCache) : ''}</c:strRef></c:cat>` : '';
   if (tipo === 'barra') {
     return `<c:ser>${base}<c:spPr><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill><a:ln w="6350"><a:solidFill><a:srgbClr val="505050"/></a:solidFill></a:ln></c:spPr><c:invertIfNegative val="0"/>${categorias}${valores(s)}</c:ser>`;
   }
   return `<c:ser>${base}<c:spPr>${linea(s.color, s)}</c:spPr><c:marker><c:symbol val="none"/></c:marker>${categorias}${valores(s)}<c:smooth val="0"/></c:ser>`;
 }
 
-// spec: { titulo, categorias (rango), series: [{ nombre, ref | valores, color, guion, ancho, tipo: 'barra' | 'linea' }],
+// spec: { titulo, categorias (rango), catCache (etiquetas, para Word), externo (libro incrustado, para Word), series: [{ nombre, ref | valores, color, guion, ancho, tipo: 'barra' | 'linea' }],
 //         y: { min, max }, saltoEtiquetas, rotarEtiquetas, tituloX, tituloY, colorTitulo }
 export function xmlGrafica(spec) {
   const barras = spec.series.map((s, i) => ({ s, i })).filter(x => x.s.tipo === 'barra');
@@ -46,10 +50,10 @@ export function xmlGrafica(spec) {
   const lineasDer = spec.series.map((s, i) => ({ s, i })).filter(x => x.s.tipo !== 'barra' && x.s.eje === 'der');
   const ejes = '<c:axId val="50010"/><c:axId val="50020"/>';
   let plot = '';
-  if (barras.length) plot += `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${barras.map(x => serie(x.s, x.i, spec.categorias, 'barra')).join('')}<c:gapWidth val="80"/>${ejes}</c:barChart>`;
-  if (lineas.length) plot += `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lineas.map(x => serie(x.s, x.i, spec.categorias, 'linea')).join('')}<c:marker val="1"/>${ejes}</c:lineChart>`;
+  if (barras.length) plot += `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${barras.map(x => serie(x.s, x.i, spec.categorias, 'barra', spec.catCache)).join('')}<c:gapWidth val="80"/>${ejes}</c:barChart>`;
+  if (lineas.length) plot += `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lineas.map(x => serie(x.s, x.i, spec.categorias, 'linea', spec.catCache)).join('')}<c:marker val="1"/>${ejes}</c:lineChart>`;
   // Segunda unidad en el eje derecho (gráficas combinadas)
-  if (lineasDer.length) plot += `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lineasDer.map(x => serie(x.s, x.i, spec.categorias, 'linea')).join('')}<c:marker val="1"/><c:axId val="50030"/><c:axId val="50040"/></c:lineChart>`;
+  if (lineasDer.length) plot += `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lineasDer.map(x => serie(x.s, x.i, spec.categorias, 'linea', spec.catCache)).join('')}<c:marker val="1"/><c:axId val="50030"/><c:axId val="50040"/></c:lineChart>`;
   const tituloEje = t => (t ? `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900" b="0"><a:latin typeface="${FUENTE}"/></a:defRPr></a:pPr><a:r><a:rPr lang="es-SV" sz="900" b="0"><a:latin typeface="${FUENTE}"/></a:rPr><a:t>${xml(t)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>` : '');
   const y = spec.y || {};
   const escala = `<c:scaling><c:orientation val="minMax"/>${y.max !== undefined ? `<c:max val="${y.max}"/>` : ''}${y.min !== undefined ? `<c:min val="${y.min}"/>` : ''}</c:scaling>`;
@@ -64,7 +68,7 @@ ${lineasDer.length ? `<c:catAx><c:axId val="50030"/><c:scaling><c:orientation va
 <c:valAx><c:axId val="50040"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="r"/>${tituloEje(spec.tituloY2)}<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>${texto(800)}<c:crossAx val="50030"/><c:crosses val="max"/><c:crossBetween val="between"/></c:valAx>` : ''}
 <c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></c:spPr></c:plotArea>
 <c:legend><c:legendPos val="b"/><c:overlay val="0"/>${texto(800)}</c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>
-<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="6350"><a:solidFill><a:srgbClr val="B4B4B4"/></a:solidFill></a:ln></c:spPr>${texto(900)}</c:chartSpace>`;
+<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="6350"><a:solidFill><a:srgbClr val="B4B4B4"/></a:solidFill></a:ln></c:spPr>${texto(900)}${spec.externo ? '<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData>' : ''}</c:chartSpace>`;
 }
 
 function xmlDibujo(anclas, primerRid) {

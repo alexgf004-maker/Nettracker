@@ -62,6 +62,13 @@ export function cuerpoBloques(bloques) {
         return `<w:p><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="40"/><w:jc w:val="center"/></w:pPr><w:r>${dibujo}</w:r></w:p>`
           + (b.pie ? parrafo(corridas(`Gráfica ${b.n}. ${b.pie}`, { italica: true, sz: 17, color: '475569' }), { alineado: 'center', despues: 200 }) : '');
       }
+      // Gráfica nativa de Office (la del Excel), con su libro de datos incrustado; b.rid y b.n de numerarImagenes
+      case 'grafico': {
+        const cx = Math.round((b.cm || 16.5) * 360000); const cy = Math.round((b.altoCm || 9) * 360000);
+        const dibujo = `<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${b.n}" name="Grafica ${b.n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="${b.rid}"/></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+        return `<w:p><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="40"/><w:jc w:val="center"/></w:pPr><w:r>${dibujo}</w:r></w:p>`
+          + (b.pie ? parrafo(corridas(`Gráfica ${b.n}. ${b.pie}`, { italica: true, sz: 17, color: '475569' }), { alineado: 'center', despues: 200 }) : '');
+      }
       case 'salto': return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       default: return '';
     }
@@ -71,9 +78,13 @@ export function cuerpoBloques(bloques) {
 // Espacios de nombres que necesitan las imágenes en el documento
 export const NS_IMAGEN = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
 // Numera las imágenes de los bloques (rid y n) y devuelve la lista para el paquete
+// (imágenes y gráficas nativas comparten la numeración "Gráfica N"; k es el número de archivo de cada tipo)
 export function numerarImagenes(bloques = []) {
-  const lista = [];
-  bloques.forEach(b => { if (b?.t === 'imagen' && b.png) { lista.push(b); b.n = lista.length; b.rid = `rIdImg${lista.length}`; } });
+  const lista = []; let ki = 0; let kg = 0;
+  bloques.forEach(b => {
+    if (b?.t === 'imagen' && b.png) { lista.push(b); b.n = lista.length; b.k = ++ki; b.rid = `rIdImg${b.k}`; }
+    else if (b?.t === 'grafico' && b.chart) { lista.push(b); b.n = lista.length; b.k = ++kg; b.rid = `rIdChart${b.k}`; }
+  });
   return lista;
 }
 
@@ -98,12 +109,20 @@ export function generarDocx(bloques, { documento = null, estilos = ESTILOS, pie 
   const enc = new TextEncoder();
   const agregar = (ruta, contenido) => C.utils.cfb_add(zip, '/' + ruta, enc.encode(contenido));
   agregar('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imgs.length ? '<Default Extension="png" ContentType="image/png"/>' : ''}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${pie ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}</Types>`);
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${imgs.some(b => b.t === 'imagen') ? '<Default Extension="png" ContentType="image/png"/>' : ''}${imgs.some(b => b.t === 'grafico') ? '<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>' : ''}${imgs.filter(b => b.t === 'grafico').map(b => `<Override PartName="/word/charts/chart${b.k}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`).join('')}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${pie ? '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' : ''}</Types>`);
   agregar('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="${NS_REL}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
   agregar('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="${NS_REL}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${pie ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${imgs.map(b => `<Relationship Id="${b.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/grafica${b.n}.png"/>`).join('')}</Relationships>`);
-  imgs.forEach(b => C.utils.cfb_add(zip, `/word/media/grafica${b.n}.png`, b.png));
+<Relationships xmlns="${NS_REL}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${pie ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' : ''}${imgs.map(b => (b.t === 'grafico'
+    ? `<Relationship Id="${b.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="charts/chart${b.k}.xml"/>`
+    : `<Relationship Id="${b.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/grafica${b.k}.png"/>`)).join('')}</Relationships>`);
+  imgs.forEach(b => {
+    if (b.t === 'imagen') { C.utils.cfb_add(zip, `/word/media/grafica${b.k}.png`, b.png); return; }
+    agregar(`word/charts/chart${b.k}.xml`, b.chart);
+    agregar(`word/charts/_rels/chart${b.k}.xml.rels`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="${NS_REL}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="../embeddings/Datos_grafica${b.k}.xlsx"/></Relationships>`);
+    C.utils.cfb_add(zip, `/word/embeddings/Datos_grafica${b.k}.xlsx`, b.xlsx);
+  });
   agregar('word/styles.xml', estilos);
   if (pie) agregar('word/footer1.xml', pie);
   agregar('word/document.xml', documento || documentoXML(bloques));
