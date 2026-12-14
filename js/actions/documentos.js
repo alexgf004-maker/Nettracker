@@ -95,6 +95,26 @@ export function cargarLogo(files) {
   reader.readAsDataURL(file);
 }
 
+// Foto de la portada de los informes de MT (JPEG reducido a 1600 px de ancho para que no pese)
+export function cargarPortada(files) {
+  const file = files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      const escala = Math.min(1, 1600 / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * escala); canvas.height = Math.round(img.height * escala);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      state.configCartasForm.portada = canvas.toDataURL('image/jpeg', 0.82);
+      render();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 export function guardarConfigCartas() {
   const datos = Object.fromEntries(Object.keys(CONFIG_CARTAS_VACIA).map(k => [k, String(state.configCartasForm[k] ?? '').trim()]));
   if (!datos.firmante) return showToast('Falta el nombre de quien firma');

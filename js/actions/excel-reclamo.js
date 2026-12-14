@@ -8,9 +8,8 @@ import { compararPosiciones, factorTap, tapRecomendado, PLACAS_TAP, placaDe, pro
 import { descargarXlsx, escribirConGraficas, rango } from '../excel-graficas.js';
 import { analisisActivo, calculoReclamo, seriesCombo } from '../views/analisis-reclamo.js';
 
-// Colores de fase de los informes CPT (los de las macros)
-const COLOR_FASE = { 1: 'FFC000', 2: '0070C0', 3: 'FF0000' };
-const COLOR_FASE_ARM = { 1: 'FFC000', 2: '0070C0', 3: 'C00000' };
+import { COLOR_FASE_ARM, COLOR_FASE_XLS as COLOR_FASE, defPerfil, escalaTension, fechaMacro } from '../graficas-word.js';
+
 const FUENTE = 'Century Gothic';
 const borde = { style: 'thin', color: { rgb: 'BFBFBF' } };
 const BORDES = { top: borde, bottom: borde, left: borde, right: borde };
@@ -33,14 +32,6 @@ function cerrarHoja(ws, cols, filas) {
   ws['!ref'] = XLSX.utils.encode_range({ s: { c: 0, r: 0 }, e: { c: cols - 1, r: filas - 1 } });
 }
 
-// "dd/mm/aaaa hh:mm:ss" → "d/m/aaaa hh:mm" (como la escribe la macro)
-function fechaMacro(f) {
-  const [fecha, hora = ''] = String(f).split(' ');
-  const [d, m, a] = fecha.split('/');
-  return `${Number(d)}/${Number(m)}/${a} ${hora.slice(0, 5)}`;
-}
-const intervaloMin = t => (t.length > 1 && t[1] > t[0] ? t[1] - t[0] : 15);
-const saltoEtiquetas = t => Math.min(48, Math.max(1, Math.round(240 / intervaloMin(t)))); // etiqueta cada ~4 horas
 
 const AZUL_TABLA = '4472C4';
 
@@ -58,12 +49,7 @@ function tablaEstadistica(ws, c0, r0, titulos, est) {
 const ANCLA_GRAFICA = [[7, 1], [21, 23]];
 const FILA_TABLAS = 24;
 
-// Escala del eje de tensión: la banda ±tolerancia con 3 % de margen, redondeada a un paso acorde al nivel
-// (la macro redondeaba a centenas: en 120 V el eje quedaba de 100 a 200 y la curva se veía aplastada)
-export function escalaTension(nominal, tol) {
-  const paso = 10 ** Math.max(0, Math.floor(Math.log10(nominal)) - 2);
-  return { min: Math.floor((nominal * (1 - tol) * 0.97) / paso) * paso, max: Math.ceil((nominal * (1 + tol) * 1.03) / paso) * paso };
-}
+export { escalaTension };
 
 // Hoja de una gráfica de la macro de tensión
 // desplazar: columnas extra de datos (las tablas y la gráfica se corren a la derecha)
@@ -91,15 +77,9 @@ function hojaPerfil({ fechas, t, series, limites = [], titulo, usuario, escalaY 
   cerrarHoja(ws, 16 + desplazar, ultFila);
   ws['!cols'] = [{ wch: 16 }, ...Array(5 + desplazar).fill({ wch: 13 }), { wch: 3 }, { wch: 18 }, ...Array(7).fill({ wch: 14 })];
   ws['!freeze'] = { xSplit: 1, ySplit: 1 };
-  const grafica = hoja => ({
-    titulo: `${titulo}${usuario ? ' - ' + usuario.toUpperCase() : ''}`,
-    categorias: rango(hoja, 1, 2, n + 1),
-    series: [
-      ...series.map((s, k) => ({ nombre: s.nombre, ref: rango(hoja, 2 + k, 2, n + 1), color: s.color, ancho: 1.5, eje: s.eje, guion: !!s.guion })),
-      ...limites.map((l, k) => ({ nombre: l.nombre, ref: rango(hoja, 2 + series.length + k, 2, n + 1), color: l.color, guion: l.guion !== false, ancho: 2 })),
-    ],
-    y: escalaY || undefined, saltoEtiquetas: saltoEtiquetas(t), rotarEtiquetas: true,
-  });
+  // La misma definición que va al Word (js/graficas-word.js), aquí con las series apuntando a las columnas de la hoja
+  const def = defPerfil({ fechas, t, series, limites, titulo, usuario, escalaY });
+  const grafica = hoja => ({ ...def, categorias: rango(hoja, 1, 2, n + 1), series: def.series.map((x, k) => ({ ...x, valores: undefined, ref: rango(hoja, 2 + k, 2, n + 1) })) });
   return { ws, grafica };
 }
 

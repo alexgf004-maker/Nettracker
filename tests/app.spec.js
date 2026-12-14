@@ -4409,6 +4409,97 @@ test.describe('Análisis de reclamos', () => {
     expect(doc).toContain('w:highlight w:val="yellow"'); // lo que falta va resaltado
     expect(XLSX.CFB.find(zip, '/word/styles.xml')).toBeTruthy();
     expect(XLSX.CFB.find(zip, '/[Content_Types].xml')).toBeTruthy();
+    // Las gráficas del Excel van puestas como gráficas de Word, con su libro de datos incrustado y su pie (pedido del
+    // equipo): tensión, corrientes, PST y los dos espectros (sin relación del TP no hay perfil secundario)
+    const graficas = zip.FullPaths.filter(r => /\/word\/charts\/chart\d+\.xml$/.test(r));
+    expect(graficas).toHaveLength(5);
+    const g1 = Buffer.from(XLSX.CFB.find(zip, '/word/charts/chart1.xml').content).toString();
+    expect(g1).toContain('PERFIL DE TENSIÓN PROMEDIO - USUARIO DE PRUEBA');
+    expect(g1).toContain('SOBRE+6%');
+    expect(g1).toContain('<a:srgbClr val="FFC000"/>'); // U1 amarilla, como en el Excel
+    expect(g1).toContain('<c:numCache>'); // se dibuja sin abrir el libro
+    expect(g1).toContain('<c:externalData r:id="rId1">');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/word/charts/chart5.xml').content).toString()).toContain('Espectro Armonico de Corriente - DAII Percentil 95 vs Limite Tabla 5');
+    expect(XLSX.CFB.find(zip, '/word/embeddings/Datos_grafica1.xlsx')).toBeTruthy();
+    const datos = XLSX.read(XLSX.CFB.find(zip, '/word/embeddings/Datos_grafica1.xlsx').content, { type: 'buffer' });
+    expect(XLSX.utils.sheet_to_json(datos.Sheets.Datos, { header: 1 })[0]).toEqual(['Categoría', 'U1 [V]', 'U2 [V]', 'U3 [V]', 'SOBRE+6%', 'SUB-6%']);
+    const rels = Buffer.from(XLSX.CFB.find(zip, '/word/_rels/document.xml.rels').content).toString();
+    expect(rels).toContain('Target="charts/chart5.xml"');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/[Content_Types].xml').content).toString()).toContain('/word/charts/chart1.xml');
+    const texto = doc.replace(/<[^>]+>/g, '');
+    expect(texto).toContain('Gráfica 1. Perfil de tensión promedio con las bandas de ±6%');
+    expect(texto).toContain('Gráfica 5. Espectro armónico de corriente, DAII percentil 95 con el límite SIGET');
+    expect(texto).not.toContain('[Gráfica:');
+    await expect(page.locator('.toast')).toContainText('con 5 gráficas');
+  });
+
+  test('informe completo desde el expediente: todos los puntos analizados, una tabla de equipo por analizador y conclusiones por punto', async ({ page }) => {
+    const XLSX = require('xlsx-js-style');
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.analizadores.tab = { serie: 'SN-203', modelo: 'PQ-3', caso: 'RE192026456', lugar: 'Tablero', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-15', areaInstalacion: 'CPT MT', fechaRegistro: '2026-09-01T10:00',
+      retirado: true, fechaRetiroReal: '2026-09-16', reclamo: { id: 'RE-92026456', n: 1, punto: 'Tablero principal' } };
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    datos.config = { ...(datos.config || {}), cartas: { logo: png, portada: png, revisor: 'Persona Revisora' } };
+    app = await abrirApp(page, { datos, excel: true });
+    await cerrarAlerta(page);
+    // Se analizan y guardan los dos puntos (el principal con armónicos)
+    const analizar = async (id, archivos) => {
+      await page.evaluate(([id, archivos]) => { abrirAnalisisReclamo(id); cargarTXTReclamo(archivos); }, [id, archivos]);
+      await page.getByRole('button', { name: 'Guardar en el reclamo' }).click();
+      await expect(page.locator('.toast')).toContainText('Análisis guardado');
+      await app.ejecutar(() => cerrarAnalisisReclamo());
+    };
+    await analizar('r9', [{ nombre: 'RE192026456.txt', texto: txtTension() }, { nombre: 'RE1920264560.txt', texto: txtArmonicos() }]);
+    await analizar('tab', [{ nombre: 'TABLERO.txt', texto: txtTension() }]);
+    await nav(page, 'Reclamos');
+    await page.locator('.exp-card', { hasText: 'USUARIO DE PRUEBA' }).click();
+    const descarga = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Informe Word' }).click();
+    const d = await descarga;
+    expect(d.suggestedFilename()).toBe('RE192026456_Informe_de_calidad.docx');
+    const zip = XLSX.CFB.read(require('fs').readFileSync(await d.path()), { type: 'buffer' });
+    const doc = Buffer.from(XLSX.CFB.find(zip, '/word/document.xml').content).toString();
+    const texto = doc.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    // Una tabla de equipo por analizador
+    expect(texto).toContain('mediante 2 analizadores de red');
+    expect(texto).toContain('PQ-2: SN-202');
+    expect(texto).toContain('PQ-3: SN-203');
+    // Cada punto con su número y su nombre; los armónicos solo del punto que los tiene
+    expect(texto).toContain('4.1. Resultados de calidad de energía en media tensión – 1 de septiembre del 2026 – CT10001');
+    expect(texto).toContain('4.2. Resultados de calidad de energía en media tensión – 1 de septiembre del 2026 – Tablero principal');
+    expect(texto).toContain('4.2.2. Perfil de corriente medido – Tablero principal');
+    expect(texto).toContain('5.1.1. Perfil de espectro armónico de voltaje – CT10001');
+    // Conclusiones: una columna por punto y el veredicto peor
+    expect(texto).toMatch(/Parámetro Límite SIGET CT10001 Tablero principal Veredicto/);
+    expect(texto).toMatch(/Regulación de tensión \(MT\) ±6% \(Art\. 22-23\) FEBNoPer 6\.9% FEBNoPer 6\.9% NO CUMPLE/);
+    expect(texto).toContain('Regulación de tensión (Tablero principal).');
+    // Gráficas del Excel de los dos puntos (3 + 3 de tensión, corriente y PST, y 2 espectros del principal)
+    const graficas = zip.FullPaths.filter(r => /\/word\/charts\/chart\d+\.xml$/.test(r));
+    expect(graficas).toHaveLength(8);
+    const titulos = graficas.map(r => (Buffer.from(XLSX.CFB.find(zip, r).content).toString().match(/<a:t>([^<]+)<\/a:t>/) || [])[1]);
+    expect(titulos).toContain('PERFIL DE TENSIÓN PROMEDIO - USUARIO DE PRUEBA - TABLERO PRINCIPAL');
+    expect(titulos).toContain('PERFIL DE TENSIÓN PROMEDIO - USUARIO DE PRUEBA - CT10001');
+    await expect(page.locator('.toast')).toContainText('Informe descargado: 2 puntos, 8 gráficas');
+    // Formato de los informes del equipo: portada, índice, encabezado con logo, pie con página, carta
+    expect(texto).toContain('INFORME DE CALIDAD DE PRODUCTO TÉCNICO Y SERVICIO');
+    expect(texto).toMatch(/Elaborado por David García Revisado por Persona Revisora Fecha de emisión 23\/09\/2026 Período de medición 01\/09\/2026 al 16\/09\/2026 \(15 días\)/);
+    expect(doc).toContain('TOC \\o "1-2"');
+    expect(doc).toContain('<w:titlePg/>');
+    expect(doc).toContain('<w:pgSz w:w="12240" w:h="15840"/>');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/word/header1.xml').content).toString()).toContain('Informe CPT — NC 900100 — RE192026456');
+    expect(XLSX.CFB.find(zip, '/word/media/logo_encabezado.png')).toBeTruthy();
+    expect(Buffer.from(XLSX.CFB.find(zip, '/word/footer1.xml').content).toString()).toContain('USUARIO DE PRUEBA — Calidad de Producto Técnico');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/word/settings.xml').content).toString()).toContain('<w:updateFields w:val="true"/>');
+    expect(zip.FullPaths.filter(r => /\/word\/media\/imagen\d+\.png$/.test(r))).toHaveLength(2); // foto y logo de la portada
+    // Tablas como las del equipo, análisis en recuadro y armónicos en verde y rojo
+    expect(doc).toContain('w:fill="1F3864"');
+    expect(doc).toContain('w:fill="F2F2F2"');
+    expect(doc).toContain('w:fill="50C878"');
+    expect(doc).toContain('w:fill="FF5050"');
+    expect(texto).not.toContain('Borrador generado por NetTracker');
+    // Recomendaciones: la base de protecciones y la de la regulación que no cumple
+    expect(texto).toContain('Se recomienda la implementación de sistemas de protección complementarios');
+    expect(texto).toContain('La regulación de tensión no cumple en CT10001 y Tablero principal');
   });
 
   test('análisis parcial con el equipo en campo: no decide el FT y el borrador sale como informe preliminar', async ({ page }) => {
