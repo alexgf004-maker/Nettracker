@@ -2369,6 +2369,117 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.section-title', { hasText: 'Cerrados (1)' })).toBeVisible();
   });
 
+  test('despacho de remediciones: casos FT de campaña y reclamo, y casos que no estaban en la app', async ({ page }) => {
+    const datos = conCampana();
+    datos.analizadores = { ...datos.analizadores,
+      r20: { serie: 'SN-300', caso: 'CR1O2026201', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
+    const c1 = datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201;
+    c1.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };
+    c1.mult = { estado: 'Realizado', configuracion: 'Estrella', tap: '3', tensionTap: 13200, tensionBT: 240, xMedidor: 80 };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Seguimiento FT');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    // Caso de una campaña pasada (antes de la app): se registra como caso FT con su plazo desde la medición inicial
+    await page.getByRole('button', { name: 'Caso FT que no está en la app' }).click();
+    const form = page.locator('.modal');
+    await form.getByRole('button', { name: 'Registrar caso FT' }).click();
+    await expect(page.locator('.toast')).toContainText('El código debe ser de un CR');
+    const llenar = async (k, v) => { const el = page.locator('#ext-' + k); await el.fill(v); await el.dispatchEvent('change'); };
+    await llenar('codigo', 'cr1d2025105');
+    await expect(form).toContainText('Caso de campaña');
+    await page.locator('#ext-area').selectOption('CPT MT');
+    await llenar('febNoPer', '9,4');
+    await llenar('inicio', '2025-12-10');
+    await llenar('nombre', 'USUARIO ANTIGUO');
+    await llenar('nc', '555');
+    await llenar('alimentador', 'AL01');
+    await llenar('lat', '13.7');
+    await llenar('lng', '-89.2');
+    await form.getByRole('button', { name: 'Registrar caso FT' }).click();
+    const w = await app.escrituras();
+    expect(w).toContainEqual(['set', 'campanas/2025-12_CPT-MT/externa', true]);
+    const casoExt = w.find(([op, r]) => op === 'set' && r === 'campanas/2025-12_CPT-MT/casos/CR1D2025105')[2];
+    expect(casoExt).toMatchObject({ codigo: 'CR1D2025105', tipo: 'CR', nombre: 'USUARIO ANTIGUO', alimentador: 'AL01', lat: 13.7, lng: -89.2,
+      externo: { inicio: '2025-12-10' }, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.4 } });
+    const cardExt = page.locator('.ft-card', { hasText: 'CR1D2025105' });
+    await expect(cardExt).toContainText('Medición inicial (antes de la app) 10/12/2025');
+    await expect(cardExt).toContainText('Más de 90 días');
+    // Reclamo BT que no se creó: se crea su expediente con la medición inicial hecha fuera de la app
+    await page.getByRole('button', { name: 'Caso FT que no está en la app' }).click();
+    await llenar('codigo', 'RE182026301');
+    await page.locator('#ext-area').selectOption('CPT BT');
+    await llenar('febNoPer', '12');
+    await llenar('inicio', '2026-08-03');
+    await llenar('nombre', 'USUARIO RECLAMO');
+    await llenar('ct', 'DS300');
+    await llenar('medidor', 'M-30');
+    await form.getByRole('button', { name: 'Registrar caso FT' }).click();
+    const exp = (await app.escrituras()).find(([op, r]) => op === 'set' && r === 'reclamos/RE-82026301')[2];
+    expect(exp).toMatchObject({ codigo: 'RE182026301', area: 'CPT BT', corte: 'DS300', medidor: 'M-30', ftExterno: { inicio: '2026-08-03', febNoPer: 12 } });
+    await expect(page.locator('.ft-card', { hasText: 'RE182026301' })).toContainText('12%');
+    // Despacho: los tres FT abiertos sin remedición, con el código de la remedición
+    await page.getByRole('button', { name: /Despacho de remediciones \(3\)/ }).click();
+    const modal = page.locator('.modal');
+    await expect(modal.locator('.desp-rec')).toHaveCount(3);
+    const item = cod => modal.locator('.desp-rec', { hasText: cod });
+    await expect(item('CR2O2026201')).toContainText('Remedición de CR1O2026201');
+    await item('RE282026301').locator('input[type=checkbox]').check();
+    await item('CR2O2026201').locator('input[type=checkbox]').check();
+    await modal.getByRole('button', { name: /Revisar despacho \(2 remediciones\)/ }).click();
+    await expect(page.locator('.toast')).toContainText('Despacha un área a la vez');
+    await item('RE282026301').locator('input[type=checkbox]').uncheck();
+    await item('CR2D2025105').locator('input[type=checkbox]').check();
+    // MT: el multiplicador se propone del caso; el externo no tiene y se escribe
+    const mult = cod => item(cod).locator('input[inputmode=decimal]');
+    await expect(mult('CR2O2026201')).not.toHaveValue('');
+    await expect(item('CR2D2025105')).toContainText('no tiene multiplicador guardado');
+    const libres = await page.locator('#rem-equipos option').evaluateAll(os => os.map(o => o.value));
+    for (const [i, cod] of ['CR2O2026201', 'CR2D2025105'].entries()) {
+      const f = item(cod).locator('input[type=date]');
+      await f.nth(0).fill('2026-09-25'); await f.nth(0).dispatchEvent('change');
+      await expect(f.nth(1)).toHaveValue(''); // en campañas no se propone el retiro
+      await f.nth(1).fill('2026-10-02'); await f.nth(1).dispatchEvent('change');
+      const eq = item(cod).locator('input[list=rem-equipos]');
+      await eq.fill(libres[i]); await eq.dispatchEvent('change');
+    }
+    await mult('CR2D2025105').fill('120'); await mult('CR2D2025105').dispatchEvent('change');
+    await modal.getByRole('button', { name: /Revisar despacho/ }).click();
+    await expect(app$(page)).toContainText('CR2D2025105');
+    const filas = await page.evaluate(async () => (await import('/js/state.js')).state.cargaData.map(f => [f.caso, f.multiplicador, f.status]));
+    expect(filas.find(f => f[0] === 'CR2D2025105')).toEqual(['CR2D2025105', '120', 'ok']);
+    await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
+    const inst = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]);
+    expect(inst.map(i => i.caso).sort()).toEqual(['CR2D2025105', 'CR2O2026201']);
+    expect(inst.find(i => i.caso === 'CR2D2025105')).toMatchObject({ lugar: 'USUARIO ANTIGUO', fechaInstalacion: '2026-09-25', fechaRetiro: '2026-10-02', areaBeneficiaria: 'CPT MT', lat: '13.7' });
+    await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove())); // memo
+    // El seguimiento detecta solo la remedición; queda la del reclamo BT, con el retiro al 8.º día y solo el usuario
+    await nav(page, 'Seguimiento FT');
+    await expect(page.locator('.ft-card', { hasText: 'CR1D2025105' })).toContainText('Remedición CR2D2025105 en campo');
+    await page.getByRole('button', { name: /Despacho de remediciones \(1\)/ }).click();
+    await item('RE282026301').locator('input[type=checkbox]').check();
+    const f = item('RE282026301').locator('input[type=date]');
+    await f.nth(0).fill('2026-09-26'); await f.nth(0).dispatchEvent('change');
+    await expect(f.nth(1)).toHaveValue('2026-10-04');
+    await expect(item('RE282026301').locator('input[inputmode=decimal]')).toHaveCount(0);
+    const eq = item('RE282026301').locator('input[list=rem-equipos]');
+    const libres2 = await page.locator('#rem-equipos option').evaluateAll(os => os.map(o => o.value));
+    await eq.fill(libres2[0]); await eq.dispatchEvent('change');
+    await modal.getByRole('button', { name: /Revisar despacho \(1 remedición\)/ }).click();
+    await page.getByRole('button', { name: /Confirmar e importar \(1 equipos\)/ }).click();
+    const bt = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]).at(-1);
+    expect(bt).toMatchObject({ caso: 'RE282026301', lugar: 'USUARIO RECLAMO', notas: 'DS300', areaBeneficiaria: 'CPT BT', fechaRetiro: '2026-10-04' });
+    expect(bt.reclamo).toBeUndefined();
+    // El expediente: la medición inicial "medida antes de la app" y la remedición ligada sola
+    const r = await page.evaluate(async () => {
+      const { listaExpedientes, reclamosParaDespacho } = await import('/js/domain/expedientes.js');
+      const { state } = await import('/js/state.js');
+      const e = listaExpedientes(state.reclamos, state.records, '2026-09-23').find(x => x.id === 'RE-82026301');
+      return { etapas: e.resumen.mediciones.map(m => `${m.codigo}:${m.etapa}`), ft: { inicio: e.resumen.ft.inicio, rem: e.resumen.ft.remedicionInstalada?.codigo }, despacho: reclamosParaDespacho([e]).length };
+    });
+    expect(r).toEqual({ etapas: ['RE182026301:externa', 'RE282026301:programada'], ft: { inicio: '2026-08-03', rem: 'RE282026301' }, despacho: 0 });
+  });
+
   test('seguimiento FT: subir al sistema, Resumen punto medido y fotos de los trabajos para la remedición', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores, r20: { serie: 'SN-300', caso: 'CR1O2026201', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'CPT MT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };

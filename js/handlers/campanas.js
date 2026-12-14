@@ -17,6 +17,7 @@ import { exportarArmonicosReclamo, exportarTensionReclamo } from '../actions/exc
 import { exportarBorradorInforme, exportarInformeExpediente } from '../actions/informe.js';
 import { abrirFirma, agregarItemInspeccion, borrarFirma, cerrarFirma, firmaFin, firmaInicio, firmaMover, generarFormularioInspeccion, guardarFirma, guardarInspeccion, limpiarFirma, marcarInspeccion, quitarItemInspeccion } from '../actions/inspeccion.js';
 import { cursorReclamo, salirCursorReclamo, zoomFin, zoomInicio } from '../views/analisis-reclamo.js';
+import { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarDespachoRemediciones, enviarRemedicionesADespachos, guardarCasoExterno, marcarDespachoRemedicion, setCasoExterno, setDespachoRemedicion } from '../actions/remediciones.js';
 import { abrirDespachoReclamos, cerrarDespachoReclamos, enviarReclamosADespachos, marcarDespachoReclamo, setDespachoReclamo } from '../actions/expedientes.js';
 import { abrirPuntoReclamo, cerrarPuntoReclamo, desvincularPuntoReclamo, registrarPuntoReclamo, setNombrePunto, vincularPuntoReclamo } from '../actions/expedientes.js';
 import { abrirExpediente, abrirNuevoReclamo, cerrarExpediente, cerrarNuevoReclamo, completarCoordenadasReclamo, eliminarExpediente, guardarDatoExpediente, guardarNuevoReclamo, leerCorreoNuevoReclamo, registrarInstalacionReclamo, setCampoNuevoReclamo, setExpedienteVista } from '../actions/expedientes.js';
@@ -74,6 +75,7 @@ window.setResultadoField = (k, v) => { state.resultadoForm[k] = v; };
 
 // Seguimiento FT
 Object.assign(window, { abrirFT, bajarKMLFT, setFTVista, cerrarFT, marcarAvisoFT, quitarAvisoFT, marcarPasoFT, quitarPasoFT, setRutaFT, setCompensacionFT, agregarNotaFT, setRemedicionFT, subirTXTRemedicionFT, verGraficaRemedicionFT });
+Object.assign(window, { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarDespachoRemediciones, enviarRemedicionesADespachos, guardarCasoExterno, marcarDespachoRemedicion, setCasoExterno, setDespachoRemedicion });
 window.setFTNota = v => { state.ftNota = v; };
 
 // Gráficas de voltaje y corriente
