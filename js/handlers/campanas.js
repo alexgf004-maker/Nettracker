@@ -4,7 +4,7 @@ import {
   leerListadosEnte, limpiarImportListados, procesarListados, subirArchivoCampana,
 } from '../actions/campanas.js';
 import {
-  abrirConfigCartas, abrirDocumentos, cargarLogo, cerrarConfigCartas, cerrarDocumentos, desmarcarPaso, excluirTodos, generarDocumentos,
+  abrirConfigCartas, abrirDocumentos, cargarLogo, cargarPortada, cerrarConfigCartas, cerrarDocumentos, desmarcarPaso, excluirTodos, generarDocumentos,
   guardarConfigCartas, marcarPaso, toggleExcluirCaso,
 } from '../actions/documentos.js';
 import { ajustarCodigosSistema, abrirMultiplicador, cambiarMultiplicador, crearValidacionTap, cerrarImportMultiplicadores, cerrarMultiplicador, exportarMultiplicadores, exportarListadoAMedir, exportarPorValidar, guardarImportMultiplicadores, guardarMultiplicador, importarMultiplicadores, procesarMultiplicadores, usarHistorico } from '../actions/multiplicadores.js';
@@ -32,11 +32,12 @@ Object.assign(window, {
   abrirImportListados, cerrarImportListados, leerListadosEnte, limpiarImportListados, procesarListados, guardarImportListados,
   subirArchivoCampana, completarCoordenadasBase, exportarListado, exportarMapa, abrirCaso, cerrarCaso, guardarCaso,
   abrirDocumentos, cerrarDocumentos, generarDocumentos, toggleExcluirCaso, excluirTodos, marcarPaso, desmarcarPaso,
-  abrirConfigCartas, cerrarConfigCartas, guardarConfigCartas, cargarLogo,
+  abrirConfigCartas, cerrarConfigCartas, guardarConfigCartas, cargarLogo, cargarPortada,
 });
 window.setDocsField = (k, v) => { state.docsForm[k] = v; };
 window.setConfigCartasField = (k, v) => { state.configCartasForm[k] = v; };
 window.quitarLogo = () => { state.configCartasForm.logo = ''; render(); };
+window.quitarPortada = () => { state.configCartasForm.portada = ''; render(); };
 
 window.setCasosFiltro = f => { state.casosFiltro = f; render(); };
 window.setCasosBusqueda = v => { state.casosBusqueda = v; render(); };

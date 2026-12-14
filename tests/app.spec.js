@@ -4438,6 +4438,8 @@ test.describe('Análisis de reclamos', () => {
     const datos = JSON.parse(JSON.stringify(fixture));
     datos.analizadores.tab = { serie: 'SN-203', modelo: 'PQ-3', caso: 'RE192026456', lugar: 'Tablero', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-15', areaInstalacion: 'CPT MT', fechaRegistro: '2026-09-01T10:00',
       retirado: true, fechaRetiroReal: '2026-09-16', reclamo: { id: 'RE-92026456', n: 1, punto: 'Tablero principal' } };
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    datos.config = { ...(datos.config || {}), cartas: { logo: png, portada: png, revisor: 'Persona Revisora' } };
     app = await abrirApp(page, { datos, excel: true });
     await cerrarAlerta(page);
     // Se analizan y guardan los dos puntos (el principal con armónicos)
@@ -4478,6 +4480,26 @@ test.describe('Análisis de reclamos', () => {
     expect(titulos).toContain('PERFIL DE TENSIÓN PROMEDIO - USUARIO DE PRUEBA - TABLERO PRINCIPAL');
     expect(titulos).toContain('PERFIL DE TENSIÓN PROMEDIO - USUARIO DE PRUEBA - CT10001');
     await expect(page.locator('.toast')).toContainText('Informe descargado: 2 puntos, 8 gráficas');
+    // Formato de los informes del equipo: portada, índice, encabezado con logo, pie con página, carta
+    expect(texto).toContain('INFORME DE CALIDAD DE PRODUCTO TÉCNICO Y SERVICIO');
+    expect(texto).toMatch(/Elaborado por David García Revisado por Persona Revisora Fecha de emisión 23\/09\/2026 Período de medición 01\/09\/2026 al 16\/09\/2026 \(15 días\)/);
+    expect(doc).toContain('TOC \\o "1-2"');
+    expect(doc).toContain('<w:titlePg/>');
+    expect(doc).toContain('<w:pgSz w:w="12240" w:h="15840"/>');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/word/header1.xml').content).toString()).toContain('Informe CPT — NC 900100 — RE192026456');
+    expect(XLSX.CFB.find(zip, '/word/media/logo_encabezado.png')).toBeTruthy();
+    expect(Buffer.from(XLSX.CFB.find(zip, '/word/footer1.xml').content).toString()).toContain('USUARIO DE PRUEBA — Calidad de Producto Técnico');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/word/settings.xml').content).toString()).toContain('<w:updateFields w:val="true"/>');
+    expect(zip.FullPaths.filter(r => /\/word\/media\/imagen\d+\.png$/.test(r))).toHaveLength(2); // foto y logo de la portada
+    // Tablas como las del equipo, análisis en recuadro y armónicos en verde y rojo
+    expect(doc).toContain('w:fill="1F3864"');
+    expect(doc).toContain('w:fill="F2F2F2"');
+    expect(doc).toContain('w:fill="50C878"');
+    expect(doc).toContain('w:fill="FF5050"');
+    expect(texto).not.toContain('Borrador generado por NetTracker');
+    // Recomendaciones: la base de protecciones y la de la regulación que no cumple
+    expect(texto).toContain('Se recomienda la implementación de sistemas de protección complementarios');
+    expect(texto).toContain('La regulación de tensión no cumple en CT10001 y Tablero principal');
   });
 
   test('análisis parcial con el equipo en campo: no decide el FT y el borrador sale como informe preliminar', async ({ page }) => {

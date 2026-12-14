@@ -9,6 +9,8 @@ const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 export const CONFIG_CARTAS_VACIA = {
   distribuidora: 'DELSUR', ciudad: 'La Libertad', acuerdo: 'N°38-E-2015', contratista: '',
   firmante: '', cargo: '', telefono: '', email: '', pie: '', logo: '',
+  // Informes de calidad de MT: quién los revisa y la foto de la portada
+  revisor: '', portada: '',
 };
 
 // "25 de septiembre de 2026"

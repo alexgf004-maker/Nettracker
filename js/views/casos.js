@@ -204,6 +204,10 @@ export function renderConfigCartas() {
   html += campo('acuerdo', 'Acuerdo de la DGEHM') + campo('pie', 'Pie de página', 'Dirección y teléfonos de la empresa');
   html += `<div class="field"><label>Logo</label><div class="logo-config">${f.logo ? `<img src="${esc(f.logo)}" alt="Logo"><button class="btn-link" onclick="quitarLogo()">Quitar</button>` : '<span class="page-sub">Sin logo: se muestra el nombre de la distribuidora</span>'}
     <label class="btn-accion"><i class="ic ic-subir"></i> ${f.logo ? 'Cambiar' : 'Subir imagen'}<input type="file" accept="image/*" hidden onchange="cargarLogo(this.files)"></label></div></div>`;
+  html += '<div class="section-title" style="margin-top:12px">Informes de calidad de MT</div>';
+  html += campo('revisor', 'Revisado por', 'Nombre que va en la portada del informe');
+  html += `<div class="field"><label>Foto de la portada</label><div class="logo-config">${f.portada ? `<img src="${esc(f.portada)}" alt="Foto de portada"><button class="btn-link" onclick="quitarPortada()">Quitar</button>` : '<span class="page-sub">Sin foto: la portada empieza con el logo</span>'}
+    <label class="btn-accion"><i class="ic ic-subir"></i> ${f.portada ? 'Cambiar' : 'Subir imagen'}<input type="file" accept="image/*" hidden onchange="cargarPortada(this.files)"></label></div></div>`;
   html += '<button class="btn btn-primary" onclick="guardarConfigCartas()">Guardar</button>';
   html += '<button class="btn btn-secondary" onclick="cerrarConfigCartas()">Cancelar</button>';
   return html + '</div></div>';

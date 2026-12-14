@@ -33,6 +33,26 @@ export function periodoTexto(inicio, fin) {
 }
 const fechaCorta = f => { const p = partesFecha(f); return p ? `${String(p.d).padStart(2, '0')}/${String(p.m).padStart(2, '0')}/${p.a} ${p.hora}` : '—'; };
 const fechaISO = iso => { const [a, m, d] = String(iso || '').split('-'); return a && m && d ? `${d}/${m}/${a}` : COMPLETAR; };
+const dma = fechaISO;
+
+// Recomendaciones del informe completo (confirmado): siempre el texto base de protecciones de los informes del equipo,
+// y las que salen de los hallazgos de las mediciones y de la inspección. Se editan en el Word.
+export const RECOMENDACION_BASE = 'En vista de que el suministro eléctrico se encuentra conectado a redes aéreas desnudas de media tensión y considerando sus características constructivas, dichas redes están expuestas a perturbaciones externas tales como condiciones climáticas adversas, presencia de fauna, maniobras operativas o eventos normales de la red. Por esta razón, la Normativa de Calidad de los Sistemas de Distribución contempla márgenes de tolerancia derivados de la vulnerabilidad inherente de este tipo de infraestructura, y resulta fundamental que los usuarios cuenten con dispositivos de protección que resguarden sus equipos críticos y sensibles. Se recomienda la implementación de sistemas de protección complementarios, principalmente: supresores de transientes de voltaje (SPD) para mitigar sobretensiones de origen atmosférico o de conmutación; dispositivos de protección contra ausencia y desbalance de fases, que aseguren la correcta secuencia y estabilidad del sistema trifásico; y relés de monitoreo y control de voltaje, que permitan la desconexión preventiva de equipos ante condiciones anómalas de tensión o frecuencia.';
+export function recomendaciones({ P = [], tableros = [], equipos = [] } = {}) {
+  const R = [RECOMENDACION_BASE];
+  const noCumple = param => P.filter(pt => pt.concl.some(([nombre, , , ver]) => nombre.startsWith(param) && /^NO CUMPLE/.test(ver)));
+  const nombres = pts => enumerar(pts.map(pt => pt.nombre || 'el punto medido'));
+  const ft = noCumple('Regulación de tensión');
+  if (ft.length) R.push(`La regulación de tensión no cumple en ${nombres(ft)}: ${COMPLETAR} indicar las acciones de DELSUR para normalizarla (regulación de TAP, traslado de carga u otras) y programar la remedición dentro de los 90 días.`);
+  const sinDps = tableros.filter(tb => tb.prot && !tb.prot.dps);
+  if (equipos.length || sinDps.length) R.push(`Instalar supresores de transientes (SPD) tipo 2 ${sinDps.length ? `en ${enumerar(sinDps.map(tb => `el tablero ${tb.nombre || ''}`.trim()))}` : 'en el tablero general'}${equipos.length ? ' y en los tableros que alimentan los equipos reportados como dañados' : ''}, y revisar periódicamente su indicador de estado.`);
+  tableros.filter(tb => veredictoTierra(tb.tierra) === 'NO CUMPLE').forEach(tb => R.push(`Mejorar el sistema de puesta a tierra del tablero ${tb.nombre || ''}: la resistencia medida fue de ${tb.tierra} Ω, por encima del máximo aceptable de ${LIMITE_TIERRA} Ω (NEC 2008).`.replace('tablero :', 'tablero:')));
+  const dati = noCumple('Armónicos de corriente');
+  if (dati.length) R.push(`La distorsión armónica de corriente supera el límite en ${nombres(dati)}. Le corresponde al usuario revisar sus cargas no lineales (variadores, fuentes electrónicas, iluminación LED) y evaluar filtros de armónicos.`);
+  const cargados = P.filter(pt => { const kva = Number(pt.params?.kva) || 0; return kva && pt.t?.carga?.max > kva; });
+  if (cargados.length) R.push(`La demanda máxima supera la capacidad del transformador en ${nombres(cargados)}: evaluar el aumento de capacidad o la redistribución de la carga.`);
+  return R;
+}
 
 // "22290/240" → { texto, factor: 92.875, primario: 22290, secundario: 240 }
 export function leerRelacion(txt) {
@@ -119,7 +139,8 @@ function ordenesFuera(lista, fases) {
 // primario: { r, nomP, tolP, factor, unHilo, P } si la medición se valida en el primario (su DT/FT es el que cuenta)
 // puntos: [{ inst, params, d, t, arm, primario, nombre }] para el informe completo del expediente (varios puntos medidos);
 // sin puntos, el borrador es del análisis abierto (inst, params, d, t, arm, primario)
-export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t = null, arm = null, hoy = '', parcial = null, primario = null, puntos = null }) {
+// completo: el informe de calidad del expediente (portada, índice y recomendaciones base; sin la nota del borrador)
+export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t = null, arm = null, hoy = '', parcial = null, primario = null, puntos = null, completo = false }) {
   const P = (puntos?.length ? puntos : [{ inst, params, d, t, arm, primario, nombre: inst.reclamo?.punto || '' }]).map((pt, idx) => ({ ...pt, idx, inst: pt.inst || {}, params: pt.params || {}, concl: [], bullets: [] }));
   if (puntos?.length) ({ inst, params, d, t, arm, primario } = P[0]);
   const B = [];
@@ -130,6 +151,13 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
   // g: qué gráfica es y sus límites (js/domain/graficas-informe.js la dibuja y el Word la lleva puesta)
   const grafica = (texto, g = null) => B.push({ t: 'grafica', texto, ...(g ? { g } : {}) });
   const formula = texto => B.push({ t: 'formula', texto });
+  // Tabla de armónicos como el resumen compacto del Excel: P95 de cada fase en verde si cumple y en rojo si no
+  const tablaArmonicos = (filas, af) => tabla(['Parámetro', 'Límite', ...af.map(f => `Fase ${f}`)], filas.map((f, i) => [
+    { v: f.nombre, negrita: i === 0 }, f.limTxt.split(' / ')[0],
+    ...af.map(fa => { const x = f.fases[fa]; return { v: x.cargados !== undefined ? textoP95Corriente(f, x) : `${x.p95.toFixed(3)} %`, fondo: x.cumple ? '50C878' : 'FF5050', color: x.cumple ? '003C0A' : '780000', negrita: true }; }),
+  ]), { anchos: [26, 14, ...af.map(() => 60 / af.length)] });
+  // Interpretación de una gráfica: recuadro gris con barra azul, como en los informes del equipo
+  const analisis = texto => B.push({ t: 'analisis', texto });
 
   const usuario = exp.nombre || params.usuario || COMPLETAR;
   const red = TIPOS_RED[params.red] || TIPOS_RED.urbano_mt;
@@ -147,13 +175,20 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
   const minus = x => String(x || '').replace(/^[A-ZÁÉÍÓÚ](?![A-Z\s/])/, c => c.toLowerCase());
   const foto = texto => B.push({ t: 'grafica', texto: texto, foto: true });
 
-  B.push({ t: 'titulo', texto: `${parcial ? 'INFORME PRELIMINAR' : 'INFORME'} DE RECLAMO ${exp.codigo || inst.caso || ''}`.trim(), sub: `${usuario}${exp.ct ? ' · ' + exp.ct : ''}` });
+  if (completo) {
+    // Portada (la arma la acción con el logo y la foto), índice y salto de página
+    const ini = P.map(pt => pt.inst.fechaInstalacion).filter(Boolean).sort()[0];
+    const fin = P.map(pt => pt.inst.fechaRetiroReal || pt.inst.fechaRetiro).filter(Boolean).sort().pop();
+    const dias = ini && fin ? Math.round((new Date(fin + 'T12:00:00Z') - new Date(ini + 'T12:00:00Z')) / 86400000) : null;
+    B.push({ t: 'portada', usuario, tipo: exp.motivo || '', referencia: exp.codigo || inst.caso || '', nc: exp.nc || '', periodo: ini && fin ? `${dma(ini)} al ${dma(fin)}${dias ? ` (${dias} ${dias === 1 ? 'día' : 'días'})` : ''}` : COMPLETAR, emision: hoy ? dma(hoy) : COMPLETAR });
+    B.push({ t: 'indice' }, { t: 'salto' });
+  } else B.push({ t: 'titulo', texto: `${parcial ? 'INFORME PRELIMINAR' : 'INFORME'} DE RECLAMO ${exp.codigo || inst.caso || ''}`.trim(), sub: `${usuario}${exp.ct ? ' · ' + exp.ct : ''}` });
   if (parcial) B.push({ t: 'nota', texto: `Medición en curso: resultados parciales con los datos ${parcial.desde ? `del ${parcial.desde} ` : ''}${parcial.hasta ? `al ${parcial.hasta}` : 'descargados hasta ahora'}. No es la evaluación final; el informe definitivo se hace con la medición completa al retirar el equipo.` });
-  B.push({ t: 'nota', texto: `Borrador generado por NetTracker${hoy ? ' el ' + fechaISO(hoy) : ''} con los datos del expediente y el análisis de los TXT${punto ? ` del punto ${punto}` : ''}. Revisar y completar lo marcado ${COMPLETAR} antes de entregar.` });
+  if (!completo) B.push({ t: 'nota', texto: `Borrador generado por NetTracker${hoy ? ' el ' + fechaISO(hoy) : ''} con los datos del expediente y el análisis de los TXT${punto ? ` del punto ${punto}` : ''}. Revisar y completar lo marcado ${COMPLETAR} antes de entregar.` });
 
   // 1. Generalidades
   h('1. GENERALIDADES');
-  tabla(['Característica', 'Detalle'], [
+  tabla([completo ? 'Dato' : 'Característica', completo ? 'Valor' : 'Detalle'], [
     ['Usuario', usuario],
     ['NC (ID de usuario)', exp.nc || COMPLETAR],
     ['Dirección', exp.direccion || COMPLETAR],
@@ -163,7 +198,12 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     ['Urbanidad y red', `${red.label} (${tolTxt})`],
     ['Código de reclamo / WO', [exp.codigo || inst.caso, exp.wo].filter(Boolean).join(' / ') || COMPLETAR],
     ['Tipo de reclamo', exp.motivo || COMPLETAR],
-  ], { anchos: [35, 65] });
+    ...(completo ? [['Tarifa', COMPLETAR]] : []),
+  ], { anchos: [35, 65], estilo: completo ? 'ficha' : null });
+  if (completo) {
+    p(`El presente estudio atiende el reclamo ${exp.codigo || COMPLETAR}${exp.recibido ? `, recibido el ${fechaISO(exp.recibido)}` : ''}. ${COMPLETAR} Describir lo reportado por el usuario y a qué atribuye el problema.`);
+    foto('Croquis de ubicación de la referencia eléctrica');
+  }
 
   // 2. Equipo de medición: una tabla por analizador (cada punto medido)
   h('2. EQUIPO DE MEDICIÓN UTILIZADO');
@@ -182,7 +222,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       ['Intervalo de regulación de tensión', iT ? `${iT} minutos` : COMPLETAR],
       ['Intervalo de armónicos / flicker', iA ? `${iA} minutos` : iT ? `${iT} minutos` : COMPLETAR],
       ['Total de registros', [pt.d && `${pt.d.n} registros (tensión)`, pt.arm?.n && `${pt.arm.n} registros (armónicos)`].filter(Boolean).join(' · ') || COMPLETAR],
-    ], { anchos: [35, 65] });
+    ], { anchos: [35, 65], estilo: completo ? 'ficha' : null });
   });
 
   // 3. Inspección (checklist del expediente)
@@ -293,7 +333,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       if (ext.length && nominal) {
         const alto = ext.reduce((a, b) => (b.e.max > a.e.max ? b : a)); const bajo = ext.reduce((a, b) => (b.e.min < a.e.min ? b : a));
         const dev = v => `${v >= nominal ? '+' : '−'}${n(Math.abs(v / nominal - 1) * 100, 2)}% del nominal`;
-        p(`La tensión promedio más alta fue de ${n(alto.e.max, 2)} V en la fase ${ORDINAL_FASE[alto.f]} (${fechaCorta(alto.e.fMax)}, ${dev(alto.e.max)}) y la más baja de ${n(bajo.e.min, 2)} V en la fase ${ORDINAL_FASE[bajo.f]} (${fechaCorta(bajo.e.fMin)}, ${dev(bajo.e.min)}). La banda admisible es de ${n(r.limInf, 2)} V a ${n(r.limSup, 2)} V.`);
+        analisis(`La tensión promedio más alta fue de ${n(alto.e.max, 2)} V en la fase ${ORDINAL_FASE[alto.f]} (${fechaCorta(alto.e.fMax)}, ${dev(alto.e.max)}) y la más baja de ${n(bajo.e.min, 2)} V en la fase ${ORDINAL_FASE[bajo.f]} (${fechaCorta(bajo.e.fMin)}, ${dev(bajo.e.min)}). La banda admisible es de ${n(r.limInf, 2)} V a ${n(r.limSup, 2)} V.`);
       }
       const cumpleTension = r.febNoPer <= UMBRAL_FT && r.validos > 0;
       conclusiones.push([`Regulación de tensión (${enMT ? 'MT' : 'BT'})`, `${tolTxt} (Art. 22-23)`, `FEBNoPer ${pct(r.febNoPer * 100, 1)}`, cumpleTension ? 'CUMPLE' : 'NO CUMPLE']);
@@ -359,7 +399,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
         if (ic.pico && ic.valle && ic.pico.prom > ic.valle.prom) txt += `En promedio, la mayor demanda se presenta entre las ${hora(ic.pico.h)} y las ${hora(ic.pico.h + 1)} horas (${n(ic.pico.prom, 1)} A sumando las fases) y la menor entre las ${hora(ic.valle.h)} y las ${hora(ic.valle.h + 1)} horas (${n(ic.valle.prom, 1)} A). `;
         if (ic.mayor && ic.menor && ic.mayor.max > ic.menor.max) txt += `La fase I${ic.mayor.fase} es la de mayor magnitud (máximo de ${n(ic.mayor.max, 2)} A) e I${ic.menor.fase} la de menor magnitud (máximo de ${n(ic.menor.max, 2)} A). `;
         if (ic.desbalance) txt += `El desbalance de corrientes (mayor desviación respecto al promedio de las fases) fue en promedio de ${pct(ic.desbalance.prom, 1)}, con un percentil 95 de ${pct(ic.desbalance.p95, 1)}.`;
-        if (txt) p(txt.trim());
+        if (txt) analisis(txt.trim());
       }
     }
 
@@ -375,7 +415,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       grafica('Perfil de distorsión por efecto parpadeo con el límite Pst = 1 (Excel de tensión, hoja "PST")', { tipo: 'pst' });
       const totalPicos = pst.reduce((a, f) => a + picos[f], 0);
       const fasesTxt = enumerar(pst.map(f => ORDINAL_FASE[f]));
-      p(`El índice Pst, evaluado por percentil 95, resultó en ${valores} para ${pst.length > 1 ? 'las fases' : 'la fase'} ${fasesTxt} respectivamente, ${cumple ? 'dentro del' : 'por encima del'} límite unitario establecido (Art. 41).${totalPicos ? ` Se ${totalPicos === 1 ? 'observa 1 registro puntual que supera' : `observan ${totalPicos} registros puntuales que superan`} el límite de referencia (${enumerar(pst.filter(f => picos[f]).map(f => `${picos[f]} en ${ORDINAL_FASE[f]}`))}); ${cumple ? 'sin embargo, dado que el criterio normativo de evaluación se basa en el percentil 95 y no en el valor máximo instantáneo, el indicador cumple.' : 'el indicador no cumple.'}` : ''}`);
+      analisis(`El índice Pst, evaluado por percentil 95, resultó en ${valores} para ${pst.length > 1 ? 'las fases' : 'la fase'} ${fasesTxt} respectivamente, ${cumple ? 'dentro del' : 'por encima del'} límite unitario establecido (Art. 41).${totalPicos ? ` Se ${totalPicos === 1 ? 'observa 1 registro puntual que supera' : `observan ${totalPicos} registros puntuales que superan`} el límite de referencia (${enumerar(pst.filter(f => picos[f]).map(f => `${picos[f]} en ${ORDINAL_FASE[f]}`))}); ${cumple ? 'sin embargo, dado que el criterio normativo de evaluación se basa en el percentil 95 y no en el valor máximo instantáneo, el indicador cumple.' : 'el indicador no cumple.'}` : ''}`);
       conclusiones.push(['Flicker Pst', 'P95 ≤ 1.00 (Art. 41)', pst.map(f => n(p95[f], 3)).join(' / '), cumple ? 'CUMPLE' : 'NO CUMPLE']);
       bullets.push(`Flicker. El índice Pst, evaluado por percentil 95, resultó en ${valores} para ${pst.length > 1 ? 'las fases' : 'la fase'} ${fasesTxt}, ${cumple ? 'dentro del límite unitario establecido (Art. 41). El indicador cumple.' : 'por encima del límite unitario establecido (Art. 41). El indicador no cumple.'}`);
     }
@@ -388,7 +428,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       grafica('Perfil de cargabilidad del transformador (Excel de tensión, hoja "Cargabilidad")', { tipo: 'cargabilidad', kva });
       tabla(['Parámetro', 'STOTAL [kVA]', '% Capacidad'], [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, x]) => [l, n(t.carga[x], 2), t.carga[x] === null ? '—' : pct((t.carga[x] / kva) * 100, 1)]), { anchos: [30, 35, 35] });
       const cMax = t.carga.max / kva;
-      p(`La demanda máxima registrada fue de ${n(t.carga.max, 2)} kVA, equivalente al ${pct(cMax * 100, 1)} de la capacidad del transformador${cMax > 1 ? ', por encima de su capacidad nominal' : cMax > 0.85 ? ', por encima del 85 % de su capacidad' : ''}.`);
+      analisis(`La demanda máxima registrada fue de ${n(t.carga.max, 2)} kVA, equivalente al ${pct(cMax * 100, 1)} de la capacidad del transformador${cMax > 1 ? ', por encima de su capacidad nominal' : cMax > 0.85 ? ', por encima del 85 % de su capacidad' : ''}.`);
     }
 
   };
@@ -415,6 +455,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       const fueraV = ordenesFuera(arm.tension, af);
       h(`5.${multi ? `${k + 1}.1` : '1'}. Perfil de espectro armónico de voltaje${multi ? ` – ${nombre}` : ''}`, 2);
       grafica('Espectro armónico de voltaje, TDI percentil 95 con el límite SIGET (Excel de armónicos, hoja "Graficos")', { tipo: 'arm_tension' });
+      tablaArmonicos(arm.tension, af);
       let tv = `El VDAT total, evaluado por su percentil 95, ${vdatCumple.length === af.length ? `cumple en ${af.length > 1 ? enFases(af, af.length) : 'la fase'}` : `no cumple en ${enFases(af.filter(f => !vdat.fases[f].cumple), af.length)}`} (${enumerar(af.map(f => pct(vdat.fases[f].p95)))} frente al límite de ${VDAT_LIM}%).`;
       const ordenesV = [...new Set(fueraV.map(o => o.nombre))];
       if (fueraV.length) tv += ` ${vdatCumple.length === af.length ? 'No obstante, ' : 'Además, '}${enumerar(ordenesV.map(nom => { const l = fueraV.filter(o => o.nombre === nom); return `el armónico individual ${nom} incumple su límite propio (${pct(l[0].limite)}) en ${enFases(l.map(o => o.fase), af.length)}, con ${l.length === 1 ? 'un valor' : 'valores'} de ${enumerar(l.map(o => pct(o.p95)))}`; }))}.`;
@@ -426,6 +467,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       const sinCarga = af.filter(f => !arm.cargados[f]);
       h(`5.${multi ? `${k + 1}.2` : '2'}. Perfil de espectro armónico de corriente${multi ? ` – ${nombre}` : ''}`, 2);
       grafica('Espectro armónico de corriente, DAII percentil 95 con el límite SIGET (Excel de armónicos, hoja "Graficos")', { tipo: 'arm_corriente' });
+      tablaArmonicos(arm.corriente, af);
       // El DATI solo se evalúa en las fases con intervalos de P >= 3.5 kW (Art. 49a)
       const conCarga = af.filter(f => arm.cargados[f]);
       let ti = conCarga.length
@@ -501,6 +543,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
   bullets.forEach(vineta);
 
   h('9. RECOMENDACIONES');
-  p(COMPLETAR);
+  if (completo) recomendaciones({ P, tableros, equipos }).forEach(vineta);
+  else p(COMPLETAR);
   return B;
 }
