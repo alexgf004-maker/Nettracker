@@ -123,7 +123,8 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
   const p = texto => B.push({ t: 'p', texto });
   const vineta = texto => B.push({ t: 'vineta', texto });
   const tabla = (encabezado, filas, opts = {}) => B.push({ t: 'tabla', encabezado, filas, ...opts });
-  const grafica = texto => B.push({ t: 'grafica', texto });
+  // g: qué gráfica es y sus límites (js/domain/graficas-informe.js la dibuja y el Word la lleva puesta)
+  const grafica = (texto, g = null) => B.push({ t: 'grafica', texto, ...(g ? { g } : {}) });
   const formula = texto => B.push({ t: 'formula', texto });
 
   const usuario = exp.nombre || params.usuario || COMPLETAR;
@@ -256,7 +257,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     h4(`Resultados de calidad de energía en ${enMT ? 'media' : 'baja'} tensión – ${periodo}`);
     p(`Con base en la normativa SIGET de la Calidad de Servicio en Sistemas de Distribución (Calidad de Producto Técnico), Artículo 23, referido por el acuerdo 38-E-2015, se establecen los límites admisibles. Debido a que la medición fue tomada en ${enMT ? 'media' : 'baja'} tensión y el usuario está clasificado como ${red.label.split(' / ')[0]}, le corresponde un límite admisible de ${tolTxt}.`);
     p(`Para determinar si el nivel de tensión se encuentra dentro de los parámetros establecidos por la normativa, el artículo 22 del mismo documento indica que este se evaluará mediante la media de los valores eficaces RMS instantáneos medidos en el punto de entrega en un intervalo de tiempo. A continuación, se presenta la media de los valores eficaces medidos en intervalo de ${intT || COMPLETAR} minutos.`);
-    grafica(`Perfil de tensión promedio con las bandas de ${tolTxt} (Excel de tensión, hoja "Tensión promedio")`);
+    grafica(`Perfil de tensión promedio con las bandas de ${tolTxt} (Excel de tensión, hoja "Tensión promedio")`, { tipo: 'tension', nominal, tol, limInf: r.limInf, limSup: r.limSup });
     p(`Para la medición del usuario mostrada en el gráfico anterior, se obtuvo un total de ${r.total} registros, de los cuales se obtuvieron ${r.invalidos} ${r.invalidos === 1 ? 'registro inválido' : 'registros inválidos'} y ${r.ft} ${r.ft === 1 ? 'registro' : 'registros'} fuera de tolerancia, por lo tanto, el FEBNoPer queda de la siguiente manera:`);
     formula(`FEBNoPer = NtrgNoPer / NrgTOT = ${r.ft} / (${r.total} − ${r.invalidos}) × 100% = ${pct(r.febNoPer * 100)}`);
     p('La tabla mostrada a continuación corresponde al resumen estadístico de los registros que conforman el perfil de tensión mostrado en el gráfico:');
@@ -280,7 +281,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       const rp = primario.r; const tolP = `±${Math.round(primario.tolP * 100)}%`;
       h4('Resultados proyectados al primario');
       p(`La medición se tomó en el secundario y se proyectó al primario ${primario.unHilo ? `sumando las dos mitades del secundario del transformador monofásico 120/240 V (U1 + U2) y multiplicando por la relación de placa (${params.primarioV})` : `multiplicando la tensión medida por la relación del transformador (${params.primarioV})`}. La evaluación se hace en el primario, con la tensión nominal de ${n(primario.nomP, 0)} V y un límite admisible de ${tolP} para media tensión. ${COMPLETAR} Justificar por qué se valida en el primario.`);
-      grafica(`Perfil de tensión promedio en el primario con las bandas de ${tolP} (Excel de tensión, hoja "Primario promedio")`);
+      grafica(`Perfil de tensión promedio en el primario con las bandas de ${tolP} (Excel de tensión, hoja "Primario promedio")`, { tipo: 'primario', nominal: primario.nomP, tol: primario.tolP });
       p(`En el primario se obtuvo un total de ${rp.total} registros, de los cuales ${rp.invalidos} ${rp.invalidos === 1 ? 'registro es inválido' : 'registros son inválidos'} y ${rp.ft} ${rp.ft === 1 ? 'registro' : 'registros'} fuera de tolerancia:`);
       formula(`FEBNoPer (primario) = ${rp.ft} / (${rp.total} − ${rp.invalidos}) × 100% = ${pct(rp.febNoPer * 100)}`);
       const est = primario.P.est; const cols = Object.keys(est);
@@ -301,7 +302,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       const sec = Object.fromEntries(fases.map(f => [f, estadisticas(d.U[f].v.map(x => (x === null ? null : x / relV.factor)))]));
       const sup = relV.secundario * (1 + tol); const inf = relV.secundario * (1 - tol);
       const fuera = fases.map(f => d.U[f].v.filter(x => x !== null && (x / relV.factor > sup || x / relV.factor < inf)).length);
-      grafica(`Perfil de tensión secundario equivalente con las bandas de ${tolTxt} sobre ${relV.secundario} V`);
+      grafica(`Perfil de tensión secundario equivalente con las bandas de ${tolTxt} sobre ${relV.secundario} V`, { tipo: 'secundario', factor: relV.factor, nominal: relV.secundario, tol });
       tabla(['Parámetro', ...fases.map(f => `U${f} [V]`)], [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, k]) => [l, ...fases.map(f => n(sec[f][k], 2))]), { anchos: [25, ...fases.map(() => 75 / fases.length)] });
       p(`Respecto a ${relV.secundario} V ${tolTxt} (${n(inf, 1)} V a ${n(sup, 1)} V), ${fuera.every(x => x === 0) ? 'ningún registro del secundario equivalente queda fuera de la banda' : `quedan fuera de la banda ${enumerar(fases.map((f, i) => `${fuera[i]} registros en ${ORDINAL_FASE[f]}`))}`}.`);
     }
@@ -315,7 +316,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       h4(`Tensión frente al rango de operación del ${minus(nom)}`);
       const fs = Object.keys(r2.porFase);
       const base = `${factorEq !== 1 ? 'la tensión secundaria equivalente' : 'la tensión medida'}${eq.base === 'ff' ? ' llevada a fase-fase (×√3)' : ''}`;
-      grafica(`Perfil de tensión con la banda del ${minus(nom)} (${r2.vmin}–${r2.vmax} V)`);
+      grafica(`Perfil de tensión con la banda del ${minus(nom)} (${r2.vmin}–${r2.vmax} V)`, { tipo: 'equipo', vmin: r2.vmin, vmax: r2.vmax, k: (eq.base === 'ff' ? Math.sqrt(3) : 1) / (factorEq || 1), nombre: nom });
       tabla(['Fase', 'Prom [V]', 'Máx [V]', 'Mín [V]', `Sobre ${r2.vmax} V`, `Bajo ${r2.vmin} V`], fs.map(f => { const x = r2.porFase[f]; return [`U${f}`, n(x.prom, 1), n(x.max, 1), n(x.min, 1), pct(x.pArriba * 100, 1), pct(x.pAbajo * 100, 1)]; }), { anchos: [16, 16, 16, 16, 18, 18] });
       p(`Se comparó ${base} con el rango de tensión de entrada admisible del ${minus(nom)} según su placa (${r2.vmin} – ${r2.vmax} V). ${r2.cumple ? `La tensión se mantuvo dentro de ese rango, con a lo sumo ${pct(r2.peor * 100, 1)} del tiempo fuera de él.` : `La tensión estuvo fuera de ese rango hasta el ${pct(r2.peor * 100, 1)} del tiempo, por encima del 5% admitido.`} ${COMPLETAR} Interpretar la responsabilidad (especificación del equipo o calidad del suministro).`);
       conclusiones.push([`Tensión vs. tolerancia del ${minus(nom)} (${r2.vmin}-${r2.vmax} V, dato de fabricante)`, `${r2.vmin}–${r2.vmax} V (fabricante)`, `${pct(r2.peor * 100, 1)} del tiempo fuera de rango`, r2.cumple ? 'CUMPLE' : 'NO CUMPLE']);
@@ -326,7 +327,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     if (ic) {
       h4('Perfil de corriente medido');
       p(relI ? `Las corrientes se proyectan al primario mediante la RTC verificada (${relI.texto}).` : 'Corrientes promedio por fase en el punto de medición.');
-      grafica('Perfil de corrientes promedio (Excel de tensión, hoja "Corriente promedio")');
+      grafica('Perfil de corrientes promedio (Excel de tensión, hoja "Corriente promedio")', { tipo: 'corriente' });
       tabla(['Parámetro', ...fases.filter(f => ic.porFase[f]).map(f => `I${f} [A]`)], [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, k]) => [l, ...fases.filter(f => ic.porFase[f]).map(f => n(ic.porFase[f][k], 2))]), { anchos: [25, ...fases.map(() => 75 / fases.length)] });
       let txt = '';
       const hora = x => `${String(x % 24).padStart(2, '0')}:00`;
@@ -346,7 +347,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     const valores = enumerar(pst.map(f => n(p95[f], 4)));
     h4('Perfil de distorsión por efecto parpadeo flicker');
     p('La distorsión flicker debe ser medida por el índice de severidad de efecto de parpadeo a corto plazo (Pst), según el Artículo 41 de la normativa de Calidad del Servicio de los Sistemas de Distribución vigente, y no debe superar el límite unitario. Para este cálculo se han tomado en cuenta el percentil 95% de los registros de Pst medidos.');
-    grafica('Perfil de distorsión por efecto parpadeo con el límite Pst = 1 (Excel de tensión, hoja "PST")');
+    grafica('Perfil de distorsión por efecto parpadeo con el límite Pst = 1 (Excel de tensión, hoja "PST")', { tipo: 'pst' });
     const totalPicos = pst.reduce((a, f) => a + picos[f], 0);
     const fasesTxt = enumerar(pst.map(f => ORDINAL_FASE[f]));
     p(`El índice Pst, evaluado por percentil 95, resultó en ${valores} para ${pst.length > 1 ? 'las fases' : 'la fase'} ${fasesTxt} respectivamente, ${cumple ? 'dentro del' : 'por encima del'} límite unitario establecido (Art. 41).${totalPicos ? ` Se ${totalPicos === 1 ? 'observa 1 registro puntual que supera' : `observan ${totalPicos} registros puntuales que superan`} el límite de referencia (${enumerar(pst.filter(f => picos[f]).map(f => `${picos[f]} en ${ORDINAL_FASE[f]}`))}); ${cumple ? 'sin embargo, dado que el criterio normativo de evaluación se basa en el percentil 95 y no en el valor máximo instantáneo, el indicador cumple.' : 'el indicador no cumple.'}` : ''}`);
@@ -363,7 +364,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     const vdatCumple = af.filter(f => vdat.fases[f].cumple);
     const fueraV = ordenesFuera(arm.tension, af);
     h('5.1. Perfil de espectro armónico de voltaje', 2);
-    grafica('Espectro armónico de voltaje, TDI percentil 95 con el límite SIGET (Excel de armónicos, hoja "Graficos")');
+    grafica('Espectro armónico de voltaje, TDI percentil 95 con el límite SIGET (Excel de armónicos, hoja "Graficos")', { tipo: 'arm_tension' });
     let tv = `El VDAT total, evaluado por su percentil 95, ${vdatCumple.length === af.length ? `cumple en ${af.length > 1 ? enFases(af, af.length) : 'la fase'}` : `no cumple en ${enFases(af.filter(f => !vdat.fases[f].cumple), af.length)}`} (${enumerar(af.map(f => pct(vdat.fases[f].p95)))} frente al límite de ${VDAT_LIM}%).`;
     const ordenesV = [...new Set(fueraV.map(o => o.nombre))];
     if (fueraV.length) tv += ` ${vdatCumple.length === af.length ? 'No obstante, ' : 'Además, '}${enumerar(ordenesV.map(nom => { const l = fueraV.filter(o => o.nombre === nom); return `el armónico individual ${nom} incumple su límite propio (${pct(l[0].limite)}) en ${enFases(l.map(o => o.fase), af.length)}, con ${l.length === 1 ? 'un valor' : 'valores'} de ${enumerar(l.map(o => pct(o.p95)))}`; }))}.`;
@@ -374,7 +375,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     const fueraI = ordenesFuera(arm.corriente, af);
     const sinCarga = af.filter(f => !arm.cargados[f]);
     h('5.2. Perfil de espectro armónico de corriente', 2);
-    grafica('Espectro armónico de corriente, DAII percentil 95 con el límite SIGET (Excel de armónicos, hoja "Graficos")');
+    grafica('Espectro armónico de corriente, DAII percentil 95 con el límite SIGET (Excel de armónicos, hoja "Graficos")', { tipo: 'arm_corriente' });
     // El DATI solo se evalúa en las fases con intervalos de P >= 3.5 kW (Art. 49a)
     const conCarga = af.filter(f => arm.cargados[f]);
     let ti = conCarga.length

@@ -4409,6 +4409,19 @@ test.describe('Análisis de reclamos', () => {
     expect(doc).toContain('w:highlight w:val="yellow"'); // lo que falta va resaltado
     expect(XLSX.CFB.find(zip, '/word/styles.xml')).toBeTruthy();
     expect(XLSX.CFB.find(zip, '/[Content_Types].xml')).toBeTruthy();
+    // Las gráficas van puestas como imágenes, con su pie (pedido del equipo): tensión, corrientes, PST y los dos
+    // espectros armónicos (sin relación del TP no hay perfil secundario)
+    const medios = zip.FullPaths.filter(r => /\/word\/media\/grafica\d+\.png$/.test(r));
+    expect(medios).toHaveLength(5);
+    expect(Buffer.from(XLSX.CFB.find(zip, medios[0]).content).subarray(1, 4).toString()).toBe('PNG');
+    const rels = Buffer.from(XLSX.CFB.find(zip, '/word/_rels/document.xml.rels').content).toString();
+    expect(rels).toContain('Target="media/grafica5.png"');
+    expect(Buffer.from(XLSX.CFB.find(zip, '/[Content_Types].xml').content).toString()).toContain('Extension="png"');
+    const texto = doc.replace(/<[^>]+>/g, '');
+    expect(texto).toContain('Gráfica 1. Perfil de tensión promedio con las bandas de ±6%');
+    expect(texto).toContain('Gráfica 5. Espectro armónico de corriente, DAII percentil 95 con el límite SIGET');
+    expect(texto).not.toContain('[Gráfica:');
+    await expect(page.locator('.toast')).toContainText('con 5 gráficas');
   });
 
   test('análisis parcial con el equipo en campo: no decide el FT y el borrador sale como informe preliminar', async ({ page }) => {
