@@ -93,18 +93,20 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
   for (const [clave, g] of Object.entries(campanas || {})) {
     const fuera = noSeSuben(g);
     for (const [id, caso] of Object.entries(g?.casos || {})) {
-      if (!esFT(caso) || esPerturbacion(caso) || fuera.has(id) !== noSuben) continue;
+      // Los casos externos (medidos antes de la app) siempre llevan seguimiento
+      if (!esFT(caso) || esPerturbacion(caso) || (fuera.has(id) && !caso.externo) !== noSuben) continue;
       const inst = instalacionDeCaso(caso, registros);
-      // El plazo se cuenta desde la instalación registrada y, si no hay, desde el inicio del TXT
+      // El plazo se cuenta desde la instalación registrada; si no hay, desde el inicio del TXT o, en un caso externo,
+      // desde la fecha de la medición inicial que se escribió al registrarlo
       const inicioTXT = !inst?.fechaInstalacion && inicioDelTXT(caso);
-      const inicio = inst?.fechaInstalacion || inicioTXT || null;
+      const inicio = inst?.fechaInstalacion || inicioTXT || caso.externo?.inicio || null;
       const limite = inicio ? sumarDias(inicio, DIAS_SOLUCION_FT) : null;
       const ft = caso.ft || {};
       const codigo = caso.codigo || caso.codigoEnte;
       const remInst = instalacionDeCaso({ codigo: codigoRemedicion(codigo) }, registros);
       const cerrado = ft.remedicion?.normalizado === true;
       lista.push({
-        clave, id, area: g.area, anio: g.anio, mes: g.mes, caso, codigo, ft, inicio, limite, inicioTXT: !!inicioTXT,
+        clave, id, area: g.area, anio: g.anio, mes: g.mes, caso, codigo, ft, inicio, limite, inicioTXT: !!inicioTXT, externo: !!caso.externo,
         dias: inicio ? diasEntre(inicio, (cerrado && ft.remedicion?.fecha) || hoy) : null,
         vencido: !!limite && !cerrado && hoy > limite,
         remedicionInstalada: remInst ? { codigo: remInst.caso, fecha: remInst.fechaInstalacion, retirado: !!remInst.retirado, fechaRetiro: remInst.fechaRetiroReal || null } : null,

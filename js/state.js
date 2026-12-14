@@ -64,6 +64,8 @@ export const state = {
   remLectura: null, // { clave, id, d } TXT de la remedición leído para su gráfica (Seguimiento FT)
   configMemoBT: null, // config/memoBT: { firmantes, ultimos: { [año]: n } } del memo CPT I
   estudio: null, // { tipo, clave, id, codigo, lecturas, cargando } estudio de varios puntos de BT (Fase 3)
+  despachoRemediciones: null, // { sel: { [clave~id]: { fecha, retiro, equipo, multiplicador, corrientes } } } (Seguimiento FT)
+  casoExterno: null, // formulario de un caso FT que no está en la app
   despachoReclamos: null, // { sel: { [id]: { fecha, usuario, ds } } } despacho de reclamos BT a Campos y Servicios
   nuevoReclamo: null, // { texto, datos } formulario de Nuevo reclamo
   graficar: null, // pestaña Graficar: análisis rápido de un TXT sin guardar

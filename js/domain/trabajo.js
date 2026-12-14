@@ -137,7 +137,8 @@ export function agruparCampanas(registros, hoy, guardadas = {}) {
     return campanas.get(clave);
   };
   for (const [clave, g] of Object.entries(guardadas || {})) {
-    if (g?.casos && g.anio && g.mes && g.area) nueva(clave, { anio: g.anio, mes: g.mes }, g.area);
+    // Las campañas creadas solo para casos FT externos (de antes de la app) no se listan como campañas
+    if (g?.casos && g.anio && g.mes && g.area && !g.externa) nueva(clave, { anio: g.anio, mes: g.mes }, g.area);
   }
   for (const r of registros) {
     if (tipoDeTrabajo(r.caso) !== 'campana') continue;

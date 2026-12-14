@@ -2,6 +2,7 @@
 import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
 import { graficaLinea } from './analisis-reclamo.js';
 import { COLOR_FASE } from './graficas.js';
+import { remedicionesPorDespachar } from '../domain/remediciones.js';
 import { listaExpedientes, procesoExpediente, todosFT } from '../domain/expedientes.js';
 import { hoyLocal, nombreCampana } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -23,6 +24,7 @@ export function renderFT() {
   const cerrados = lista.filter(x => x.cerrado);
   const sinAviso = abiertos.filter(x => !x.ft.aviso).length;
   const vencidos = abiertos.filter(x => x.vencido).length;
+  const porDespachar = remedicionesPorDespachar(lista, state.records).length;
   let html = '<div class="content">';
   html += `<div class="hero ${abiertos.length ? 'hero-rojo' : ''}"><div class="hero-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Seguimiento FT</h1>
     <div class="hero-sub">Casos fuera de tolerancia: se penalizan. Hay ${DIAS_SOLUCION_FT} días calendario desde la instalación de la medición inicial y solo la remedición normalizada cierra el caso.</div></div></div>
@@ -32,7 +34,9 @@ export function renderFT() {
       <div class="hero-kpi ${vencidos ? 'alerta' : ''}"><b>${vencidos}</b><span>Plazo vencido</span></div>
       <div class="hero-kpi"><b>${cerrados.length}</b><span>Cerrados</span></div>
     </div>
-    <div class="hero-acciones page-hero-acciones">${areaHero(state.areaFiltro !== 'todas', userArea())}</div></div>`;
+    <div class="hero-acciones page-hero-acciones">${areaHero(state.areaFiltro !== 'todas', userArea())}
+      <button class="hero-btn blanco" onclick="abrirDespachoRemediciones()"><i class="ic ic-despachos"></i> Despacho de remediciones${porDespachar ? ` (${porDespachar})` : ''}</button>
+      <button class="hero-btn" onclick="abrirCasoExterno()"><i class="ic ic-plus"></i> Caso FT que no está en la app</button></div></div>`;
   if (!lista.length) {
     return html + `<div class="empty"><i class="empty-icon ic ic-ft"></i><div class="empty-text">No hay casos fuera de tolerancia. Aparecen aquí cuando un resultado de campaña o el análisis de un reclamo queda fuera de tolerancia.</div></div>${seccionNoSuben(noSuben)}</div>`;
   }
@@ -51,7 +55,7 @@ export function renderFT() {
       <div class="ft-info"><div class="card-top" style="margin:0"><div><b>${esc(x.codigo)}</b><div class="n">${esc(x.caso.nombre)} · ${x.tipo === 'reclamo' ? 'Reclamo' : nombreCampana(x)} · ${esc(x.area)}</div></div>
           ${x.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Cerrado</span>' : x.limite ? tagPlazo(x.limite, hoy) : '<span class="falta">Sin fecha de instalación</span>'}</div>
         ${x.dias !== null && !x.cerrado ? `<div class="ft-dias"><i class="${x.vencido || pct >= 80 ? 'mal' : ''}" style="width:${pct}%"></i></div>
-          <div class="barra-leyenda" style="margin:4px 0 0"><span>Día ${x.dias} de ${DIAS_SOLUCION_FT}</span><span>${x.inicioTXT ? 'Inicio del TXT' : 'Instalación'} ${fmtDate(x.inicio)} · plazo ${fmtDate(x.limite)}</span></div>` : ''}
+          <div class="barra-leyenda" style="margin:4px 0 0"><span>Día ${x.dias} de ${DIAS_SOLUCION_FT}</span><span>${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)} · plazo ${fmtDate(x.limite)}</span></div>` : ''}
         <div class="tags">
           ${x.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Aviso enviado ${fmtDate(x.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
           ${x.cerrado ? '' : `${x.ft.sistema ? '' : '<span class="tg rojo"><i class="ic ic-subir"></i> Falta subir al sistema</span>'}${x.ft.resumen ? '' : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta enviar Resumen punto medido</span>'}`}

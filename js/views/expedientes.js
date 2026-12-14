@@ -14,7 +14,7 @@ import { tagPlazo, textoPlazo } from './trabajo.js';
 
 const esc = s => escapeHtml(s ?? '');
 const ETIQUETA = { codigo: 'Código', wo: 'Orden de trabajo (WO)', ct: 'CT', motivo: 'Motivo', zona: 'Zona', nc: 'ID de usuario (NC)', nombre: 'Nombre del usuario', direccion: 'Dirección', corte: 'Centro MT/BT o corte', medidor: 'Medidor' };
-const CLASE_ETAPA = { sin_instalar: 'gris', programada: 'gris', en_campo: 'azul', descarga_pendiente: 'ambar', retirada: 'verde' };
+const CLASE_ETAPA = { sin_instalar: 'gris', externa: 'gris', programada: 'gris', en_campo: 'azul', descarga_pendiente: 'ambar', retirada: 'verde' };
 const pct = v => (typeof v === 'number' ? `${(v * 100).toFixed(2)} %` : '—');
 const delArea = e => state.areaFiltro === 'todas' || !e.area || e.area === userArea();
 
@@ -117,6 +117,12 @@ function vistaMediciones(e, hoy) {
     const i = m.inst; const res = m.resultado;
     html += `<div class="bloque exp-medicion"><div class="bloque-head"><div class="bloque-titulo">${m.n === 1 ? 'Medición inicial' : `Remedición ${m.n - 1}`} · <span class="mono">${esc(m.codigo)}</span></div>
       <span class="tg ${CLASE_ETAPA[m.etapa]}">${ETAPAS_MEDICION[m.etapa]}</span></div>`;
+    if (m.externa) {
+      html += `<div class="page-sub" style="margin-bottom:10px">Se midió antes de que el reclamo estuviera en la app: se registró como caso FT externo con su fecha de instalación y su FebNoPer.</div>
+        <div class="exp-fechas"><div><small>Instalación</small><b>${fmtDate(m.externa.inicio)}</b><span>Medición inicial</span></div></div>
+        <div class="tags" style="margin:10px 0 2px"><span class="tg rojo">FebNoPer ${pct(m.resultado.tension.febNoPer)} · fuera de tolerancia</span></div></div>`;
+      return;
+    }
     if (!i) {
       html += `<div class="page-sub" style="margin-bottom:10px">Todavía no hay una instalación con el código ${esc(m.codigo)} (punto principal). Al registrarla con ese código se liga sola a este expediente.</div>
         <button class="b b-p" onclick="registrarInstalacionReclamo('${e.id}', '${m.codigo}')"><i class="ic ic-plus"></i> Registrar instalación</button>${bloquePuntos(e, m)}</div>`;

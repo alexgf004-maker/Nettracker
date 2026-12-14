@@ -72,7 +72,7 @@ export function leerCorreoReclamo(texto) {
 // ── Mediciones del expediente ──
 
 export const ETAPAS_MEDICION = {
-  sin_instalar: 'Sin instalar', programada: 'Programada', en_campo: 'En campo', descarga_pendiente: 'Descarga pendiente', retirada: 'Retirada',
+  sin_instalar: 'Sin instalar', externa: 'Medida antes de la app', programada: 'Programada', en_campo: 'En campo', descarga_pendiente: 'Descarga pendiente', retirada: 'Retirada',
 };
 
 // Mediciones RE1…RE6 que tienen instalación en la app (siempre aparece la primera, aunque no esté instalada)
@@ -94,6 +94,16 @@ export function medicionesExpediente(exp, registros, hoy) {
         return { inst: r, nombre: sinNombre ? `${r.serie || r.caso} (mismo código)` : r.reclamo?.punto || r.caso, sinNombre, etapa: etapaInstalacion(r, hoy), resultado: rp, avisos: avisosUsuario(rp) };
       });
     if (!inst && !puntos.length && n !== p.n) continue;
+    // Reclamo FT que no estaba en la app: la medición inicial se hizo fuera de ella (solo su fecha y su FebNoPer)
+    const externa = !inst && !puntos.length && n === p.n && exp.ftExterno ? exp.ftExterno : null;
+    if (externa) {
+      const feb = typeof externa.febNoPer === 'number' ? externa.febNoPer / 100 : null;
+      lista.push({
+        n, codigo, inst: null, etapa: 'externa', externa, retiroSugerido: null, informeLimite: null, informe: { fecha: externa.inicio, externo: true },
+        resultado: { tension: { febNoPer: feb, estado: 'FUERA DE TOLERANCIA' } }, ft: true, avisos: [], puntos: [],
+      });
+      continue;
+    }
     lista.push({
       n, codigo, inst,
       etapa: inst ? etapaInstalacion(inst, hoy) : 'sin_instalar',
@@ -130,8 +140,8 @@ export function resumenExpediente(exp, registros, hoy) {
   const hecho = {
     recibido: true,
     ubicado: exp.lat != null && exp.lat !== '' && exp.lng != null && exp.lng !== '',
-    instalado: !!inst && actual.etapa !== 'programada',
-    retirado: !!inst?.retirado,
+    instalado: (!!inst && actual.etapa !== 'programada') || actual?.etapa === 'externa',
+    retirado: !!inst?.retirado || actual?.etapa === 'externa',
     analizado: !!actual?.resultado,
     informe: !!actual?.informe,
   };
@@ -153,7 +163,7 @@ export function ftExpediente(exp, mediciones, hoy) {
   const inicial = mediciones.find(m => m.ft);
   if (!inicial) return null;
   const ft = exp.ft || {};
-  const inicio = inicial.inst?.fechaInstalacion || null;
+  const inicio = inicial.inst?.fechaInstalacion || inicial.externa?.inicio || null;
   const limite = inicio ? sumarDias(inicio, DIAS_SOLUCION_FT) : null;
   const cerrado = ft.remedicion?.normalizado === true;
   const rem = mediciones.find(m => m.n > inicial.n && m.inst);
@@ -224,7 +234,7 @@ export const PUNTO_DS = 'DS';
 export function reclamosParaDespacho(lista) {
   return lista.filter(e => e.area === 'CPT BT' && e.resumen.estado !== 'cerrado').map(e => {
     const m = e.resumen.mediciones[e.resumen.mediciones.length - 1];
-    return m && !m.inst && !m.puntos.length ? { e, m } : null;
+    return m && !m.inst && !m.puntos.length && m.etapa !== 'externa' ? { e, m } : null;
   }).filter(Boolean);
 }
 

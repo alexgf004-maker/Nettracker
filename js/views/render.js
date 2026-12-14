@@ -20,6 +20,7 @@ import { renderAnalisisModal, renderProcesando, renderRecorteModal, renderResult
 import { renderFT, renderFTModal } from './ft.js';
 import { renderEstudio } from './estudio.js';
 import { renderCampanas, renderRequerimientos } from './trabajo.js';
+import { renderCasoExterno, renderDespachoRemediciones } from './remediciones.js';
 import { renderDespachoReclamos, renderNuevoReclamo, renderPuntoReclamo, renderReclamos } from './expedientes.js';
 import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
@@ -105,6 +106,8 @@ export function render() {
   if (state.nuevoReclamo) html += renderNuevoReclamo();
   if (state.puntoReclamo) html += renderPuntoReclamo();
   if (state.despachoReclamos) html += renderDespachoReclamos();
+  if (state.despachoRemediciones) html += renderDespachoRemediciones();
+  if (state.casoExterno) html += renderCasoExterno();
   if (state.analisisReclamo) html += renderAnalisisReclamo();
   if (state.estudio) html += renderEstudio();
   if (state.graficas) html += renderGraficasModal(); // encima de los demás (se abre desde Resultados o Seguimiento FT)
