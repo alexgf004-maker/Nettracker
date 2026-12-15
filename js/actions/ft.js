@@ -6,8 +6,8 @@ import { flujoBT, hoyLocal } from '../domain/trabajo.js';
 import { leerTension } from '../domain/reclamo.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
-import { analizarRemedicion, fechaDeInicioTXT, kmlFT, puntosFT } from '../domain/ft.js';
-import { listaFTVista } from '../views/ft.js';
+import { analizarRemedicion, fechaDeInicioTXT, kmlFT, mesFT, puntosFT } from '../domain/ft.js';
+import { listaFTVista, mesFTElegido } from '../views/ft.js';
 import { bajarTexto } from './resultados.js';
 
 // clave 'reclamo': el FT es de un expediente de reclamo (reclamos/{id}/ft)
@@ -56,10 +56,12 @@ export function setRemedicionFT(clave, id, campo, valor) {
 }
 
 // Lista o mapa en Seguimiento FT
+export function setFTMes(k) { state.ftMes = k || ''; render(); }
 export function setFTVista(v) { state.ftVista = v === 'mapa' ? 'mapa' : 'lista'; render(); }
 // KML de los FT abiertos (los que se ven, según el área) para importarlo en Google My Maps
 export function bajarKMLFT() {
-  const { puntos, sinGPS } = puntosFT(listaFTVista(), state.records);
+  const lista = listaFTVista(); const mes = mesFTElegido(lista);
+  const { puntos, sinGPS } = puntosFT(lista.filter(x => !mes || mesFT(x) === mes), state.records);
   if (!puntos.length) return showToast('No hay casos FT abiertos con GPS');
   const f = hoyLocal().split('-').reverse().join('-');
   bajarTexto(`FT abiertos ${f}.kml`, kmlFT(puntos, `FT abiertos al ${f.replace(/-/g, '/')}`));

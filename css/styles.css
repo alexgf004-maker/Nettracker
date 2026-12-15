@@ -2095,3 +2095,10 @@ td.mono > .b-chico { margin-top: 4px; }
 .cierre-trabajo { display: grid; grid-template-columns: 1fr 130px 150px auto; gap: 6px; align-items: center; }
 .cierre-trabajo input { min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; font: inherit; font-size: 13px; }
 @media (max-width: 640px) { .cierre-trabajo { grid-template-columns: 1fr 1fr auto; } .cierre-trabajo .ct-texto { grid-column: 1 / -1; } }
+
+/* Seguimiento FT por mes: botones que se deslizan en el celular y título de cada mes */
+.ft-meses { flex-wrap: nowrap; overflow-x: auto; margin: 4px 0 12px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.ft-meses button { white-space: nowrap; flex: none; }
+.ft-meses button b { margin-left: 4px; font-family: var(--mono); opacity: .8; }
+.ft-mes-titulo { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font: 800 14px var(--font); color: var(--navy); }
+.ft-mes-titulo span { font: 700 12px var(--mono); color: var(--text2); background: var(--bg); border-radius: 8px; padding: 2px 8px; }

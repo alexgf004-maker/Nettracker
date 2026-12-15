@@ -37,6 +37,14 @@ export function fechaDeInicioTXT(inicio) {
   const m = String(inicio || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
 }
+// Mes del caso FT según su código ('AAAA-MM'): el de la campaña (CR1N2026… → 2026-11) o el del reclamo (RE182026… →
+// 2026-08). Sirve para ver la lista de Seguimiento FT por mes (pedido del equipo: en BT son muchos casos).
+const MES_LETRA = { O: 10, N: 11, D: 12 };
+export function mesFT(x) {
+  if (x.tipo !== 'reclamo' && x.anio && x.mes) return `${x.anio}-${String(x.mes).padStart(2, '0')}`;
+  const m = /^(?:CR|DA|DF|RE)\d([1-9OND])(20\d{2})/.exec(String(x.codigo || '').trim().toUpperCase());
+  return m ? `${m[2]}-${String(MES_LETRA[m[1]] || Number(m[1])).padStart(2, '0')}` : '';
+}
 export const RUTAS_FT = ['Estudio y propuesta de obras', 'Transferencia de alimentador', 'CPT DELSUR y Planificación'];
 
 // Código de la remedición: el mismo caso con el número de medición siguiente (CR1… → CR2…)

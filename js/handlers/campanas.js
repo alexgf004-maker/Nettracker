@@ -21,7 +21,7 @@ import { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarD
 import { abrirDespachoReclamos, cerrarDespachoReclamos, enviarReclamosADespachos, marcarDespachoReclamo, setDespachoReclamo } from '../actions/expedientes.js';
 import { abrirPuntoReclamo, cerrarPuntoReclamo, desvincularPuntoReclamo, registrarPuntoReclamo, setNombrePunto, vincularPuntoReclamo } from '../actions/expedientes.js';
 import { abrirExpediente, abrirNuevoReclamo, cerrarExpediente, cerrarNuevoReclamo, completarCoordenadasReclamo, eliminarExpediente, guardarDatoExpediente, guardarNuevoReclamo, leerCorreoNuevoReclamo, registrarInstalacionReclamo, setCampoNuevoReclamo, setExpedienteVista } from '../actions/expedientes.js';
-import { abrirFT, agregarNotaFT, bajarKMLFT, setFTVista, cerrarFT, marcarAvisoFT, marcarPasoFT, quitarAvisoFT, quitarPasoFT, setCompensacionFT, setRemedicionFT, setRutaFT, subirTXTRemedicionFT, verGraficaRemedicionFT } from '../actions/ft.js';
+import { abrirFT, agregarNotaFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, marcarPasoFT, quitarAvisoFT, quitarPasoFT, setCompensacionFT, setRemedicionFT, setRutaFT, subirTXTRemedicionFT, verGraficaRemedicionFT } from '../actions/ft.js';
 import { codigoConSistema } from '../domain/listados.js';
 import { abrirEstudio, agregarPuntoEstudio, agregarTrabajoCierre, cerrarEstudio, descargarCierre, descargarMemo, quitarTrabajoCierre, setCierre, setTrabajoCierre, traerRecomendacionesCierre, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto } from '../actions/estudio.js';
 Object.assign(window, { abrirEstudio, agregarPuntoEstudio, agregarTrabajoCierre, cerrarEstudio, descargarCierre, descargarMemo, quitarTrabajoCierre, setCierre, setTrabajoCierre, traerRecomendacionesCierre, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto });
@@ -74,7 +74,7 @@ window.setResultadoOpcion = (k, v) => { state.resultadoForm[k] = v; render(); };
 window.setResultadoField = (k, v) => { state.resultadoForm[k] = v; };
 
 // Seguimiento FT
-Object.assign(window, { abrirFT, bajarKMLFT, setFTVista, cerrarFT, marcarAvisoFT, quitarAvisoFT, marcarPasoFT, quitarPasoFT, setRutaFT, setCompensacionFT, agregarNotaFT, setRemedicionFT, subirTXTRemedicionFT, verGraficaRemedicionFT });
+Object.assign(window, { abrirFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, quitarAvisoFT, marcarPasoFT, quitarPasoFT, setRutaFT, setCompensacionFT, agregarNotaFT, setRemedicionFT, subirTXTRemedicionFT, verGraficaRemedicionFT });
 Object.assign(window, { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarDespachoRemediciones, enviarRemedicionesADespachos, guardarCasoExterno, marcarDespachoRemedicion, setCasoExterno, setDespachoRemedicion });
 window.setFTNota = v => { state.ftNota = v; };
 

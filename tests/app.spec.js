@@ -2369,6 +2369,29 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.section-title', { hasText: 'Cerrados (1)' })).toBeVisible();
   });
 
+  test('seguimiento FT por mes: botones con los abiertos de cada mes, lista agrupada y filtro (también el KML)', async ({ page }) => {
+    const datos = conCampana();
+    datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };
+    datos.campanas['2026-10_CPT-MT'].casos.CR1O2026202.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 6.1 };
+    datos.reclamos = { ...datos.reclamos, 'RE-82026301': { codigo: 'RE182026301', area: 'CPT BT', nombre: 'USUARIO RECLAMO', recibido: '2026-08-03', ftExterno: { inicio: '2026-08-03', febNoPer: 12 } } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Seguimiento FT');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    const meses = page.locator('.ft-meses button');
+    await expect(meses).toHaveText(['Todos 3', 'Octubre 2026 2', 'Agosto 2026 1']);
+    // Con "Todos": agrupados por mes, del más reciente al más antiguo
+    await expect(page.locator('.ft-mes-titulo')).toHaveText(['Octubre 2026 2', 'Agosto 2026 1']);
+    await meses.filter({ hasText: 'Agosto' }).click();
+    await expect(page.locator('.ft-card')).toHaveCount(1);
+    await expect(page.locator('.ft-card')).toContainText('RE182026301');
+    await expect(page.locator('.section-title', { hasText: 'Abiertos (1) · Agosto 2026' })).toBeVisible();
+    await expect(page.locator('.hero-kpi').first()).toContainText('3'); // los indicadores son de todos los meses
+    expect(await page.evaluate(async () => (await import('/js/domain/ft.js')).mesFT({ tipo: 'campana', codigo: 'CR1N2026007' }))).toBe('2026-11');
+    await meses.filter({ hasText: 'Todos' }).click();
+    await expect(page.locator('.ft-card')).toHaveCount(3);
+  });
+
   test('despacho de remediciones: casos FT de campaña y reclamo, y casos que no estaban en la app', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores,

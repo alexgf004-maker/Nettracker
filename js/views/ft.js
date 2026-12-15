@@ -1,5 +1,5 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, mesFT, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
 import { graficaLinea } from './analisis-reclamo.js';
 import { COLOR_FASE } from './graficas.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
@@ -16,27 +16,44 @@ const esc = s => escapeHtml(s ?? '');
 // Casos FT que se ven en Seguimiento FT (según el área elegida)
 export const listaFTVista = (hoy = hoyLocal()) => todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !areaVista() || x.area === areaVista());
 
+// Mes elegido en Seguimiento FT (vacío: todos); si ya no hay casos de ese mes se ven todos
+export const mesFTElegido = lista => (state.ftMes && lista.some(x => mesFT(x) === state.ftMes) ? state.ftMes : '');
+const nombreMes = k => (k ? nombreCampana({ anio: Number(k.slice(0, 4)), mes: Number(k.slice(5, 7)) }) : 'Sin mes');
+
+// Botones por mes (del más reciente al más antiguo) con los abiertos de cada uno
+function filtroMeses(lista, elegido) {
+  const meses = [...new Set(lista.map(mesFT))].sort().reverse();
+  if (meses.length < 2) return '';
+  const abiertos = k => lista.filter(x => !x.cerrado && mesFT(x) === k).length;
+  const boton = (k, texto, n) => `<button class="${elegido === k ? 'active' : ''}" onclick="setFTMes('${k}')">${texto}${n ? ` <b>${n}</b>` : ''}</button>`;
+  return `<div class="ft-meses memo-chips" role="tablist">${boton('', 'Todos', lista.filter(x => !x.cerrado).length)}${meses.map(k => boton(k, nombreMes(k), abiertos(k))).join('')}</div>`;
+}
+
 export function renderFT() {
   const hoy = hoyLocal();
-  const lista = listaFTVista(hoy);
+  const todos = listaFTVista(hoy);
+  const mes = mesFTElegido(todos);
+  const lista = todos.filter(x => !mes || mesFT(x) === mes);
+  const abiertosTodos = todos.filter(x => !x.cerrado);
   const noSuben = casosFT(state.campanas, state.records, hoy, { noSuben: true }).filter(x => !areaVista() || x.area === areaVista());
   const abiertos = lista.filter(x => !x.cerrado);
   const cerrados = lista.filter(x => x.cerrado);
-  const sinAviso = abiertos.filter(x => !x.ft.aviso).length;
-  const vencidos = abiertos.filter(x => x.vencido).length;
-  const porDespachar = remedicionesPorDespachar(lista, state.records).length;
+  const sinAviso = abiertosTodos.filter(x => !x.ft.aviso).length;
+  const vencidos = abiertosTodos.filter(x => x.vencido).length;
+  const porDespachar = remedicionesPorDespachar(todos, state.records).length;
   let html = '<div class="content">';
-  html += `<div class="hero ${abiertos.length ? 'hero-rojo' : ''}"><div class="hero-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Seguimiento FT</h1>
+  html += `<div class="hero ${abiertosTodos.length ? 'hero-rojo' : ''}"><div class="hero-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Seguimiento FT</h1>
     <div class="hero-sub">Casos fuera de tolerancia: se penalizan. Hay ${DIAS_SOLUCION_FT} días calendario desde la instalación de la medición inicial y solo la remedición normalizada cierra el caso.</div></div></div>
     <div class="hero-kpis">
-      <div class="hero-kpi"><b>${abiertos.length}</b><span>Abiertos</span></div>
+      <div class="hero-kpi"><b>${abiertosTodos.length}</b><span>Abiertos</span></div>
       <div class="hero-kpi ${sinAviso ? 'alerta' : ''}"><b>${sinAviso}</b><span>Sin avisar a DELSUR</span></div>
       <div class="hero-kpi ${vencidos ? 'alerta' : ''}"><b>${vencidos}</b><span>Plazo vencido</span></div>
-      <div class="hero-kpi"><b>${cerrados.length}</b><span>Cerrados</span></div>
+      <div class="hero-kpi"><b>${todos.length - abiertosTodos.length}</b><span>Cerrados</span></div>
     </div>
     <div class="hero-acciones page-hero-acciones">${areaHero(state.areaFiltro !== 'todas', userArea())}
       <button class="hero-btn blanco" onclick="abrirDespachoRemediciones()"><i class="ic ic-despachos"></i> Despacho de remediciones${porDespachar ? ` (${porDespachar})` : ''}</button>
       <button class="hero-btn" onclick="abrirCasoExterno()"><i class="ic ic-plus"></i> Caso FT que no está en la app</button></div></div>`;
+  html += filtroMeses(todos, mes);
   if (!lista.length) {
     return html + `<div class="empty"><i class="empty-icon ic ic-ft"></i><div class="empty-text">No hay casos fuera de tolerancia. Aparecen aquí cuando un resultado de campaña o el análisis de un reclamo queda fuera de tolerancia.</div></div>${seccionNoSuben(noSuben)}</div>`;
   }
@@ -65,7 +82,16 @@ export function renderFT() {
         </div></div>
       <i class="ic ic-chevron-right" style="color:var(--text3)"></i></div></div>`;
   };
-  if (abiertos.length) html += `<div class="section-title">Abiertos (${abiertos.length})</div><div class="list">${abiertos.map(tarjeta).join('')}</div>`;
+  // Con "Todos" y casos de varios meses, los abiertos van agrupados por mes (del más reciente al más antiguo)
+  const porMes = !mes && new Set(abiertos.map(mesFT)).size > 1;
+  if (abiertos.length && !porMes) html += `<div class="section-title">Abiertos (${abiertos.length})${mes ? ` · ${nombreMes(mes)}` : ''}</div><div class="list">${abiertos.map(tarjeta).join('')}</div>`;
+  if (porMes) {
+    html += `<div class="section-title">Abiertos (${abiertos.length})</div>`;
+    for (const k of [...new Set(abiertos.map(mesFT))].sort().reverse()) {
+      const grupo = abiertos.filter(x => mesFT(x) === k);
+      html += `<div class="ft-mes-titulo">${nombreMes(k)} <span>${grupo.length}</span></div><div class="list">${grupo.map(tarjeta).join('')}</div>`;
+    }
+  }
   if (cerrados.length) html += `<div class="section-title" style="margin-top:16px">Cerrados (${cerrados.length})</div><div class="list">${cerrados.map(tarjeta).join('')}</div>`;
   return html + seccionNoSuben(noSuben) + '</div>';
 }
