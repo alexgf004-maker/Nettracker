@@ -2892,6 +2892,20 @@ test.describe('Precampaña', () => {
     expect(r.decimales).toBe(121.37); // se guardan con 2 decimales
   });
 
+  test('gráficas: el TXT del formato viejo de BT (X-Data, AVrmsAvg[Volts]) también se grafica', async ({ page }) => {
+    // Datos inventados con el encabezado del equipo viejo (la última columna del encabezado viene sin nombre)
+    const enc = ['X-Data', ...['A', 'B', 'C'].flatMap(f => [`${f}VrmsMax[Volts]`, `${f}VrmsAvg[Volts]`, `${f}VrmsMin[Volts]`]),
+      'AIrmsMax[Amps]', 'AIrmsAvg[Amps]', 'AImsMin[Amps]', 'BIrmsMax[Amps]', 'BIrmsAvg[Amps]', 'BIrmsMin[Amps]', 'CIrmsMax[Amps]', 'CIrmsAvg[Amps]', 'CIrmsMin[Amps]', '0.00'];
+    const filas = [0, 1, 2].map(k => [`01/10/2026 0${k}:00:00`, 121, 120 - k, 119, 0.3, 0.2, 0.1, 0.3, 0.2, 0.1, 5, 4 + k, 3, 0, 0, 0, 0, 0, 0].join(','));
+    const txt = [enc.join(','), ...filas].join('\r\n');
+    app = await abrirApp(page);
+    const s = await page.evaluate(async t => (await import('/js/domain/series.js')).extraerSeries(t), txt);
+    expect(s.t).toEqual([0, 60, 120]);
+    expect(s.U['1']).toEqual({ v: [120, 119, 118], min: [119, 119, 119], max: [121, 121, 121] });
+    expect(s.I['1']).toEqual({ v: [4, 5, 6], max: [5, 5, 5] });
+    expect(s.sinCorriente).toBeUndefined();
+  });
+
   test('BT: corregir la instalación verificada en campo recalcula sin volver a subir el TXT', async ({ page }) => {
     // Listado: monofásico; en campo es bifásico (el TXT trae dos fases)
     const txt = hacerTXT({ v: () => [120, 120, 0] });

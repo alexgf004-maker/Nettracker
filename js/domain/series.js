@@ -1,5 +1,6 @@
 // Series de voltaje y corriente de un TXT de ECAMEC, para graficarlas. Funciones puras.
 // Encabezados del TXT: "U1 [V]", "U1Max [V]", "U1Min [V]" … "I1 [A]", "I1Max [A]", "I1Min [A]" …
+// o, en el formato viejo de BT (primera columna "X-Data"): "AVrmsAvg[Volts]", "AVrmsMax[Volts]", "AIrmsAvg[Amps]" …
 import { leerTXT, minutosDeFecha } from './analisis.js';
 
 export const FASES = ['1', '2', '3'];
@@ -11,18 +12,20 @@ const numero = v => (v === '' || v === undefined || Number.isNaN(Number(v)) ? nu
 export function extraerSeries(texto) {
   const filas = leerTXT(texto);
   if (filas.length <= 1) return null;
-  const enc = filas[0];
-  const col = n => enc.indexOf(n);
+  const enc = filas[0].map(h => String(h).trim());
+  // Busca la primera de las columnas que exista: ECAMEC ("U1 [V]") o el formato viejo de BT ("AVrmsAvg[Volts]")
+  const col = (...nombres) => nombres.map(n => enc.indexOf(n)).find(i => i >= 0) ?? -1;
   const datos = filas.slice(1).filter(f => minutosDeFecha(f[0]) > 0);
   if (!datos.length) return null;
   const t0 = minutosDeFecha(datos[0][0]);
   const serie = (c, dec) => (c < 0 ? null : datos.map(f => redondear(numero(f[c]), dec)));
   const out = { inicio: datos[0][0], fin: datos[datos.length - 1][0], t: datos.map(f => minutosDeFecha(f[0]) - t0), U: {}, I: {} };
-  FASES.forEach(p => {
-    const v = serie(col(`U${p} [V]`), 2); // 2 decimales: con estos registros se recalcula BT sin el TXT
-    if (v) out.U[p] = { v, min: serie(col(`U${p}Min [V]`), 1) || v, max: serie(col(`U${p}Max [V]`), 1) || v };
-    const i = serie(col(`I${p} [A]`), 2);
-    if (i) out.I[p] = { v: i, max: serie(col(`I${p}Max [A]`), 2) || i };
+  FASES.forEach((p, k) => {
+    const L = 'ABC'[k];
+    const v = serie(col(`U${p} [V]`, `${L}VrmsAvg[Volts]`), 2); // 2 decimales: con estos registros se recalcula BT sin el TXT
+    if (v) out.U[p] = { v, min: serie(col(`U${p}Min [V]`, `${L}VrmsMin[Volts]`), 1) || v, max: serie(col(`U${p}Max [V]`, `${L}VrmsMax[Volts]`), 1) || v };
+    const i = serie(col(`I${p} [A]`, `${L}IrmsAvg[Amps]`), 2);
+    if (i) out.I[p] = { v: i, max: serie(col(`I${p}Max [A]`, `${L}IrmsMax[Amps]`), 2) || i };
   });
   if (!Object.keys(out.U).length) return null;
   // Si el TXT trae corriente con otro nombre, se informa para ajustarlo
