@@ -145,9 +145,10 @@ export function renderFTModal() {
   html += `<div class="panel-fila"><span>Plazo de ${DIAS_SOLUCION_FT} días</span><b>${fmtDate(x.limite)}${x.dias !== null ? ` · día ${x.dias}` : ''}</b></div>`;
 
   html += '<div class="section-title" style="margin-top:12px">1. Aviso a DELSUR</div>';
+  html += `<button class="btn ${ft.aviso ? 'btn-secondary' : 'btn-primary'}" onclick="abrirCorreoFT('${clave}', '${id}')"><i class="ic ic-correo"></i> Preparar correo a DELSUR</button>`;
   html += ft.aviso
     ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> Enviado el ${fmtDate(ft.aviso.fecha)} por ${esc(ft.aviso.por)} <button class="btn-link" onclick="quitarAvisoFT('${clave}', '${id}')">Deshacer</button></div>`
-    : `<button class="btn btn-primary" onclick="marcarAvisoFT('${clave}', '${id}')"><i class="ic ic-correo"></i> Marcar aviso enviado por correo</button>`;
+    : `<button class="btn btn-secondary" onclick="marcarAvisoFT('${clave}', '${id}')"><i class="ic ic-check"></i> Marcar aviso enviado por correo</button>`;
 
   // Pasos que se marcan con fecha y quién (salen en Inicio hasta marcarlos)
   const paso = (k, hecho, boton, icono) => ft[k]
