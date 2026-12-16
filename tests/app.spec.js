@@ -4151,6 +4151,31 @@ test.describe('Análisis de reclamos', () => {
     expect((await app.escrituras()).length).toBe(0);
   });
 
+  test('Graficar: acepta el TXT del formato viejo de BT (X-Data, AVrmsAvg[Volts]) y saca tensión y corriente', async ({ page }) => {
+    const errores = []; page.on('pageerror', e => errores.push(e.message));
+    // Datos inventados con el encabezado del equipo viejo; 2 días cada 15 minutos, una sola fase con tensión
+    const enc = ['X-Data', ...['A', 'B', 'C'].flatMap(f => [`${f}VrmsMax[Volts]`, `${f}VrmsAvg[Volts]`, `${f}VrmsMin[Volts]`]),
+      'AIrmsMax[Amps]', 'AIrmsAvg[Amps]', 'AImsMin[Amps]', 'BIrmsMax[Amps]', 'BIrmsAvg[Amps]', 'BIrmsMin[Amps]', 'CIrmsMax[Amps]', 'CIrmsAvg[Amps]', 'CIrmsMin[Amps]', '0.00'];
+    const filas = Array.from({ length: 192 }, (_, i) => {
+      const d = new Date(Date.UTC(2026, 9, 1, 0, i * 15));
+      const f = `${String(d.getUTCDate()).padStart(2, '0')}/10/2026 ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}:00`;
+      return [f, 122, 120, 118, 0.3, 0.2, 0.1, 0.3, 0.2, 0.1, 6, 5, 4, 0, 0, 0, 0, 0, 0].join(',');
+    });
+    const txt = [enc.join(','), ...filas].join('\r\n');
+    app = await abrirApp(page, { excel: true });
+    await cerrarAlerta(page);
+    await nav(page, 'Graficar');
+    await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR1O2026105.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) });
+    await abrirSecciones(page);
+    await expect(page.locator('.toast')).toHaveCount(0);
+    await expect(page.locator('#ar-nominal')).toHaveValue('120');
+    await expect(page.locator('.graf-periodo')).toContainText('192 registros');
+    await expect(page.locator('.veredicto-dtft').first()).toContainText('Dentro de tolerancia');
+    const t = await page.evaluate(async () => { const v = await import('/js/views/analisis-reclamo.js'); const c = v.calculoReclamo(); return [c.d.U['1'].v[0], c.d.U['1'].max[0], c.d.I['1'].v[0]]; });
+    expect(t).toEqual([120, 122, 5]);
+    expect(errores).toEqual([]);
+  });
+
   test('Graficar: solo con el TXT de 10 minutos también saca tensión, corriente y PST', async ({ page }) => {
     const errores = []; page.on('pageerror', e => errores.push(e.message));
     app = await abrirApp(page, { excel: true });

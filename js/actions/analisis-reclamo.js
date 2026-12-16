@@ -80,7 +80,7 @@ export function cargarTXTReclamo(archivos) {
   const avisos = [];
   for (const f of archivos) {
     const tipo = tipoDeTXT(f.texto);
-    if (!tipo) { avisos.push(`${f.nombre} no es un TXT del ECAMEC`); continue; }
+    if (!tipo) { avisos.push(`${f.nombre} no es un TXT de tensión ni de armónicos (ECAMEC o formato viejo de BT)`); continue; }
     if (codigo && !normalizarCodigo(f.nombre).startsWith(codigo)) avisos.push(`${f.nombre} no parece de ${codigo}`);
     a[tipo] = { nombre: f.nombre.replace(/\.[^.]*$/, ''), texto: f.texto };
     a.cambios = true;
