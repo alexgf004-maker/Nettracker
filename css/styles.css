@@ -2102,3 +2102,8 @@ td.mono > .b-chico { margin-top: 4px; }
 .ft-meses button b { margin-left: 4px; font-family: var(--mono); opacity: .8; }
 .ft-mes-titulo { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font: 800 14px var(--font); color: var(--navy); }
 .ft-mes-titulo span { font: 700 12px var(--mono); color: var(--text2); background: var(--bg); border-radius: 8px; padding: 2px 8px; }
+
+/* Correo de aviso a DELSUR (Seguimiento FT) */
+.correo-ft textarea { width: 100%; font: 13px/1.45 var(--font); resize: vertical; }
+.correo-ft-graf { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.correo-ft-acciones { flex-wrap: wrap; gap: 8px; margin-top: 12px; }

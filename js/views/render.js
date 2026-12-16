@@ -21,6 +21,7 @@ import { renderFT, renderFTModal } from './ft.js';
 import { renderEstudio } from './estudio.js';
 import { renderCampanas, renderRequerimientos } from './trabajo.js';
 import { renderCasoExterno, renderDespachoRemediciones } from './remediciones.js';
+import { renderCorreoFT } from './correo-ft.js';
 import { renderDespachoReclamos, renderNuevoReclamo, renderPuntoReclamo, renderReclamos } from './expedientes.js';
 import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
@@ -102,6 +103,7 @@ export function render() {
   if (state.analisisTXT) html += renderAnalisisModal();
   if (state.recorteTXT) html += renderRecorteModal(); // encima de la vista previa del análisis
   if (state.ftEdit) html += renderFTModal();
+  if (state.correoFT) html += renderCorreoFT();
   if (state.showConfigCartas) html += renderConfigCartas();
   if (state.nuevoReclamo) html += renderNuevoReclamo();
   if (state.puntoReclamo) html += renderPuntoReclamo();

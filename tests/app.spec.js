@@ -2369,6 +2369,43 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.section-title', { hasText: 'Cerrados (1)' })).toBeVisible();
   });
 
+  test('correo de aviso a DELSUR de un caso FT: asunto, datos del usuario, FebNoPer, plazo y gráfica de voltaje', async ({ page }) => {
+    const datos = conCampana();
+    datos.analizadores = { ...datos.analizadores,
+      r20: { serie: 'SN-300', caso: 'CR1O2026201', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
+    Object.assign(datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201, { ct: 'CT77', medidor: 'M-9', alimentador: 'AL01-13.2', lat: 13.7, lng: -89.2,
+      resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 12.35, graficas: true, analisis: { inicio: '01/09/2026 10:00:00', fin: '09/09/2026 10:00:00', nominal: 120, tolerancia: 0.06 } } });
+    const t = Array.from({ length: 96 }, (_, i) => i * 15);
+    datos.series = { '2026-10_CPT-MT': { CR1O2026201: { inicio: '01/09/2026 10:00:00', fin: '02/09/2026 09:45:00', t, U: { 1: { v: t.map(k => 108 + (k % 300) / 60) } }, I: {}, nominal: 120, tolerancia: 0.06 } } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await app.ejecutar(() => abrirFT('2026-10_CPT-MT', 'CR1O2026201'));
+    await page.getByRole('button', { name: 'Preparar correo a DELSUR' }).click();
+    const modal = page.locator('.correo-ft');
+    await expect(page.locator('#correo-ft-asunto')).toHaveValue('Caso FT CR1O2026201 · FebNoPer 12.35 % · CPT MT Octubre 2026');
+    const texto = await page.locator('#correo-ft-texto').inputValue();
+    expect(texto).toContain('Les informamos que el caso CR1O2026201 de la campaña CPT MT de Octubre 2026 resultó fuera de tolerancia');
+    expect(texto).toContain('- Nombre: USUARIO 111');
+    expect(texto).toContain('- NC: 111');
+    expect(texto).toContain('- CT: CT77 · Medidor: M-9 · Alimentador: AL01-13.2');
+    expect(texto).toContain('https://www.google.com/maps?q=13.7,-89.2');
+    expect(texto).toContain('- Medición del 01/09/2026 al 09/09/2026');
+    expect(texto).toContain('- FebNoPer: 12.35 % (límite 5 %)');
+    expect(texto).toContain('- Tensión nominal 120 V, banda ±6 % (112.8 a 127.2 V)');
+    expect(texto).toContain('vence el 30/11/2026. Va en el día 22 de 90.');
+    expect(texto).toContain('Se adjunta la gráfica de voltaje.');
+    expect(texto.trim().endsWith('David García')).toBe(true);
+    // La gráfica sale como imagen para pegarla en el correo
+    await expect(modal.locator('img.correo-ft-graf')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    const ancho = await modal.locator('img.correo-ft-graf').evaluate(i => i.naturalWidth);
+    expect(ancho).toBe(1200);
+    // Lo que se edita es lo que se copia
+    await page.locator('#correo-ft-asunto').fill('Aviso FT CR1O2026201');
+    expect(await page.evaluate(async () => (await import('/js/state.js')).state.correoFT.asunto)).toBe('Aviso FT CR1O2026201');
+    await modal.getByRole('button', { name: '✕' }).click();
+    await expect(modal).toHaveCount(0);
+  });
+
   test('seguimiento FT por mes: botones con los abiertos de cada mes, lista agrupada y filtro (también el KML)', async ({ page }) => {
     const datos = conCampana();
     datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };
