@@ -6,6 +6,7 @@ const num = (v, dec = 2) => Number(v).toLocaleString('es-SV', { minimumFractionD
 
 // d: { tipo: 'campana' | 'reclamo', codigo, campana, area, nombre, nc, direccion, ct, medidor, alimentador, lat, lng,
 //      febNoPer (%), desde, hasta ('dd/mm/aaaa'), inicio, limite (ISO), dias, nominal, tol (fracción), firma }
+export const ALIMENTADOR_FALTA = '(escribir el alimentador)';
 export function correoAvisoFT(d) {
   const bt = d.area === 'CPT BT';
   const feb = d.febNoPer === '' || d.febNoPer == null || Number.isNaN(Number(d.febNoPer)) ? null : Number(d.febNoPer);
@@ -19,8 +20,10 @@ export function correoAvisoFT(d) {
   if (d.nombre) l.push(`- Nombre: ${d.nombre}`);
   if (d.nc) l.push(`- NC: ${d.nc}`);
   if (d.direccion) l.push(`- Dirección: ${d.direccion}`);
-  const red = [d.ct ? `${bt ? 'CT/DS' : 'CT'}: ${d.ct}` : '', d.medidor ? `Medidor: ${d.medidor}` : '', !bt && d.alimentador ? `Alimentador: ${d.alimentador}` : ''].filter(Boolean);
+  const red = [d.ct ? `${bt ? 'CT/DS' : 'CT'}: ${d.ct}` : '', d.medidor ? `Medidor: ${d.medidor}` : ''].filter(Boolean);
   if (red.length) l.push(`- ${red.join(' · ')}`);
+  // El alimentador siempre va (pedido del equipo: es un dato importante); si el caso no lo tiene se deja para escribirlo
+  l.push(`- Alimentador: ${d.alimentador || ALIMENTADOR_FALTA}`);
   const hayGPS = d.lat !== '' && d.lat != null && d.lng !== '' && d.lng != null;
   if (hayGPS) l.push(`- Ubicación: ${d.lat}, ${d.lng} (https://www.google.com/maps?q=${d.lat},${d.lng})`);
   l.push('', 'Resultado de la medición');
