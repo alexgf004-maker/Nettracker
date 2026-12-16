@@ -64,7 +64,7 @@ export function renderCasoExterno() {
   html += `<div class="section-title" style="margin-top:6px">Datos del usuario</div><div class="form-analisis">
     ${campo('nombre', 'Nombre')}${campo('nc', 'NC')}${campo('direccion', 'Dirección')}
     ${campo('ct', bt ? 'Transformador (CT/DS)' : 'CT/DS')}${campo('medidor', 'Medidor')}
-    ${bt ? campo('tipoInstalacion', 'Tipo de instalación') : campo('alimentador', 'Alimentador')}${campo('urbanidad', 'Urbanidad')}
+    ${campo('alimentador', 'Alimentador')}${bt ? campo('tipoInstalacion', 'Tipo de instalación') : ''}${campo('urbanidad', 'Urbanidad')}
     ${campo('lat', 'Latitud', 'inputmode="decimal"')}${campo('lng', 'Longitud', 'inputmode="decimal"')}</div>`;
   html += '<button class="btn btn-primary" onclick="guardarCasoExterno()">Registrar caso FT</button><button class="btn btn-secondary" onclick="cerrarCasoExterno()">Cancelar</button>';
   return html + '</div></div>';

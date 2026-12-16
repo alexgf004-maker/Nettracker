@@ -21,7 +21,7 @@ function datosCorreo(x) {
     const e = state.reclamos?.[x.id] || {};
     const inst = state.records.find(r => r.id === x.instId) || null;
     const p = inst?.analisisReclamo?.params || {};
-    return { ...base, nombre: e.nombre, nc: e.nc, direccion: e.direccion, ct: e.corte || e.ct, medidor: e.medidor, lat: e.lat ?? inst?.lat, lng: e.lng ?? inst?.lng,
+    return { ...base, alimentador: e.alimentador || inst?.alimentador, nombre: e.nombre, nc: e.nc, direccion: e.direccion, ct: e.corte || e.ct, medidor: e.medidor, lat: e.lat ?? inst?.lat, lng: e.lng ?? inst?.lng,
       desde: dmy(inst?.fechaInstalacion || e.ftExterno?.inicio), hasta: dmy(inst?.fechaRetiroReal), nominal: Number(p.nominal) || null, tol: TIPOS_RED[p.red]?.tol || null };
   }
   const c = x.caso || {}; const a = c.resultado?.analisis || {};

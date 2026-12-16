@@ -13,7 +13,7 @@ import { areaHero, heroSeccion, htmlLineaProceso } from './componentes.js';
 import { tagPlazo, textoPlazo } from './trabajo.js';
 
 const esc = s => escapeHtml(s ?? '');
-const ETIQUETA = { codigo: 'Código', wo: 'Orden de trabajo (WO)', ct: 'CT', motivo: 'Motivo', zona: 'Zona', nc: 'ID de usuario (NC)', nombre: 'Nombre del usuario', direccion: 'Dirección', corte: 'Centro MT/BT o corte', medidor: 'Medidor' };
+const ETIQUETA = { codigo: 'Código', wo: 'Orden de trabajo (WO)', ct: 'CT', motivo: 'Motivo', zona: 'Zona', nc: 'ID de usuario (NC)', nombre: 'Nombre del usuario', direccion: 'Dirección', corte: 'Centro MT/BT o corte', medidor: 'Medidor', alimentador: 'Alimentador' };
 const CLASE_ETAPA = { sin_instalar: 'gris', externa: 'gris', programada: 'gris', en_campo: 'azul', descarga_pendiente: 'ambar', retirada: 'verde' };
 const pct = v => (typeof v === 'number' ? `${(v * 100).toFixed(2)} %` : '—');
 const delArea = e => state.areaFiltro === 'todas' || !e.area || e.area === userArea();
@@ -96,7 +96,7 @@ function renderExpediente(e, hoy) {
 function vistaDatos(e) {
   const campo = k => `<div class="field"><label>${ETIQUETA[k]}</label><input id="exp-${k}" value="${esc(e[k] ?? '')}" ${k === 'codigo' ? 'disabled' : ''} onchange="guardarDatoExpediente('${e.id}', '${k}', this.value)"></div>`;
   let html = `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Datos del reclamo</div>${e.creado ? `<span class="page-sub">Creado el ${fmtDate(e.creado.fecha)} por ${esc(e.creado.por)}</span>` : ''}</div>
-    <div class="form-analisis">${CAMPOS_RECLAMO.map(campo).join('')}
+    <div class="form-analisis">${[...CAMPOS_RECLAMO, 'alimentador'].map(campo).join('')}
       <div class="field"><label>Fecha en que se recibió</label><input type="date" id="exp-recibido" value="${esc(e.recibido || '')}" onchange="guardarDatoExpediente('${e.id}', 'recibido', this.value)"></div>
       <div class="field"><label>Área</label><select onchange="guardarDatoExpediente('${e.id}', 'area', this.value)">${['CPT MT', 'CPT BT'].map(a => `<option ${e.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div></div>`;
   const ubicado = e.lat != null && e.lng != null && e.lat !== '' && e.lng !== '';

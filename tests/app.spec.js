@@ -2387,7 +2387,8 @@ test.describe('Precampaña', () => {
     expect(texto).toContain('Les informamos que el caso CR1O2026201 de la campaña CPT MT de Octubre 2026 resultó fuera de tolerancia');
     expect(texto).toContain('- Nombre: USUARIO 111');
     expect(texto).toContain('- NC: 111');
-    expect(texto).toContain('- CT: CT77 · Medidor: M-9 · Alimentador: AL01-13.2');
+    expect(texto).toContain('- CT: CT77 · Medidor: M-9\n- Alimentador: AL01-13.2');
+    await expect(page.locator('.correo-ft .aviso', { hasText: 'no tiene el alimentador' })).toHaveCount(0);
     expect(texto).toContain('https://www.google.com/maps?q=13.7,-89.2');
     expect(texto).toContain('- Medición del 01/09/2026 al 09/09/2026');
     expect(texto).toContain('- FebNoPer: 12.35 % (límite 5 %)');
@@ -2404,6 +2405,9 @@ test.describe('Precampaña', () => {
     expect(await page.evaluate(async () => (await import('/js/state.js')).state.correoFT.asunto)).toBe('Aviso FT CR1O2026201');
     await modal.getByRole('button', { name: '✕' }).click();
     await expect(modal).toHaveCount(0);
+    // Sin alimentador (también en BT y reclamos) la línea queda para escribirlo y se avisa
+    const d = await page.evaluate(async () => (await import('/js/domain/correo-ft.js')).correoAvisoFT({ tipo: 'reclamo', codigo: 'RE182026301', area: 'CPT BT', nombre: 'X' }).texto);
+    expect(d).toContain('- Alimentador: (escribir el alimentador)');
   });
 
   test('seguimiento FT por mes: botones con los abiertos de cada mes, lista agrupada y filtro (también el KML)', async ({ page }) => {
