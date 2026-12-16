@@ -2105,5 +2105,6 @@ td.mono > .b-chico { margin-top: 4px; }
 
 /* Correo de aviso a DELSUR (Seguimiento FT) */
 .correo-ft textarea { width: 100%; font: 13px/1.45 var(--font); resize: vertical; }
-.correo-ft-graf { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.correo-ft-previa { background: #fff; color: #1f2937; border: 1px solid var(--border); border-radius: 10px; padding: 14px; overflow-x: auto; }
+.correo-ft-previa img { height: auto; }
 .correo-ft-acciones { flex-wrap: wrap; gap: 8px; margin-top: 12px; }

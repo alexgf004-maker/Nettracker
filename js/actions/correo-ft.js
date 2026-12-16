@@ -1,137 +1,176 @@
-// Correo de aviso a DELSUR de un caso FT: texto listo para copiar y la gráfica de voltaje como imagen
+// Correo "Reporte de caso Fuera de tolerancia DGEHM" de un caso FT: datos, tabla, gráfica y borrador del análisis
 import { db, get, ref } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { correoAvisoFT, fechaDelTXT } from '../domain/correo-ft.js';
-import { completar, extraerSeries, fasesActivas, fechaDePunto } from '../domain/series.js';
-import { TIPOS_RED } from '../domain/reclamo.js';
-import { instalacionDeCaso } from '../domain/resultados.js';
-import { hoyLocal, nombreCampana } from '../domain/trabajo.js';
+import { borradorAnalisis, correoAvisoFT, htmlCorreoFT, textoCorreoFT } from '../domain/correo-ft.js';
+import { completar, extraerSeries, fasesActivas } from '../domain/series.js';
+import { resumenTension, TIPOS_RED } from '../domain/reclamo.js';
+import { minutosDeFecha } from '../domain/analisis.js';
+import { hoyLocal, periodoCampana } from '../domain/trabajo.js';
 import { todosFT } from '../domain/expedientes.js';
 import { descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 
-const dmy = iso => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
+const TIPO_POR_FASES = { 1: 'Monofásico', 2: 'Bifásico', 3: 'Trifásico' };
 
-// Datos del correo a partir del caso FT (campaña o reclamo)
-function datosCorreo(x) {
-  const base = { tipo: x.tipo === 'reclamo' ? 'reclamo' : 'campana', codigo: x.codigo, area: x.area, febNoPer: x.caso?.resultado?.febNoPer,
-    inicio: x.inicio, limite: x.limite, dias: x.cerrado ? null : x.dias, firma: state.sesionUsuario?.nombre || '' };
+// Datos del caso que no dependen de los registros
+function datosBase(x) {
+  const base = { tipo: x.tipo === 'reclamo' ? 'reclamo' : 'campana', codigo: x.codigo, area: x.area, hoy: hoyLocal(), firma: state.sesionUsuario?.nombre || '' };
   if (x.tipo === 'reclamo') {
     const e = state.reclamos?.[x.id] || {};
     const inst = state.records.find(r => r.id === x.instId) || null;
     const p = inst?.analisisReclamo?.params || {};
-    return { ...base, alimentador: e.alimentador || inst?.alimentador, nombre: e.nombre, nc: e.nc, direccion: e.direccion, ct: e.corte || e.ct, medidor: e.medidor, lat: e.lat ?? inst?.lat, lng: e.lng ?? inst?.lng,
-      desde: dmy(inst?.fechaInstalacion || e.ftExterno?.inicio), hasta: dmy(inst?.fechaRetiroReal), nominal: Number(p.nominal) || null, tol: TIPOS_RED[p.red]?.tol || null };
+    const per = /^RE\d([1-9OND])(20\d{2})/.exec(x.codigo || '');
+    return { ...base, nombre: e.nombre, alimentador: e.alimentador || inst?.alimentador, febNoPer: x.caso?.resultado?.febNoPer,
+      urbanidad: /rural/.test(p.red || '') ? 'Rural' : p.red ? 'Urbano' : '', tol: TIPOS_RED[p.red]?.tol || null,
+      nominales: [Number(p.nominal) || null], nivel: Number(p.nominal) || null, tipoInstalacion: TIPO_POR_FASES[p.fases] || '',
+      ...(per ? { mes: { O: 10, N: 11, D: 12 }[per[1]] || Number(per[1]), anio: Number(per[2]) } : {}), instId: x.instId };
   }
   const c = x.caso || {}; const a = c.resultado?.analisis || {};
-  const inst = instalacionDeCaso(c, state.records);
-  return { ...base, campana: nombreCampana(x), nombre: c.nombre, nc: c.nc, direccion: c.direccion || c.direccionEnte, ct: c.ct, medidor: c.medidor, alimentador: c.alimentador,
-    lat: c.lat ?? inst?.lat, lng: c.lng ?? inst?.lng,
-    desde: fechaDelTXT(a.inicio) || dmy(inst?.fechaInstalacion || c.externo?.inicio), hasta: fechaDelTXT(a.fin) || dmy(inst?.fechaRetiroReal),
-    nominal: a.nominal || null, tol: a.tolerancia || null };
+  const per = periodoCampana(x.codigo) || {};
+  const resumen = a.registros ? { total: a.registros, validos: a.registrosValidos, invalidos: a.registros - (a.registrosValidos ?? a.registros), ft: a.registrosFT, febNoPer: c.resultado?.febNoPer, estado: 'FUERA DE TOLERANCIA' } : null;
+  return { ...base, anio: x.anio || per.anio, mes: x.mes || per.mes, nombre: c.nombre, alimentador: c.alimentador, febNoPer: c.resultado?.febNoPer,
+    urbanidad: c.urbanidad || a.urbanidad || '', tol: a.tolerancia || null, nominales: [a.nominal, a.nivelTension].filter(Boolean), nivel: a.nivelTension || a.nominal || null,
+    tipoInstalacion: c.tipoInstalacion || a.tipoInstalacion || '', resumen, clave: x.clave, id: x.id };
 }
 
-// Series de voltaje: las guardadas al analizar (campañas) o las del TXT guardado de la medición (reclamos)
-async function seriesDelCaso(x) {
-  if (x.tipo === 'reclamo') {
-    if (!x.instId) return null;
-    const gz = (await get(ref(db, `archivosReclamo/${x.instId}/tension`))).val()?.gz;
+// Registros de tensión: los guardados al analizar (campañas) o el TXT guardado de la medición (reclamos)
+async function seriesDelCaso(d) {
+  if (d.tipo === 'reclamo') {
+    if (!d.instId) return null;
+    const gz = (await get(ref(db, `archivosReclamo/${d.instId}/tension`))).val()?.gz;
     return gz ? extraerSeries(await descomprimir(gz)) : null;
   }
-  const s = (await get(ref(db, `series/${x.clave}/${x.id}`))).val();
-  return s || null;
+  return (await get(ref(db, `series/${d.clave}/${d.id}`))).val() || null;
+}
+
+// Con los registros: fases activas, la nominal que corresponde a lo medido, tabla por fase, borrador y gráfica
+export function completarConSeries(d, s) {
+  const n = s.t?.length || 0;
+  const U = Object.fromEntries(Object.entries(s.U || {}).map(([p, x]) => [p, { v: completar(x.v, n) }]));
+  const serie = { inicio: String(s.inicio || '').replace(/"/g, ''), fin: String(s.fin || '').replace(/"/g, ''), t: completar(s.t, n), U };
+  const fases = fasesActivas(U);
+  if (!d.tol && s.tolerancia) d.tol = s.tolerancia;
+  const valores = (U['1']?.v || []).filter(v => v !== null && v > 0).sort((a, b) => a - b);
+  const med = valores[Math.floor(valores.length / 2)] || 0;
+  // La banda solo con una nominal del mismo nivel que lo medido (en MT la del análisis puede ser fase-neutro o fase-fase)
+  const nominal = [...(d.nominales || []), s.nominal].filter(Boolean).find(v => med && Math.abs(med / v - 1) < 0.3) || null;
+  const banda = nominal && d.tol ? { nominal, tol: d.tol } : null;
+  if (banda && fases.length) {
+    // La macro cuenta las fases en orden (1, 2, 3): las activas se numeran así y luego se devuelven a su fase
+    const orden = [...fases].sort();
+    const Ux = Object.fromEntries(orden.map((p, k) => [String(k + 1), U[p]]));
+    const r = resumenTension(Ux, orden.length, banda.nominal, banda.tol);
+    d.fases = orden.map((p, k) => ({ p, ft: r.porFase[String(k + 1)].ft, febNoPer: r.porFase[String(k + 1)].febNoPer * 100 }));
+    if (!d.resumen) d.resumen = { total: r.total, invalidos: r.invalidos, validos: r.validos, ft: r.ft, febNoPer: d.febNoPer ?? r.febNoPer * 100, estado: r.estado };
+    d.analisis = borradorAnalisis(serie, banda, fases, { alimentador: d.alimentador });
+  }
+  if (!d.tipoInstalacion && fases.length) d.tipoInstalacion = TIPO_POR_FASES[fases.length];
+  return { serie, fases, banda };
 }
 
 export async function abrirCorreoFT(clave, id) {
   const x = todosFT(state.campanas, state.reclamos, state.records, hoyLocal()).find(y => y.clave === clave && y.id === id);
   if (!x) return;
-  const d = datosCorreo(x);
+  const d = datosBase(x);
   state.correoFT = { clave, id, codigo: x.codigo, ...correoAvisoFT(d), cargando: true, png: null };
   render();
   try {
-    const s = await seriesDelCaso(x);
+    const s = await seriesDelCaso(d);
     if (state.correoFT?.id !== id) return;
-    // Sin nominal en el análisis se toma la que quedó con las series
-    if (s && !d.nominal && s.nominal) { d.nominal = s.nominal; d.tol = s.tolerancia; Object.assign(state.correoFT, correoAvisoFT(d)); }
-    state.correoFT.png = s ? pngVoltaje(s, d.nominal && d.tol ? { nominal: d.nominal, tol: d.tol } : null, `Voltaje · ${x.codigo}`) : null;
+    if (s) {
+      const { serie, fases, banda } = completarConSeries(d, s);
+      Object.assign(state.correoFT, correoAvisoFT(d), { png: pngPerfil(serie, fases, banda, x.codigo) });
+    }
   } catch (err) {
-    showToast('No se pudo cargar la gráfica: ' + err.message);
+    showToast('No se pudieron cargar los registros: ' + err.message);
   }
   if (state.correoFT?.id === id) { state.correoFT.cargando = false; render(); }
 }
 export function cerrarCorreoFT() { state.correoFT = null; render(); }
-export function setCorreoFT(campo, valor) { if (state.correoFT && ['asunto', 'texto'].includes(campo)) state.correoFT[campo] = valor; }
-
-async function copiarTexto(texto, que) {
-  try { await navigator.clipboard.writeText(texto); showToast(`${que} copiado`); } catch { showToast('No se pudo copiar: selecciónalo y cópialo a mano'); }
+const EDITABLES = ['asunto', 'intro', 'analisis', 'propuesta'];
+export function setCorreoFT(campo, valor, redibujar = false) {
+  if (!state.correoFT || !EDITABLES.includes(campo)) return;
+  state.correoFT[campo] = valor;
+  if (redibujar) render();
 }
-export const copiarAsuntoFT = () => state.correoFT && copiarTexto(state.correoFT.asunto, 'Asunto');
-export const copiarTextoFT = () => state.correoFT && copiarTexto(state.correoFT.texto, 'Texto');
-const blobDePng = url => fetch(url).then(r => r.blob());
+
+async function copiar(items, ok) {
+  try { await navigator.clipboard.write(items); showToast(ok); return true; } catch { return false; }
+}
+// Todo el correo con formato (tabla y gráfica) para pegarlo en Outlook; si el navegador no deja, el texto
+export async function copiarCorreoFT() {
+  const c = state.correoFT; if (!c) return;
+  const html = htmlCorreoFT(c, c.png); const texto = textoCorreoFT(c);
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write
+    && await copiar([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([texto], { type: 'text/plain' }) })], 'Correo copiado: pégalo en Outlook')) return;
+  try { await navigator.clipboard.writeText(texto); showToast('Se copió el texto sin formato (este navegador no copia la tabla)'); } catch { showToast('No se pudo copiar'); }
+}
+export async function copiarAsuntoFT() {
+  const c = state.correoFT; if (!c) return;
+  try { await navigator.clipboard.writeText(c.asunto); showToast('Asunto copiado'); } catch { showToast('No se pudo copiar: selecciónalo y cópialo a mano'); }
+}
 export async function copiarGraficaFT() {
   const c = state.correoFT; if (!c?.png) return;
-  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return showToast('Este navegador no permite copiar imágenes; usa Descargar gráfica');
-  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobDePng(c.png) })]); showToast('Gráfica copiada: pégala en el correo'); } catch { showToast('No se pudo copiar; usa Descargar gráfica'); }
+  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return showToast('Este navegador no permite copiar imágenes; usa Descargar gráfica');
+  if (!await copiar([new ClipboardItem({ 'image/png': fetch(c.png).then(r => r.blob()) })], 'Gráfica copiada: pégala en el correo')) showToast('No se pudo copiar; usa Descargar gráfica');
 }
 export function bajarGraficaFT() {
   const c = state.correoFT; if (!c?.png) return;
-  const a = document.createElement('a'); a.href = c.png; a.download = `Grafica_voltaje_${c.codigo}.png`; a.click();
+  const a = document.createElement('a'); a.href = c.png; a.download = `Perfil_de_tension_${c.codigo}.png`; a.click();
 }
-// Abre el correo del equipo con el asunto y el texto (los destinatarios y la gráfica se agregan ahí)
 export function abrirEnCorreoFT() {
   const c = state.correoFT; if (!c) return;
-  location.href = `mailto:?subject=${encodeURIComponent(c.asunto)}&body=${encodeURIComponent(c.texto)}`;
+  location.href = `mailto:?subject=${encodeURIComponent(c.asunto)}&body=${encodeURIComponent(textoCorreoFT(c))}`;
 }
 
-// ── Gráfica de voltaje como imagen (PNG) para el correo ──
-const COLORES = { 1: '#2a78d6', 2: '#eb6834', 3: '#1baf7a' };
-export function pngVoltaje(s, banda, titulo) {
-  const n = s.t?.length || 0; if (!n) return null;
-  const t = completar(s.t, n);
-  const U = Object.fromEntries(Object.entries(s.U || {}).map(([p, x]) => [p, { v: completar(x.v, n) }]));
-  const fases = fasesActivas(U); if (!fases.length) return null;
-  const valores = fases.flatMap(p => U[p].v).filter(v => v !== null && v > 0).sort((a, b) => a - b);
-  const med = valores[Math.floor(valores.length / 2)] || 0;
-  // La banda solo si la nominal es del mismo nivel que lo medido (en MT el TXT puede venir del secundario)
-  const b = banda && med && Math.abs(med / banda.nominal - 1) < 0.3 ? { ...banda, sup: banda.nominal * (1 + banda.tol), inf: banda.nominal * (1 - banda.tol) } : null;
-  let yMin = valores[Math.floor(valores.length * 0.005)] ?? 0; let yMax = valores[Math.min(valores.length - 1, Math.floor(valores.length * 0.995))] ?? 1;
-  if (b) { yMin = Math.min(yMin, b.inf); yMax = Math.max(yMax, b.sup); }
-  const m = (yMax - yMin) * 0.1 || 1; yMin -= m; yMax += m;
-  const W = 1200; const H = 520; const L = 70; const R = 20; const T = 60; const B = 60;
+// ── Gráfica "PERFIL DE TENSIÓN PROMEDIO" como la del Excel: U1 amarillo, U2 azul, U3 rojo y los límites punteados ──
+const COLOR = { 1: '#FFC000', 2: '#0070C0', 3: '#FF0000' };
+export function pngPerfil(s, fases, banda, codigo) {
+  const n = s.t.length; if (!n || !fases.length) return null;
+  const W = 1300; const H = 720; const L = 90; const R = 30; const T = 70; const B = 190;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-  const tMax = t[n - 1] || 1;
-  const X = v => L + (v / tMax) * (W - L - R); const Y = v => T + (1 - (v - yMin) / (yMax - yMin)) * (H - T - B);
-  g.fillStyle = '#1f2937'; g.font = 'bold 22px Arial'; g.fillText(titulo, L, 34);
-  g.font = '14px Arial'; g.fillStyle = '#6b7280';
-  g.fillText(`${s.inicio || ''} al ${s.fin || ''}`.replace(/"/g, ''), L, 54);
-  // Rejilla y eje Y
-  const paso0 = (yMax - yMin) / 5; const mag = 10 ** Math.floor(Math.log10(paso0)); const paso = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= paso0);
-  g.strokeStyle = '#e5e7eb'; g.lineWidth = 1; g.fillStyle = '#6b7280'; g.textAlign = 'right';
-  for (let v = Math.ceil(yMin / paso) * paso; v <= yMax; v += paso) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(Number(v.toFixed(2)).toLocaleString('es-SV'), L - 8, Y(v) + 5); }
-  // Días
-  const [, hora] = String(s.inicio || '').replace(/"/g, '').split(' '); const [hh, mm] = (hora || '0:0').split(':').map(Number);
-  g.textAlign = 'center';
-  for (let k = 1440 - (hh * 60 + mm); k < tMax; k += 1440) { g.strokeStyle = '#f0f0f0'; g.beginPath(); g.moveTo(X(k), T); g.lineTo(X(k), H - B); g.stroke(); g.fillText(fechaDePunto(s.inicio, k).slice(0, 5), X(k), H - B + 20); }
-  if (b) {
-    g.fillStyle = 'rgba(16,185,129,0.08)'; g.fillRect(L, Y(b.sup), W - L - R, Y(b.inf) - Y(b.sup));
-    g.strokeStyle = '#dc2626'; g.setLineDash([8, 6]); g.lineWidth = 1.5;
-    [b.sup, b.inf].forEach(v => { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); });
-    g.strokeStyle = '#9ca3af'; g.beginPath(); g.moveTo(L, Y(b.nominal)); g.lineTo(W - R, Y(b.nominal)); g.stroke(); g.setLineDash([]);
+  const vals = fases.flatMap(p => s.U[p].v).filter(v => v !== null && v > 0).sort((a, b) => a - b);
+  let yMin = vals[Math.floor(vals.length * 0.002)] ?? 0; let yMax = vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.998))] ?? 1;
+  const sup = banda ? banda.nominal * (1 + banda.tol) : null; const inf = banda ? banda.nominal * (1 - banda.tol) : null;
+  if (banda) { yMin = Math.min(yMin, inf); yMax = Math.max(yMax, sup); }
+  const paso0 = (yMax - yMin) / 6; const mag = 10 ** Math.floor(Math.log10(paso0 || 1)); const paso = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= paso0) || 1;
+  yMin = Math.floor((yMin - paso * 0.3) / paso) * paso; yMax = Math.ceil((yMax + paso * 0.3) / paso) * paso;
+  const tMax = s.t[n - 1] || 1;
+  const X = m => L + (m / tMax) * (W - L - R); const Y = v => T + (1 - (v - yMin) / (yMax - yMin)) * (H - T - B);
+  g.fillStyle = '#000'; g.font = 'bold 24px Arial'; g.textAlign = 'center'; g.fillText(`PERFIL DE TENSIÓN PROMEDIO- ${codigo}`, W / 2, 40);
+  g.font = '15px Arial'; g.textAlign = 'right'; g.fillStyle = '#404040'; g.strokeStyle = '#d9d9d9'; g.lineWidth = 1;
+  for (let v = yMin; v <= yMax + paso / 2; v += paso) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(String(Math.round(v * 100) / 100), L - 10, Y(v) + 5); }
+  // Eje X: cada 4 horas, fecha y hora en vertical (como en el Excel)
+  const base = minutosDeFecha(s.inicio);
+  const etiqueta = m => { const d = new Date((base + m) * 60000); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+  const primera = (240 - ((base % 240) + 240) % 240) % 240;
+  g.font = '14px Arial'; g.textAlign = 'right';
+  for (let m = primera; m <= tMax; m += 240) {
+    g.save(); g.translate(X(m) + 5, H - B + 10); g.rotate(-Math.PI / 2); g.fillText(etiqueta(m), 0, 0); g.restore();
+    g.strokeStyle = '#bfbfbf'; g.beginPath(); g.moveTo(X(m), H - B); g.lineTo(X(m), H - B + 5); g.stroke();
   }
-  g.save(); g.beginPath(); g.rect(L, T, W - L - R, H - T - B); g.clip(); g.lineWidth = 1.6;
+  g.save(); g.beginPath(); g.rect(L, T, W - L - R, H - T - B); g.clip(); g.lineWidth = 2.2;
   for (const p of fases) {
-    g.strokeStyle = COLORES[p]; g.beginPath(); let abierto = false;
-    U[p].v.forEach((v, i) => { if (v === null || t[i] === null) { abierto = false; return; } if (abierto) g.lineTo(X(t[i]), Y(v)); else g.moveTo(X(t[i]), Y(v)); abierto = true; });
+    g.strokeStyle = COLOR[p] || '#555'; g.beginPath(); let abierto = false;
+    s.U[p].v.forEach((v, i) => { if (v === null || s.t[i] === null) { abierto = false; return; } if (abierto) g.lineTo(X(s.t[i]), Y(v)); else g.moveTo(X(s.t[i]), Y(v)); abierto = true; });
     g.stroke();
   }
+  if (banda) { g.strokeStyle = '#404040'; g.lineWidth = 3; g.setLineDash([12, 8]); [sup, inf].forEach(v => { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); }); g.setLineDash([]); }
   g.restore();
-  g.strokeStyle = '#9ca3af'; g.lineWidth = 1; g.strokeRect(L, T, W - L - R, H - T - B);
-  // Leyenda
-  g.textAlign = 'left'; g.font = '14px Arial'; let lx = L;
-  for (const p of fases) { g.fillStyle = COLORES[p]; g.fillRect(lx, H - 24, 18, 4); g.fillStyle = '#374151'; g.fillText(`V${p}`, lx + 24, H - 18); lx += 70; }
-  if (b) { g.strokeStyle = '#dc2626'; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(lx, H - 22); g.lineTo(lx + 24, H - 22); g.stroke(); g.setLineDash([]); g.fillStyle = '#374151'; g.fillText(`Límites ±${Math.round(b.tol * 100)} % de ${b.nominal} V`, lx + 30, H - 18); }
+  g.strokeStyle = '#bfbfbf'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, T); g.lineTo(L, H - B); g.lineTo(W - R, H - B); g.stroke();
+  // Leyenda abajo
+  const items = fases.map(p => ({ t: `U${p} [V]`, c: COLOR[p], punteada: false }));
+  if (banda) { const tol = Math.round(banda.tol * 100); items.push({ t: `SOBRE+${tol}%`, c: '#404040', punteada: true }, { t: `SUB-${tol}%`, c: '#404040', punteada: true }); }
+  g.font = '16px Arial'; g.textAlign = 'left';
+  const anchos = items.map(it => 44 + g.measureText(it.t).width + 36);
+  let lx = (W - anchos.reduce((a, b) => a + b, 0)) / 2;
+  items.forEach((it, k) => {
+    g.strokeStyle = it.c; g.lineWidth = it.punteada ? 3 : 3; g.setLineDash(it.punteada ? [8, 5] : []);
+    g.beginPath(); g.moveTo(lx, H - 25); g.lineTo(lx + 36, H - 25); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#404040'; g.fillText(it.t, lx + 44, H - 19); lx += anchos[k];
+  });
   return cv.toDataURL('image/png');
 }

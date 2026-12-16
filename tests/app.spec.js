@@ -2369,45 +2369,55 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.section-title', { hasText: 'Cerrados (1)' })).toBeVisible();
   });
 
-  test('correo de aviso a DELSUR de un caso FT: asunto, datos del usuario, FebNoPer, plazo y gráfica de voltaje', async ({ page }) => {
+  test('correo "Reporte de caso Fuera de tolerancia DGEHM": párrafo, resumen de medición, gráfica, borrador del análisis y propuesta', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores,
-      r20: { serie: 'SN-300', caso: 'CR1O2026201', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
-    Object.assign(datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201, { ct: 'CT77', medidor: 'M-9', alimentador: 'AL01-13.2', lat: 13.7, lng: -89.2,
-      resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 12.35, graficas: true, analisis: { inicio: '01/09/2026 10:00:00', fin: '09/09/2026 10:00:00', nominal: 120, tolerancia: 0.06 } } });
-    const t = Array.from({ length: 96 }, (_, i) => i * 15);
-    datos.series = { '2026-10_CPT-MT': { CR1O2026201: { inicio: '01/09/2026 10:00:00', fin: '02/09/2026 09:45:00', t, U: { 1: { v: t.map(k => 108 + (k % 300) / 60) } }, I: {}, nominal: 120, tolerancia: 0.06 } } };
+      r20: { serie: 'SN-300', caso: 'CR1O2026201', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-05', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: '2026-09-05', fechaRegistro: '2026-09-01' } };
+    Object.assign(datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201, { alimentador: 'AL01-13.2', urbanidad: 'URBANO', tipoInstalacion: 'Trifásico',
+      resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 25, graficas: true, analisis: { inicio: '01/09/2026 00:00:00', fin: '04/09/2026 23:45:00', nominal: 120, tolerancia: 0.06, registros: 384, registrosValidos: 384, registrosFT: 96 } } });
+    // Cuatro días; el segundo, la fase 1 sobre el límite y la fase 2 bajo el límite
+    const t = Array.from({ length: 384 }, (_, i) => i * 15);
+    const dia2 = i => i >= 96 && i < 192;
+    datos.series = { '2026-10_CPT-MT': { CR1O2026201: { inicio: '01/09/2026 00:00:00', fin: '04/09/2026 23:45:00', t,
+      U: { 1: { v: t.map((_, i) => (dia2(i) ? 130 : 120)) }, 2: { v: t.map((_, i) => (dia2(i) ? 110 : 120)) }, 3: { v: t.map(() => 121) } }, I: {}, nominal: 120, tolerancia: 0.06 } } };
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => abrirFT('2026-10_CPT-MT', 'CR1O2026201'));
     await page.getByRole('button', { name: 'Preparar correo a DELSUR' }).click();
     const modal = page.locator('.correo-ft');
-    await expect(page.locator('#correo-ft-asunto')).toHaveValue('Caso FT CR1O2026201 · FebNoPer 12.35 % · CPT MT Octubre 2026');
-    const texto = await page.locator('#correo-ft-texto').inputValue();
-    expect(texto).toContain('Les informamos que el caso CR1O2026201 de la campaña CPT MT de Octubre 2026 resultó fuera de tolerancia');
-    expect(texto).toContain('- Nombre: USUARIO 111');
-    expect(texto).toContain('- NC: 111');
-    expect(texto).toContain('- CT: CT77 · Medidor: M-9\n- Alimentador: AL01-13.2');
-    await expect(page.locator('.correo-ft .aviso', { hasText: 'no tiene el alimentador' })).toHaveCount(0);
-    expect(texto).toContain('https://www.google.com/maps?q=13.7,-89.2');
-    expect(texto).toContain('- Medición del 01/09/2026 al 09/09/2026');
-    expect(texto).toContain('- FebNoPer: 12.35 % (límite 5 %)');
-    expect(texto).toContain('- Tensión nominal 120 V, banda ±6 % (112.8 a 127.2 V)');
-    expect(texto).toContain('vence el 30/11/2026. Va en el día 22 de 90.');
-    expect(texto).toContain('Se adjunta la gráfica de voltaje.');
-    expect(texto.trim().endsWith('David García')).toBe(true);
-    // La gráfica sale como imagen para pegarla en el correo
-    await expect(modal.locator('img.correo-ft-graf')).toHaveAttribute('src', /^data:image\/png;base64,/);
-    const ancho = await modal.locator('img.correo-ft-graf').evaluate(i => i.naturalWidth);
-    expect(ancho).toBe(1200);
-    // Lo que se edita es lo que se copia
-    await page.locator('#correo-ft-asunto').fill('Aviso FT CR1O2026201');
-    expect(await page.evaluate(async () => (await import('/js/state.js')).state.correoFT.asunto)).toBe('Aviso FT CR1O2026201');
-    await modal.getByRole('button', { name: '✕' }).click();
-    await expect(modal).toHaveCount(0);
-    // Sin alimentador (también en BT y reclamos) la línea queda para escribirlo y se avisa
-    const d = await page.evaluate(async () => (await import('/js/domain/correo-ft.js')).correoAvisoFT({ tipo: 'reclamo', codigo: 'RE182026301', area: 'CPT BT', nombre: 'X' }).texto);
-    expect(d).toContain('- Alimentador: (escribir el alimentador)');
+    await expect(page.locator('#correo-ft-asunto')).toHaveValue('Reporte de caso Fuera de tolerancia DGEHM CR1O2026201');
+    await expect(page.locator('#correo-ft-intro')).toHaveValue('Quiero reportarles que en la campaña de regulación de tensión de octubre 2026 la medición CR1O2026201 del alimentador AL01-13.2 se encuentra fuera de tolerancia con un FebNoPer 25.00% con una densidad de carga alta (urbano 6%).');
+    // Borrador del análisis a partir de los registros
+    await expect(page.locator('#correo-ft-analisis')).toHaveValue(/^Se identifican variaciones puntuales durante el día 02\/09, las cuales no se presentan de manera constante\. Durante estos eventos la fase A supera el límite superior de tolerancia, mientras que la fase B presenta niveles por debajo del límite inferior\. Conviene revisar si en esos días hubo maniobras o transferencias de carga en el alimentador AL01-13\.2\. Durante los días posteriores/);
+    await expect(page.locator('#correo-ft-propuesta')).toHaveValue('');
+    // Vista previa: tabla del resumen (totales del análisis, por fase de los registros) y la gráfica
+    const previa = modal.locator('.correo-ft-previa');
+    await expect(previa).toContainText('RESUMEN DE MEDICIÓN');
+    const celdas = await previa.locator('table').first().locator('tr').nth(1).locator('td').allInnerTexts();
+    expect(celdas).toEqual(['384', '0', '384', '96', '25.00%', 'FUERA DE TOLERANCIA']);
+    const fases = await previa.locator('table').nth(1).locator('tr').evaluateAll(trs => trs.slice(1).map(tr => [...tr.cells].map(c => c.innerText)));
+    expect(fases).toEqual([['U1', '96', '25.00%'], ['U2', '96', '25.00%'], ['U3', '0', '0.00%']]);
+    await expect(previa.locator('table').nth(2)).toContainText('AlimentadorAL01-13.2');
+    await expect(previa.locator('table').nth(2)).toContainText('Urbanidad / redUrbano / MT (±6%)');
+    await expect(previa.locator('table').nth(2)).toContainText('Tipo de instalaciónTrifásico');
+    await expect(previa.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    expect(await previa.locator('img').evaluate(i => i.naturalWidth)).toBe(1300);
+    await expect(previa).toContainText('(escribir la propuesta)');
+    // La propuesta escrita entra al correo; "Copiar correo" copia el HTML con la tabla y la gráfica
+    await page.locator('#correo-ft-propuesta').fill('Instalar una medición nueva con código 01.');
+    await page.locator('#correo-ft-propuesta').dispatchEvent('change');
+    await expect(previa).toContainText('Instalar una medición nueva con código 01.');
+    await page.evaluate(() => { navigator.clipboard.write = async items => { window.__copiado = await (await items[0].getType('text/html')).text(); }; });
+    await modal.getByRole('button', { name: 'Copiar correo' }).click();
+    const copiado = await (await page.waitForFunction(() => window.__copiado)).jsonValue();
+    expect(copiado).toContain('<table');
+    expect(copiado).toContain('data:image/png;base64,');
+    expect(copiado).toContain('Instalar una medición nueva con código 01.');
+    expect(copiado).toContain('David García');
+    // Sin alimentador se avisa y la tabla lo deja para escribirlo
+    const sin = await page.evaluate(async () => (await import('/js/domain/correo-ft.js')).correoAvisoFT({ tipo: 'reclamo', codigo: 'RE182026301', area: 'CPT BT', nombre: 'X', febNoPer: 12 }));
+    expect(sin.tabla.datos).toContainEqual(['Alimentador', '(escribir el alimentador)']);
+    expect(sin.intro).toBe('Quiero reportarles que la medición del reclamo RE182026301 se encuentra fuera de tolerancia con un FebNoPer 12.00%.');
   });
 
   test('seguimiento FT por mes: botones con los abiertos de cada mes, lista agrupada y filtro (también el KML)', async ({ page }) => {
