@@ -17,11 +17,7 @@ service cloud.firestore {
     function hasAnyRole(roles) { return isActive() && myProfile().role in roles; }
     function onlyFields(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
     function isAdminOrAsistente() { return hasAnyRole(["admin","asistente"]); }
-    function soloMiFirma() {
-      return request.auth.uid in resource.data.get("personalUids", [])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["firmas"])
-        && request.resource.data.firmas.diff(resource.data.get("firmas", {})).affectedKeys().hasOnly([request.auth.uid]);
-    }
+
     // [FASE 1] El técnico solo toca órdenes de SU pareja y SU área (la app
     // nunca le muestra otras). Antes podía modificar cualquier orden.
     function miAsignacion() { return myProfile().get("asignacionActual", {}); }
@@ -89,12 +85,19 @@ service cloud.firestore {
             && resource.data.asignadoUid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                  'estado','resultado','observacion','visitas','fechaHecha','hechaPor',
-                 'latitud','longitud','coordCorregida','corregidaPor','fechaCorreccion']));
+                 'latitud','longitud','coordCorregida','corregidaPor','fechaCorreccion',
+                 'notaTecnico','notaTecnicoFecha','seguimiento']));
     }
     match /factibilidades_config/{id} {
       allow read: if isActive();
       allow write: if isAdminOrAsistente();
     }
+
+    // Mantenimiento no eléctrico: el encargado de la cuadrilla (área
+    // Mantenimiento) crea y llena sus jornadas; cerrada ya no la cambia (salvo
+    // las fotos que la cola sube después). Quien está en su personal la puede
+    // ver y firma desde su teléfono (solo su propia firma). La oficina ve y
+    // corrige todo. Los trabajos juntan los días de una misma subestación.
     function esMantenimiento() { return isActive() && miAsignacion().get("area", "") == "Mantenimiento"; }
     // Si la oficina nombró al encargado de la cuadrilla, solo él inicia jornadas
     function puedeIniciarJornada() {
@@ -127,6 +130,16 @@ service cloud.firestore {
       allow delete: if isAdminOrAsistente()
         || (esMantenimiento() && resource.data.creadoPor == request.auth.uid);
     }
+    // Firmar una revisión de vehículo desde el propio teléfono: solo quien va en
+    // ella (personalUids) y solo agregando SU firma (firmas.{uid}); nada más cambia.
+    function soloMiFirma() {
+      return request.auth.uid in resource.data.get("personalUids", [])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["firmas"])
+        && request.resource.data.firmas.diff(resource.data.get("firmas", {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
+    // Revisión de vehículo antes de salir: una por vehículo al día (el id es
+    // fecha_vehiculo y solo se puede crear, no sobrescribir); la firman todos
+    // los que van; la oficina la puede borrar para que la repitan.
     match /mantenimiento_revisiones/{id} {
       allow read: if isAdminOrAsistente() || esMantenimiento();
       allow create: if (isAdminOrAsistente() || esMantenimiento())
@@ -146,31 +159,10 @@ service cloud.firestore {
       allow delete: if isAdminOrAsistente();
     }
 
-    match /reclamos_siget/{docId} {
-      allow read: if isActive();
-      allow create: if isAdminOrAsistente()
-        || (isActive() && request.resource.data.tecnicoUid == request.auth.uid);
-      allow update, delete: if isAdminOrAsistente();
-    }
-
-    match /devoluciones/{docId} {
-      allow read: if isActive();
-      allow create: if isAdminOrAsistente();
-      allow update, delete: if false;
-    }
-
-    match /caracterizacion_retiros/{docId} {
-      allow read: if isActive();
-      allow create, delete: if isAdminOrAsistente();
-      allow update: if isAdminOrAsistente()
-        || (isActive() && esMiOrden("Caracterizacion")
-            && onlyFields(["estado","motivo","hechoPor","fechaHecho","pareja"]));
-    }
-
-    match /config/{docId} {
-      allow read: if true;
-      allow write: if hasRole("admin");
-    }
+    // Revisión de vehículo de las parejas de Cambios (antes de salir): una
+    // por pareja al día (id fecha_pareja); la crea cualquiera de la pareja y
+    // no se sobrescribe; la firman los dos (cada uno solo agrega su firma).
+    // La oficina la ve, la borra y maneja la config.
     match /cambios_revisiones/{id} {
       allow read: if isAdminOrAsistente()
         || (isActive() && miAsignacion().get("area", "") == "CAMBIOS");
@@ -208,6 +200,17 @@ service cloud.firestore {
             && soloMiFirma());
       allow delete: if isAdminOrAsistente();
     }
+    // Checklist de motocicleta de Factibilidades (antes de salir): uno por
+    // técnico al día (id fecha_uid); lo crea el propio técnico y no se
+    // sobrescribe. La oficina lo ve y lo borra.
+    match /factibilidades_revisiones/{id} {
+      allow read: if isAdminOrAsistente()
+        || (isActive() && miAsignacion().get("area", "") == "Factibilidades");
+      allow create: if isActive() && miAsignacion().get("area", "") == "Factibilidades"
+        && request.resource.data.revisadoPor == request.auth.uid
+        && id == request.resource.data.fecha + "_" + request.auth.uid;
+      allow update, delete: if isAdminOrAsistente();
+    }
     // Último kilometraje de cada vehículo (id area_vehiculo): lo guarda la
     // revisión antes de salir y NUNCA puede bajar; la oficina lo corrige si
     // alguien se equivocó.
@@ -226,14 +229,33 @@ service cloud.firestore {
       allow read: if isActive();
       allow write: if isAdminOrAsistente();
     }
-    match /factibilidades_revisiones/{id} {
-      allow read: if isAdminOrAsistente()
-        || (isActive() && miAsignacion().get("area", "") == "Factibilidades");
-      allow create: if isActive() && miAsignacion().get("area", "") == "Factibilidades"
-        && request.resource.data.revisadoPor == request.auth.uid
-        && id == request.resource.data.fecha + "_" + request.auth.uid;
+
+    match /reclamos_siget/{docId} {
+      allow read: if isActive();
+      allow create: if isAdminOrAsistente()
+        || (isActive() && request.resource.data.tecnicoUid == request.auth.uid);
       allow update, delete: if isAdminOrAsistente();
     }
+
+    match /devoluciones/{docId} {
+      allow read: if isActive();
+      allow create: if isAdminOrAsistente();
+      allow update, delete: if false;
+    }
+
+    match /caracterizacion_retiros/{docId} {
+      allow read: if isActive();
+      allow create, delete: if isAdminOrAsistente();
+      allow update: if isAdminOrAsistente()
+        || (isActive() && esMiOrden("Caracterizacion")
+            && onlyFields(["estado","motivo","hechoPor","fechaHecho","pareja"]));
+    }
+
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if hasRole("admin");
+    }
+
     // [CAMBIO 3] Antes cualquier sesión (aunque el usuario estuviera
     // desactivado) podía leer TODOS los usuarios, con su pinHash y pinSalt.
     // Ahora: cada quien lee su propio perfil; ver a los demás exige estar activo.
@@ -420,13 +442,23 @@ service cloud.firestore {
     }
 
     // [FASE 3] Padrones de clientes (antes archivos públicos del sitio).
-    // Solo los leen usuarios activos; solo el admin los sube.
+    // Solo la oficina lee los padrones. Los técnicos de Cambios y AMI leen
+    // únicamente "contiguos" (botón Buscar contiguos de Pedir ayuda en el
+    // mapa). Ubicaciones y Caracterización solo los usan los importadores.
+    // "transformadores": la consulta de transformadores de Caracterización (js/transformadores.js)
+    function puedeLeerPadron(nombre) {
+      return isAdminOrAsistente()
+        || (nombre == "contiguos" && isActive()
+            && miAsignacion().get("area", "") in ["CAMBIOS", "AMI"])
+        || (nombre == "transformadores" && isActive()
+            && miAsignacion().get("area", "") == "Caracterizacion");
+    }
     match /padrones/{nombre} {
-      allow read: if isActive();
+      allow read: if puedeLeerPadron(nombre);
       allow write: if hasRole("admin");
     }
     match /padrones/{nombre}/partes/{parte} {
-      allow read: if isActive();
+      allow read: if puedeLeerPadron(nombre);
       allow write: if hasRole("admin");
     }
 
