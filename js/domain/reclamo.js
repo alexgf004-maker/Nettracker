@@ -36,6 +36,8 @@ export function tipoDeTXT(texto) {
   const enc = (leerTXT(String(texto || '').split(/\r?\n/, 1)[0])[0] || []);
   if (enc.includes('Uarm1-1') && enc.includes('Iarm1-1')) return 'armonicos';
   if (enc.includes('U1 [V]')) return 'tension';
+  // Formato viejo de BT (otro equipo: primera columna "X-Data", tensión "AVrmsAvg[Volts]"): solo tensión y corriente
+  if (enc.map(h => String(h).trim()).includes('AVrmsAvg[Volts]')) return 'tension';
   return null;
 }
 
@@ -59,21 +61,23 @@ export function estadisticas(arr) {
 export function leerTension(texto) {
   const filas = leerTXT(texto);
   if (filas.length <= 1) return null;
-  const enc = filas[0];
+  const enc = filas[0].map(h => String(h).trim());
   const datos = filas.slice(1).filter(f => minutosDeFecha(f[0]) > 0);
   if (!datos.length) return null;
-  const col = n => enc.indexOf(n);
+  // La primera de las columnas que exista: ECAMEC ("U1 [V]") o el formato viejo de BT ("AVrmsAvg[Volts]")
+  const col = (...nombres) => nombres.map(n => enc.indexOf(n)).find(i => i >= 0) ?? -1;
   const serie = c => (c < 0 ? null : datos.map(f => numero(f[c])));
   const t0 = minutosDeFecha(datos[0][0]);
   const out = {
     columnas: enc.length, n: datos.length, inicio: datos[0][0], fin: datos[datos.length - 1][0],
     fechas: datos.map(f => f[0]), t: datos.map(f => minutosDeFecha(f[0]) - t0), U: {}, I: {}, PST: {}, S: null, stotal: null,
   };
-  FASES.forEach(p => {
-    const v = serie(col(`U${p} [V]`));
-    if (v) out.U[p] = { v, max: serie(col(`U${p}Max [V]`)), min: serie(col(`U${p}Min [V]`)) };
-    const i = serie(col(`I${p} [A]`));
-    if (i) out.I[p] = { v: i, max: serie(col(`I${p}Max [A]`)) };
+  FASES.forEach((p, k) => {
+    const L = 'ABC'[k];
+    const v = serie(col(`U${p} [V]`, `${L}VrmsAvg[Volts]`));
+    if (v) out.U[p] = { v, max: serie(col(`U${p}Max [V]`, `${L}VrmsMax[Volts]`)), min: serie(col(`U${p}Min [V]`, `${L}VrmsMin[Volts]`)) };
+    const i = serie(col(`I${p} [A]`, `${L}IrmsAvg[Amps]`));
+    if (i) out.I[p] = { v: i, max: serie(col(`I${p}Max [A]`, `${L}IrmsMax[Amps]`)) };
     const pst = serie(col(`PST${p} [p.u]`));
     if (pst) out.PST[p] = pst;
   });
