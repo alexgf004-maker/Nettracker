@@ -4051,6 +4051,35 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.proceso-linea .pe.hecho', { hasText: /^Memo$/ })).toHaveCount(1);
   });
 
+  test('memo CPT I: la simulación del cambio de TAP va como gráfica de Word (medida y simulada)', async ({ page }) => {
+    app = await abrirApp(page, { excel: true });
+    const r = await page.evaluate(async ({ tUsuario, tTrafo }) => {
+      const { leerTension } = await import('/js/domain/reclamo.js');
+      const { analizarPunto, tapEstudio } = await import('/js/domain/estudio-bt.js');
+      const { PLACAS_TAP } = await import('/js/domain/tap.js');
+      const { anexosMemo } = await import('/js/domain/memo-bt.js');
+      const { defMemo } = await import('/js/graficas-word.js');
+      const punto = (pid, rol, nombre, txt, extra = {}) => { const p = { pid, rol, nombre, fases: 2, urbanidad: 'URBANO', ...extra }; return { ...p, analisis: analizarPunto(leerTension(txt), p) }; };
+      const puntos = [punto('u', 'usuario', 'Usuario', tUsuario), punto('t', 'transformador', 'DS111530', tTrafo, { kva: '50' })];
+      const tap = { placas: PLACAS_TAP['23kv'].v, actual: '1' };
+      const ctx = { tipo: 'reclamo', est: { tap, trafoVerificado: 'DS111530' }, puntos, rt: tapEstudio(puntos, tap), caso: { nc: '900200', codigo: 'RE192026777' } };
+      const sims = anexosMemo(ctx).filter(b => b.g?.tipo === 'simulacion');
+      return sims.map(b => {
+        const d = defMemo(b.g, puntos.find(p => p.pid === b.g.pid).analisis);
+        return { texto: b.texto, titulo: d.titulo, series: d.series.map(s => [s.nombre, s.guion, s.valores[0]]) };
+      });
+    }, { tUsuario: txtBT({ u: () => 108 }), tTrafo: txtBT({ u: () => 110 }) });
+    expect(r.map(x => x.texto)).toEqual(['Simulación del perfil de tensión promedio en el DS111530', 'Simulación del perfil de tensión promedio en el usuario']);
+    expect(r[0].titulo).toMatch(/^SIMULACIÓN PERFIL DE TENSIÓN PROMEDIO TAP \d - DS111530 \(50 KVA\)$/);
+    expect(r[1].titulo).toMatch(/^SIMULACIÓN PERFIL DE TENSIÓN PROMEDIO TAP \d - NC900200$/);
+    // Medida continua y simulada punteada (la medida por el factor de placas), y la banda
+    const [u1, u2, s1, s2, sobre, sub] = r[1].series;
+    expect([u1[0], u1[1], u1[2]]).toEqual(['U1 [V]', false, 108]);
+    expect(s1[0]).toMatch(/^U1 TAP \d \[V\]$/); expect(s1[1]).toBe(true); expect(s1[2]).toBeGreaterThan(108);
+    expect([sobre[0], sub[0]]).toEqual(['SOBRE+7%', 'SUB-7%']);
+    expect(u2[0]).toBe('U2 [V]'); expect(s2[0]).toMatch(/^U2 TAP/);
+  });
+
   test('memo CPT I: textos, fechas, correlativo y revisión (dominio, Fase 5)', async ({ page }) => {
     app = await abrirApp(page);
     const r = await page.evaluate(async () => {

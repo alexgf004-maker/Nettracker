@@ -124,6 +124,19 @@ export function defMemo(g, a, nominal = 120) {
       a.iNominal ? [{ nombre: `I Max Trafo (${Math.round(a.iNominal * 100) / 100} A)`, valor: a.iNominal, color: negro }] : []);
     case 'pst': return perfil('PERFIL DE DISTORSIÓN POR EFECTO PARPADEO', fases.filter(f => hay(d.PST?.[f])).map(f => ({ nombre: `PST${f} [p.u]`, v: d.PST[f], color: COLOR_FASE_XLS[f] })),
       [{ nombre: 'Límite PST = 1', valor: 1, color: negro }]);
+    // Simulación del cambio de TAP: la tensión medida (continua) y la simulada con el TAP propuesto (punteada), con la banda
+    case 'simulacion': {
+      if (!g.factor) return null;
+      const medidas = fases.filter(f => hay(d.U?.[f]?.v));
+      const series = [
+        ...medidas.map(f => ({ nombre: `U${f} [V]`, v: d.U[f].v, color: COLOR_FASE_XLS[f] })),
+        ...medidas.map(f => ({ nombre: `U${f} TAP ${g.pos} [V]`, v: d.U[f].v.map(x => (x === null || x === undefined ? null : Math.round(x * g.factor * 100) / 100)), color: COLOR_FASE_XLS[f], guion: true })),
+      ];
+      const vals = series.flatMap(s => s.v).filter(v => v !== null && v !== undefined && v >= nominal * 0.7);
+      const esc = escalaTension(nominal, a.tol);
+      const y = vals.length ? { min: Math.min(esc.min, Math.floor(Math.min(...vals) / 5) * 5 - 5), max: Math.max(esc.max, Math.ceil(Math.max(...vals) / 5) * 5 + 5) } : esc;
+      return perfil(`SIMULACIÓN PERFIL DE TENSIÓN PROMEDIO TAP ${g.pos}`, series, [{ nombre: `SOBRE+${pct}%`, valor: nominal * (1 + a.tol), color: negro }, { nombre: `SUB-${pct}%`, valor: nominal * (1 - a.tol), color: negro }], y);
+    }
     case 'cargabilidad': case 'demanda': {
       if (!hay(a.S)) return null;
       const k = Number(a.kva) || null;

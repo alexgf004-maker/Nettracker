@@ -146,7 +146,7 @@ export function cambioTap(ctx) {
   const rt = ctx.rt; const actual = ctx.est?.tap?.actual;
   const pos = rt?.recomendado || rt?.referencia;
   if (!pos || String(pos.pos) === String(actual)) return null;
-  return { pos: pos.pos, pasos: Math.abs(Number(pos.pos) - Number(actual)), cambio: pos.cambio, sube: pos.cambio > 0, resuelve: !!rt.recomendado, puntos: pos.puntos };
+  return { pos: pos.pos, pasos: Math.abs(Number(pos.pos) - Number(actual)), cambio: pos.cambio, factor: pos.factor, sube: pos.cambio > 0, resuelve: !!rt.recomendado, puntos: pos.puntos };
 }
 const pasoTxt = c => `${corto(Math.abs(c.cambio))}%`;
 
@@ -274,12 +274,12 @@ export function anexosMemo(ctx) {
     if (t?.analisis) {
       h(`Simulación en el ${nt}`);
       p(`Se presenta la simulación del perfil de tensión promedio en el ${nt}, ${verbo}.${resultado(t.nombre, 'el transformador')}`);
-      g(`Simulación del perfil de tensión promedio en el ${nt}`);
+      B.push({ t: 'grafica', texto: `Simulación del perfil de tensión promedio en el ${nt}`, g: { tipo: 'simulacion', pid: t.pid, etiqueta: `${nt}${num(t.kva) !== null ? ` (${kvaTxt(t)} KVA)` : ''}`, factor: c.factor, pos: c.pos } });
     }
     if (u) {
       h('Simulación en el usuario');
       p(`Se presenta la simulación del perfil de tensión promedio en el usuario ${nc(caso.nc)}, ${verbo} en el ${nt}.${resultado(u.nombre, 'el usuario')}`);
-      g('Simulación del perfil de tensión promedio en el usuario');
+      B.push({ t: 'grafica', texto: 'Simulación del perfil de tensión promedio en el usuario', g: { tipo: 'simulacion', pid: u.pid, etiqueta: nc(caso.nc), factor: c.factor, pos: c.pos } });
     }
   }
   h('Ubicación aproximada'); g('Ubicación aproximada');
