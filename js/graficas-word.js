@@ -100,3 +100,36 @@ export function defInforme(g, { d = null, t = null, arm = null, primario = null,
     default: return null;
   }
 }
+
+// Gráficas de los anexos del memo CPT I (bloque { t: 'grafica', g: { tipo, etiqueta } } de js/domain/memo-bt.js), como en
+// los memos del equipo: "PERFIL DE TENSIÓN PROMEDIO - NC102609701", "PERFIL DE CORRIENTES PROMEDIO - DS111530 (50 KVA)"…
+// a: análisis del punto (analizarPunto de js/domain/estudio-bt.js, con su lectura). null si no hay datos (queda el recuadro).
+export function defMemo(g, a, nominal = 120) {
+  const d = a?.lectura; if (!g || !d?.fechas?.length) return null;
+  const fases = (a.fases || ['1', '2', '3']).map(String);
+  const hay = arr => Array.isArray(arr) && arr.some(v => v !== null && v !== undefined && Number.isFinite(v));
+  const perfil = (titulo, series, limites = [], escalaY = null) => (series.length ? defPerfil({ fechas: d.fechas, t: d.t, series, limites, titulo, usuario: g.etiqueta || '', escalaY }) : null);
+  const pct = Math.round((a.tol || 0.07) * 100);
+  const negro = '000000';
+  switch (g.tipo) {
+    case 'tension': {
+      const series = fases.filter(f => hay(d.U?.[f]?.v)).map(f => ({ nombre: `U${f} [V]`, v: d.U[f].v, color: COLOR_FASE_XLS[f] }));
+      // El eje toma la banda y, si lo medido se sale, se abre para que se vea completo (sin los registros inválidos, < 70 %)
+      const vals = series.flatMap(s => s.v).filter(v => v !== null && v !== undefined && v >= nominal * 0.7);
+      const esc = escalaTension(nominal, a.tol);
+      const y = vals.length ? { min: Math.min(esc.min, Math.floor(Math.min(...vals) / 5) * 5 - 5), max: Math.max(esc.max, Math.ceil(Math.max(...vals) / 5) * 5 + 5) } : esc;
+      return perfil('PERFIL DE TENSIÓN PROMEDIO', series, [{ nombre: `SOBRE+${pct}%`, valor: nominal * (1 + a.tol), color: negro }, { nombre: `SUB-${pct}%`, valor: nominal * (1 - a.tol), color: negro }], y);
+    }
+    case 'corriente': return perfil('PERFIL DE CORRIENTES PROMEDIO', fases.filter(f => hay(d.I?.[f]?.v)).map(f => ({ nombre: `I${f} [A]`, v: d.I[f].v, color: COLOR_FASE_XLS[f] })),
+      a.iNominal ? [{ nombre: `I Max Trafo (${Math.round(a.iNominal * 100) / 100} A)`, valor: a.iNominal, color: negro }] : []);
+    case 'pst': return perfil('PERFIL DE DISTORSIÓN POR EFECTO PARPADEO', fases.filter(f => hay(d.PST?.[f])).map(f => ({ nombre: `PST${f} [p.u]`, v: d.PST[f], color: COLOR_FASE_XLS[f] })),
+      [{ nombre: 'Límite PST = 1', valor: 1, color: negro }]);
+    case 'cargabilidad': case 'demanda': {
+      if (!hay(a.S)) return null;
+      const k = Number(a.kva) || null;
+      const lim = g.tipo === 'cargabilidad' && k ? [{ nombre: `Capacidad (${k} KVA)`, valor: k, color: negro }, { nombre: `85% Capacidad (${Math.round(k * 0.85 * 100) / 100} KVA)`, valor: k * 0.85, color: 'FFC000' }] : [];
+      return perfil(g.tipo === 'cargabilidad' ? 'PERFIL DE CARGABILIDAD' : 'PERFIL DE DEMANDA', [{ nombre: 'STOTAL [KVA]', v: a.S, color: '0070C0' }], lim);
+    }
+    default: return null;
+  }
+}

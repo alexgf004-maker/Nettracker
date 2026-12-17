@@ -2,7 +2,7 @@
 // del equipo (encabezado, apertura, resumen, recomendaciones con viñeta de verificación, adjuntos con la tabla de
 // ejecución del TAP, fecha límite, firmas y anexos), con un diseño más limpio: una sola fuente, encabezado en tabla,
 // firmas alineadas y pie con el código y el número de página.
-import { NS_W, corridas, cuerpoBloques, generarDocx, parrafo, xml } from './docx.js';
+import { NS_IMAGEN, NS_W, corridas, cuerpoBloques, generarDocx, numerarImagenes, parrafo, xml } from './docx.js';
 
 // Opciones de diseño. El equipo eligió "Clásico sobrio" (negro, Arial, doble línea en el encabezado); las otras quedan por si se cambia. acento: color de títulos, líneas y viñetas
 export const TEMAS_MEMO = {
@@ -102,9 +102,10 @@ export function documentoMemoXML(m) {
     c += `<w:p><w:pPr><w:spacing w:before="120" w:after="120"/><w:jc w:val="both"/></w:pPr>${r('Dichos trabajos deberán ser ejecutados a más tardar con fecha ')}<w:r><w:rPr><w:b/><w:u w:val="single"/><w:color w:val="${T.texto}"/><w:sz w:val="${SZ}"/></w:rPr><w:t>${xml(m.fechaLimiteTexto)}</w:t></w:r>${r(' para poder programar una remedición, comprobar a SIGET que el caso ha sido resuelto y evitar una penalización.')}</w:p>`;
   }
   c += p(r('Atentamente.'), { despues: 0, antes: 0 }) + firmas(m);
+  // Las gráficas que la app pudo armar llegan como 'grafico' (gráfica de Word); las demás quedan como recuadro para pegar
   c += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + cuerpoBloques(m.anexos.map(b => (b.t === 'grafica' ? { ...b, t: 'marco' } : b)));
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="${NS_W}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${c}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="794" w:right="1134" w:bottom="851" w:left="1134" w:header="567" w:footer="454" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+<w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="794" w:right="1134" w:bottom="851" w:left="1134" w:header="567" w:footer="454" w:gutter="0"/></w:sectPr></w:body></w:document>`;
 }
 
 // Pie: código del memo y del caso a la izquierda, número de página a la derecha
@@ -125,5 +126,6 @@ const estilosMemo = () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"
 // Bytes del .docx del memo
 export function generarDocxMemo(m, tema = 'clasico') {
   T = TEMAS_MEMO[tema] || TEMAS_MEMO.clasico; SZ = T.sz || 20;
-  return generarDocx(null, { documento: documentoMemoXML(m), estilos: estilosMemo(), pie: pieXML(m) });
+  const imagenes = numerarImagenes(m.anexos || []);
+  return generarDocx(null, { documento: documentoMemoXML(m), estilos: estilosMemo(), pie: pieXML(m), imagenes });
 }

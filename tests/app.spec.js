@@ -4033,6 +4033,19 @@ test.describe('Análisis de reclamos', () => {
     expect(texto).toContain('Ejecutado por:');
     expect(texto).toContain('ANEXOS');
     expect(XLSX.CFB.find(zip, '/word/styles.xml').content.toString()).toContain('w:ascii="Arial"');
+    // Anexos con las gráficas de Word y las tablas de los memos del equipo (pedido del equipo)
+    const graficas = zip.FullPaths.filter(r => /\/word\/charts\/chart\d+\.xml$/.test(r)).map(r => XLSX.CFB.find(zip, r).content.toString().replace(/<[^>]+>/g, ' '));
+    expect(graficas.length).toBe(8); // usuario: tensión, corriente, flicker y demanda (su TXT trae STOTAL); trafo: tensión, corriente, flicker y cargabilidad
+    expect(graficas.some(g => g.includes('PERFIL DE TENSIÓN PROMEDIO - NC900200') && g.includes('SOBRE+7%') && g.includes('SUB-7%'))).toBe(true);
+    expect(graficas.some(g => g.includes('PERFIL DE CORRIENTES PROMEDIO - CT20002 (25 KVA)') && g.includes('I Max Trafo (104.17 A)'))).toBe(true);
+    expect(graficas.some(g => g.includes('PERFIL DE DISTORSIÓN POR EFECTO PARPADEO - NC900200') && g.includes('Límite PST = 1'))).toBe(true);
+    expect(graficas.some(g => g.includes('PERFIL DE CARGABILIDAD - CT20002 (25 KVA)') && g.includes('Capacidad (25 KVA)') && g.includes('85% Capacidad (21.25 KVA)'))).toBe(true);
+    expect(texto).toContain('Al calcular el percentil 95 se obtiene un valor de 0.50 p.u. en la fase A y un valor de 0.50 p.u. en la fase B. Según normativa de calidad del producto técnico, acuerdo 38-E-2015 anexo D, el valor PST no debe superar la unidad. El usuario se encuentra dentro de tolerancia.');
+    expect(texto).toMatch(/ParámetrosI1 \[A\]I2 \[A\]Máx110\.00084\.000Prom66\.00050\.400/);
+    expect(texto).toMatch(/ParámetrosU1 \[PST\]U2 \[PST\]Percentil 95%0\.50000\.5000/);
+    expect(texto).toMatch(/ParámetrosSTOTAL \[KVA\]% CapacidadMáx28\.190112\.8%Prom28\.190112\.8%/);
+    expect(texto).toContain('El transformador se encuentra operando a 112.8% de su capacidad nominal.');
+    expect(texto).not.toContain('[insertar gráfica: Perfil de tensión promedio');
     // La línea del proceso marca el memo
     await page.locator('.est-modal .modal-cerrar').first().click();
     await expect(page.locator('.proceso-linea .pe.hecho', { hasText: /^Memo$/ })).toHaveCount(1);

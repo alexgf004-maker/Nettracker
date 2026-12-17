@@ -27,20 +27,23 @@ const colorVeredicto = v => (/^NO CUMPLE/.test(v) ? 'C00000' : /^CUMPLE/.test(v)
 const AZUL_OSCURO = '1F3864';
 function tablaXML({ encabezado, filas, anchos = null, veredicto = false, estilo = null }) {
   const ficha = estilo === 'ficha';
+  // 'parametros': tabla corta centrada debajo de una gráfica (memos: Máx / Prom, percentil 95), como en los memos del equipo
+  const param = estilo === 'parametros';
   const cols = (encabezado || filas[0] || []).length;
   const pesos = anchos && anchos.length === cols ? anchos : Array(cols).fill(1);
   const total = pesos.reduce((a, b) => a + b, 0);
-  const w = pesos.map(x => Math.round((x / total) * ANCHO_TEXTO));
+  const anchoTabla = param ? Math.min(ANCHO_TEXTO, 1900 * cols) : ANCHO_TEXTO;
+  const w = pesos.map(x => Math.round((x / total) * anchoTabla));
   const borde = '<w:top w:val="single" w:sz="4" w:color="BFBFBF"/><w:left w:val="single" w:sz="4" w:color="BFBFBF"/><w:bottom w:val="single" w:sz="4" w:color="BFBFBF"/><w:right w:val="single" w:sz="4" w:color="BFBFBF"/><w:insideH w:val="single" w:sz="4" w:color="BFBFBF"/><w:insideV w:val="single" w:sz="4" w:color="BFBFBF"/>';
   const celda = (dato, i, { enc = false } = {}) => {
     const c = dato && typeof dato === 'object' ? dato : { v: dato };
     const texto = c.v ?? '';
     const ver = !enc && veredicto && i === cols - 1 ? colorVeredicto(texto) : null;
-    const fondo = enc ? (ficha ? AZUL_OSCURO : AZUL) : c.fondo || (ficha && i === 0 ? 'D9E2F3' : null);
+    const fondo = enc ? (ficha ? AZUL_OSCURO : param ? '4472C4' : AZUL) : c.fondo || ((ficha || param) && i === 0 ? 'D9E2F3' : null);
     return `<w:tc><w:tcPr><w:tcW w:w="${w[i]}" w:type="dxa"/>${fondo ? `<w:shd w:val="clear" w:color="auto" w:fill="${fondo}"/>` : ''}<w:vAlign w:val="center"/></w:tcPr>`
-      + parrafo(corridas(texto, { negrita: c.negrita ?? (enc || !!ver || (i === 0 && !enc)), color: enc ? 'FFFFFF' : c.color || ver, sz: ficha ? 20 : 18 }), { alineado: ficha ? (enc ? 'center' : null) : i === 0 ? null : 'center', despues: 0, antes: ficha ? 40 : 0 }) + '</w:tc>';
+      + parrafo(corridas(texto, { negrita: c.negrita ?? (enc || !!ver || (i === 0 && !enc)), color: enc ? 'FFFFFF' : c.color || ver, sz: ficha ? 20 : 18 }), { alineado: param ? 'center' : ficha ? (enc ? 'center' : null) : i === 0 ? null : 'center', despues: 0, antes: ficha ? 40 : 0 }) + '</w:tc>';
   };
-  return `<w:tbl><w:tblPr><w:tblW w:w="${ANCHO_TEXTO}" w:type="dxa"/><w:tblBorders>${borde}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>`
+  return `<w:tbl><w:tblPr><w:tblW w:w="${anchoTabla}" w:type="dxa"/>${param ? '<w:jc w:val="center"/>' : ''}<w:tblBorders>${borde}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>`
     + `<w:tblGrid>${w.map(x => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>`
     + (encabezado ? `<w:tr><w:trPr><w:tblHeader/></w:trPr>${encabezado.map((t, i) => celda(t, i, { enc: true })).join('')}</w:tr>` : '')
     + filas.map(f => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${f.map((t, i) => celda(t, i)).join('')}</w:tr>`).join('')
