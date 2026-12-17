@@ -3001,6 +3001,18 @@ test.describe('Precampaña', () => {
     expect(r.decimales).toBe(121.37); // se guardan con 2 decimales
   });
 
+  test('gráficas: una medición que se quedó sin tensión más de la mitad del periodo igual se grafica', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const { fasesActivas } = await import('/js/domain/series.js');
+      // 300 registros con tensión y 401 en cero (el equipo se quedó sin tensión desde el tercer día)
+      const v = k => [...Array(300).fill(13600 + k), ...Array(401).fill(0)];
+      return { cortada: fasesActivas({ 1: { v: v(0) }, 2: { v: v(10) }, 3: { v: v(20) } }), sinFase3: fasesActivas({ 1: { v: v(0) }, 2: { v: v(10) }, 3: { v: Array(701).fill(0.3) } }) };
+    });
+    expect(r.cortada).toEqual(['1', '2', '3']);
+    expect(r.sinFase3).toEqual(['1', '2']); // una fase en cero o con ruido sigue sin graficarse
+  });
+
   test('gráficas: el TXT del formato viejo de BT (X-Data, AVrmsAvg[Volts]) también se grafica', async ({ page }) => {
     // Datos inventados con el encabezado del equipo viejo (la última columna del encabezado viene sin nombre)
     const enc = ['X-Data', ...['A', 'B', 'C'].flatMap(f => [`${f}VrmsMax[Volts]`, `${f}VrmsAvg[Volts]`, `${f}VrmsMin[Volts]`]),
