@@ -36,9 +36,10 @@ export function extraerSeries(texto) {
 // Firebase guarda los arreglos sin los null: se reconstruyen con su largo original
 export const completar = (arr, n) => Array.from({ length: n }, (_, i) => (arr?.[i] ?? null));
 
-// Fases con datos: su mediana pasa del 5 % de la mayor mediana (descarta fases en cero o con ruido)
+// Fases con datos: su percentil 90 pasa del 5 % del mayor (descarta fases en cero o con ruido). Con el percentil 90 y
+// no la mediana, una medición que se quedó sin tensión más de la mitad del periodo igual se grafica (antes salía vacía)
 export function fasesActivas(grupo) {
-  const mediana = arr => { const s = arr.filter(x => x !== null).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+  const mediana = arr => { const s = arr.filter(x => x !== null).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length * 0.9)] : 0; };
   const med = Object.fromEntries(Object.entries(grupo).map(([p, s]) => [p, mediana(s.v)]));
   const mayor = Math.max(0, ...Object.values(med));
   return Object.keys(grupo).filter(p => mayor > 0 && med[p] > mayor * 0.05);
