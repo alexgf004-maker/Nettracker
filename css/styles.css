@@ -2108,3 +2108,28 @@ td.mono > .b-chico { margin-top: 4px; }
 .correo-ft-previa { background: #fff; color: #1f2937; border: 1px solid var(--border); border-radius: 10px; padding: 14px; overflow-x: auto; }
 .correo-ft-previa img { height: auto; }
 .correo-ft-acciones { flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+/* Planillas del contratista (Resultados de la campaña) */
+.pc-vacio { text-align: center; padding: 20px 10px; }
+.pc-resumen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.pc-acciones { flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.pc-tabla-env { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.pc-tabla { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
+.pc-tabla th { background: var(--navy); color: #fff; text-align: left; padding: 8px 10px; font-weight: 700; white-space: nowrap; }
+.pc-tabla td { padding: 6px 10px; border-top: 1px solid var(--border); vertical-align: top; }
+.pc-tabla td small { display: block; color: var(--text3); font-size: 11px; margin-top: 2px; }
+.pc-tabla tr.pc-error > td:first-child { box-shadow: inset 3px 0 0 var(--red, #dc2626); }
+.pc-tabla tr.pc-aviso > td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+.pc-tabla tr.pc-ok > td:first-child { box-shadow: inset 3px 0 0 #16a34a; }
+.pc-copiar { border: 1px dashed transparent; background: none; padding: 2px 4px; border-radius: 6px; font: inherit; color: inherit; cursor: copy; text-align: left; }
+.pc-copiar:hover { border-color: var(--border); background: var(--bg); }
+.pc-nada { color: var(--text3); }
+.pc-detalle td { border-top: none; background: var(--bg); padding-top: 2px; }
+.pc-detalle ul { margin: 2px 0 4px; padding-left: 18px; font-size: 12.5px; }
+.pc-detalle li.error { color: #b91c1c; }
+.pc-detalle li.aviso { color: #92400e; }
+.pc-recorte { font-size: 12.5px; color: var(--navy); font-weight: 600; margin: 2px 0 4px; }
+.pc-correccion { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 4px 0 4px; }
+.pc-campo { display: flex; flex-direction: column; font-size: 11px; color: var(--text2); width: 92px; }
+.pc-campo.ancho { width: 150px; }
+.pc-campo input { padding: 5px 7px; border: 1px solid var(--border); border-radius: 7px; font: 13px var(--font); }
