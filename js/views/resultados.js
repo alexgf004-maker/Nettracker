@@ -91,6 +91,7 @@ export function renderResultados(c) {
     <label class="b b-p"><i class="ic ic-subir"></i> Analizar TXT<input type="file" accept=".txt" multiple hidden onchange="analizarTXT('${c.clave}', this.files); this.value=''"></label>
     ${hayTXTEnMemoria(c.clave) || recalculablesBT(c.clave).length ? `<button class="b b-g" aria-label="Recalcular con los datos actuales" title="Recalcular con los datos actuales" onclick="recalcularTXT('${c.clave}')"><i class="ic ic-repetir"></i> Recalcular</button>` : ''}
     <label class="b b-g" title="Corregir TXT para DELSUR: pasa los TXT a comas y quita las columnas repetidas"><i class="ic ic-archivo-editar"></i> Corregir TXT<input type="file" accept=".txt" multiple hidden onchange="corregirArchivosTXT(this.files); this.value=''"></label>
+    <button class="b b-g" onclick="abrirPlanillasContratista('${c.clave}')" title="Excel del contratista: horas contra los TXT, energía y datos para DELSUR"><i class="ic ic-clipboard"></i> Planillas del contratista</button>
   </div>`;
 
   // 1. Resumen y acciones

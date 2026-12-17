@@ -2821,6 +2821,64 @@ test.describe('Precampaña', () => {
     return lineas.join('\r\n');
   };
 
+  test('planillas del contratista: horas contra el TXT, recorte, energía (lecturas × X), correcciones y tabla para DELSUR', async ({ page }) => {
+    const XLSX = require('xlsx');
+    const datos = conCampanaBT();
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos, excel: true });
+    await cerrarAlerta(page);
+    await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
+    // TXT de 20 registros cada 15 min: 01/10/2026 08:00 a 12:45
+    const txt = hacerTXT({ n: 20, v: () => [120, 120, 0] });
+    await page.locator('.res-fija label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([
+      { name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }, { name: 'CR1O2026002.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }]);
+    await page.getByRole('button', { name: 'Guardar resultados' }).click();
+    // Excel del contratista (datos inventados): el 001 instalado después del primer registro y retirado antes del último;
+    // el 002 cuadra en horas pero la observación no trae la X
+    const filas = [
+      ['CAMPAÑA', 'NÚMERO DGEHM', 'ID DE USUARIO', 'N° DE EQUIPO', 'NOMBRE DE USUARIO', 'DIRECCIÓN', 'MUNICIPIO', 'FECHA DE INSTALACIÓN', 'HORA DE INSTALACIÓN', 'FECHA DE RETIRO', 'HORA DE RETIRO', 'TRANSFORMADOR DS', 'MEDIDOR', 'TIPO M / T / M2 USUARIO', 'LECTURA INICIAL (kWh)', 'LECTURA FINAL (kWh)', 'OBSERVACIÓN INSTALACIÓN USUARIO'],
+      ['Regulación (CR)', 'CR1O2026001', '901', 'SN 105', 'USUARIO 901', 'X', 'Y', '01/10/2026', '8:10', '01/10/2026', '12:30', 'CT9', 'M-9', 'T', 48000, 50000, 'LEC (1) 100 - 200 - 300 X80'],
+      ['Regulación (CR)', 'CR1O2026002', '902', 'SN-106', 'USUARIO 902', 'X', 'Y', '01/10/2026', '7:55', '01/10/2026', '12:50', 'CT8', 'M-8', 'M', 60, 70, 'Lectura 10 + 20 + 30'],
+    ];
+    const libro = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), 'Instalaciones');
+    await page.getByRole('button', { name: 'Planillas del contratista' }).click();
+    const modal = page.locator('.pc-modal');
+    await modal.locator('input[type=file]').setInputFiles({ name: 'Planillas-instaladas.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' }) });
+    await expect(modal.locator('.pc-tabla')).toBeVisible();
+    const guardado = (await app.escrituras()).find(([op, r]) => op === 'set' && r === 'campanas/2026-10_CPT-BT/planillasContratista')[2];
+    expect(guardado.filas.CR1O2026001).toMatchObject({ fInst: '2026-10-01', hInst: '08:10', fRet: '2026-10-01', hRet: '12:30', lecturas: [100, 200, 300], x: 80 });
+    const fila = cod => modal.locator('tr', { hasText: cod }).first();
+    const detalle = cod => fila(cod).locator('xpath=following-sibling::tr[1]');
+    await expect(fila('CR1O2026001')).toContainText('Corregir');
+    await expect(detalle('CR1O2026001')).toContainText('Instalación 08:10 del 01/10/2026, pero el TXT empieza 01/10/2026 08:00: la hora anotada tiene que ser antes');
+    await expect(detalle('CR1O2026001')).toContainText('Retiro 12:30 del 01/10/2026, pero el TXT termina 01/10/2026 12:45: la hora anotada tiene que ser después');
+    await expect(detalle('CR1O2026001')).toContainText('quitar 1 registro al inicio y 2 al final (quedan 17 de 20)');
+    await expect(fila('CR1O2026001')).toContainText('48000'); // (100 + 200 + 300) × 80
+    await expect(detalle('CR1O2026002')).toContainText('no la X del medidor');
+    // La planilla no se corrige: se recorta el TXT y vuelve a cuadrar
+    await modal.getByRole('button', { name: 'Recortar los TXT (1)' }).click();
+    await expect(fila('CR1O2026001')).toContainText('Lista');
+    await expect(fila('CR1O2026001')).toContainText('TXT recortado (−1 / −2)');
+    // Lo mal digitado sí: la X del 002
+    await page.locator('#pc-CR1O2026002-x').fill('1'); await page.locator('#pc-CR1O2026002-x').dispatchEvent('change');
+    expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-BT/planillasContratista/correcciones', { CR1O2026002: { x: '1' } }]);
+    await expect(fila('CR1O2026002')).toContainText('Lista');
+    // Tabla para copiar al sistema de DELSUR (dd/mm/aaaa hh:mm y energías calculadas)
+    await page.evaluate(() => { navigator.clipboard.writeText = async t => { window.__copiado = t; }; });
+    await modal.getByRole('button', { name: 'Copiar tabla para DELSUR' }).click();
+    const copiado = await (await page.waitForFunction(() => window.__copiado)).jsonValue();
+    expect(copiado.split('\n')).toEqual(['Código\tInstalación\tRetiro\tEnergía inicial (kWh)\tEnergía final (kWh)',
+      'CR1O2026001\t01/10/2026 08:10\t01/10/2026 12:30\t48000\t50000', 'CR1O2026002\t01/10/2026 07:55\t01/10/2026 12:50\t60\t70']);
+    // Los TXT listos para DELSUR: el recortado sin los registros de fuera
+    const bajadas = [];
+    page.on('download', d => bajadas.push(d));
+    await modal.getByRole('button', { name: /Bajar TXT para DELSUR \(2\)/ }).click();
+    await expect.poll(() => bajadas.length).toBe(2);
+    const t1 = require('fs').readFileSync(await bajadas.find(d => d.suggestedFilename() === 'CR1O2026001.txt').path(), 'utf8').trim().split(/\r?\n/);
+    expect(t1.length).toBe(18);
+    expect(t1[1]).toMatch(/^01\/10\/2026 08:15:00,/);
+    expect(t1.at(-1)).toMatch(/^01\/10\/2026 12:15:00,/);
+  });
+
   test('análisis de TXT en BT: misma lógica que la macro de BT (120 V, 7 % urbano, 8 % rural)', async ({ page }) => {
     app = await abrirApp(page);
     const viejo = ['X-Data,AVrmsAvg[Volts],BVrmsAvg[Volts],CVrmsAvg[Volts]'];

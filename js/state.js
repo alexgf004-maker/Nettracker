@@ -64,6 +64,7 @@ export const state = {
   remLectura: null, // { clave, id, d } TXT de la remedición leído para su gráfica (Seguimiento FT)
   configMemoBT: null, // config/memoBT: { firmantes, ultimos: { [año]: n } } del memo CPT I
   estudio: null, // { tipo, clave, id, codigo, lecturas, cargando } estudio de varios puntos de BT (Fase 3)
+  planillasContr: null, // { clave } ventana Planillas del contratista (Resultados de la campaña)
   correoFT: null, // { clave, id, codigo, asunto, texto, png, cargando } correo de aviso a DELSUR de un caso FT
   despachoRemediciones: null, // { sel: { [clave~id]: { fecha, retiro, equipo, multiplicador, corrientes } } } (Seguimiento FT)
   casoExterno: null, // formulario de un caso FT que no está en la app

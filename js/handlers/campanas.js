@@ -17,6 +17,7 @@ import { exportarArmonicosReclamo, exportarTensionReclamo } from '../actions/exc
 import { exportarBorradorInforme, exportarInformeExpediente } from '../actions/informe.js';
 import { abrirFirma, agregarItemInspeccion, borrarFirma, cerrarFirma, firmaFin, firmaInicio, firmaMover, generarFormularioInspeccion, guardarFirma, guardarInspeccion, limpiarFirma, marcarInspeccion, quitarItemInspeccion } from '../actions/inspeccion.js';
 import { cursorReclamo, salirCursorReclamo, zoomFin, zoomInicio } from '../views/analisis-reclamo.js';
+import { abrirPlanillasContratista, bajarTXTPlanillas, cerrarPlanillasContratista, copiarTablaPlanillas, copiarValorPlanilla, quitarCorreccionPlanilla, recortarParaPlanillas, setCorreccionPlanilla, subirExcelContratista } from '../actions/planillas-contratista.js';
 import { abrirCorreoFT, abrirEnCorreoFT, bajarGraficaFT, cerrarCorreoFT, copiarAsuntoFT, copiarCorreoFT, copiarGraficaFT, setCorreoFT } from '../actions/correo-ft.js';
 import { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarDespachoRemediciones, enviarRemedicionesADespachos, guardarCasoExterno, marcarDespachoRemedicion, setCasoExterno, setDespachoRemedicion } from '../actions/remediciones.js';
 import { abrirDespachoReclamos, cerrarDespachoReclamos, enviarReclamosADespachos, marcarDespachoReclamo, setDespachoReclamo } from '../actions/expedientes.js';
@@ -76,6 +77,7 @@ window.setResultadoField = (k, v) => { state.resultadoForm[k] = v; };
 
 // Seguimiento FT
 Object.assign(window, { abrirFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, quitarAvisoFT, marcarPasoFT, quitarPasoFT, setRutaFT, setCompensacionFT, agregarNotaFT, setRemedicionFT, subirTXTRemedicionFT, verGraficaRemedicionFT });
+Object.assign(window, { abrirPlanillasContratista, bajarTXTPlanillas, cerrarPlanillasContratista, copiarTablaPlanillas, copiarValorPlanilla, quitarCorreccionPlanilla, recortarParaPlanillas, setCorreccionPlanilla, subirExcelContratista });
 Object.assign(window, { abrirCorreoFT, abrirEnCorreoFT, bajarGraficaFT, cerrarCorreoFT, copiarAsuntoFT, copiarCorreoFT, copiarGraficaFT, setCorreoFT });
 Object.assign(window, { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarDespachoRemediciones, enviarRemedicionesADespachos, guardarCasoExterno, marcarDespachoRemedicion, setCasoExterno, setDespachoRemedicion });
 window.setFTNota = v => { state.ftNota = v; };
