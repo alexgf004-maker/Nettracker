@@ -14,6 +14,7 @@ import { medicionesExpediente, todosFT } from '../domain/expedientes.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { descargarDocx } from '../docx.js';
 import { generarDocxMemo } from '../docx-memo.js';
+import { defMemo, partesGraficaWord } from '../graficas-word.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 
@@ -192,9 +193,23 @@ export async function descargarMemo() {
     await update(ref(db, rutaMemo()), { codigo, fecha, numero: null });
   }
   const m = modeloMemo({ ...ctx, est: { ...ctx.est, memo: { ...memo, fecha, codigo } } }, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
+  const puestas = graficasMemo(m.anexos, ctx.puntos);
   await update(ref(db, rutaMemo()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
   descargarDocx(generarDocxMemo(m), `MEMO_${codigo.replace(/\s+/g, '_')}_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
-  showToast(`Memo ${codigo} descargado`);
+  showToast(`Memo ${codigo} descargado${puestas ? ` con ${puestas} ${puestas === 1 ? 'gráfica' : 'gráficas'}` : ''}`);
+}
+
+// Las gráficas de los anexos van como gráficas de Word (pedido del equipo), con los datos de cada punto del estudio;
+// sin datos queda el recuadro para pegarla. Devuelve cuántas se pusieron.
+export function graficasMemo(anexos, puntos) {
+  let n = 0;
+  anexos.forEach((b, i) => {
+    if (b.t !== 'grafica' || !b.g) return;
+    const def = defMemo(b.g, puntos.find(x => x.pid === b.g.pid)?.analisis);
+    if (!def) return;
+    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 17, altoCm: 9 }; n++;
+  });
+  return n;
 }
 
 // ── MEMO DE CIERRE (Fase 6) ──

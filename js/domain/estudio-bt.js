@@ -2,7 +2,7 @@
 // (usuario, transformador y puntos de muestra) y calcula lo que lleva el memo: FebNoPer, cargabilidad, corriente
 // nominal, desbalance, diagnóstico de dónde está la caída, TAP para todos los puntos, traslado de carga y repotenciación.
 // Funciones puras (sin Firebase ni estado).
-import { analizarTension, corrienteMaxTrafo, estadisticas, fasesDe, LIMITE_INVALIDO, UMBRAL_FT } from './reclamo.js';
+import { analizarTension, corrienteMaxTrafo, estadisticas, fasesDe, LIMITE_INVALIDO, percentil, UMBRAL_FT } from './reclamo.js';
 import { tapRecomendado } from './tap.js';
 
 export const NOMINAL_BT = 120;
@@ -51,7 +51,10 @@ export function analizarPunto(d, punto = {}) {
   const demanda = t.carga ? { prom: t.carga.prom, max: t.carga.max } : null;
   const iNominal = kva ? corrienteMaxTrafo(kva, vll, nFases) : null;
   const fasesSobreNominal = iNominal ? Object.entries(I).filter(([, x]) => x.max !== null && x.max > iNominal).map(([p]) => p) : [];
+  // Flicker: percentil 95 del PST de cada fase (acuerdo 38-E-2015 anexo D: no debe superar la unidad)
+  const pst = Object.fromEntries(fases.filter(p => d.PST?.[p]?.some(x => x !== null && x !== undefined)).map(p => [p, percentil(d.PST[p], 0.95)]));
   return {
+    S: t.S || null, pst: Object.keys(pst).length ? pst : null,
     fases, tol, resumen: r, dtft: !r ? null : r.validos === 0 ? 'Revisar' : r.febNoPer > UMBRAL_FT ? 'FT' : 'DT',
     condicion: altos > bajos ? 'sobretension' : bajos > 0 ? 'subtension' : 'normal', altos, bajos,
     U, I, demanda, kva, iNominal, fasesSobreNominal,

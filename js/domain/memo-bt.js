@@ -203,18 +203,28 @@ export function anexosMemo(ctx) {
   B.push({ t: 'h', nivel: 1, texto: 'ANEXOS' });
   h('Resumen de punto medido');
   B.push({ t: 'grafica', doc: true, texto: 'Resumen de punto medido descargado del sistema de DELSUR' });
+  // Por punto, como en los memos del equipo: tensión, corriente (con su tabla Máx / Prom), flicker (percentil 95) y, en
+  // el transformador, cargabilidad. Las gráficas llevan g (lo que se grafica) y la app las pone como gráficas de Word.
+  const dm = s => { const m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})/); return m ? `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}` : ''; };
+  const dec = (v, k) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? C : Number(v).toFixed(k));
+  const tabla = (encabezado, filas) => B.push({ t: 'tabla', estilo: 'parametros', encabezado: ['Parámetros', ...encabezado], filas });
   for (const pt of puntos) {
     const a = pt.analisis; if (!a?.resumen) continue;
     const esU = pt === u; const esT = pt.rol === 'transformador';
     const nombre = esU ? `el usuario ${nc(caso.nc)}` : esT ? `el ${pt === t ? nt : o(pt.nombre)}` : o(pt.nombre);
     const unidad = esT ? `, unidad de ${kvaTxt(pt)} KVA en ${tapTexto(pt)}` : '';
+    // Lo que va en el título de las gráficas: "NC102609701", "DS111530 (50 KVA)"
+    const etiqueta = esU ? nc(caso.nc) : esT ? `${pt === t ? nt : o(pt.nombre)}${num(pt.kva) !== null ? ` (${kvaTxt(pt)} KVA)` : ''}` : o(pt.nombre);
+    const G = (tipo, texto) => B.push({ t: 'grafica', texto, g: { tipo, pid: pt.pid, etiqueta } });
+    const quien = esU ? 'El usuario' : esT ? 'El transformador' : 'El punto';
+    const periodo = a.lectura?.inicio && a.lectura?.fin ? ` del ${dm(a.lectura.inicio)} al ${dm(a.lectura.fin)}` : '';
     h(`Parámetros eléctricos en ${nombre}`);
     let s = `Se presenta el perfil de tensión promedio en ${nombre}${unidad}.`;
     if (esFT(a)) s += ` ${esT ? 'El transformador presenta' : 'Presenta'} transgresión${condicionTxt(a) ? ` por ${condicionTxt(a)}` : ''}: ${febPorFase(a)}.`;
-    else if (!a.resumen.febNoPer) s += ' En el periodo de medición todos sus registros están dentro de los límites permisibles.';
-    else s += ` En el periodo de medición se registró un FEBNOPER de ${pctTxt(a.resumen.febNoPer)}, dentro de tolerancia.`;
+    else if (!a.resumen.febNoPer) s += ` En el periodo de medición${periodo} todos sus registros están dentro de los límites permisibles.`;
+    else s += ` En el periodo de medición${periodo} se registró un FEBNOPER de ${pctTxt(a.resumen.febNoPer)}, dentro de tolerancia.`;
     if (!esFT(a) && a.bajos > 0 && esU) s += ' Sin embargo, mantiene una tendencia con bajo voltaje.';
-    p(s); g(`Perfil de tensión promedio en ${nombre}`);
+    p(s); G('tension', `Perfil de tensión promedio en ${nombre}`);
     const fases = a.fases.filter(f => a.I[f]);
     if (fases.length) {
       const [f0, ...resto] = fases;
@@ -223,11 +233,22 @@ export function anexosMemo(ctx) {
       if (esT && a.iNominal) si += a.fasesSobreNominal.length ? ` Se supera la corriente nominal (${n2(a.iNominal)} A) en la fase ${a.fasesSobreNominal.map(f => LETRA_FASE[f]).join(' y ')}.` : ` No se supera la corriente nominal, ${n2(a.iNominal)} A.`;
       const d = desbalance(a.I);
       if (d && d.difMax >= 1) si += ` Existe desbalance de carga, aproximadamente ${Math.round(d.difMax)} A.`;
-      p(si); g(`Perfil de corriente promedio en ${nombre}`);
+      p(si); G('corriente', `Perfil de corriente promedio en ${nombre}`);
+      tabla(fases.map(f => `I${f} [A]`), [['Máx', ...fases.map(f => dec(a.I[f].max, 3))], ['Prom', ...fases.map(f => dec(a.I[f].prom, 3))]]);
+    }
+    if (a.pst) {
+      const fp = Object.keys(a.pst);
+      const valores = fp.map((f, k) => `${k ? 'un valor de ' : ''}${dec(a.pst[f], 2)} p.u. en la fase ${LETRA_FASE[f]}`);
+      const sobre = fp.filter(f => a.pst[f] > 1);
+      p(`Se presenta el perfil de distorsión por flicker en ${nombre}. Al calcular el percentil 95 se obtiene un valor de ${valores.length > 1 ? `${valores.slice(0, -1).join(', ')} y ${valores[valores.length - 1]}` : valores[0]}. Según normativa de calidad del producto técnico, acuerdo 38-E-2015 anexo D, el valor PST no debe superar la unidad. ${sobre.length ? `${quien} supera la unidad en la fase ${sobre.map(f => LETRA_FASE[f]).join(' y ')}.` : `${quien} se encuentra dentro de tolerancia.`}`);
+      G('pst', `Perfil de distorsión por efecto parpadeo en ${nombre}`);
+      tabla(fp.map(f => `U${f} [PST]`), [['Percentil 95%', ...fp.map(f => dec(a.pst[f], 4))]]);
     }
     if (a.demanda) {
-      p(`Se presenta el perfil de demanda en ${nombre}. Se registró una demanda promedio de ${n2(a.demanda.prom)} KVA y una demanda máxima de ${n2(a.demanda.max)} KVA.${esT && a.cargabilidad !== null ? ` El transformador se encuentra operando a ${pctTxt(a.cargabilidad)} de su capacidad nominal.` : ''}`);
-      g(`Perfil de demanda en ${nombre}`);
+      p(`Se presenta el perfil de demanda en ${nombre}${esT ? `, unidad de ${kvaTxt(pt)} KVA` : ''}. Se registró una demanda promedio de ${n2(a.demanda.prom)} KVA y una demanda máxima de ${n2(a.demanda.max)} KVA.${esT && a.cargabilidad !== null ? ` El transformador se encuentra operando a ${pctTxt(a.cargabilidad, 1)} de su capacidad nominal.` : ''}`);
+      G(esT && a.kva ? 'cargabilidad' : 'demanda', `Perfil de demanda en ${nombre}`);
+      const k = a.kva;
+      tabla(k ? ['STOTAL [KVA]', '% Capacidad'] : ['STOTAL [KVA]'], [['Máx', dec(a.demanda.max, 3), ...(k ? [pctTxt(a.demanda.max / k, 1)] : [])], ['Prom', dec(a.demanda.prom, 3), ...(k ? [pctTxt(a.demanda.prom / k, 1)] : [])]]);
     }
   }
   // Escenario de traslado de carga
