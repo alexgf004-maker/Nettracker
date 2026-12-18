@@ -12,7 +12,8 @@ import { compararPosiciones, factorTap, tapRecomendado, PLACAS_TAP, placaDe, POS
 import { state } from '../state.js';
 import { escapeHtml, fmtDate } from '../utils.js';
 import { COLOR_FASE } from './graficas.js';
-import { heroSeccion } from './componentes.js';
+import { heroSeccion, htmlPistas } from './componentes.js';
+import { pistasMedicion } from '../domain/pistas.js';
 
 const esc = s => escapeHtml(s ?? '');
 const W = 1000; const H = 240;
@@ -409,6 +410,8 @@ function tabResumen(a, c) {
     html += `<div class="an-resumen-sec">${pr?.r ? etiqueta(pr ? 'Medición (secundario)' : 'Medición', !c.cuentaPrimario) : ''}${htmlResumenTension(c.t.resumen)}</div>`;
     if (pr?.r && !c.cuentaPrimario) html += `<div class="primario-analisis">${etiqueta('Análisis en el primario', false)}${htmlResumenTension(pr.r)}<div class="page-sub">Para que cuente el primario, marca "La medición se valida en el primario" en Conversión de tensión.</div></div>`;
     else if (pr && !pr.r && !pr.falta) html += `<div class="primario-analisis"><div class="an-resumen-t"><b>Análisis en el primario</b></div>${aviso('Escribe la tensión nominal del primario para calcular el FebNoPer.')}</div>`;
+    const nominal = Number(a.params.nominal) || 0;
+    if (nominal > 0 && c.t) html += htmlPistas(pistasMedicion(c.d, { fases: c.t.fases, nominal, tol: c.tol, rol: 'usuario' }));
   } else html += sinTension(a, c);
   // Flicker y armónicos en una línea
   const g = resumenGuardado(c.t, c.arm);

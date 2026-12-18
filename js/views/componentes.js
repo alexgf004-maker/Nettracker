@@ -30,3 +30,11 @@ export function htmlLineaProceso(p) {
   return `<div class="proceso-linea" data-proceso="${p.clave}"><div class="proceso-t">Proceso: ${p.area} · ${tipo}</div><div class="proceso-etapas">${p.etapas.map(e =>
     `<span class="pe ${e.estado}" title="${escapeHtml(e.label)}${nota[e.estado] ? ' · ' + nota[e.estado] : ''}">${e.estado === 'hecho' ? '<i class="ic ic-check"></i>' : ''}${escapeHtml(e.label)}${e.ft ? ' <em>(FT)</em>' : ''}${nota[e.estado] ? `<small>${nota[e.estado]}</small>` : ''}</span>`).join('<b class="pe-flecha">›</b>')}</div></div>`;
 }
+
+// Pistas para investigar de una medición (pistasMedicion): avisos de la medición y patrones con qué revisar
+export function htmlPistas(res) {
+  if (!res || (!res.avisos.length && !res.pistas.length)) return '';
+  const item = (x, clase) => `<li class="pista ${clase}" data-pista="${esc(x.clave)}"><b>${esc(x.titulo)}</b><span>${esc(x.texto)}</span><small><b>Qué revisar:</b> ${esc(x.revisar)}</small></li>`;
+  return `<div class="pistas"><div class="pistas-t">Pistas para investigar <small>Patrones que se ven en la medición; son sugerencias, no un diagnóstico.</small></div>
+    <ul>${res.avisos.map(x => item(x, 'pista-aviso')).join('')}${res.pistas.map(x => item(x, 'pista-patron')).join('')}</ul></div>`;
+}

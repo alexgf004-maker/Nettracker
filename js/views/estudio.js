@@ -5,10 +5,12 @@ import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosC
 import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
 import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
+import { pistasMedicion } from '../domain/pistas.js';
 import { PLACAS_TAP, POSICIONES, placaDe } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml } from '../utils.js';
+import { htmlPistas } from './componentes.js';
 import { COLOR_FASE } from './graficas.js';
 import { fmt, graficaLinea } from './analisis-reclamo.js';
 
@@ -72,6 +74,7 @@ function tarjetaPunto(p, e) {
   if (des && des.difMax > 0) {
     html += `<div class="page-sub est-desb">Desbalance: ${fmt(des.difMax, 1)} A entre la fase ${des.faseAlta} y la ${des.faseBaja}${des.difProm !== null ? ` (promedio ${fmt(des.difProm, 1)} A)` : ''}. Sugerencia: trasladar ${fmt(des.trasladar, 1)} A de la fase ${des.faseAlta} a la ${des.faseBaja}. ${p.rol === 'usuario' ? 'Es desbalance interno: lo corrige el usuario con personal acreditado por SIGET.' : 'Es balanceo de la red BT.'}</div>`;
   }
+  html += htmlPistas(pistasMedicion(a.lectura, { fases: a.fases, nominal: NOMINAL_BT, tol: a.tol, rol: p.rol }));
   const t0 = a.lectura.t;
   html += `<details class="est-graf"><summary>Gráfica de tensión</summary>${graficaLinea({ id: 'est-' + p.pid, titulo: `Tensión promedio · ${p.nombre || ''}`, unidad: 'V', t: t0, fechas: a.lectura.fechas, series: fases.map(x => ({ nombre: `U${x}`, color: COLOR_FASE[x], v: a.lectura.U[x].v })), banda: { nominal: NOMINAL_BT, tol: a.tol, sup: NOMINAL_BT * (1 + a.tol), inf: NOMINAL_BT * (1 - a.tol) }, piso: NOMINAL_BT * 0.7 })}</details>`;
   return html + '</div>';
