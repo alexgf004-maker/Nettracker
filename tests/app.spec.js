@@ -4050,6 +4050,59 @@ test.describe('Análisis de reclamos', () => {
     ]);
   });
 
+  test('pistas del estudio: comparan el transformador con los otros puntos (red BT, primario, sobrecarga, neutro)', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const e = await import('/js/domain/estudio-bt.js');
+      const { pistasEstudio } = await import('/js/domain/pistas.js');
+      const N = 7 * 96;
+      const t = Array.from({ length: N }, (_, i) => i * 15);
+      const hora = i => Math.floor((i % 96) / 4);
+      const carga = i => (hora(i) >= 18 && hora(i) < 22 ? 1 : hora(i) >= 8 ? 0.5 : 0.1);
+      const arr = f => t.map((_, i) => f(i));
+      // u1, u2: tensión por registro; i: corriente por fase; s: VA
+      const lectura = ({ u1, u2 = u1, i = () => 10, s = () => 5000, inicio = '07/09/2026 00:00:00' }) => ({ inicio, t, n: N, fechas: [],
+        U: { 1: { v: arr(u1), max: arr(u1), min: arr(u1) }, 2: { v: arr(u2), max: arr(u2), min: arr(u2) } },
+        I: { 1: { v: arr(i), max: arr(i) }, 2: { v: arr(i), max: arr(i) } }, PST: {}, S: arr(s) });
+      const punto = (rol, nombre, l, extra = {}) => ({ rol, nombre, pid: nombre, ...extra, analisis: e.analizarPunto(l, { fases: 2, urbanidad: 'U', kva: extra.kva }) });
+      const iT = i => 10 + 90 * carga(i);
+      const claves = res => res.pistas.map(x => x.clave);
+      const out = {};
+      // Trafo dentro, usuario fuera: la caída sigue a la corriente del trafo (0.12 Ω)
+      const trafo = punto('transformador', 'DS1', lectura({ u1: () => 121, i: iT }), { kva: 50, distancia: 0 });
+      const lejos = pistasEstudio([trafo, punto('usuario', '', lectura({ u1: i => 121 - 0.12 * iT(i), i: () => 3 }), { distancia: 300 })]);
+      out.lejos = { claves: claves(lejos), texto: lejos.pistas[0]?.texto, revisar: lejos.pistas[0]?.revisar, titulo: lejos.pistas[0]?.titulo };
+      const cerca = pistasEstudio([trafo, punto('usuario', 'NC1', lectura({ u1: i => 121 - 0.12 * iT(i) }), { distancia: 50 })]);
+      out.cerca = cerca.pistas[0]?.revisar;
+      // Trafo fuera y el usuario con casi la misma tensión
+      const tFT = punto('transformador', 'DS2', lectura({ u1: i => 131 - carga(i), i: iT }), { kva: 50 });
+      out.misma = claves(pistasEstudio([tFT, punto('usuario', 'NC2', lectura({ u1: i => 130.5 - carga(i) }))]));
+      // Trafo fuera con poca carga y una tensión que no sigue a su corriente: viene del primario
+      const prim = punto('transformador', 'DS3', lectura({ u1: i => 112 + 3 * Math.sin(i / 30), i: iT, s: () => 8000 }), { kva: 50 });
+      out.primario = pistasEstudio([prim]).pistas.map(x => [x.clave, x.titulo]);
+      // Trafo sobrecargado: su tensión baja con su corriente
+      const sobre = punto('transformador', 'DS4', lectura({ u1: i => 125 - 0.15 * iT(i), i: iT, s: i => 28000 * carga(i) }), { kva: 25 });
+      out.sobre = pistasEstudio([sobre]).pistas.map(x => x.clave);
+      // Neutro: P3 parejo, P5 con las fases en espejo
+      const espejo = (sg) => i => 120 + sg * 12 * (carga(i) - 0.4);
+      const neutro = pistasEstudio([trafo, punto('muestra', 'P5', lectura({ u1: espejo(1), u2: espejo(-1) }), { distancia: 200 }), punto('muestra', 'P3', lectura({ u1: () => 120 }), { distancia: 100 })]);
+      out.neutro = neutro.pistas.filter(x => x.clave === 'neutroTramo').map(x => [x.titulo, x.texto]);
+      // Mediciones de semanas distintas
+      out.sinComunes = pistasEstudio([trafo, punto('usuario', 'NC9', lectura({ u1: () => 110, inicio: '21/09/2026 00:00:00' }))]).avisos.map(x => [x.titulo, x.texto]);
+      return out;
+    });
+    expect(r.lejos.claves).toEqual(['caidaRed-']);
+    expect(r.lejos.titulo).toBe('La caída está en la red BT entre DS1 y el usuario');
+    expect(r.lejos.texto).toBe('DS1 está dentro de tolerancia y el usuario fuera. Entre los dos hay 12.0 V de caída cuando DS1 tiene más carga y 2.3 V cuando tiene menos (la caída sigue a la corriente del transformador: correlación 1.00). Resistencia aparente del tramo: 0.120 Ω en 300 m (0.40 Ω/km), calculada con toda la corriente del transformador (el tramo lleva menos, así que la real es mayor). El usuario está a 300 m de la fuente.');
+    expect(r.lejos.revisar).toMatch(/^La distancia pesa/);
+    expect(r.cerca).toMatch(/^La resistencia aparente es mayor que la de un conductor #4 de aluminio/);
+    expect(r.misma).toEqual(['mismaTension-NC2']);
+    expect(r.primario).toEqual([['primario', 'La tensión ya llega fuera a DS3']]);
+    expect(r.sobre).toEqual(['trafoSobrecarga']);
+    expect(r.neutro).toEqual([['Neutro: el daño estaría entre P3 y P5', 'P3 (a 100 m) tiene las fases parejas y P5 (a 200 m) en espejo.']]);
+    expect(r.sinComunes).toEqual([['NC9: no coincide en el tiempo con DS1', 'Solo 0 registros a la misma fecha y hora en los dos TXT.']]);
+  });
+
   test('estudio de un reclamo BT: puntos con su TXT, TAP para todos, repotenciación, diagnóstico y avisos (Fase 3)', async ({ page }) => {
     const datos = { ...fixture, reclamos: { ...fixture.reclamos,
       'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20' } } };

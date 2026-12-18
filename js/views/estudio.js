@@ -5,7 +5,7 @@ import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosC
 import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
 import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
-import { pistasMedicion } from '../domain/pistas.js';
+import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
 import { PLACAS_TAP, POSICIONES, placaDe } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -139,6 +139,8 @@ export function renderEstudio() {
       <tr><td>${esc(tH.nombre)} (+ ${fmt(pM.analisis.demanda.max, 2)})</td><td>${fmt(r.hacia.demanda, 2)}</td><td class="${r.hacia.cargabilidad > 1 ? 'mal' : 'ok'}">${pct(r.hacia.cargabilidad)}</td></tr></tbody></table>`;
   }
   html += '</div>';
+  // Pistas que comparan el transformador con los otros puntos
+  html += htmlPistas(pistasEstudio(analizados, { nominal: NOMINAL_BT }), 'Pistas comparando los puntos');
   // Diagnóstico
   const usuario = analizados.find(p => p.rol === 'usuario'); const trafo = trafos[0];
   const sug = diagnosticoEstudio(trafo?.analisis, usuario?.analisis);
