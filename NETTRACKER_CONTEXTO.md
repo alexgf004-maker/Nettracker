@@ -370,7 +370,12 @@ En el detalle de la campaña:
 - Pistas: TAP (la medición FT y su variación P5–P95 cabe en la banda: dice cuánto subir o bajar al menos), caída por carga (la variación es mayor que la banda: el TAP solo no la resuelve), fases en espejo (correlación entre fases ≤ −0.5: posible pérdida de referencia del neutro; en ese caso no se da la de caída por carga), carga en una sola fase (≥ 75 % de la corriente; en el usuario recomienda balanceo interno, en el trafo repartir acometidas), caídas en horario laboral (≥ 80 % de los registros fuera de lunes a viernes de 7 a 18 h, con fin de semana medido; compara la corriente de esas horas entre semana y el fin de semana) y flicker (Pst P95 > 1; dice si coincide con la variación de la corriente del punto).
 - Los umbrales (`UMBRALES_PISTAS`) son propuestos, no normativos; se ajustan con los casos reales.
 - Se muestran (`htmlPistas` en `views/componentes.js`) en las gráficas del caso de la campaña, en el Resumen del análisis de reclamos y Graficar, y en cada punto del estudio (con el rol del punto).
-- Pendiente: pistas que comparan puntos (DS contra usuario o punto de muestra: dónde nace la caída, resistencia aparente del tramo, neutro entre dos puntos, problema en MT).
+- Pistas del estudio (`pistasEstudio(puntos, { nominal })`, recuadro "Pistas comparando los puntos" antes del Diagnóstico): empareja los registros del transformador con los de cada punto por fecha y hora (al menos 96 simultáneos; si no, aviso) y compara el promedio de las fases activas.
+  - Transformador FT: si su tensión baja con su corriente (r ≤ −0.6) y está sobrecargado → la caída nace en el trafo; si no sigue a su carga (r > −0.3) y tiene poca carga (< 50 %) → viene del primario (TAP, alimentador).
+  - Transformador DT y punto FT con más de 3 % del nominal de caída en la hora de más carga (P90 de la corriente del trafo) → caída en la red BT, con la caída en alta y baja carga, la correlación con la corriente del trafo y la resistencia aparente (pendiente caída/corriente del trafo; con la distancia, Ω/km). Sobre 1.4 Ω/km (un #4 de aluminio) sugiere empalmes o conductor deteriorado; usuario a 250 m o más, seccionar o intercalar.
+  - Transformador FT y punto con menos de 3 % de caída → el punto recibe la tensión del trafo.
+  - Neutro: ordena por distancia; si el trafo tiene las fases en espejo, revisar el neutro en el trafo; si no, el daño estaría entre el último punto parejo y el primero en espejo.
+  - Umbrales en `UMBRALES_ESTUDIO` (propuestos).
 
 ## Expedientes de reclamo
 

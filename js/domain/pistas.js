@@ -213,3 +213,126 @@ export function pistasMedicion(s, { fases, nominal = 120, tol = 0.07, rol = 'usu
 
   return { avisos, pistas };
 }
+
+// ── Pistas del estudio: comparan el transformador con los otros puntos ──
+// Los registros se emparejan por fecha y hora (solo los que coinciden en los dos TXT). Las tensiones se comparan con el
+// promedio de las fases activas de cada punto (así no importa cómo se nombró cada fase en el equipo).
+export const UMBRALES_ESTUDIO = {
+  minComunes: 96,         // registros simultáneos mínimos para comparar (un día de 15 minutos)
+  caidaRed: 0.03,         // caída entre el transformador y el punto (fracción del nominal) en la hora de más carga
+  sigueCarga: -0.6,       // correlación entre la tensión del trafo y su corriente: la caída nace en su carga
+  noSigueCarga: -0.3,     // por encima, la tensión del trafo no se explica por su carga (viene del primario)
+  cargaBaja: 0.5,         // cargabilidad bajo la que el trafo "tiene poca carga"
+  ohmKm: 1.4,             // Ω/km aparentes por encima de un conductor #4 de aluminio en buen estado
+  distancia: 250,         // m: usuario lejos de la fuente
+};
+
+const minutosDe = l => { const b = minutosDeFecha(l.inicio); return l.t.map(t => b + (t ?? 0)); };
+const promFases = (l, fases, i) => {
+  const v = fases.map(p => l.U[p]?.v[i]).filter(x => x !== null && x !== undefined);
+  return v.length === fases.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+const corrienteProm = (l, fases, i) => {
+  const v = fases.map(p => l.I?.[p]?.v[i]).filter(x => x !== null && x !== undefined);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+// Pendiente de la recta de mínimos cuadrados y = a + b x
+function pendiente(xs, ys) {
+  const n = xs.length; if (n < 3) return null;
+  const mx = xs.reduce((a, b) => a + b, 0) / n; const my = ys.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0; let sxx = 0; xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; });
+  return sxx > 0 ? sxy / sxx : null;
+}
+const numero = x => { const v = Number(String(x ?? '').replace(',', '.')); return x !== '' && x !== null && x !== undefined && Number.isFinite(v) ? v : null; };
+
+// Emparejar el trafo con un punto: { comunes, du (V, trafo − punto), it (A, corriente promedio del trafo por fase) }
+function emparejar(trafo, punto, nominal) {
+  const lt = trafo.analisis.lectura; const lp = punto.analisis.lectura;
+  const inv = nominal * UMBRALES_PISTAS.invalido;
+  const idx = new Map(minutosDe(lp).map((m, i) => [m, i]));
+  const du = []; const it = []; const ut = [];
+  minutosDe(lt).forEach((m, i) => {
+    const j = idx.get(m); if (j === undefined) return;
+    const a = promFases(lt, trafo.analisis.fases, i); const b = promFases(lp, punto.analisis.fases, j);
+    if (a === null || b === null || a < inv || b < inv) return;
+    du.push(a - b); ut.push(a); it.push(corrienteProm(lt, trafo.analisis.fases, i));
+  });
+  return { comunes: du.length, du, it, ut };
+}
+
+// puntos: los del estudio con su análisis ({ nombre, rol, distancia, analisis }). Devuelve { avisos, pistas }
+export function pistasEstudio(puntos = [], { nominal = 120, umbrales = UMBRALES_ESTUDIO } = {}) {
+  const u = umbrales;
+  const avisos = []; const pistas = [];
+  const conDatos = puntos.filter(p => p.analisis?.lectura);
+  const trafo = conDatos.find(p => p.rol === 'transformador');
+  if (!trafo) return { avisos, pistas };
+  const a = trafo.analisis; const lt = a.lectura;
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  const nombre = p => p.nombre || ({ usuario: 'el usuario', transformador: 'el transformador', muestra: 'el punto de muestra' }[p.rol] || 'el punto');
+
+  // El transformador: ¿su tensión sigue a su propia carga o viene así del primario?
+  const valT = lt.t.map((_, i) => i).filter(i => (promFases(lt, a.fases, i) ?? 0) >= nominal * UMBRALES_PISTAS.invalido);
+  const rT = correlacion(valT.map(i => promFases(lt, a.fases, i)), valT.map(i => corrienteProm(lt, a.fases, i)));
+  const sobrecarga = (a.cargabilidad !== null && a.cargabilidad > 1) || a.fasesSobreNominal?.length;
+  if (a.dtft === 'FT' && rT !== null) {
+    if (rT <= u.sigueCarga && sobrecarga) {
+      pistas.push({ clave: 'trafoSobrecarga', titulo: `La caída nace en ${nombre(trafo)} por sobrecarga`, texto: `Su tensión baja cuando sube su corriente (correlación ${f(rT, 2)}) y está sobrecargado (${a.cargabilidad !== null ? `cargabilidad ${pct(a.cargabilidad)}` : ''}${a.fasesSobreNominal?.length ? `${a.cargabilidad !== null ? ', ' : ''}fase ${a.fasesSobreNominal.join(', ')} sobre la corriente nominal` : ''}).`, revisar: 'Repotenciar o seccionar para repartir la carga (ver Carga del transformador). Un cambio de TAP solo no lo resuelve.' });
+    } else if (rT > u.noSigueCarga && (a.cargabilidad === null || a.cargabilidad < u.cargaBaja)) {
+      pistas.push({ clave: 'primario', titulo: `La tensión ya llega fuera a ${nombre(trafo)}`, texto: `Su tensión no sigue a su propia carga (correlación ${f(rT, 2)})${a.cargabilidad !== null ? ` y tiene poca carga (cargabilidad ${pct(a.cargabilidad)})` : ''}: la variación viene del primario.`, revisar: 'Validar la posición de TAP y la tensión del alimentador en MT (transferencias de carga, maniobras, regulación de la subestación).' });
+    }
+  }
+
+  // Cada punto contra el transformador
+  const distT = numero(trafo.distancia) || 0;
+  const cmp = [];
+  conDatos.filter(p => p !== trafo).forEach(p => {
+    const e = emparejar(trafo, p, nominal);
+    if (e.comunes < u.minComunes) {
+      avisos.push({ clave: `sinComunes-${p.pid || p.nombre}`, titulo: `${cap(nombre(p))}: no coincide en el tiempo con ${nombre(trafo)}`, texto: `Solo ${e.comunes} registros a la misma fecha y hora en los dos TXT.`, revisar: 'Para comparar dónde nace la caída hacen falta mediciones simultáneas (al menos un día).' });
+      return;
+    }
+    // Caída en la hora de más carga del trafo (P90 de su corriente) y en la de menos (P10)
+    const conI = e.it.map((x, k) => [x, e.du[k]]).filter(([x]) => x !== null);
+    const iAlta = percentil(conI.map(([x]) => x), 0.9); const iBaja = percentil(conI.map(([x]) => x), 0.1);
+    const duAlta = percentil(conI.filter(([x]) => x >= iAlta).map(([, y]) => y), 0.5);
+    const duBaja = percentil(conI.filter(([x]) => x <= iBaja).map(([, y]) => y), 0.5);
+    const r = correlacion(conI.map(([x]) => x), conI.map(([, y]) => y));
+    const R = pendiente(conI.map(([x]) => x), conI.map(([, y]) => y));
+    const dist = numero(p.distancia); const tramo = dist !== null ? dist - distT : null;
+    const pm = pistasMedicion(p.analisis.lectura, { fases: p.analisis.fases, nominal, tol: p.analisis.tol, rol: p.rol });
+    cmp.push({ p, e, duAlta, duBaja, r, R, tramo, dist, neutro: pm.pistas.some(x => x.clave === 'neutro') });
+  });
+
+  cmp.forEach(({ p, duAlta, duBaja, r, R, tramo, dist }) => {
+    if (duAlta === null) return;
+    const fueraP = p.analisis.dtft === 'FT';
+    if (fueraP && a.dtft !== 'FT' && duAlta >= nominal * u.caidaRed) {
+      const ohm = R !== null && R > 0 && tramo > 0 ? R / (tramo / 1000) : null;
+      const lejos = p.rol === 'usuario' && dist !== null && dist >= u.distancia;
+      let texto = `${cap(nombre(trafo))} está dentro de tolerancia y ${nombre(p)} fuera. Entre los dos hay ${f(duAlta)} V de caída cuando ${nombre(trafo)} tiene más carga y ${f(duBaja)} V cuando tiene menos`;
+      texto += r !== null ? ` (la caída sigue a la corriente del transformador: correlación ${f(r, 2)}).` : '.';
+      if (R !== null && R > 0) texto += ` Resistencia aparente del tramo: ${f(R, 3)} Ω${ohm !== null ? ` en ${f(tramo, 0)} m (${f(ohm, 2)} Ω/km)` : ''}, calculada con toda la corriente del transformador (el tramo lleva menos, así que la real es mayor).`;
+      if (lejos) texto += ` ${cap(nombre(p))} está a ${f(dist, 0)} m de la fuente.`;
+      const revisar = ohm !== null && ohm > u.ohmKm
+        ? `La resistencia aparente es mayor que la de un conductor #4 de aluminio en buen estado (unos ${u.ohmKm} Ω/km): revisar empalmes, conexiones flojas y conductor deteriorado o delgado en el tramo; recalibrar si hace falta.`
+        : lejos ? 'La distancia pesa: evaluar seccionar la red o intercalar un transformador más cerca de la carga, o recalibrar el conductor.'
+          : 'Revisar la red BT entre los dos puntos: calibre y estado del conductor, empalmes y conexiones; evaluar recalibrar o seccionar.';
+      pistas.push({ clave: `caidaRed-${p.pid || p.nombre}`, titulo: `La caída está en la red BT entre ${nombre(trafo)} y ${nombre(p)}`, texto, revisar });
+    } else if (fueraP && a.dtft === 'FT' && duAlta < nominal * u.caidaRed) {
+      pistas.push({ clave: `mismaTension-${p.pid || p.nombre}`, titulo: `${cap(nombre(p))} recibe la tensión de ${nombre(trafo)}`, texto: `Entre los dos hay solo ${f(duAlta)} V de caída en la hora de más carga: ${nombre(p)} está fuera porque ${nombre(trafo)} ya lo está.`, revisar: 'Corregir en el transformador (TAP, carga o primario); la red BT hasta este punto no es el problema.' });
+    }
+  });
+
+  // Neutro: con fases en espejo en unos puntos y no en otros, el daño estaría entre el último sano y el primero en espejo
+  const orden = [{ p: trafo, dist: distT, neutro: pistasMedicion(lt, { fases: a.fases, nominal, tol: a.tol, rol: 'transformador' }).pistas.some(x => x.clave === 'neutro') }, ...cmp.filter(x => x.dist !== null)]
+    .sort((x, y) => x.dist - y.dist);
+  const primero = orden.findIndex(x => x.neutro);
+  if (primero === 0) {
+    pistas.push({ clave: 'neutroTrafo', titulo: `Fases en espejo desde ${nombre(trafo)}`, texto: `${cap(nombre(trafo))} ya tiene las fases en espejo.`, revisar: 'Revisar el neutro en el transformador: bajante, conexión del neutro y puesta a tierra.' });
+  } else if (primero > 0) {
+    const sano = orden[primero - 1]; const malo = orden[primero];
+    pistas.push({ clave: 'neutroTramo', titulo: `Neutro: el daño estaría entre ${nombre(sano.p)} y ${nombre(malo.p)}`, texto: `${cap(nombre(sano.p))} (a ${f(sano.dist, 0)} m) tiene las fases parejas y ${nombre(malo.p)} (a ${f(malo.dist, 0)} m) en espejo.`, revisar: `Revisar la continuidad y los empalmes del neutro entre ${nombre(sano.p)} y ${nombre(malo.p)}.` });
+  }
+  return { avisos, pistas };
+}

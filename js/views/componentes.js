@@ -32,9 +32,9 @@ export function htmlLineaProceso(p) {
 }
 
 // Pistas para investigar de una medición (pistasMedicion): avisos de la medición y patrones con qué revisar
-export function htmlPistas(res) {
+export function htmlPistas(res, titulo = 'Pistas para investigar') {
   if (!res || (!res.avisos.length && !res.pistas.length)) return '';
   const item = (x, clase) => `<li class="pista ${clase}" data-pista="${esc(x.clave)}"><b>${esc(x.titulo)}</b><span>${esc(x.texto)}</span><small><b>Qué revisar:</b> ${esc(x.revisar)}</small></li>`;
-  return `<div class="pistas"><div class="pistas-t">Pistas para investigar <small>Patrones que se ven en la medición; son sugerencias, no un diagnóstico.</small></div>
+  return `<div class="pistas"><div class="pistas-t">${esc(titulo)} <small>Patrones que se ven en la medición; son sugerencias, no un diagnóstico.</small></div>
     <ul>${res.avisos.map(x => item(x, 'pista-aviso')).join('')}${res.pistas.map(x => item(x, 'pista-patron')).join('')}</ul></div>`;
 }
