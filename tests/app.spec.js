@@ -2420,6 +2420,82 @@ test.describe('Precampaña', () => {
     expect(sin.intro).toBe('Quiero reportarles que la medición del reclamo RE182026301 se encuentra fuera de tolerancia con un FebNoPer 12.00%.');
   });
 
+  test('pistas para investigar: patrones de un solo TXT (TAP, caída por carga, neutro, horario laboral, una fase, flicker) y avisos de la medición', async ({ page }) => {
+    app = await abrirApp(page, {});
+    const r = await page.evaluate(async () => {
+      const { pistasMedicion } = await import('/js/domain/pistas.js');
+      // Una semana desde el lunes 07/09/2026, cada 15 minutos
+      const N = 7 * 96;
+      const t = Array.from({ length: N }, (_, i) => i * 15);
+      const hora = i => Math.floor((i % 96) / 4);
+      const dia = i => (1 + Math.floor(i / 96)) % 7; // 1 lunes … 0 domingo
+      const carga = i => (hora(i) >= 18 && hora(i) < 22 ? 1 : hora(i) >= 8 ? 0.5 : 0.1);
+      const serie = (U, I = {}, PST) => ({ inicio: '07/09/2026 00:00:00', t, U: Object.fromEntries(Object.entries(U).map(([p, f]) => [p, { v: t.map((_, i) => f(i)) }])),
+        I: Object.fromEntries(Object.entries(I).map(([p, f]) => [p, { v: t.map((_, i) => f(i)), max: t.map((_, i) => f(i) * 1.2) }])), PST });
+      const claves = (s, o = {}) => { const x = pistasMedicion(s, { nominal: 120, tol: 0.07, ...o }); return { avisos: x.avisos.map(a => a.clave), pistas: x.pistas.map(a => a.clave), x }; };
+      const out = {};
+      // Alta todo el día, poca variación: TAP
+      out.tapAlto = claves(serie({ 1: i => 130 + 2 * carga(i), 2: i => 130 + 2 * carga(i) }));
+      out.tapBajo = claves(serie({ 1: i => 110 - 2 * carga(i) }));
+      // Variación de 20 V con la carga: el TAP no alcanza
+      out.caida = claves(serie({ 1: i => 124 - 20 * carga(i), 2: i => 124 - 20 * carga(i) }));
+      // Fases en espejo (neutro): no se da además la pista de caída por carga
+      out.neutro = claves(serie({ 1: i => 120 + 12 * (carga(i) - 0.4), 2: i => 120 - 12 * (carga(i) - 0.4) }));
+      // Caídas de lunes a viernes de 8:00 a 16:00 con más corriente entre semana
+      const trabajo = i => dia(i) >= 1 && dia(i) <= 5 && hora(i) >= 8 && hora(i) < 16;
+      out.laboral = claves(serie({ 1: i => (trabajo(i) ? 109 : 121) }, { 1: i => (trabajo(i) ? 40 : 10) }));
+      // Usuario con casi toda la carga en la fase 1 (y en un trafo, otra recomendación)
+      out.unaFase = claves(serie({ 1: () => 120, 2: () => 121 }, { 1: () => 20, 2: () => 1 }));
+      out.unaFaseTrafo = claves(serie({ 1: () => 120, 2: () => 121 }, { 1: () => 20, 2: () => 1 }), { rol: 'transformador' });
+      // Flicker sobre 1 que sigue a la variación de la corriente del punto
+      const salto = i => (i % 7 === 0 ? 1 : 0);
+      out.flicker = claves({ ...serie({ 1: () => 120 }), I: { 1: { v: t.map(() => 10), max: t.map((_, i) => 10 + 30 * salto(i)) } }, PST: { 1: t.map((_, i) => 0.4 + 1.2 * salto(i)) } });
+      // Avisos: corte de 2 horas, fase 2 sin tensión 1 hora, corriente de la fase 2 en cero desde el día 5
+      out.avisos = claves(serie({ 1: i => (i >= 100 && i < 108 ? 0 : 120), 2: i => (i >= 100 && i < 112 ? 0 : 120) }, { 1: () => 5, 2: i => (i >= 4 * 96 ? 0 : 5) }));
+      // Medición corta y solo de fin de semana (sábado 12/09)
+      const corta = serie({ 1: () => 120 }); corta.t = t.slice(0, 2 * 96); corta.U['1'].v = corta.U['1'].v.slice(0, 2 * 96);
+      out.corta = claves(corta);
+      out.finDe = claves({ ...corta, inicio: '12/09/2026 00:00:00' });
+      out.dentro = claves(serie({ 1: () => 120 }));
+      return out;
+    });
+    expect(r.tapAlto.pistas).toEqual(['tapAlto']);
+    expect(r.tapAlto.x.pistas[0].texto).toContain('Bajarla al menos 2.7 % la dejaría dentro');
+    expect(r.tapBajo.pistas).toEqual(['tapBajo']);
+    expect(r.caida.pistas).toEqual(['caidaCarga']);
+    expect(r.caida.x.pistas[0].texto).toContain('La tensión varía 18.0 V');
+    expect(r.neutro.pistas).toEqual(['neutro']);
+    expect(r.neutro.x.pistas[0].texto).toMatch(/^Cuando la fase 1 sube, la 2 baja \(correlación -1\.00\); llegan a separarse 14\.4 V/);
+    expect(r.laboral.pistas).toContain('laboral');
+    expect(r.laboral.x.pistas.find(x => x.clave === 'laboral').texto).toBe('El 100 % de los registros fuera son de lunes a viernes de 08:00 a 16:00 (lunes, martes, miércoles, jueves y viernes); el fin de semana casi no hay. En esas horas la corriente promedio es 40.0 A entre semana y 10.0 A el fin de semana.');
+    expect(r.unaFase.x.pistas).toEqual([expect.objectContaining({ clave: 'unaFase', titulo: 'Carga del usuario casi toda en una fase', texto: 'El 95 % de la corriente va por la fase 1 (promedio 20.0 A de 21.0 A).' })]);
+    expect(r.unaFaseTrafo.x.pistas[0].revisar).toBe('Repartir las acometidas entre las fases para balancear la carga.');
+    expect(r.flicker.pistas).toEqual(['flicker']);
+    expect(r.flicker.x.pistas[0].texto).toContain('Coincide con las variaciones de la corriente de este punto');
+    expect(r.avisos.avisos).toEqual(['corte', 'faseSinTension2', 'canal2']);
+    expect(r.avisos.x.avisos[0].texto).toBe('Todas las fases sin tensión del 08/09 01:00 al 08/09 02:45; en total 2 h.');
+    expect(r.avisos.x.avisos[1].texto).toBe('La fase 2 quedó bajo el 70 % del nominal, con las otras fases con tensión, del 08/09 03:00 al 08/09 03:45; en total 1 h.');
+    expect(r.avisos.x.avisos[2].texto).toBe('La corriente de la fase 2 quedó en cero desde el 11/09 00:00 hasta el final, con tensión presente (antes tenía unos 5.0 A).');
+    expect(r.corta.avisos).toEqual(['corta']);
+    expect(r.finDe.avisos).toEqual(['finDeSemana']);
+    expect(r.dentro).toMatchObject({ avisos: [], pistas: [] });
+  });
+
+  test('pistas en las gráficas del caso de la campaña', async ({ page }) => {
+    const datos = conCampana();
+    Object.assign(datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201, { resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 100, graficas: true } });
+    const t = Array.from({ length: 7 * 96 }, (_, i) => i * 15);
+    datos.series = { '2026-10_CPT-MT': { CR1O2026201: { inicio: '07/09/2026 00:00:00', fin: '13/09/2026 23:45:00', t, nominal: 120, tolerancia: 0.07,
+      U: { 1: { v: t.map((_, i) => (i >= 100 && i < 108 ? 0 : 130)) } }, I: { 1: { v: t.map(() => 5) } } } } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await app.ejecutar(() => verGraficas('2026-10_CPT-MT', 'CR1O2026201'));
+    const pistas = page.locator('.graf-modal .pistas');
+    await expect(pistas).toContainText('Pistas para investigar');
+    await expect(pistas.locator('.pista-aviso')).toHaveText(/Corte de energía durante la medición/);
+    await expect(pistas.locator('.pista-patron')).toHaveText(/Sobretensión que se corrige moviendo la tensión \(TAP\).*Qué revisar: Validar la posición de TAP/s);
+  });
+
   test('seguimiento FT por mes: botones con los abiertos de cada mes, lista agrupada y filtro (también el KML)', async ({ page }) => {
     const datos = conCampana();
     datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };

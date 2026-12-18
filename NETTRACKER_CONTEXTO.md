@@ -363,6 +363,15 @@ En el detalle de la campaña:
 - Se abren desde el ícono de la fila en Resultados, el bloque rojo de FT, el editor del resultado y el detalle en Seguimiento FT.
 - Ojo: el TXT real de ECAMEC (p. ej. CR122026234) trae los 74 encabezados repetidos dos veces (148 columnas); la macro y la app lo marcan "por revisar" por número de columnas.
 
+## Pistas para investigar (un solo TXT)
+
+- `js/domain/pistas.js` `pistasMedicion(serie, { fases, nominal, tol, rol })` → `{ avisos, pistas }`, cada una `{ clave, titulo, texto, revisar }`. No es un diagnóstico: dice qué patrón se ve, con su evidencia, y qué conviene revisar. Salen de los patrones de los memos CPT I (ver los memos 088, 087, 100, 106, 108, 111).
+- Avisos de la medición: corte de energía (todas las fases bajo el 70 % del nominal; si pasa del 25 % de la medición sugiere medir de nuevo), fase sin tensión con las otras normales, corriente de una fase que queda en cero hasta el final con tensión presente (canal perdido), medición de menos de 7 días o solo de fin de semana.
+- Pistas: TAP (la medición FT y su variación P5–P95 cabe en la banda: dice cuánto subir o bajar al menos), caída por carga (la variación es mayor que la banda: el TAP solo no la resuelve), fases en espejo (correlación entre fases ≤ −0.5: posible pérdida de referencia del neutro; en ese caso no se da la de caída por carga), carga en una sola fase (≥ 75 % de la corriente; en el usuario recomienda balanceo interno, en el trafo repartir acometidas), caídas en horario laboral (≥ 80 % de los registros fuera de lunes a viernes de 7 a 18 h, con fin de semana medido; compara la corriente de esas horas entre semana y el fin de semana) y flicker (Pst P95 > 1; dice si coincide con la variación de la corriente del punto).
+- Los umbrales (`UMBRALES_PISTAS`) son propuestos, no normativos; se ajustan con los casos reales.
+- Se muestran (`htmlPistas` en `views/componentes.js`) en las gráficas del caso de la campaña, en el Resumen del análisis de reclamos y Graficar, y en cada punto del estudio (con el rol del punto).
+- Pendiente: pistas que comparan puntos (DS contra usuario o punto de muestra: dónde nace la caída, resistencia aparente del tramo, neutro entre dos puntos, problema en MT).
+
 ## Expedientes de reclamo
 
 - Un reclamo es un expediente (`reclamos/{RE-<resto del código>}`) que se crea **a mano** con "Nuevo reclamo" (confirmado: las instalaciones RE sueltas no se vuelven expedientes ni generan pendientes). Se pega el asunto y la tabla del correo de DELSUR y `leerCorreoReclamo` (`js/domain/expedientes.js`) llena código, WO, CT, motivo, zona, ID de usuario (NC), nombre, dirección, centro MT/BT o corte y medidor.

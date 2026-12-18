@@ -1,7 +1,9 @@
 // Gráficas de voltaje y corriente de un caso (a partir del TXT analizado). SVG propio, sin librerías.
 // Voltaje con la banda de tolerancia; corriente en otra gráfica (nunca dos escalas en una).
 import { completar, fasesActivas, fechaDePunto, resumenFase } from '../domain/series.js';
+import { pistasMedicion } from '../domain/pistas.js';
 import { state } from '../state.js';
+import { htmlPistas } from './componentes.js';
 import { escapeHtml } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -83,6 +85,7 @@ export function renderGraficasModal() {
     const x = resumenFase(d.U[p], banda);
     return `<div class="graf-dato"><span class="graf-fase"><i style="background:${COLOR_FASE[p]}"></i>V${p}</span><b>${fmt(x.prom)} V</b><small>mín ${fmt(x.min)} · máx ${fmt(x.max)}${banda ? ` · <span class="${x.fueraPct > 0.05 ? 'txt-rojo' : ''}">${fmt(x.fueraPct * 100, 1)} % fuera</span>` : ''}</small></div>`;
   }).join('') + '</div>';
+  if (banda) html += htmlPistas(pistasMedicion(d, { fases: fU, nominal: banda.nominal, tol: banda.tol, rol: 'usuario' }));
   html += `<div class="graf-tooltip" id="graf-tooltip" hidden></div>`;
   html += grafica({ id: 'u', titulo: 'Voltaje', unidad: 'V', d, grupo: d.U, fases: fU, banda, dec: 0 });
   if (fI.length) html += grafica({ id: 'i', titulo: 'Corriente', unidad: 'A', d, grupo: d.I, fases: fI, banda: null, dec: 1 });
