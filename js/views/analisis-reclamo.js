@@ -430,7 +430,11 @@ function tabTension(a, c) {
   const proy = p.tapProy?.activo ? p.tapProy : null;
   const factor = proy && nominal > 0 ? factorTap(proy) : null;
   const Up = factor && factor !== 1 ? proyectarU(d.U, fases, factor) : null;
-  const seriesU = [...fasesSeries(fases, k => d.U[k]?.v, 'U'), ...(Up ? fasesSeries(fases, k => Up[k]?.v, 'U').map(s => ({ ...s, nombre: `${s.nombre} TAP ${proy.propuesta}`, proyectada: true })) : [])];
+  // Con la proyección: la medida en gris de fondo y la proyectada encima con los colores de fase (elegido por el equipo)
+  const GRIS_HOY = { 1: '#9aa5b4', 2: '#c3cbd6', 3: '#dde2e9' };
+  const seriesU = Up
+    ? [...fasesSeries(fases, k => d.U[k]?.v, 'U').map((s, i) => ({ ...s, nombre: `${s.nombre} hoy`, color: GRIS_HOY[fases[i]] || GRIS_HOY[1] })), ...fasesSeries(fases, k => Up[k]?.v, 'U').map(s => ({ ...s, nombre: `${s.nombre} TAP ${proy.propuesta}` }))]
+    : fasesSeries(fases, k => d.U[k]?.v, 'U');
   html += bloqueGraf(g('u', Up ? `Tensión promedio · medida y proyectada en TAP ${proy.propuesta}` : 'Tensión promedio', 'V', seriesU, { banda }), tablaEstadisticas('Tensión (V)', t.U.v, fases, 1));
   if (fases.some(k => d.U[k]?.max)) html += bloqueGraf(g('umax', 'Tensión máxima', 'V', fasesSeries(fases, k => d.U[k]?.max, 'U'), { banda }), tablaEstadisticas('Máximos (V)', t.U.max, fases, 1));
   if (fases.some(k => d.U[k]?.min)) html += bloqueGraf(g('umin', 'Tensión mínima', 'V', fasesSeries(fases, k => d.U[k]?.min, 'U'), { banda }), tablaEstadisticas('Mínimos (V)', t.U.min, fases, 1));

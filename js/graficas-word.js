@@ -124,13 +124,14 @@ export function defMemo(g, a, nominal = 120) {
       a.iNominal ? [{ nombre: `I Max Trafo (${Math.round(a.iNominal * 100) / 100} A)`, valor: a.iNominal, color: negro }] : []);
     case 'pst': return perfil('PERFIL DE DISTORSIÓN POR EFECTO PARPADEO', fases.filter(f => hay(d.PST?.[f])).map(f => ({ nombre: `PST${f} [p.u]`, v: d.PST[f], color: COLOR_FASE_XLS[f] })),
       [{ nombre: 'Límite PST = 1', valor: 1, color: negro }]);
-    // Simulación del cambio de TAP: la tensión medida (continua) y la simulada con el TAP propuesto (punteada), con la banda
+    // Simulación del cambio de TAP: la tensión medida en gris y la simulada con el TAP propuesto en los colores de fase (sin
+    // punteadas, elegido por el equipo), con la banda
     case 'simulacion': {
       if (!g.factor) return null;
       const medidas = fases.filter(f => hay(d.U?.[f]?.v));
       const series = [
-        ...medidas.map(f => ({ nombre: `U${f} [V]`, v: d.U[f].v, color: COLOR_FASE_XLS[f] })),
-        ...medidas.map(f => ({ nombre: `U${f} TAP ${g.pos} [V]`, v: d.U[f].v.map(x => (x === null || x === undefined ? null : Math.round(x * g.factor * 100) / 100)), color: COLOR_FASE_XLS[f], guion: true })),
+        ...medidas.map(f => ({ nombre: `U${f} [V]`, v: d.U[f].v, color: { 1: 'A6A6A6', 2: 'C9C9C9', 3: 'DDDDDD' }[f] || 'A6A6A6' })),
+        ...medidas.map(f => ({ nombre: `U${f} TAP ${g.pos} [V]`, v: d.U[f].v.map(x => (x === null || x === undefined ? null : Math.round(x * g.factor * 100) / 100)), color: COLOR_FASE_XLS[f] })),
       ];
       const vals = series.flatMap(s => s.v).filter(v => v !== null && v !== undefined && v >= nominal * 0.7);
       const esc = escalaTension(nominal, a.tol);

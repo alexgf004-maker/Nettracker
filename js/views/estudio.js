@@ -240,9 +240,10 @@ function bloqueCierre(e) {
   return html + '</details>';
 }
 
+const GRIS_HOY = { 1: '#9aa5b4', 2: '#c3cbd6', 3: '#dde2e9' };
 // Perfiles con un cambio de TAP en todos los puntos a la vez (pedido del equipo: al mover el TAP hay que ver cómo quedan
-// el usuario y el transformador juntos; no se puede arreglar uno y dejar el otro fuera). Medida en línea continua y la
-// simulada punteada, con la banda de tolerancia. Por defecto la posición recomendada (o la de menor FebNoPer).
+// el usuario y el transformador juntos; no se puede arreglar uno y dejar el otro fuera). La medida en gris de fondo y la
+// simulada en los colores de fase, con la banda de tolerancia. Por defecto la posición recomendada (o la de menor FebNoPer).
 function simulacionPerfiles(analizados, rt, tap) {
   const sim = rt.posiciones.find(x => x.pos === String(tap.simular ?? '')) || rt.recomendado || rt.referencia;
   if (!sim) return '';
@@ -255,10 +256,11 @@ function simulacionPerfiles(analizados, rt, tap) {
   const estado = (dt, feb) => `<span class="tg ${dt ? 'verde' : 'rojo'}">${dt ? 'DT' : 'FT'} ${pct(feb)}</span>`;
   html += `<div class="est-sim-graf">${lista.map(({ p, y, antes }) => {
     const a = p.analisis; const l = a.lectura;
-    const series = a.fases.flatMap(f => [
-      { nombre: `U${f} medida`, color: COLOR_FASE[f], v: l.U[f].v },
-      { nombre: `U${f} TAP ${sim.pos}`, color: COLOR_FASE[f], v: l.U[f].v.map(x => (x === null || x === undefined ? x : x * sim.factor)), proyectada: true },
-    ]);
+    // Opción elegida por el equipo: la medición de hoy en gris de fondo y la del TAP encima con los colores de fase
+    const series = [
+      ...a.fases.map(f => ({ nombre: `U${f} hoy`, color: GRIS_HOY[f] || GRIS_HOY[1], v: l.U[f].v })),
+      ...a.fases.map(f => ({ nombre: `U${f} TAP ${sim.pos}`, color: COLOR_FASE[f], v: l.U[f].v.map(x => (x === null || x === undefined ? x : x * sim.factor)) })),
+    ];
     return `<div class="est-sim-punto" data-punto="${esc(p.pid)}"><div class="est-sim-cab"><b>${esc(p.nombre || ROLES_PUNTO[p.rol])}</b><small>${esc(ROLES_PUNTO[p.rol] || '')}</small>
         <span class="est-sim-estado">Hoy ${estado(antes.validos > 0 && antes.febNoPer <= 0.05, antes.febNoPer)} → TAP ${esc(sim.pos)} ${estado(y.dt, y.febNoPer)}</span></div>
       ${graficaLinea({ id: `est-sim-${p.pid}`, titulo: `Tensión con TAP ${sim.pos} · ${p.nombre || ''}`, unidad: 'V', t: l.t, fechas: l.fechas, series, banda: { nominal: NOMINAL_BT, tol: a.tol, sup: NOMINAL_BT * (1 + a.tol), inf: NOMINAL_BT * (1 - a.tol) }, piso: NOMINAL_BT * 0.7 })}</div>`;
