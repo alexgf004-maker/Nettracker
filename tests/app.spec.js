@@ -4537,6 +4537,41 @@ test.describe('Análisis de reclamos', () => {
     expect(u2[0]).toBe('U2 [V]'); expect(s2[0]).toMatch(/^U2 TAP/);
   });
 
+  test('memo CPT I: cuadro de la medición por punto, TAP con tapón por el vecino y el porqué con sus datos', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async ({ tUsuario, tTrafo }) => {
+      const { leerTension } = await import('/js/domain/reclamo.js');
+      const { analizarPunto, tapEstudio } = await import('/js/domain/estudio-bt.js');
+      const { PLACAS_TAP, tapPorVecino } = await import('/js/domain/tap.js');
+      const { anexosMemo } = await import('/js/domain/memo-bt.js');
+      const punto = (pid, rol, nombre, txt, extra = {}) => { const p = { pid, rol, nombre, fases: 2, urbanidad: 'URBANO', ...extra }; return { ...p, analisis: analizarPunto(leerTension(txt), p) }; };
+      const puntos = [punto('u', 'usuario', 'Usuario', tUsuario), punto('t', 'transformador', 'DS111530', tTrafo, { kva: '50', tapon: true, tapVecinoPos: '3', tapVecinoV: '122', tapReferencia: 'DS222' })];
+      const tap = { placas: PLACAS_TAP['23kv'].v.map(String), actual: '1' };
+      const ctx = { tipo: 'reclamo', est: { tap, trafoVerificado: 'DS111530' }, puntos, rt: tapEstudio(puntos, tap), caso: { nc: '900200', codigo: 'RE192026777' } };
+      const B = anexosMemo(ctx);
+      return { B, vec: tapPorVecino(tap, { posVecino: '3', vVecino: 122, vDS: 110 }), res: puntos[0].analisis.resumen };
+    }, { tUsuario: txtBT({ u: () => 108 }), tTrafo: txtBT({ u: () => 110 }) });
+    // Cuadro de la medición en cada punto, con su nota
+    const cuadros = r.B.filter(b => b.t === 'tabla' && b.encabezado?.[0] === 'Periodo');
+    expect(cuadros).toHaveLength(2);
+    expect(cuadros[0].encabezado).toEqual(['Periodo', 'Registros', 'Inválidos', 'Válidos', 'Fuera de banda', 'FEBNOPER', 'Estado']);
+    expect(cuadros[0].filas[0].slice(1, 5)).toEqual([String(r.res.total), String(r.res.invalidos), String(r.res.validos), String(r.res.ft)]);
+    expect(cuadros[0].filas[0][6]).toBe('FUERA DE TOLERANCIA');
+    expect(r.B.find(b => b.t === 'nota').texto).toMatch(/^Banda de ±7% de 120 V \(111\.6 a 128\.4 V\); fuera de tolerancia si el FEBNOPER supera el 5%\./);
+    // TAP con tapón: el cálculo con el vecino (primario y placa) en la sección de la placa
+    expect(r.vec.primario).toBeCloseTo(122 * r.vec.placaVecino / 120, 6);
+    expect(r.vec.placa).toBeCloseTo(r.vec.primario * 120 / 110, 6);
+    const i = r.B.findIndex(b => b.t === 'h' && b.texto === 'Posición del TAP en el DS111530');
+    expect(i).toBeGreaterThan(r.B.findIndex(b => b.t === 'h' && b.texto === 'Placa técnica del DS111530'));
+    expect(r.B[i + 1].texto).toContain('transformador vecino DS222');
+    expect(r.B[i + 2]).toMatchObject({ t: 'formula' }); expect(r.B[i + 2].texto).toMatch(/^Tensión del primario = 122\.0 V × /);
+    expect(r.B[i + 3].texto).toMatch(/ \/ 110\.0 V = /);
+    expect(r.B[i + 4].texto).toContain(`TAP ${r.vec.pos}`);
+    // Simulación: hoy y con el cambio, con sus números
+    const sim = r.B.filter(b => b.t === 'p' && /Hoy /.test(b.texto)).map(b => b.texto).join(' ');
+    expect(sim).toMatch(/Hoy el usuario tiene un FEBNOPER de 100\.00% y una tensión mínima de \d+\.\d V; con el cambio quedaría en 0\.00% y \d+\.\d V, dentro de los límites/);
+  });
+
   test('memo CPT I: textos, fechas, correlativo y revisión (dominio, Fase 5)', async ({ page }) => {
     app = await abrirApp(page);
     const r = await page.evaluate(async () => {

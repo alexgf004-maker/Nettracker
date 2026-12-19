@@ -154,6 +154,13 @@ export function setTapEstudio(campo, valor, i = null) {
   update(ref(db, rutaEstudio(e)), { tap });
 }
 
+// TAP con tapón: usar la posición calculada con el trafo vecino (y como TAP actual del estudio si no hay)
+export async function usarTapVecino(pid, pos) {
+  const e = state.estudio; if (!e) return;
+  await update(ref(db, `${rutaEstudio(e)}/puntos/${pid}`), { tapDeducido: String(pos) });
+  if (!String(datosEstudio().tap?.actual || '').trim()) setTapEstudio('actual', String(pos));
+}
+
 // ── MEMO CPT I (Fase 5) ──
 
 // Puntos del estudio con su análisis (en el orden en que se agregaron)

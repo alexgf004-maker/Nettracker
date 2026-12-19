@@ -215,7 +215,7 @@ function documentoA2(m, logo) {
   }
   c += `<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0"/></w:pPr>${r('Atentamente,')}</w:p>` + firmas(m);
   // Anexos con los colores del diseño: tablas con encabezado azul marino
-  const anexos = m.anexos.map(b => (b.t === 'fotos' ? fotosXML(b) : cuerpoBloques([b.t === 'grafica' ? { ...b, t: 'marco' } : b]))).join('').replace(/w:fill="4472C4"/g, `w:fill="${T.acento}"`).replace(/w:fill="D9E2F3"/g, 'w:fill="EEF3F8"');
+  const anexos = m.anexos.map(b => (b.t === 'fotos' ? fotosXML(b) : b.t === 'formula' ? parrafo(corridas(b.texto, { negrita: true, sz: T.sz }), { alineado: 'center', antes: 40, despues: 100 }) : cuerpoBloques([b.t === 'grafica' ? { ...b, t: 'marco' } : b]))).join('').replace(/w:fill="4472C4"/g, `w:fill="${T.acento}"`).replace(/w:fill="D9E2F3"/g, 'w:fill="EEF3F8"');
   c += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + anexos;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId2"/><w:footerReference w:type="first" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="794" w:right="1134" w:bottom="851" w:left="1134" w:header="454" w:footer="454" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`;
