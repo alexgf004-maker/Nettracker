@@ -377,6 +377,13 @@ En el detalle de la campaña:
   - Neutro: ordena por distancia; si el trafo tiene las fases en espejo, revisar el neutro en el trafo; si no, el daño estaría entre el último punto parejo y el primero en espejo.
   - Umbrales en `UMBRALES_ESTUDIO` (propuestos).
 
+## Estudio: perfiles con el mismo cambio de TAP en todos los puntos
+
+- Pedido del equipo: al proponer un cambio de TAP hay que ver a la vez cómo quedan el usuario y el transformador (no se puede corregir el usuario y dejar el trafo fuera). En "TAP para todos los puntos", debajo de la tabla, "Ver perfiles con" elige la posición (por defecto la recomendada o, si ninguna deja todo DT, la de menor FebNoPer; se guarda en `estudio.tap.simular`).
+- Una gráfica por punto (usuario primero, luego trafo y muestras; dos columnas en pantalla ancha): tensión medida en línea continua y la simulada punteada (`U1 TAP 4`), con la banda; arriba "Hoy DT/FT x % → TAP n DT/FT y %". Abajo un aviso: todos dentro o cuáles quedan fuera. Con la posición actual pide elegir otra.
+- En la campaña FT normalmente solo está la medición del usuario (el trafo o una muestra se agregan si el caso lo pide); en el reclamo siempre van usuario y trafo.
+- El memo sigue tomando la posición recomendada (`cambioTap`), no la que se está viendo.
+
 ## Expedientes de reclamo
 
 - Un reclamo es un expediente (`reclamos/{RE-<resto del código>}`) que se crea **a mano** con "Nuevo reclamo" (confirmado: las instalaciones RE sueltas no se vuelven expedientes ni generan pendientes). Se pega el asunto y la tabla del correo de DELSUR y `leerCorreoReclamo` (`js/domain/expedientes.js`) llena código, WO, CT, motivo, zona, ID de usuario (NC), nombre, dirección, centro MT/BT o corte y medidor.

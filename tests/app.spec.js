@@ -4164,6 +4164,43 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.est-punto').nth(1)).toContainText('112.76 %');
   });
 
+  test('estudio: perfiles del usuario y del transformador con el mismo cambio de TAP, a la vez', async ({ page }) => {
+    const datos = { ...fixture, reclamos: { ...fixture.reclamos,
+      'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20' } } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
+    await page.getByRole('button', { name: /Estudio/ }).click();
+    const modal = page.locator('.est-modal');
+    await modal.getByRole('button', { name: 'Usuario' }).click();
+    await modal.getByRole('button', { name: 'Transformador' }).click();
+    const usuario = modal.locator('.est-punto').nth(0); const trafo = modal.locator('.est-punto').nth(1);
+    await usuario.locator('input[type=file]').setInputFiles({ name: 'usuario.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 108 })) });
+    await usuario.locator('.est-nombre').fill('NC900200'); await usuario.locator('.est-nombre').press('Tab');
+    await trafo.locator('input[type=file]').setInputFiles({ name: 'trafo.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 121 })) });
+    await trafo.locator('.est-nombre').fill('CT20002'); await trafo.locator('.est-nombre').press('Tab');
+    await modal.locator('.est-tap select').first().selectOption('13.2kv');
+    await modal.locator('.est-tap select').nth(1).selectOption('3');
+    // Por defecto, la recomendada (TAP 5: +5.25 %): el usuario sube a 113.7 V y el trafo a 127.4 V, los dos dentro
+    const sim = modal.locator('.est-sim');
+    await expect(page.locator('#est-tap-simular')).toHaveValue('5');
+    await expect(sim.locator('.est-sim-punto')).toHaveCount(2);
+    await expect(sim.locator('.est-sim-punto').nth(0)).toContainText('NC900200');
+    await expect(sim.locator('.est-sim-punto').nth(0).locator('.est-sim-estado')).toHaveText('Hoy FT 100.00 % → TAP 5 DT 0.00 %');
+    await expect(sim.locator('.est-sim-punto').nth(1).locator('.est-sim-estado')).toHaveText('Hoy DT 0.00 % → TAP 5 DT 0.00 %');
+    await expect(sim.locator('.est-sim-punto').nth(0).locator('.graf-linea.proy')).toHaveCount(2); // las dos fases simuladas, punteadas
+    await expect(sim.locator('.aviso')).toHaveText('Con TAP 5 todos los puntos quedan dentro de tolerancia.');
+    // Con un paso menos (TAP 4) el trafo queda bien pero el usuario no
+    await page.locator('#est-tap-simular').selectOption('4');
+    await expect(sim.locator('.est-sim-punto').nth(0).locator('.est-sim-estado')).toHaveText('Hoy FT 100.00 % → TAP 4 FT 100.00 %');
+    await expect(sim.locator('.aviso')).toHaveText('Con TAP 4 queda fuera: NC900200.');
+    expect((await app.escrituras()).some(([op, ruta, v]) => op === 'update' && /ft\/estudio|estudio/.test(ruta) && v?.tap?.simular === '4')).toBe(true);
+    await page.locator('#est-tap-simular').selectOption('3');
+    await expect(sim).toContainText('Es la posición actual');
+  });
+
   test('memo CPT I: borrador desde el estudio, revisión de coherencia, correlativo del año y Word (Fase 5)', async ({ page }) => {
     const XLSX = require('xlsx');
     const datos = { ...fixture, reclamos: { ...fixture.reclamos,
