@@ -383,6 +383,7 @@ En el detalle de la campaña:
 - El porqué junto a sus datos: en la simulación, FEBNOPER y tensión mínima de hoy y con el cambio; con "balancear" marcado, cuántos A trasladar y de qué fase a cuál; con "repotenciar" marcado, la carga de la nueva unidad con la demanda máxima registrada; con el balanceo del usuario marcado, la recomendación al usuario.
 
 ## Fotografías del memo (ficha por punto)
+- Forma por sección (`forma` en la sección, `FORMAS_FOTOS` en `domain/fotos-memo.js`): 1 grande + 2 chicas (la de antes, por defecto), Una sola (ancho completo), Dos a la mitad, Cuatro chicas (dos por fila, más bajas) y Tres en fila. En el Word las de cuadrícula van en una tabla por fila; la foto que sobra al final queda del mismo tamaño, a la izquierda (decisión del equipo). En la app, botones con el dibujo de cada forma arriba de las fotos.
 
 - Pedido del equipo: no les gustaba cómo se presentaban las fotos en los memos (dos por página, etiquetas amarillas con flecha roja, sin pie). Eligieron la opción B de tres maquetas: "ficha por punto".
 - En el estudio, bloque "Fotografías del memo" (`js/domain/fotos-memo.js`, `js/actions/fotos-memo.js`, `bloqueFotosMemo` en `views/estudio.js`): secciones (título, dato a la derecha como "P1 · 75 kVA · TAP 3", resumen corto, orden ↑ ↓), fotos con pie y orden (◀ ▶). "Marcar" y tocar la foto pone un número (uno ya usado en la sección o el siguiente); tocar un número puesto lo quita; la leyenda de la sección da el texto de cada número.

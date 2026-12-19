@@ -1,12 +1,32 @@
 // Fotografías del memo CPT I (opción B elegida por el equipo entre tres maquetas: "ficha por punto"). Funciones puras.
 // Las fotos se agrupan en secciones (p. ej. "Transformador DS104107", "Punto P13"); cada sección lleva un dato a la
 // derecha, un resumen corto y una leyenda para los números que se marcan sobre las fotos. En el Word cada sección sale
-// en fichas de tres fotos: una grande a la izquierda y dos chicas a la derecha, con su pie "Foto N. …".
-// Datos (en el estudio): fotos = { secciones: { sid: { titulo, dato, resumen, orden, leyenda: { n: texto } } },
+// en fichas de tres fotos (una grande a la izquierda y dos chicas a la derecha) o en la forma que se elija
+// (FORMAS_FOTOS), con su pie "Foto N. …".
+// Datos (en el estudio): fotos = { secciones: { sid: { titulo, dato, resumen, orden, forma, leyenda: { n: texto } } },
 //   items: { fid: { seccion, orden, pie, fecha, w, h, marcas: { mid: { n, x, y } } } } } (x, y de 0 a 1 sobre la foto).
 // La imagen va aparte (fotosEstudio/…/{fid} = { src }) para no cargar la base con el estudio.
 
 export const POR_FICHA = 3;
+
+// Formas de acomodar las fotos de una sección (el equipo elige por sección; pedido: "que me dé a elegir")
+// cols: fotos por fila; cm / alto: tamaño máximo de cada foto en el Word. La foto que sobra al final queda del mismo
+// tamaño, a la izquierda (decisión del equipo).
+export const FORMAS_FOTOS = {
+  grande2: { nombre: '1 grande + 2 chicas' },
+  una: { nombre: 'Una sola', cols: 1, cm: 17.2, alto: 11.5 },
+  dos: { nombre: 'Dos a la mitad', cols: 2, cm: 8.5, alto: 6.6 },
+  cuatro: { nombre: 'Cuatro chicas', cols: 2, cm: 8.5, alto: 4.8 },
+  tres: { nombre: 'Tres en fila', cols: 3, cm: 5.6, alto: 4.3 },
+};
+export const formaSeccion = s => (FORMAS_FOTOS[s?.forma] ? s.forma : 'grande2');
+
+// Filas de una sección con forma de cuadrícula
+export function filasFotos(fotos, cols) {
+  const out = [];
+  for (let i = 0; i < fotos.length; i += cols) out.push(fotos.slice(i, i + cols));
+  return out;
+}
 
 const orden = (a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0);
 
@@ -48,5 +68,8 @@ export const fechaFoto = iso => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? 
 // Bloque del anexo para el memo (lo arma docx-memo.js); null si no hay fotos
 export function bloqueFotos(fotos) {
   const secciones = numerarFotos(seccionesFotos(fotos)).filter(s => s.fotos.length);
-  return secciones.length ? { t: 'fotos', secciones: secciones.map(s => ({ ...s, fichas: fichas(s.fotos), leyendaLista: leyendaSeccion(s) })) } : null;
+  return secciones.length ? { t: 'fotos', secciones: secciones.map(s => {
+    const forma = formaSeccion(s); const f = FORMAS_FOTOS[forma];
+    return { ...s, forma, fichas: forma === 'grande2' ? fichas(s.fotos) : [], filas: f.cols ? filasFotos(s.fotos, f.cols) : [], leyendaLista: leyendaSeccion(s) };
+  }) } : null;
 }

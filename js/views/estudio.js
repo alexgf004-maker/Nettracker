@@ -6,7 +6,7 @@ import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomenda
 import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
-import { leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
+import { FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
 import { PLACAS_TAP, POSICIONES, placaDe, tapPorVecino } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -297,23 +297,24 @@ function bloqueFotosMemo(e, est) {
   const secs = numerarFotos(seccionesFotos(est.fotos));
   const src = e.fotosSrc || {};
   let html = `<div class="bloque est-fotos"><div class="bloque-head"><div class="bloque-titulo">Fotografías del memo</div><button class="b b-g b-chico" onclick="agregarSeccionFoto()"><i class="ic ic-plus"></i> Sección</button></div>
-    <div class="page-sub">Una sección por punto (transformador, P13, medidor…). En el memo cada sección sale en fichas: una foto grande y dos chicas. Para poner un número sobre una foto toca "Marcar" y luego el lugar en la foto; el texto del número va en la leyenda.</div>`;
+    <div class="page-sub">Una sección por punto (transformador, P13, medidor…). En el memo cada sección sale en la forma que elijas (1 grande + 2 chicas, una sola, dos a la mitad, cuatro chicas o tres en fila). Para poner un número sobre una foto toca "Marcar" y luego el lugar en la foto; el texto del número va en la leyenda.</div>`;
   if (est.fotosQuitadas && !secs.length) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Las ${esc(est.fotosQuitadas.n)} fotos del memo se quitaron de la app el ${esc(String(est.fotosQuitadas.fecha).split('-').reverse().join('/'))} al cerrar el caso: van en el Word del memo que se descargó.</div>`;
   if (!secs.length) return html + '<div class="page-sub">Sin fotos: el memo deja el recuadro para pegarlas.</div></div>';
   secs.forEach((sec, si) => {
-    const ley = leyendaSeccion(sec);
+    const ley = leyendaSeccion(sec); const forma = formaSeccion(sec);
     html += `<div class="fs-sec" data-sid="${esc(sec.sid)}"><div class="fs-sec-cab">
         <input class="fs-titulo" value="${esc(sec.titulo || '')}" placeholder="Título (Transformador DS104107, Punto P13…)" onchange="setSeccionFoto('${sec.sid}', 'titulo', this.value)">
         <input class="fs-dato" value="${esc(sec.dato || '')}" placeholder="Dato a la derecha (P1 · 75 kVA · TAP 3)" onchange="setSeccionFoto('${sec.sid}', 'dato', this.value)">
         <span class="fs-sec-acc"><button class="b b-l b-chico" title="Subir" ${si ? '' : 'disabled'} onclick="moverSeccionFoto('${sec.sid}', -1)">↑</button><button class="b b-l b-chico" title="Bajar" ${si < secs.length - 1 ? '' : 'disabled'} onclick="moverSeccionFoto('${sec.sid}', 1)">↓</button><button class="b b-l b-chico" onclick="quitarSeccionFoto('${sec.sid}')">Quitar sección</button></span></div>
       <textarea class="fs-resumen" rows="2" placeholder="Resumen corto de lo encontrado (opcional)" onchange="setSeccionFoto('${sec.sid}', 'resumen', this.value)">${esc(sec.resumen || '')}</textarea>
-      <div class="fs-fotos">`;
+      <div class="fs-formas">${Object.entries(FORMAS_FOTOS).map(([k, f]) => `<button class="fs-forma ${forma === k ? 'on' : ''}" data-forma="${k}" onclick="setSeccionFoto('${sec.sid}', 'forma', '${k}')"><span class="fs-ic fs-ic-${k}">${'<i></i>'.repeat({ grande2: 3, una: 1, dos: 2, cuatro: 4, tres: 3 }[k])}</span>${f.nombre}</button>`).join('')}</div>
+      <div class="fs-fotos fs-forma-${forma}">`;
     sec.fotos.forEach((f, fi) => {
       const marcando = e.fotoMarcar === f.fid;
       const usados = [...new Set(sec.fotos.flatMap(x => x.marcas.map(m => Number(m.n))))].sort((a, b) => a - b);
       const nuevo = siguienteMarca(sec);
       const nSel = e.marcaN || nuevo;
-      html += `<div class="fs-foto ${fi % 3 === 0 ? 'grande' : ''}" data-fid="${esc(f.fid)}">
+      html += `<div class="fs-foto ${forma === 'grande2' && fi % 3 === 0 ? 'grande' : ''}" data-fid="${esc(f.fid)}">
         <div class="fs-img ${marcando ? 'marcando' : ''}" onclick="tocarFoto(event, '${f.fid}')">${src[f.fid] ? `<img src="${src[f.fid]}" alt="Foto ${f.numero}">` : '<div class="fs-sin">Cargando…</div>'}
           ${f.marcas.map(m => `<span class="fs-marca" style="left:${m.x * 100}%;top:${m.y * 100}%" ${marcando ? `title="Quitar" onclick="quitarMarca(event, '${f.fid}', '${m.mid}')"` : ''}>${esc(m.n)}</span>`).join('')}</div>
         <div class="fs-pie"><b>Foto ${f.numero}.</b><input value="${esc(f.pie || '')}" placeholder="Pie de la foto" onchange="setFoto('${f.fid}', 'pie', this.value)"></div>
