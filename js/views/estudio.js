@@ -278,6 +278,7 @@ function bloqueFotosMemo(e, est) {
   const src = e.fotosSrc || {};
   let html = `<div class="bloque est-fotos"><div class="bloque-head"><div class="bloque-titulo">Fotografías del memo</div><button class="b b-g b-chico" onclick="agregarSeccionFoto()"><i class="ic ic-plus"></i> Sección</button></div>
     <div class="page-sub">Una sección por punto (transformador, P13, medidor…). En el memo cada sección sale en fichas: una foto grande y dos chicas. Para poner un número sobre una foto toca "Marcar" y luego el lugar en la foto; el texto del número va en la leyenda.</div>`;
+  if (est.fotosQuitadas && !secs.length) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Las ${esc(est.fotosQuitadas.n)} fotos del memo se quitaron de la app el ${esc(String(est.fotosQuitadas.fecha).split('-').reverse().join('/'))} al cerrar el caso: van en el Word del memo que se descargó.</div>`;
   if (!secs.length) return html + '<div class="page-sub">Sin fotos: el memo deja el recuadro para pegarlas.</div></div>';
   secs.forEach((sec, si) => {
     const ley = leyendaSeccion(sec);

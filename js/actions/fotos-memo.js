@@ -143,3 +143,23 @@ export async function imagenFotoWord(src, foto, fecha) {
   const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85));
   return { png: new Uint8Array(await blob.arrayBuffer()), ext: 'jpeg', ancho: W, alto: H };
 }
+
+// ── Quitar las fotos al cerrar el caso (pedido del equipo: no llenar la base; las fotos ya van en el Word del memo) ──
+// clave: la de la campaña o 'reclamo' (como en Seguimiento FT)
+const estudioDeCaso = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id]?.estudio : state.campanas?.[clave]?.casos?.[id]?.ft?.estudio) || {};
+const rutaEstudioCaso = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/estudio` : `campanas/${clave}/casos/${id}/ft/estudio`);
+export const fotosGuardadasCaso = (clave, id) => Object.keys(estudioDeCaso(clave, id).fotos?.items || {}).length;
+export async function quitarFotosCaso(clave, id, { alCerrar = false } = {}) {
+  const est = estudioDeCaso(clave, id);
+  const n = Object.keys(est.fotos?.items || {}).length; if (!n) return false;
+  const sinWord = !est.memo?.descargado;
+  const msg = `${alCerrar ? 'El caso quedó cerrado. ' : ''}¿Quitar de la app las ${n} ${n === 1 ? 'foto' : 'fotos'} del memo para liberar espacio?\n\n`
+    + (sinWord ? 'OJO: el memo de este caso no se ha descargado: las fotos solo están en la app y se perderían.' : `Ya van en el Word del memo (descargado el ${est.memo.descargado.fecha.split('-').reverse().join('/')}).`);
+  if (!confirm(msg)) return false;
+  const base = clave === 'reclamo' ? `fotosEstudio/reclamo/${id}` : `fotosEstudio/${clave}/${id}`;
+  await remove(ref(db, base));
+  await remove(ref(db, `${rutaEstudioCaso(clave, id)}/fotos`));
+  await update(ref(db, rutaEstudioCaso(clave, id)), { fotosQuitadas: { fecha: hoyISO(), por: state.sesionUsuario?.nombre || '', n } });
+  showToast(`${n} ${n === 1 ? 'foto quitada' : 'fotos quitadas'} de la app`);
+  return true;
+}

@@ -9,6 +9,7 @@ import { render } from '../views/render.js';
 import { analizarRemedicion, fechaDeInicioTXT, kmlFT, mesFT, puntosFT } from '../domain/ft.js';
 import { listaFTVista, mesFTElegido } from '../views/ft.js';
 import { bajarTexto } from './resultados.js';
+import { fotosGuardadasCaso, quitarFotosCaso } from './fotos-memo.js';
 
 // clave 'reclamo': el FT es de un expediente de reclamo (reclamos/{id}/ft)
 const ruta = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/ft` : `campanas/${clave}/casos/${id}/ft`);
@@ -53,7 +54,10 @@ export function agregarNotaFT(clave, id) {
 // Resultado de la remedición: solo "normalizado" cierra el caso
 export function setRemedicionFT(clave, id, campo, valor) {
   update(ref(db, ruta(clave, id) + '/remedicion'), { [campo]: valor === '' ? null : valor, ...(campo === 'normalizado' ? { registradoPor: state.sesionUsuario?.nombre || '' } : {}) });
+  // Al cerrar el caso se ofrece quitar las fotos del memo (pedido del equipo); si no, queda el botón en Cerrados
+  if (campo === 'normalizado' && valor === true && fotosGuardadasCaso(clave, id)) setTimeout(() => quitarFotosCaso(clave, id, { alCerrar: true }), 300);
 }
+export function quitarFotosCerrado(clave, id) { quitarFotosCaso(clave, id); }
 
 // Lista o mapa en Seguimiento FT
 export function setFTMes(k) { state.ftMes = k || ''; render(); }
