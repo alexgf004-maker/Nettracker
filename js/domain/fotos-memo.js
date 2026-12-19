@@ -14,7 +14,7 @@ export const POR_FICHA = 3;
 // tamaño, a la izquierda (decisión del equipo).
 export const FORMAS_FOTOS = {
   grande2: { nombre: '1 grande + 2 chicas' },
-  una: { nombre: 'Una sola', cols: 1, cm: 17.2, alto: 11.5 },
+  una: { nombre: 'Una sola', cols: 1, cm: 17.2, alto: 9.6 },
   dos: { nombre: 'Dos a la mitad', cols: 2, cm: 8.5, alto: 6.6 },
   cuatro: { nombre: 'Cuatro chicas', cols: 2, cm: 8.5, alto: 4.8 },
   tres: { nombre: 'Tres en fila', cols: 3, cm: 5.6, alto: 4.3 },
