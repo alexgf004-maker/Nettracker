@@ -7,7 +7,7 @@ import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagno
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
 import { leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
-import { PLACAS_TAP, POSICIONES, placaDe } from '../domain/tap.js';
+import { PLACAS_TAP, POSICIONES, placaDe, tapPorVecino } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml } from '../utils.js';
@@ -36,6 +36,25 @@ function medicionesDelReclamo(id) {
   return out;
 }
 
+// TAP con tapón: la posición sale del trafo vecino de la misma fase de MT (pedido del equipo, como en MT)
+function calculoTapon(p, a, e) {
+  const proy = datosEstudio(e).tap || {};
+  const fases = a?.fases?.filter(f => a.U[f]?.prom != null) || [];
+  const promDS = fases.length ? fases.reduce((s, f) => s + a.U[f].prom, 0) / fases.length : null;
+  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio('${p.pid}', '${k}', this.value)"></div>`;
+  let html = `<div class="est-tapon"><div class="est-tapon-tit">Cálculo con el trafo vecino</div><div class="form-analisis">
+    <div class="field"><label>TAP del vecino</label><select onchange="setPuntoEstudio('${p.pid}', 'tapVecinoPos', this.value)"><option value="">—</option>${POSICIONES.map(x => opcion(x, `TAP ${x}${placaDe(proy, x) ? ` (${placaDe(proy, x)} V)` : ''}`, p.tapVecinoPos)).join('')}</select></div>
+    ${campo('tapVecinoV', 'Tensión del vecino (V)', 'inputmode="decimal"')}
+    ${campo('tapDSV', 'Tensión de este trafo (V)', `inputmode="decimal" placeholder="${promDS ? `promedio medido ${fmt(promDS, 1)}` : ''}"`)}</div>`;
+  if (!POSICIONES.some(x => placaDe(proy, x))) return html + '<p class="nota-mini">Llena la red y las placas del TAP (Proyección de TAP) para calcular la posición.</p></div>';
+  const v = tapPorVecino(proy, { posVecino: p.tapVecinoPos, vVecino: numero(p.tapVecinoV), vDS: numero(p.tapDSV) ?? promDS });
+  if (!v) return html + '<p class="nota-mini">Pon el TAP y la tensión del vecino medidos en el mismo momento que este trafo.</p></div>';
+  html += `<p class="nota-mini">Primario = ${fmt(numero(p.tapVecinoV), 1)} × ${v.placaVecino} / ${v.secundario} = <b>${Math.round(v.primario)} V</b> · Placa de este trafo = ${Math.round(v.primario)} × ${v.secundario} / ${fmt(numero(p.tapDSV) ?? promDS, 1)} = <b>${Math.round(v.placa)} V</b> → la más cercana es <b>TAP ${v.pos}</b> (${v.placaPos} V)${v.otra ? `; luego TAP ${v.otra.pos} (${v.otra.placa} V)` : ''}.</p>
+    ${String(p.tapDeducido || '').trim() === v.pos ? '<span class="tg verde">En uso</span>' : `<button class="btn-accion" onclick="usarTapVecino('${p.pid}', '${v.pos}')">Usar TAP ${v.pos}</button>`}`;
+  return html + '</div>';
+}
+const numero = x => { const n = Number(String(x ?? '').replace(',', '.')); return String(x ?? '').trim() !== '' && Number.isFinite(n) ? n : null; };
+
 function tarjetaPunto(p, e) {
   const a = p.analisis;
   const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio('${p.pid}', '${k}', this.value)"></div>`;
@@ -57,6 +76,7 @@ function tarjetaPunto(p, e) {
   if (p.rol === 'transformador') {
     html += `<div class="form-analisis"><label class="check-primario"><input type="checkbox" ${p.tapon ? 'checked' : ''} onchange="setPuntoEstudio('${p.pid}', 'tapon', this.checked)"> TAP con tapón o no visible</label>
       ${p.tapon ? campo('tapDeducido', 'Posición deducida') + campo('tapReferencia', 'Tomada del trafo vecino (misma fase MT)') : campo('tapActual', 'Posición de TAP actual')}</div>`;
+    if (p.tapon) html += calculoTapon(p, a, e);
   }
   html += `<div class="field"><label>Notas de inspección</label><input value="${esc(p.notas)}" onchange="setPuntoEstudio('${p.pid}', 'notas', this.value)"></div>`;
   if (!a) return html + '</div>';

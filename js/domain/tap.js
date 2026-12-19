@@ -74,3 +74,16 @@ export function tapRecomendado(puntos, proy) {
   const referencia = recomendado ? null : [...posiciones].sort((a, b) => a.maxFebNoPer - b.maxFebNoPer || a.distancia - b.distancia)[0] || null;
   return { recomendado, referencia, motivo: recomendado ? '' : MOTIVO_TAP_NO_RESUELVE, posiciones };
 }
+
+// TAP de un transformador con tapón (método del equipo, el mismo de la validación de MT): con el transformador vecino de la
+// misma fase de MT y el TAP visible se calcula la tensión del primario; con ese primario y la tensión del secundario del
+// transformador con tapón (en el mismo momento) sale su placa, y la posición es la de placa más cercana.
+// proy: { placas } de la red; posVecino: posición visible del vecino; vVecino y vDS: tensiones del secundario (V)
+export function tapPorVecino(proy, { posVecino, vVecino, vDS, secundario = 120 } = {}) {
+  const pv = placaDe(proy, posVecino); const a = Number(vVecino); const b = Number(vDS);
+  if (!pv || !(a > 0) || !(b > 0)) return null;
+  const primario = (a * pv) / secundario; const placa = (primario * secundario) / b;
+  const pos = POSICIONES.filter(p => placaDe(proy, p)).sort((x, y) => Math.abs(placaDe(proy, x) - placa) - Math.abs(placaDe(proy, y) - placa));
+  if (!pos.length) return null;
+  return { placaVecino: pv, primario, placa, pos: pos[0], placaPos: placaDe(proy, pos[0]), otra: pos[1] ? { pos: pos[1], placa: placaDe(proy, pos[1]) } : null, secundario };
+}
