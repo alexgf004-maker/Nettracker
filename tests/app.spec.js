@@ -2383,6 +2383,9 @@ test.describe('Precampaña', () => {
       r20: { serie: 'SN-300', caso: 'CR1O2026201', lugar: 'X', fechaInstalacion: '2026-07-01', fechaRetiro: '2026-07-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: '2026-07-09', fechaRegistro: '2026-07-01' },
       r21: { serie: 'SN-301', caso: 'CR2O2026201', lugar: 'X', fechaInstalacion: '2026-09-20', fechaRetiro: '2026-09-28', areaInstalacion: 'CPT MT', fechaRegistro: '2026-09-20' } };
     datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };
+    // Fotos del memo guardadas (se ofrecen quitar al cerrar el caso)
+    datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201.ft = { estudio: { memo: { descargado: { fecha: '2026-09-10', por: 'David García' } }, fotos: { secciones: { s1: { titulo: 'Trafo', orden: 1 } }, items: { f1: { seccion: 's1', orden: 1 }, f2: { seccion: 's1', orden: 2 } } } } };
+    datos.fotosEstudio = { '2026-10_CPT-MT': { CR1O2026201: { f1: { src: 'data:image/jpeg;base64,AA' }, f2: { src: 'data:image/jpeg;base64,AA' } } } };
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     // En Inicio, primero los casos FT con su siguiente paso (01/07 + 90 = 29/09: día 84)
@@ -2405,11 +2408,21 @@ test.describe('Precampaña', () => {
     // "No" no cierra; "Sí" cierra
     await modal.getByRole('button', { name: 'No', exact: true }).click();
     await expect(modal).not.toContainText('Caso cerrado');
+    // Al cerrar se pregunta si se quitan las fotos del memo; la primera vez se responde que no
+    await page.evaluate(() => { window.__preguntas = []; window.confirm = m => { window.__preguntas.push(m); return false; }; });
     await modal.getByRole('button', { name: 'Sí, se normalizó' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/remedicion', { normalizado: true, registradoPor: 'David García' }]);
     await expect(modal).toContainText('Caso cerrado por remedición normalizada');
+    await expect.poll(() => page.evaluate(() => window.__preguntas.join(' '))).toContain('El caso quedó cerrado. ¿Quitar de la app las 2 fotos del memo para liberar espacio?');
+    expect(await page.evaluate(() => window.__preguntas.join(' '))).toContain('Ya van en el Word del memo (descargado el 10/09/2026)');
     await app.ejecutar(() => cerrarFT());
     await expect(page.locator('.section-title', { hasText: 'Cerrados (1)' })).toBeVisible();
+    // En Cerrados queda el botón para quitarlas después
+    await page.evaluate(() => { window.confirm = () => true; });
+    await page.getByRole('button', { name: 'Quitar 2 fotos del memo' }).click();
+    await expect.poll(async () => (await app.escrituras()).filter(([op, r]) => op === 'remove' && /fotos/.test(r)).map(([, r]) => r)).toEqual(['fotosEstudio/2026-10_CPT-MT/CR1O2026201', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/estudio/fotos']);
+    expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/estudio', { fotosQuitadas: { fecha: '2026-09-23', por: 'David García', n: 2 } }]);
+    await expect(page.getByRole('button', { name: /fotos del memo/ })).toHaveCount(0);
   });
 
   test('correo "Reporte de caso Fuera de tolerancia DGEHM": párrafo, resumen de medición, gráfica, borrador del análisis y propuesta', async ({ page }) => {

@@ -23,7 +23,7 @@ import { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarD
 import { abrirDespachoReclamos, cerrarDespachoReclamos, enviarReclamosADespachos, marcarDespachoReclamo, setDespachoReclamo } from '../actions/expedientes.js';
 import { abrirMedicionFuera, abrirPuntoReclamo, archivosMedicionFuera, cerrarMedicionFuera, cerrarPuntoReclamo, desvincularPuntoReclamo, guardarMedicionFuera, registrarPuntoReclamo, setMedicionFuera, setNombrePunto, vincularPuntoReclamo } from '../actions/expedientes.js';
 import { abrirExpediente, abrirNuevoReclamo, cerrarExpediente, cerrarNuevoReclamo, completarCoordenadasReclamo, eliminarExpediente, guardarDatoExpediente, guardarNuevoReclamo, leerCorreoNuevoReclamo, registrarInstalacionReclamo, setCampoNuevoReclamo, setExpedienteVista } from '../actions/expedientes.js';
-import { abrirFT, agregarNotaFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, marcarPasoFT, quitarAvisoFT, quitarPasoFT, setCompensacionFT, setRemedicionFT, setRutaFT, subirTXTRemedicionFT, verGraficaRemedicionFT } from '../actions/ft.js';
+import { abrirFT, agregarNotaFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, marcarPasoFT, quitarAvisoFT, quitarPasoFT, setCompensacionFT, setRemedicionFT, setRutaFT, subirTXTRemedicionFT, verGraficaRemedicionFT, quitarFotosCerrado } from '../actions/ft.js';
 import { codigoConSistema } from '../domain/listados.js';
 import { abrirEstudio, agregarPuntoEstudio, agregarTrabajoCierre, cerrarEstudio, descargarCierre, descargarMemo, quitarTrabajoCierre, setCierre, setTrabajoCierre, traerRecomendacionesCierre, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto } from '../actions/estudio.js';
 import * as fotosMemo from '../actions/fotos-memo.js';
@@ -78,7 +78,7 @@ window.setResultadoOpcion = (k, v) => { state.resultadoForm[k] = v; render(); };
 window.setResultadoField = (k, v) => { state.resultadoForm[k] = v; };
 
 // Seguimiento FT
-Object.assign(window, { abrirFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, quitarAvisoFT, marcarPasoFT, quitarPasoFT, setRutaFT, setCompensacionFT, agregarNotaFT, setRemedicionFT, subirTXTRemedicionFT, verGraficaRemedicionFT });
+Object.assign(window, { abrirFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, quitarAvisoFT, marcarPasoFT, quitarPasoFT, setRutaFT, setCompensacionFT, agregarNotaFT, setRemedicionFT, subirTXTRemedicionFT, verGraficaRemedicionFT, quitarFotosCerrado });
 Object.assign(window, { abrirPlanillasContratista, bajarTXTPlanillas, cerrarPlanillasContratista, copiarTablaPlanillas, copiarValorPlanilla, quitarCorreccionPlanilla, recortarParaPlanillas, setCorreccionPlanilla, subirExcelContratista });
 Object.assign(window, { abrirCorreoFT, abrirEnCorreoFT, bajarGraficaFT, cerrarCorreoFT, copiarAsuntoFT, copiarCorreoFT, copiarGraficaFT, setCorreoFT });
 Object.assign(window, { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarDespachoRemediciones, enviarRemedicionesADespachos, guardarCasoExterno, marcarDespachoRemedicion, setCasoExterno, setDespachoRemedicion });
