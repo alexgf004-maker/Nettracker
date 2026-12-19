@@ -4356,6 +4356,7 @@ test.describe('Análisis de reclamos', () => {
     // Diseño A2 (elegido por el equipo): Century Gothic azul marino, logo en la primera página y en el encabezado de las demás,
     // datos en tabla, recuadro Resumen con el estado de cada punto, adjuntos y tabla del TAP, fecha límite resaltada
     expect(XLSX.CFB.find(zip, '/word/styles.xml').content.toString()).toContain('w:ascii="Century Gothic"'); // pedida por el equipo al verlo en Word
+    expect(XLSX.CFB.find(zip, '/word/styles.xml').content.toString()).toContain('<w:color w:val="000000"/>'); // texto en negro (pedido del equipo)
     // Las cuatro firmas nunca se parten: la primera fila queda pegada a la segunda y "Atentamente" a las firmas
     expect(doc).toMatch(/<w:keepNext\/><w:spacing w:before="0" w:after="0"\/><\/w:pPr><w:r><w:rPr>(?:(?!<\/w:p>).)*Atentamente,/);
     expect((doc.match(/<w:keepNext\/><w:pBdr><w:top w:val="single" w:sz="6"/g) || []).length).toBe(2);
