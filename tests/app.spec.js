@@ -4200,6 +4200,45 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.est-modal .est-punto')).toHaveCount(1);
   });
 
+  test('medición hecha fuera de la app: usuario y DS con su TXT, sin equipo del inventario, y su análisis', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos['RE-92026888'] = { codigo: 'RE192026888', ct: 'CT30003', corte: 'DS30003', nc: '900300', nombre: 'USUARIO MEDIDO FUERA', direccion: 'CALLE INVENTADA 9', area: 'CPT BT', recibido: '2026-08-25' };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.locator('.exp-card', { hasText: 'RE192026888' }).click();
+    await page.getByRole('tab', { name: /Mediciones/ }).click();
+    await page.getByRole('button', { name: 'Agregar medición hecha fuera de la app' }).click();
+    const modal = page.locator('.med-fuera');
+    await expect(page.locator('#mf-punto')).toHaveValue('usuario');
+    await expect(page.locator('#mf-n')).toHaveValue('1');
+    // Sin TXT no deja guardar
+    await modal.getByRole('button', { name: 'Agregar y analizar' }).click();
+    await expect(page.locator('#toast')).toContainText('Sube el TXT de la medición');
+    await page.locator('#mf-serie').fill('sn-900');
+    await page.locator('#mf-archivos').setInputFiles({ name: 'RE192026888.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 108 })) });
+    await expect(page.locator('#mf-inicio')).toHaveValue('2026-09-01'); // fechas del primer y último registro
+    await expect(page.locator('#mf-fin')).toHaveValue('2026-09-01');
+    await modal.getByRole('button', { name: 'Agregar y analizar' }).click();
+    const alta = (await app.escrituras()).find(([op, ruta, v]) => op === 'push' && ruta === 'analizadores' && v?.fueraDeApp);
+    expect(alta[2]).toMatchObject({ caso: 'RE192026888', serie: 'SN-900', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-01', retirado: true, fechaRetiroReal: '2026-09-01', areaInstalacion: 'CPT BT', fueraDeApp: true });
+    expect(alta[2].equipoId).toBeUndefined(); // no usa ni mueve un equipo del inventario
+    // Se abre el análisis con el TXT ya cargado
+    await expect.poll(() => page.evaluate(async () => { const { state } = await import('/js/state.js'); return state.analisisReclamo?.tension?.nombre || null; })).toBe('RE192026888');
+    await app.ejecutar(() => cerrarAnalisisReclamo());
+    // El DS, como punto medido fuera de la app (en BT se propone el DS si la medición todavía no lo tiene)
+    await page.getByRole('button', { name: 'Punto medido fuera de la app' }).first().click();
+    await expect(page.locator('#mf-punto')).toHaveValue('ds');
+    await page.locator('#mf-archivos').setInputFiles({ name: 'ds.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 121 })) });
+    await page.locator('.med-fuera').getByRole('button', { name: 'Agregar y analizar' }).click();
+    const ds = (await app.escrituras()).filter(([op, ruta, v]) => op === 'push' && ruta === 'analizadores' && v?.fueraDeApp)[1][2];
+    expect(ds).toMatchObject({ caso: 'DS30003', serie: 'SIN SERIE', reclamo: { id: 'RE-92026888', n: 1, punto: 'DS' }, fueraDeApp: true });
+    await app.ejecutar(() => cerrarAnalisisReclamo());
+    await expect(page.locator('.exp-medicion').first()).toContainText('Punto principal · SN-900');
+    await expect(page.locator('.exp-punto', { hasText: 'DS' })).toHaveCount(1);
+  });
+
   test('estudio: perfiles del usuario y del transformador con el mismo cambio de TAP, a la vez', async ({ page }) => {
     const datos = { ...fixture, reclamos: { ...fixture.reclamos,
       'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20' } } };

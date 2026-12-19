@@ -125,7 +125,8 @@ function vistaMediciones(e, hoy) {
     }
     if (!i) {
       html += `<div class="page-sub" style="margin-bottom:10px">Todavía no hay una instalación con el código ${esc(m.codigo)} (punto principal). Al registrarla con ese código se liga sola a este expediente.</div>
-        <button class="b b-p" onclick="registrarInstalacionReclamo('${e.id}', '${m.codigo}')"><i class="ic ic-plus"></i> Registrar instalación</button>${bloquePuntos(e, m)}</div>`;
+        <div class="barra-acciones"><button class="b b-p" onclick="registrarInstalacionReclamo('${e.id}', '${m.codigo}')"><i class="ic ic-plus"></i> Registrar instalación</button>
+        <button class="b b-g" onclick="abrirMedicionFuera('${e.id}', ${m.n}, 'usuario')"><i class="ic ic-subir"></i> Agregar medición hecha fuera de la app</button></div>${bloquePuntos(e, m)}</div>`;
       return;
     }
     html += `<div class="exp-punto-t">Punto principal · ${esc(i.serie || '')}</div><div class="exp-fechas">
@@ -159,7 +160,8 @@ function vistaMediciones(e, hoy) {
   });
   const ultima = r.mediciones[r.mediciones.length - 1];
   const siguiente = ultima && ultima.n < 6 && ultima.inst?.retirado ? `RE${ultima.n + 1}${ultima.codigo.slice(3)}` : null;
-  if (siguiente) html += `<div class="barra-acciones"><button class="b b-g" onclick="registrarInstalacionReclamo('${e.id}', '${siguiente}')"><i class="ic ic-plus"></i> Registrar remedición ${esc(siguiente)}</button></div>`;
+  if (siguiente) html += `<div class="barra-acciones"><button class="b b-g" onclick="registrarInstalacionReclamo('${e.id}', '${siguiente}')"><i class="ic ic-plus"></i> Registrar remedición ${esc(siguiente)}</button>
+    <button class="b b-l" onclick="abrirMedicionFuera('${e.id}', ${ultima.n + 1}, 'usuario')"><i class="ic ic-subir"></i> Remedición hecha fuera de la app</button></div>`;
   return html;
 }
 
@@ -182,7 +184,33 @@ function bloquePuntos(e, m) {
         <button class="b b-l" onclick="goToInstall('${i.id}')">Ver</button>${p.sinNombre ? `<button class="b b-p" onclick="abrirPuntoReclamo('${e.id}', ${m.n}, '${i.id}')">Ponerle nombre</button>` : `<button class="b b-l" onclick="desvincularPuntoReclamo('${i.id}')">Quitar</button>`}</div></div>`;
     if (p.sinNombre) html += `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> Se registró con el mismo código mientras el analizador principal estaba en campo: es otro punto de esta medición. Ponle nombre (medidor, trafo, tablero…).</div>`;
   });
-  return html + `<button class="b b-g" onclick="abrirPuntoReclamo('${e.id}', ${m.n})"><i class="ic ic-plus"></i> Agregar punto (medidor, trafo, tablero…)</button></div>`;
+  const sinDS = e.area === 'CPT BT' && !m.puntos.some(x => x.inst?.reclamo?.punto === 'DS');
+  return html + `<div class="barra-acciones"><button class="b b-g" onclick="abrirPuntoReclamo('${e.id}', ${m.n})"><i class="ic ic-plus"></i> Agregar punto (medidor, trafo, tablero…)</button>
+    <button class="b b-l" onclick="abrirMedicionFuera('${e.id}', ${m.n}, '${sinDS ? 'ds' : 'otro'}')"><i class="ic ic-subir"></i> Punto medido fuera de la app</button></div></div>`;
+}
+
+// Medición hecha fuera de la app: punto, serie, TXT y fechas (del TXT); no usa equipo del inventario
+export function renderMedicionFuera() {
+  const f = state.medicionFuera;
+  const e = state.reclamos?.[f.id] || {};
+  const pc = String(e.codigo || '').match(/^RE\d(.*)$/);
+  const opcion = (v, t, sel) => `<option value="${esc(v)}" ${String(sel) === String(v) ? 'selected' : ''}>${esc(t)}</option>`;
+  let html = '<div class="modal-overlay"><div class="modal hoja med-fuera">';
+  html += `<div class="modal-head"><div><div class="modal-titulo">Medición hecha fuera de la app</div><div class="page-sub">${esc(e.codigo || '')} · para mediciones que no se registraron en la app o con un equipo que en la app figura en otro lado. No mueve el inventario.</div></div><button class="modal-cerrar" onclick="cerrarMedicionFuera()" title="Cerrar">✕</button></div>`;
+  html += `<div class="form-analisis">
+    <div class="field"><label>Medición</label><select id="mf-n" onchange="setMedicionFuera('n', this.value)">${[1, 2, 3, 4, 5, 6].map(n => opcion(n, `${pc ? `RE${n}${pc[1]}` : n} · ${n === 1 ? 'inicial' : `remedición ${n - 1}`}`, f.n)).join('')}</select></div>
+    <div class="field"><label>Punto</label><select id="mf-punto" onchange="setMedicionFuera('punto', this.value)">${opcion('usuario', 'Usuario (punto principal)', f.punto)}${opcion('ds', 'DS (transformador)', f.punto)}${opcion('otro', 'Otro punto', f.punto)}</select></div>
+    ${f.punto === 'otro' ? `<div class="field"><label>Nombre del punto</label><input id="mf-nombre" value="${esc(f.nombre)}" placeholder="Medidor, tablero, P5…" oninput="setMedicionFuera('nombre', this.value)"></div>` : ''}
+    <div class="field"><label>Serie del equipo</label><input id="mf-serie" value="${esc(f.serie)}" placeholder="Opcional" oninput="setMedicionFuera('serie', this.value)"></div></div>`;
+  html += `<div class="field"><label>TXT de la medición (tensión y, si hay, armónicos)</label><label class="btn-accion"><i class="ic ic-subir"></i> ${f.archivos.length ? 'Cambiar TXT' : 'Subir TXT'}<input id="mf-archivos" type="file" accept=".txt,text/plain" multiple hidden onchange="archivosMedicionFuera(this.files); this.value=''"></label>
+    ${f.archivos.length ? `<div class="page-sub">${f.archivos.map(a => esc(a.nombre)).join(' · ')}</div>` : ''}</div>`;
+  html += `<label class="check-primario"><input type="checkbox" id="mf-retirado" ${f.retirado ? 'checked' : ''} onchange="setMedicionFuera('retirado', this.checked)"> El equipo ya se retiró</label>
+    <div class="form-analisis"><div class="field"><label>Instalación</label><input type="date" id="mf-inicio" value="${esc(f.inicio)}" onchange="setMedicionFuera('inicio', this.value)"></div>
+    ${f.retirado ? `<div class="field"><label>Retiro</label><input type="date" id="mf-fin" value="${esc(f.fin)}" onchange="setMedicionFuera('fin', this.value)"></div>`
+      : `<div class="field"><label>Retiro programado</label><input type="date" id="mf-retiro" value="${esc(f.retiro)}" onchange="setMedicionFuera('retiro', this.value)"></div>`}</div>
+    <div class="page-sub">Las fechas se llenan con el primer y el último registro del TXT; se pueden cambiar.</div>`;
+  html += '<button class="btn btn-primary" onclick="guardarMedicionFuera()"><i class="ic ic-grafica"></i> Agregar y analizar</button>';
+  return html + '</div></div>';
 }
 
 // Agregar un punto: registrar una instalación nueva o vincular una que ya existe
