@@ -5,6 +5,7 @@ import { db, push, ref, remove, set, update } from '../firebase.js';
 import { SIMBOLOS } from '../domain/dibujo.js';
 import { aDibujo, cambiosPartirVano, teselasLamina, distancia, kmlLevantamiento, listaPuntos, listaVanos, metrosDeVano, nuevaPantallaLev, PRECISION_BAJA, siguienteNombre, simboloPunto, textoTrafos } from '../domain/levantamiento.js';
 import { TIPOS_TRAMO } from '../domain/plano.js';
+import { hallazgosLevantamiento, textoHallazgos } from '../domain/inspeccion-red.js';
 import { hayAcometidas, leerAltura } from '../domain/red.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -418,6 +419,42 @@ export function datoVanoLev(id, campo, valor) {
   update(ref(db, ruta(state.levId, 'vanos/' + id)), { [campo]: v === '' ? null : v });
 }
 export function borrarVanoLev(id) { if (confirm('¿Quitar este vano?')) remove(ref(db, ruta(state.levId, 'vanos/' + id))); }
+
+// ── Inspección de la red BT (vano, poste y transformador) ──
+// Cada toque guarda; tocar la opción ya elegida la quita. Marcas: varias a la vez.
+// Plegables abiertos (sin redibujar)
+export function toggleInspLev(clave, abierto) { const u = ui(); if (u) u.inspAbierta = { ...(u.inspAbierta || {}), [clave]: abierto }; }
+export function inspVanoLev(id, campo, valor) {
+  const actual = lev()?.vanos?.[id]?.insp?.[campo];
+  const v = String(valor ?? '').trim();
+  update(ref(db, ruta(state.levId, `vanos/${id}/insp`)), { [campo]: !v || (campo !== 'sistema' && actual === v) ? null : v });
+}
+export function marcaVanoLev(id, k) {
+  const actual = !!lev()?.vanos?.[id]?.insp?.marcas?.[k];
+  update(ref(db, ruta(state.levId, `vanos/${id}/insp/marcas`)), { [k]: actual ? null : true });
+}
+// grupo: 'insp' (poste) o 'inspTrafo'
+export function inspPuntoLev(grupo, campo, valor) {
+  const u = ui(); if (!u?.sel) return;
+  const actual = lev()?.puntos?.[u.sel]?.[grupo]?.[campo];
+  update(ref(db, ruta(state.levId, `puntos/${u.sel}/${grupo}`)), { [campo]: actual === valor ? null : valor });
+}
+export function marcaPuntoLev(grupo, k) {
+  const u = ui(); if (!u?.sel) return;
+  const marcas = lev()?.puntos?.[u.sel]?.[grupo]?.marcas || {};
+  const cambios = { [k]: marcas[k] ? null : true };
+  // "Bueno" (poste) no va con los daños: elegir uno quita el otro
+  if (grupo === 'insp' && !marcas[k]) {
+    if (k === 'bueno') ['fisurado', 'inclinado', 'podrido', 'golpeado', 'retenida'].forEach(x => { if (marcas[x]) cambios[x] = null; });
+    else if (['fisurado', 'inclinado', 'podrido', 'golpeado', 'retenida'].includes(k) && marcas.bueno) cambios.bueno = null;
+  }
+  update(ref(db, ruta(state.levId, `puntos/${u.sel}/${grupo}/marcas`)), cambios);
+}
+export async function copiarHallazgosLev() {
+  const texto = textoHallazgos(hallazgosLevantamiento(lev() || {}));
+  if (!texto) return showToast('Todavía no hay hallazgos');
+  try { await navigator.clipboard.writeText(texto); showToast('Hallazgos copiados'); } catch { showToast('No se pudo copiar'); }
+}
 
 // ── Salidas ──
 // Mapa de fondo para Dibujar: las teselas del mapa (calles o satélite) de la zona, en una imagen del tamaño de la lámina,

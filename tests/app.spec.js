@@ -6730,6 +6730,89 @@ test.describe('Levantamiento en campo', () => {
     expect(errores).toEqual([]);
   });
 
+  test('inspección de red BT: conductor y estado del vano, poste, transformador y hallazgos por tramo seguido', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation']);
+    const datos = JSON.parse(JSON.stringify(fixture));
+    const puntos = {}; const vanos = {};
+    for (let i = 0; i < 4; i++) puntos['p' + i] = { lat: 13.5 + i * 0.0004, lng: -88.87, nombre: `P${i + 1}`, tipo: 'poste', orden: i + 1, altura: 26 };
+    puntos.p0.trafos = ['25']; puntos.p0.referencia = 'DS100001';
+    for (let i = 0; i < 3; i++) vanos['v' + i] = { a: 'p' + i, b: 'p' + (i + 1), tramo: 'bt', orden: i + 1, metros: [40, 45.5, 30][i], acom: { a: 2, b: 1, d: i } };
+    datos.levantamientos = { L1: { nombre: 'Inspección', puntos, vanos, creado: { fecha: '2026-10-01', por: 'David García' } } };
+    await page.setViewportSize({ width: 412, height: 1100 });
+    app = await abrirApp(page, { datos, leaflet: true });
+    await cerrarAlerta(page);
+    await nav(page, 'Levantamiento');
+    await page.locator('.lev-card', { hasText: 'Inspección' }).click();
+    await page.locator('.lev-tab', { hasText: 'Hallazgos' }).click();
+    await expect(page.locator('.lev-hallazgos')).toContainText('Todavía no hay hallazgos');
+    // Vanos P1–P2 y P2–P3: mismo conductor y alto deterioro → un solo tramo; P3–P4 con poda
+    await page.locator('.lev-tab', { hasText: 'Vanos' }).click();
+    const vano = n => page.locator('.lev-vano').nth(n);
+    for (const n of [0, 1]) {
+      await vano(n).locator('.lev-insp > summary').click();
+      const insp = vano(n).locator('.lev-insp');
+      await insp.locator('.lev-insp-g', { hasText: 'Disposición' }).getByRole('button', { name: 'Abierta (separados)' }).click();
+      await vano(n).locator('.lev-vano-cond').getByRole('button', { name: '#4', exact: true }).click();
+      await insp.locator('.lev-insp-g', { hasText: 'Fases · material' }).getByRole('button', { name: 'ALFP' }).click();
+      await insp.locator('.lev-insp-g', { hasText: 'Neutro · calibre' }).getByRole('button', { name: '#6' }).click();
+      await insp.locator('.lev-insp-g', { hasText: 'Neutro · material' }).getByRole('button', { name: 'Copperweld' }).click();
+      await expect(insp.locator('.lev-insp-g', { hasText: 'Neutro · material' }).getByRole('button', { name: 'Copperweld' })).toHaveAttribute('aria-pressed', 'true');
+      await insp.locator('.lev-insp-sistema').fill('ALFP 1/0'); await insp.locator('.lev-insp-sistema').press('Tab');
+      await insp.getByRole('button', { name: 'Alto deterioro' }).click();
+      await insp.getByRole('button', { name: 'Tramos desnudos' }).click();
+      await insp.getByRole('button', { name: 'Empalmes' }).click();
+      await expect(insp.getByRole('button', { name: 'Empalmes' })).toHaveAttribute('aria-pressed', 'true');
+    }
+    // El plegable sigue abierto después de cada toque y resume la inspección
+    await expect(vano(0).locator('.lev-insp')).toHaveAttribute('open', '');
+    await expect(vano(0).locator('.lev-insp > summary')).toContainText('Alto deterioro · ALFP #4 y neutro Copperweld #6 · Tramos desnudos, Empalmes');
+    // Tocar la opción elegida la quita
+    await vano(0).getByRole('button', { name: 'Tramos desnudos' }).click();
+    await expect(vano(0).getByRole('button', { name: 'Tramos desnudos' })).toHaveAttribute('aria-pressed', 'false');
+    await vano(0).getByRole('button', { name: 'Tramos desnudos' }).click();
+    await vano(2).locator('.lev-insp > summary').click();
+    await vano(2).getByRole('button', { name: 'Vegetación (poda)' }).click();
+    const L = () => page.evaluate(async () => (await import('/js/state.js')).state.levantamientos.L1);
+    await expect.poll(async () => (await L()).vanos.v1).toMatchObject({ calibre: '#4', insp: { disp: 'abierta', fasesMat: 'ALFP', neutroCal: '#6', neutroMat: 'Copperweld', sistema: 'ALFP 1/0', estado: 'alto', marcas: { desnudos: true, empalmes: true } } });
+    // Poste P2 fisurado ("Bueno" se quita al marcar un daño) y transformador en P1
+    await page.locator('.leaflet-marker-icon', { hasText: 'P2' }).click();
+    await page.locator('.lev-tab', { hasText: 'P2' }).click();
+    await page.locator('.lev-insp', { hasText: 'Inspección del poste' }).locator('summary').click();
+    const poste = page.locator('.lev-insp', { hasText: 'Inspección del poste' });
+    await poste.getByRole('button', { name: 'Concreto' }).click();
+    await poste.getByRole('button', { name: 'Bueno' }).click();
+    await poste.getByRole('button', { name: 'Fisurado' }).click();
+    await expect(poste.getByRole('button', { name: 'Bueno' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.lev-insp', { hasText: 'Inspección del transformador' })).toHaveCount(0); // P2 no tiene trafo
+    await page.locator('.leaflet-marker-icon', { hasText: 'P1' }).click();
+    const trafo = page.locator('.lev-insp', { hasText: 'Inspección del transformador' });
+    await trafo.locator('summary').click();
+    await trafo.getByRole('button', { name: 'Tapón (no visible)' }).click();
+    await trafo.locator('.lev-insp-g', { hasText: 'Conectores' }).getByRole('button', { name: 'Recalentados' }).click();
+    await trafo.locator('.lev-insp-g', { hasText: 'Puesta a tierra' }).getByRole('button', { name: 'No tiene' }).click();
+    await trafo.getByRole('button', { name: 'Bajada con forro dañado' }).click();
+    await expect.poll(async () => (await L()).puntos.p0.inspTrafo).toEqual({ tap: 'tapon', conectores: 'recalentados', tierra: 'no', marcas: { bajadaForro: true } });
+    // Hallazgos
+    await page.locator('.lev-tab', { hasText: 'Hallazgos' }).click();
+    const h = page.locator('.lev-hallazgos');
+    await expect(h.locator('.lev-h')).toHaveText([
+      'P1 – P3: alto deterioro (85.5 m)ALFP #4 y neutro Copperweld #6, red abierta; tramos desnudos y empalmes. El sistema dice ALFP 1/0.',
+      'P3 – P4: vegetaciónPoda en 30.0 m',
+      "P2: poste 26' fisuradoConcreto",
+      'DS100001: sin puesta a tierraConectores recalentados; bajada con forro dañado',
+      'DS100001: TAP con tapónValidar la posición en el estudio',
+    ]);
+    await expect(h.locator('.lev-h-acom')).toContainText('9 / 3');
+    await page.evaluate(() => { window.__copiado = null; navigator.clipboard.writeText = t => { window.__copiado = t; return Promise.resolve(); }; });
+    await h.getByRole('button', { name: 'Copiar para el memo' }).click();
+    await expect.poll(() => page.evaluate(() => window.__copiado)).toBe([
+      'Red BT:', '- P1 – P3: alto deterioro (85.5 m). ALFP #4 y neutro Copperweld #6, red abierta; tramos desnudos y empalmes. El sistema dice ALFP 1/0.', '- P3 – P4: vegetación. Poda en 30.0 m.',
+      'Postes:', "- P2: poste 26' fisurado. Concreto.",
+      'Transformador:', '- DS100001: sin puesta a tierra. Conectores recalentados; bajada con forro dañado.', '- DS100001: TAP con tapón. Validar la posición en el estudio.',
+      'Acometidas: 9 de 120 V y 3 de 240 V.',
+    ].join('\n'));
+  });
+
   test('imán en campo: junto a un poste ya marcado pregunta si es el mismo, y tocar cerca de un punto lo une', async ({ page, context }) => {
     const errores = []; page.on('pageerror', e => errores.push(e.message));
     await context.grantPermissions(['geolocation']);
