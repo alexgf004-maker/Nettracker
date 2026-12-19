@@ -58,7 +58,7 @@ export function cuerpoBloques(bloques) {
       case 'titulo': return parrafo(corridas(b.texto, { negrita: true, sz: 32, color: '0B2E3B' }), { alineado: 'center', despues: 60 })
         + (b.sub ? parrafo(corridas(b.sub, { sz: 22, color: '475569' }), { alineado: 'center', despues: 240 }) : '');
       case 'nota': return parrafo(corridas(b.texto, { italica: true, sz: 18, color: '64748B' }), { despues: 240 });
-      case 'h': return parrafo(corridas(b.texto), { estilo: b.nivel === 1 ? 'Titulo1' : 'Titulo2', antes: b.nivel === 1 ? 240 : 160 });
+      case 'h': return parrafo(corridas(b.texto), { estilo: b.nivel === 1 ? 'Titulo1' : b.nivel === 3 ? 'Titulo3' : 'Titulo2', antes: b.nivel === 1 ? 240 : b.nivel === 3 ? 120 : 160 });
       case 'p': return parrafo(corridas(b.texto), { alineado: 'both' });
       case 'vineta': return parrafo(corridas('▪ ') + corridas(b.texto), { alineado: 'both', sangria: 360 });
       case 'formula': return parrafo(corridas(b.texto, { negrita: true, sz: 22 }), { alineado: 'center', antes: 60, despues: 180 });
@@ -125,6 +125,7 @@ const ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
 <w:style w:type="paragraph" w:styleId="Titulo1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="0B2E3B"/><w:sz w:val="24"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Titulo2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="0E7490"/><w:sz w:val="21"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Titulo3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:color w:val="0E7490"/><w:sz w:val="20"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="TDC1"><w:name w:val="toc 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9394"/></w:tabs><w:spacing w:after="60"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="TDC2"><w:name w:val="toc 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9394"/></w:tabs><w:spacing w:after="40"/><w:ind w:left="240"/></w:pPr></w:style>
 </w:styles>`;

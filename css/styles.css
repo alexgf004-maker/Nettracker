@@ -2227,3 +2227,12 @@ td.mono > .b-chico { margin-top: 4px; }
 .pasos-admin { margin: 6px 0 10px 18px; padding: 0; text-align: left; font-size: 13.5px; line-height: 1.5; }
 .uid-admin { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 6px 0 10px; flex-wrap: wrap; }
 .uid-admin code { background: var(--bg2, #f1f5f9); padding: 6px 10px; border-radius: 8px; font-size: 13px; word-break: break-all; user-select: all; }
+
+.memo-contenido { display: grid; gap: 8px; margin: 6px 0 12px; }
+.memo-cont-pt { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+.memo-cont-pt > b { display: block; font-size: 13px; margin-bottom: 4px; }
+.memo-cont-g { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.memo-cont-g > span { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .03em; min-width: 72px; }
+.memo-chip { border: 1px solid var(--border); background: var(--surface, #fff); color: var(--text2); border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
+.memo-chip.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.memo-chip.on::before { content: '✓ '; }

@@ -4607,6 +4607,55 @@ test.describe('Análisis de reclamos', () => {
     expect(sim).toMatch(/Hoy el usuario tiene un FEBNOPER de 100\.00% y una tensión mínima de \d+\.\d V; con el cambio quedaría en 0\.00% y \d+\.\d V, dentro de los límites/);
   });
 
+  test('memo CPT I: subtítulos por perfil, elegir qué va de cada punto, máximas y mínimas, y la tabla antes y después del TAP', async ({ page }) => {
+    app = await abrirApp(page, { excel: true });
+    const r = await page.evaluate(async ({ tUsuario, tTrafo }) => {
+      const { leerTension } = await import('/js/domain/reclamo.js');
+      const { analizarPunto, tapEstudio } = await import('/js/domain/estudio-bt.js');
+      const { PLACAS_TAP } = await import('/js/domain/tap.js');
+      const m = await import('/js/domain/memo-bt.js');
+      const { defMemo } = await import('/js/graficas-word.js');
+      const punto = (pid, rol, nombre, txt, extra = {}) => { const p = { pid, rol, nombre, fases: 2, urbanidad: 'URBANO', ...extra }; return { ...p, analisis: analizarPunto(leerTension(txt), p) }; };
+      const armar = (incU, incT, simulacionMemo, actual = '1') => {
+        const puntos = [punto('u', 'usuario', 'Usuario', tUsuario, { incluir: incU }), punto('t', 'transformador', 'DS111530', tTrafo, { kva: '50', incluir: incT })];
+        const tap = { red: '23kv', placas: PLACAS_TAP['23kv'].v.map(String), actual };
+        const ctx = { tipo: 'reclamo', est: { tap, trafoVerificado: 'DS111530', simulacionMemo }, puntos, rt: tapEstudio(puntos, tap), caso: { nc: '900200', codigo: 'RE192026777' } };
+        return { ctx, puntos, B: m.anexosMemo(ctx) };
+      };
+      const def = armar();
+      const elegido = armar({ flicker: false, tensionMin: true, corrienteMax: true }, { corrienteProm: false, tensionProm: false }, { graficas: false });
+      const sinTap = armar(undefined, undefined, undefined, '');
+      const gr = x => x.B.filter(b => b.g).map(b => `${b.g.pid}:${b.g.tipo}`);
+      const tit = (x, pid) => x.B.filter(b => b.t === 'h' && b.nivel === 3).map(b => b.texto);
+      const min = elegido.B.find(b => b.g?.tipo === 'tensionMin');
+      const dMin = defMemo(min.g, elegido.puntos[0].analisis); const dMax = defMemo({ tipo: 'corrienteMax', etiqueta: 'X' }, elegido.puntos[0].analisis);
+      const tablaAD = def.B.filter(b => b.t === 'tabla' && b.encabezado?.[0] === 'Tensión promedio');
+      const rev = m.revisarMemo(sinTap.ctx, m.modeloMemo(sinTap.ctx, { fecha: '2026-09-23', codigoCPTI: 'X', firmantes: [] }));
+      return { defecto: gr(def), elegido: gr(elegido), titDef: tit(def), titEl: tit(elegido), textoMin: elegido.B[elegido.B.indexOf(min) - 1].texto,
+        dMin: [dMin.titulo, dMin.series.map(s => s.nombre)], dMax: [dMax.titulo, dMax.series.map(s => s.nombre)], tablaAD, sinTablaGraf: elegido.B.filter(b => b.g?.tipo === 'simulacion').length,
+        avisos: rev.map(a => a.texto), defaults: m.CONTENIDO_PUNTO.filter(c => c.defecto).map(c => c.clave) };
+    }, { tUsuario: txtBT({ u: () => 108 }), tTrafo: txtBT({ u: () => 110 }) });
+    // Por defecto, lo de antes: tensión y corriente promedio, flicker y cargabilidad, y la simulación
+    expect(r.defaults).toEqual(['tensionProm', 'corrienteProm', 'flicker', 'cargabilidad']);
+    expect(r.defecto.filter(x => !x.endsWith('simulacion'))).toEqual(['u:tension', 'u:corriente', 'u:pst', 'u:demanda', 't:tension', 't:corriente', 't:pst', 't:cargabilidad']);
+    expect(r.titDef.slice(0, 3)).toEqual(['Perfil de tensión', 'Perfil de corriente', 'Flicker']);
+    // Lo elegido: sin flicker en el usuario, con mínimas y corrientes máximas; en el trafo sin promedios
+    expect(r.elegido.filter(x => !x.endsWith('simulacion'))).toEqual(['u:tension', 'u:tensionMin', 'u:corriente', 'u:corrienteMax', 'u:demanda', 't:pst', 't:cargabilidad']);
+    expect(r.titEl).toEqual(['Perfil de tensión', 'Perfil de corriente', 'Demanda', 'Flicker', 'Cargabilidad']);
+    expect(r.textoMin).toMatch(/^Se presenta el perfil de tensiones mínimas en el usuario NC900200\. La tensión mínima registrada fue de \d+\.\d V en la fase [AB], bajo el límite de 111\.6 V\.$/);
+    expect(r.dMin[0]).toMatch(/^PERFIL DE TENSIONES MÍNIMAS - NC900200$/); expect(r.dMin[1].slice(0, 2)).toEqual(['U1Min [V]', 'U2Min [V]']);
+    expect(r.dMax).toEqual(['PERFIL DE CORRIENTES MÁXIMAS - X', ['I1Max [A]', 'I2Max [A]']]);
+    // Simulación: sin gráficas si se quitan; la tabla antes y después por defecto
+    expect(r.sinTablaGraf).toBe(0);
+    expect(r.tablaAD).toHaveLength(2);
+    expect(r.tablaAD[1].encabezado).toEqual(['Tensión promedio', 'U1 hoy', expect.stringMatching(/^U1 con TAP \d$/), 'U2 hoy', expect.stringMatching(/^U2 con TAP \d$/)]);
+    expect(r.tablaAD[1].filas.map(f => f[0])).toEqual(['Máx', 'Prom', 'Mín', 'FEBNOPER']);
+    expect(Number(r.tablaAD[1].filas[1][2])).toBeGreaterThan(Number(r.tablaAD[1].filas[1][1]));
+    expect(r.tablaAD[1].filas[3][1]).toBe('100.00%'); expect(r.tablaAD[1].filas[3][2]).toBe('0.00%');
+    // Sin TAP actual: la revisión dice qué falta para simular
+    expect(r.avisos).toContain('El memo no lleva simulación del cambio de TAP: falta el TAP actual.');
+  });
+
   test('memo CPT I: textos, fechas, correlativo y revisión (dominio, Fase 5)', async ({ page }) => {
     app = await abrirApp(page);
     const r = await page.evaluate(async () => {

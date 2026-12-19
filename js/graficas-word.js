@@ -112,15 +112,19 @@ export function defMemo(g, a, nominal = 120) {
   const pct = Math.round((a.tol || 0.07) * 100);
   const negro = '000000';
   switch (g.tipo) {
-    case 'tension': {
-      const series = fases.filter(f => hay(d.U?.[f]?.v)).map(f => ({ nombre: `U${f} [V]`, v: d.U[f].v, color: COLOR_FASE_XLS[f] }));
+    case 'tension': case 'tensionMax': case 'tensionMin': {
+      // Promedio, máximas o mínimas (columnas U1Max / U1Min del TXT); pedido del equipo: elegir cuáles van al memo
+      const k = { tension: 'v', tensionMax: 'max', tensionMin: 'min' }[g.tipo]; const suf = { v: '', max: 'Max', min: 'Min' }[k];
+      const series = fases.filter(f => hay(d.U?.[f]?.[k])).map(f => ({ nombre: `U${f}${suf} [V]`, v: d.U[f][k], color: COLOR_FASE_XLS[f] }));
       // El eje toma la banda y, si lo medido se sale, se abre para que se vea completo (sin los registros inválidos, < 70 %)
       const vals = series.flatMap(s => s.v).filter(v => v !== null && v !== undefined && v >= nominal * 0.7);
       const esc = escalaTension(nominal, a.tol);
       const y = vals.length ? { min: Math.min(esc.min, Math.floor(Math.min(...vals) / 5) * 5 - 5), max: Math.max(esc.max, Math.ceil(Math.max(...vals) / 5) * 5 + 5) } : esc;
-      return perfil('PERFIL DE TENSIÓN PROMEDIO', series, [{ nombre: `SOBRE+${pct}%`, valor: nominal * (1 + a.tol), color: negro }, { nombre: `SUB-${pct}%`, valor: nominal * (1 - a.tol), color: negro }], y);
+      return perfil({ v: 'PERFIL DE TENSIÓN PROMEDIO', max: 'PERFIL DE TENSIONES MÁXIMAS', min: 'PERFIL DE TENSIONES MÍNIMAS' }[k], series, [{ nombre: `SOBRE+${pct}%`, valor: nominal * (1 + a.tol), color: negro }, { nombre: `SUB-${pct}%`, valor: nominal * (1 - a.tol), color: negro }], y);
     }
     case 'corriente': return perfil('PERFIL DE CORRIENTES PROMEDIO', fases.filter(f => hay(d.I?.[f]?.v)).map(f => ({ nombre: `I${f} [A]`, v: d.I[f].v, color: COLOR_FASE_XLS[f] })),
+      a.iNominal ? [{ nombre: `I Max Trafo (${Math.round(a.iNominal * 100) / 100} A)`, valor: a.iNominal, color: negro }] : []);
+    case 'corrienteMax': return perfil('PERFIL DE CORRIENTES MÁXIMAS', fases.filter(f => hay(d.I?.[f]?.max)).map(f => ({ nombre: `I${f}Max [A]`, v: d.I[f].max, color: COLOR_FASE_XLS[f] })),
       a.iNominal ? [{ nombre: `I Max Trafo (${Math.round(a.iNominal * 100) / 100} A)`, valor: a.iNominal, color: negro }] : []);
     case 'pst': return perfil('PERFIL DE DISTORSIÓN POR EFECTO PARPADEO', fases.filter(f => hay(d.PST?.[f])).map(f => ({ nombre: `PST${f} [p.u]`, v: d.PST[f], color: COLOR_FASE_XLS[f] })),
       [{ nombre: 'Límite PST = 1', valor: 1, color: negro }]);
