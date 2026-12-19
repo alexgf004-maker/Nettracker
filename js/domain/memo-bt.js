@@ -94,6 +94,16 @@ export function textoApertura(ctx) {
     + `alimentado por ${o(memo.alimentador || caso.alimentador)}, en la ${region ? (/^\d+$/.test(region) ? `REGION ${region}` : region.toUpperCase()) : `REGION ${C}`}.`;
 }
 
+// Lo que va en negrita en la apertura (como la maqueta A2): usuario, NC, medidor, dirección, DS, alimentador y región,
+// tal como aparecen en el texto (si el equipo lo editó y ya no están, no se resalta nada)
+export function resaltarApertura(ctx) {
+  const { caso = {}, est = {} } = ctx; const memo = est.memo || {};
+  const region = String(memo.region || '').trim();
+  return [String(caso.nombre || '').trim().toUpperCase(), caso.nc ? nc(caso.nc) : '', String(caso.medidor || '').trim(), String(caso.direccion || '').trim().toUpperCase(),
+    nombreTrafo(trafoPrincipal(ctx.puntos || [], est), est), String(memo.alimentador || caso.alimentador || '').trim(),
+    region ? (/^\d+$/.test(region) ? `REGION ${region}` : region.toUpperCase()) : ''].filter(x => x && x !== C);
+}
+
 // Resumen: párrafos (el primero va después de "Resumen:")
 export function textoResumen(ctx) {
   const { est = {}, puntos = [] } = ctx; const memo = est.memo || {};
@@ -346,6 +356,6 @@ export function modeloMemo(ctx, { fecha, codigoCPTI: codigo, firmantes = FIRMANT
     codigo: codigo || C, apertura: memo.textos?.apertura ? String(memo.textos.apertura).trim() : textoApertura(ctx), resumen,
     recomendaciones: recomendacionesMemo(ctx), adjuntos: ADJUNTOS_MEMO,
     fechaLimite: limite, fechaLimiteTexto: fechaLimiteTexto(limite), firmantes: firmantes.map((x, i) => ({ ...FIRMANTES_VACIOS[i], ...x })),
-    anexos: anexosMemo(ctx), estados: estadosMemo(ctx),
+    anexos: anexosMemo(ctx), estados: estadosMemo(ctx), resaltar: resaltarApertura(ctx),
   };
 }
