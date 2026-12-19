@@ -6,7 +6,7 @@ import { renderInstalaciones } from './instalaciones.js';
 import { renderInventario } from './inventario.js';
 import { renderDescargaBloque } from './descargas.js';
 import { renderAyudaInstalar, renderBottomNav, renderHeader } from './layout.js';
-import { renderLogin, renderMantenimiento } from './login.js';
+import { renderCuentasAutorizadas, renderEsperaAutorizacion, renderLogin, renderMantenimiento } from './login.js';
 import { renderMapa } from './mapa.js';
 import { modalFirma, renderFirmasMemo } from './firma.js';
 import { ftParaAviso, retirosParaAviso, renderAlertaRetiros, renderCondicionModal, renderDescargaModal, renderGlobalSearch, renderImportModal, renderMantModal, renderDanioModal, renderRetiroModal, renderRevisionModal, renderSelectorModal } from './modals.js';
@@ -63,6 +63,9 @@ export function render() {
     return;
   }
 
+  // Cuenta sin autorizar (reglas nuevas): no se leen datos; espera a que el administrador la autorice
+  if (state.sesionUsuario && state.sinAutorizacion) { renderEsperaAutorizacion(el); return; }
+
   // Con sesión, hasta que lleguen los datos se queda el "Cargando…" (así el inicio y el aviso se dibujan una sola vez)
   if (state.sesionUsuario && !state.datosListos) {
     if (!el.querySelector('.loading')) el.innerHTML = '<div class="loading"><div class="spinner"></div><div class="loading-text">Cargando...</div></div>';
@@ -80,6 +83,7 @@ export function render() {
   }
 
   let html = renderHeader();
+  if (state.cuentasAut) html += renderCuentasAutorizadas();
   if (state.showRetiroModal) html += renderRetiroModal();
   if (state.showDescargaModal) html += renderDescargaModal();
   if (state.descargaBloque) html += renderDescargaBloque();

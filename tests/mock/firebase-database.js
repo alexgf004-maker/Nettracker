@@ -19,8 +19,11 @@ function revisar(v, ruta) {
   if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`update failed: values argument contains an invalid number in property '${ruta}'`);
   if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) revisar(x, ruta + '.' + k);
 }
+// Reglas: window.__DENEGAR__ = ['autorizados', …] hace que leer o escribir bajo esas rutas falle como en Firebase sin permiso
+const denegado = p => (window.__DENEGAR__ || []).some(x => p === x || p.startsWith(x + '/'));
+const sinPermiso = () => Promise.reject(Object.assign(new Error('PERMISSION_DENIED: Permission denied'), { code: 'PERMISSION_DENIED' }));
 export function push(r, v) { if (v !== undefined) revisar(v, r.path); const key = 'k' + String(++seq).padStart(4, '0'); window.__WRITES__.push(['push', r.path, v]); if (v !== undefined) { setAt(r.path + '/' + key, v); fire(); } return Object.assign(Promise.resolve({ key }), { key }); }
-export function set(r, v) { revisar(v, r.path); window.__WRITES__.push(['set', r.path, v]); setAt(r.path, v); fire(); return Promise.resolve(); }
+export function set(r, v) { if (denegado(r.path)) return sinPermiso(); revisar(v, r.path); window.__WRITES__.push(['set', r.path, v]); setAt(r.path, v); fire(); return Promise.resolve(); }
 export function update(r, v) { revisar(v, r.path); window.__WRITES__.push(['update', r.path, v]); for (const [k, x] of Object.entries(v)) setAt(r.path + '/' + k, x); fire(); return Promise.resolve(); }
 export function remove(r) { window.__WRITES__.push(['remove', r.path]); setAt(r.path, null); fire(); return Promise.resolve(); }
-export function get(r) { if (!r.path.startsWith('cuentas/')) window.__LECTURAS__.push(r.path); return Promise.resolve(snap(parts(r.path).at(-1), getAt(r.path))); }
+export function get(r) { if (denegado(r.path)) return sinPermiso(); if (!r.path.startsWith('cuentas/')) window.__LECTURAS__.push(r.path); return Promise.resolve(snap(parts(r.path).at(-1), getAt(r.path))); }

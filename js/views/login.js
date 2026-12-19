@@ -59,3 +59,38 @@ export function renderLogin(el) {
     </div>
   </div>`;
 }
+
+// Cuenta que todavía no está autorizada (con las reglas nuevas): no ve datos hasta que el administrador la autorice
+export function renderEsperaAutorizacion(el) {
+  const nombre = state.sesionUsuario?.nombre || '';
+  el.innerHTML = `<div class="pantalla-entrada"><div class="entrada-marca"><div class="entrada-logo">${LOGO}</div><div class="entrada-titulo">CPT INNOVA</div></div>
+    <div class="entrada-tarjeta espera-autorizacion"><div class="entrada-pregunta">Cuenta por autorizar</div>
+      <p>La cuenta de <b>${nombre}</b> se creó, pero todavía no está autorizada para ver los datos. Ya le llegó la solicitud al administrador: la autoriza en la app (menú del perfil → Cuentas autorizadas).</p>
+      <button class="btn btn-primary" onclick="reintentarAutorizacion()">Ya me autorizaron: entrar</button>
+      <button class="btn btn-secondary" style="margin-top:8px" onclick="cerrarSesion()">Cambiar de perfil</button></div></div>`;
+}
+
+// Cuentas autorizadas (administrador): quiénes pueden ver los datos, solicitudes de cuentas nuevas y las reglas
+export function renderCuentasAutorizadas() {
+  const c = state.cuentasAut;
+  const e = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  let html = '<div class="modal-overlay"><div class="modal hoja cuentas-aut">';
+  html += '<div class="modal-head"><div><div class="modal-titulo">Cuentas autorizadas</div><div class="page-sub">Solo estas cuentas pueden ver y cambiar los datos cuando se publiquen las reglas nuevas en Firebase.</div></div><button class="modal-cerrar" onclick="cerrarCuentasAutorizadas()" title="Cerrar">✕</button></div>';
+  if (c.cargando) return html + '<div class="page-sub">Cargando…</div></div></div>';
+  if (c.error) return html + `<div class="aviso aviso-rojo">No se pudieron leer: ${e(c.error)}</div></div></div>`;
+  const aut = Object.entries(c.autorizados || {}).sort(([, a], [, b]) => String(a.perfil).localeCompare(String(b.perfil)));
+  const sol = Object.entries(c.solicitudes || {});
+  if (sol.length) {
+    html += `<div class="section-title">Solicitudes (${sol.length})</div><div class="filas">` + sol.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}</div><div class="fila-sub">Pidió entrar el ${e(x.fecha)} · cuenta ${e(uid.slice(0, 8))}…</div></div>
+      <button class="btn-accion" onclick="autorizarCuenta('${e(uid)}')">Autorizar</button><button class="btn-accion" onclick="rechazarSolicitud('${e(uid)}')">Rechazar</button></div>`).join('') + '</div>';
+  }
+  html += `<div class="section-title">Autorizadas (${aut.length})</div><div class="filas">` + (aut.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}${x.admin ? ' <span class="tg azul">Administrador</span>' : ''}</div><div class="fila-sub">Desde el ${e(x.fecha)}${x.por ? ` · por ${e(x.por)}` : ''}</div></div>
+    ${x.admin ? '' : `<button class="btn-accion" onclick="quitarAutorizacion('${e(uid)}')">Quitar</button>`}</div>`).join('') || '<div class="page-sub">Ninguna todavía.</div>') + '</div>';
+  const con = new Set(aut.map(([, x]) => x.perfil));
+  const faltan = USUARIOS.filter(u => !con.has(u.nombre)).map(u => u.nombre);
+  html += `<div class="bloque cuentas-reglas"><div class="bloque-titulo">Reglas de Firebase</div>
+    ${faltan.length ? `<div class="aviso aviso-amarillo">Todavía no han entrado desde el cambio: <b>${e(faltan.join(', '))}</b>. Mientras sigan las reglas actuales, cada perfil queda autorizado solo al entrar a la app. Si publicas las reglas nuevas antes, esos perfiles verán "Cuenta por autorizar" y te llegará su solicitud aquí.</div>` : '<div class="aviso aviso-verde">Todos los perfiles ya están autorizados: puedes publicar las reglas nuevas.</div>'}
+    <ol class="cuentas-pasos"><li>Toca "Copiar reglas".</li><li>En la consola de Firebase: Realtime Database → Reglas.</li><li>Borra lo que hay, pega y toca Publicar.</li></ol>
+    <button class="btn btn-primary" onclick="copiarReglas()">Copiar reglas</button></div>`;
+  return html + '</div></div>';
+}

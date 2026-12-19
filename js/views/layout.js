@@ -49,6 +49,7 @@ export function renderHeader() {
       ${state.menuPerfil ? `<div class="perfil-menu-fondo" onclick="toggleMenuPerfil()"></div><div class="perfil-menu">
         ${mostrarInstalar() ? '<button onclick="instalarApp()"><i class="ic ic-descargar"></i> Instalar app</button>' : ''}
         <button onclick="cerrarSesion()"><i class="ic ic-chevron-left"></i> Cambiar de perfil</button>
+        ${isAdmin() ? '<button onclick="abrirCuentasAutorizadas()"><i class="ic ic-check"></i> Cuentas autorizadas</button>' : ''}
         ${isAdmin() ? `<div class="perfil-menu-t">Borrar PIN (si alguien lo olvidó)</div>${USUARIOS.filter(u => u.nombre !== nombre).map(u => `<button onclick="borrarPin('${u.nombre}')">${u.nombre}</button>`).join('')}` : ''}
       </div>` : ''}
       </div>
