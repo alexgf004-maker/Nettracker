@@ -4252,12 +4252,19 @@ test.describe('Análisis de reclamos', () => {
     await modal.getByRole('button', { name: 'Usuario' }).click();
     await modal.getByRole('button', { name: 'Transformador' }).click();
     const usuario = modal.locator('.est-punto').nth(0); const trafo = modal.locator('.est-punto').nth(1);
+    // Cada paso espera a que la pantalla se vuelva a dibujar (en una máquina lenta el siguiente control podía ser el viejo)
     await usuario.locator('input[type=file]').setInputFiles({ name: 'usuario.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 108 })) });
+    await expect(usuario).toContainText('144 registros');
     await usuario.locator('.est-nombre').fill('NC900200'); await usuario.locator('.est-nombre').press('Tab');
+    await expect(usuario.locator('.est-nombre')).toHaveValue('NC900200');
     await trafo.locator('input[type=file]').setInputFiles({ name: 'trafo.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 121 })) });
+    await expect(trafo).toContainText('144 registros');
     await trafo.locator('.est-nombre').fill('CT20002'); await trafo.locator('.est-nombre').press('Tab');
+    await expect(trafo.locator('.est-nombre')).toHaveValue('CT20002');
     await modal.locator('.est-tap select').first().selectOption('13.2kv');
+    await expect(modal.locator('.tap-placas input').first()).toHaveValue('8001');
     await modal.locator('.est-tap select').nth(1).selectOption('3');
+    await expect(modal.locator('.est-tap select').nth(1)).toHaveValue('3');
     // Por defecto, la recomendada (TAP 5: +5.25 %): el usuario sube a 113.7 V y el trafo a 127.4 V, los dos dentro
     const sim = modal.locator('.est-sim');
     await expect(page.locator('#est-tap-simular')).toHaveValue('5');
