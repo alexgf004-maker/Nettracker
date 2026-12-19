@@ -171,12 +171,13 @@ function encabezadoPaginasXML(m, logo) {
 function fotosXML(b) {
   // Anchos para que la grande (11.3 cm) mida casi lo mismo que las dos chicas (5.6 cm) apiladas con sus pies
   const izq = 6600; const der = ANCHO - izq;
+  // Centradas en su espacio, con el pie centrado debajo (pedido del equipo)
   const img = (f, cmMax, altoMax) => {
     if (!f.bloque) return p(r(`[insertar foto ${f.numero}]`, { italica: true, color: T.gris, sz: 16 }), { alineado: 'center' });
     const cm = Math.min(cmMax, altoMax * (f.bloque.ancho / f.bloque.alto));
-    return cuerpoBloques([{ ...f.bloque, cm, antes: 0, despues: 0, alineado: 'left' }]);
+    return cuerpoBloques([{ ...f.bloque, cm, antes: 0, despues: 0, alineado: 'center' }]);
   };
-  const pie = f => p(r(`Foto ${f.numero}. `, { negrita: true, color: T.acento, sz: 16 }) + r(f.pie || '', { sz: 16 }), { despues: 100 });
+  const pie = f => p(r(`Foto ${f.numero}. `, { negrita: true, color: T.acento, sz: 16 }) + r(f.pie || '', { sz: 16 }), { despues: 100, alineado: 'center' });
   let x = '';
   for (const s of b.secciones) {
     x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="D6E0EA"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO}"/></w:tabs><w:spacing w:before="200" w:after="100"/></w:pPr>${r(s.titulo || '[completar]', { negrita: true, color: T.acento, sz: 22 })}${s.dato ? `<w:r><w:tab/></w:r>${r(s.dato, { color: T.gris, sz: 16 })}` : ''}</w:p>`;
