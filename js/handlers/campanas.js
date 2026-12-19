@@ -26,6 +26,8 @@ import { abrirExpediente, abrirNuevoReclamo, cerrarExpediente, cerrarNuevoReclam
 import { abrirFT, agregarNotaFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, marcarPasoFT, quitarAvisoFT, quitarPasoFT, setCompensacionFT, setRemedicionFT, setRutaFT, subirTXTRemedicionFT, verGraficaRemedicionFT } from '../actions/ft.js';
 import { codigoConSistema } from '../domain/listados.js';
 import { abrirEstudio, agregarPuntoEstudio, agregarTrabajoCierre, cerrarEstudio, descargarCierre, descargarMemo, quitarTrabajoCierre, setCierre, setTrabajoCierre, traerRecomendacionesCierre, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto } from '../actions/estudio.js';
+import * as fotosMemo from '../actions/fotos-memo.js';
+['agregarSeccionFoto', 'setSeccionFoto', 'setLeyendaFoto', 'quitarSeccionFoto', 'moverSeccionFoto', 'moverFoto', 'subirFotos', 'setFoto', 'quitarFoto', 'marcarFoto', 'elegirNumeroMarca', 'tocarFoto', 'quitarMarca'].forEach(n => { window[n] = fotosMemo[n]; });
 Object.assign(window, { abrirEstudio, agregarPuntoEstudio, agregarTrabajoCierre, cerrarEstudio, descargarCierre, descargarMemo, quitarTrabajoCierre, setCierre, setTrabajoCierre, traerRecomendacionesCierre, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto });
 import { state } from '../state.js';
 import { htmlCalculo } from '../views/multiplicadores.js';

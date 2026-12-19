@@ -18,6 +18,8 @@ import { defMemo, partesGraficaWord } from '../graficas-word.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 import { configCartas } from './documentos.js';
+import { cargarFotosEstudio, imagenFotoWord } from './fotos-memo.js';
+import { fechaFoto } from '../domain/fotos-memo.js';
 import { imagenDeConfig } from './informe.js';
 
 // Dónde vive el estudio y sus archivos
@@ -43,6 +45,7 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
   if (!est.trafoCaso && datos.trafoCaso) update(ref(db, rutaEstudio(state.estudio)), { trafoCaso: datos.trafoCaso });
   const nuevos = tipo === 'reclamo' ? puntosNuevosDelReclamo(state.estudio, est) : {};
   await Promise.all([...Object.entries(est.puntos || {}), ...Object.entries(nuevos)].map(([pid, p]) => cargarLectura(pid, p)));
+  await cargarFotosEstudio(state.estudio);
   if (state.estudio) state.estudio.cargando = false;
   render();
 }
@@ -214,6 +217,15 @@ export async function descargarMemo() {
   }
   const m = modeloMemo({ ...ctx, est: { ...ctx.est, memo: { ...memo, fecha, codigo } } }, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
   const puestas = graficasMemo(m.anexos, ctx.puntos);
+  // Fotografías: cada foto dibujada con sus números y la fecha para el Word
+  const bf = m.anexos.find(b => b.t === 'fotos');
+  if (bf) {
+    for (const f of bf.secciones.flatMap(x => x.fotos)) {
+      const src = e.fotosSrc?.[f.fid];
+      if (src) f.bloque = { t: 'imagen', ...(await imagenFotoWord(src, f, fechaFoto(f.fecha)).catch(() => ({}))) };
+      if (!f.bloque?.png) f.bloque = null;
+    }
+  }
   await update(ref(db, rutaMemo()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
   descargarDocx(generarDocxMemo(m, 'innova', { logo: await logoMemo() }), `MEMO_${codigo.replace(/\s+/g, '_')}_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
   showToast(`Memo ${codigo} descargado${puestas ? ` con ${puestas} ${puestas === 1 ? 'gráfica' : 'gráficas'}` : ''}`);

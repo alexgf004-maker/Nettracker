@@ -377,6 +377,13 @@ En el detalle de la campaña:
   - Neutro: ordena por distancia; si el trafo tiene las fases en espejo, revisar el neutro en el trafo; si no, el daño estaría entre el último punto parejo y el primero en espejo.
   - Umbrales en `UMBRALES_ESTUDIO` (propuestos).
 
+## Fotografías del memo (ficha por punto)
+
+- Pedido del equipo: no les gustaba cómo se presentaban las fotos en los memos (dos por página, etiquetas amarillas con flecha roja, sin pie). Eligieron la opción B de tres maquetas: "ficha por punto".
+- En el estudio, bloque "Fotografías del memo" (`js/domain/fotos-memo.js`, `js/actions/fotos-memo.js`, `bloqueFotosMemo` en `views/estudio.js`): secciones (título, dato a la derecha como "P1 · 75 kVA · TAP 3", resumen corto, orden ↑ ↓), fotos con pie y orden (◀ ▶). "Marcar" y tocar la foto pone un número (uno ya usado en la sección o el siguiente); tocar un número puesto lo quita; la leyenda de la sección da el texto de cada número.
+- Datos: `estudio/fotos` = { secciones: { sid: { titulo, dato, resumen, orden, leyenda: { n: texto } } }, items: { fid: { seccion, orden, pie, fecha, w, h, marcas: { mid: { n, x, y } } } } } (x, y de 0 a 1). La imagen va aparte, comprimida a JPEG de 1600 px como máximo: `fotosEstudio/{reclamo/<id> | <campaña>/<caso>}/{fid}` = { src } (se lee al abrir el estudio). La fecha de la foto es la del archivo.
+- Word (anexo "Fotografías"; sin fotos sigue el recuadro para pegarlas): por sección, título con el dato a la derecha, el resumen en recuadro, fichas de tres fotos (la grande de 11.3 cm a la izquierda y dos chicas de 5.6 cm a la derecha, cada una con "Foto N. pie", numeradas en todo el anexo) y la leyenda con los números en azul marino. Cada foto se dibuja al descargar (`imagenFotoWord`): esquinas redondeadas, los números (círculo azul marino con borde blanco) y la fecha en una etiqueta discreta.
+
 ## Estudio de un reclamo: carga solo las mediciones ya analizadas
 
 - Pedido del equipo (el análisis de cada medición y el estudio parecían dos caminos que llevan a lo mismo): al abrir el estudio de un reclamo se agregan solas las instalaciones de la medición FT (o, si no hay, de la última) que ya tienen su TXT de tensión guardado por el análisis (`puntosEstudioDeReclamo` en `domain/expedientes.js`): la principal como usuario, la del DS (`reclamo.punto = 'DS'`) como transformador con el código del DS y las demás como muestra, con fases, kVA, V L-L y urbanidad de su análisis. No se vuelve a subir nada.
