@@ -31,6 +31,8 @@ async function abrirApp(page, { usuario = 'David García', datos = fixture, exce
   for (const [nombre, pin] of Object.entries(cuentas)) auth.cuentas[correoPerfil(nombre)] = pin;
   if (usuario && !(auth.actual in auth.cuentas)) auth.cuentas[auth.actual] = '000000';
   if (Object.keys(cuentas).length) datos = { ...datos, cuentas: Object.fromEntries(Object.keys(cuentas).map(n => [clave(n), { creado: '2026-01-01' }])) };
+  // La cuenta del perfil que entra ya está autorizada (autorizados/{uid}; el uid del Auth falso es 'uid-' + correo)
+  if (usuario && !datos.autorizados?.['uid-' + auth.actual]) datos = { ...datos, autorizados: { ...(datos.autorizados || {}), ['uid-' + auth.actual]: { perfil: usuario, fecha: '2026-01-01', ...(usuario === 'David García' ? { admin: true } : {}) } } };
   await page.addInitScript(({ datos, auth }) => {
     if (window !== window.top) return; // el mapa corre en un iframe aparte
     window.__FIXTURE__ = datos;

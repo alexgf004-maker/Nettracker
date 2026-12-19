@@ -46,6 +46,49 @@ test.describe('Perfiles', () => {
     const escrituras = await app.escrituras();
     expect(escrituras.find(([op, ruta]) => op === 'set' && ruta === 'cuentas/david-garcia')[2]).toEqual({ creado: expect.any(String) });
     expect(JSON.stringify(escrituras)).not.toContain('123456'); // el PIN no se guarda en la base
+    // Transición a las cuentas autorizadas: con las reglas actuales, el perfil que entra queda anotado solo (y el administrador con su marca)
+    expect(escrituras).toContainEqual(['set', 'autorizados/uid-david-garcia@usuarios.nettracker.app', { perfil: 'David García', fecha: '2026-09-23', admin: true }]);
+  });
+
+  test('reglas nuevas: una cuenta sin autorizar no ve datos, deja su solicitud y entra cuando el administrador la autoriza', async ({ page }) => {
+    await page.addInitScript(() => { window.__DENEGAR__ = ['autorizados']; }); // como Firebase con las reglas nuevas
+    app = await abrirApp(page, { usuario: null });
+    await page.getByText('Samuel Villalobos').click();
+    await marcar(page, '246810'); await marcar(page, '246810');
+    await expect(app$(page)).toContainText('Cuenta por autorizar');
+    await expect(app$(page)).not.toContainText('Hola, Samuel');
+    const uid = 'uid-samuel-villalobos@usuarios.nettracker.app';
+    expect(await app.escrituras()).toContainEqual(['set', `solicitudes/${uid}`, { perfil: 'Samuel Villalobos', fecha: '2026-09-23' }]);
+    // No se pidieron los datos de la app
+    expect((await page.evaluate(() => window.__LECTURAS__)).filter(r => !r.startsWith('autorizados'))).toEqual([]);
+    // El administrador la autoriza: al volver a intentar entra
+    await page.evaluate(u => { window.__DENEGAR__ = []; window.__DB__.autorizados = { [u]: { perfil: 'Samuel Villalobos', fecha: '2026-09-23' } }; }, uid);
+    await page.getByRole('button', { name: 'Ya me autorizaron: entrar' }).click();
+    await expect(app$(page)).toContainText('Hola, Samuel');
+  });
+
+  test('cuentas autorizadas (administrador): solicitudes, autorizar, quién falta y copiar las reglas', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.solicitudes = { 'uid-nuevo': { perfil: 'Samuel Villalobos', fecha: '2026-09-20' } };
+    datos.autorizados = { 'uid-viejo': { perfil: 'Samuel Villalobos', fecha: '2026-01-01' } }; // su cuenta anterior (PIN borrado)
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await app.ejecutar(() => toggleMenuPerfil());
+    await page.getByRole('button', { name: 'Cuentas autorizadas' }).click();
+    const modal = page.locator('.cuentas-aut');
+    await expect(modal.locator('.fila[data-uid="uid-nuevo"]')).toContainText('Samuel Villalobos');
+    await expect(modal.locator('.cuentas-reglas .aviso-amarillo')).toContainText('Todavía no han entrado desde el cambio');
+    await modal.locator('.fila[data-uid="uid-nuevo"]').getByRole('button', { name: 'Autorizar' }).click();
+    const esc = await app.escrituras();
+    expect(esc).toContainEqual(['set', 'autorizados/uid-nuevo', { perfil: 'Samuel Villalobos', fecha: '2026-09-23', por: 'David García' }]);
+    expect(esc).toContainEqual(['remove', 'solicitudes/uid-nuevo']);
+    expect(esc).toContainEqual(['remove', 'autorizados/uid-viejo']); // la cuenta vieja del mismo perfil
+    await expect(modal.locator('.fila[data-uid="uid-nuevo"]')).toContainText('por David García');
+    await expect(modal.locator('.fila', { hasText: 'Administrador' })).toHaveCount(1);
+    // Copiar las reglas nuevas para pegarlas en la consola de Firebase
+    await page.evaluate(() => { window.__copiado = null; navigator.clipboard.writeText = t => { window.__copiado = t; return Promise.resolve(); }; });
+    await modal.getByRole('button', { name: 'Copiar reglas' }).click();
+    await expect.poll(() => page.evaluate(() => window.__copiado)).toContain("root.child('autorizados').child(auth.uid).exists()");
   });
 
   test('con cuenta: un PIN equivocado no deja entrar y el correcto sí', async ({ page }) => {

@@ -61,6 +61,9 @@ export const state = {
   datosListos: false, // ya llegaron todos los datos de la base al entrar (hasta entonces se ve "Cargando…")
   firmasMemo: null, // { tipo: 'equipos' | 'despacho' | 'danio', id } ventana de firmas de un memo
   puntoReclamo: null, // { id, n, nombre } agregar un punto de medición al reclamo
+  sinAutorizacion: false, // la cuenta no está en autorizados (reglas nuevas): espera al administrador
+  cuentasAut: null, // ventana Cuentas autorizadas (administrador): { autorizados, solicitudes } | { cargando } | { error }
+  uidSesion: null,
   medicionFuera: null, // { id, n, punto, nombre, serie, retirado, archivos, inicio, fin, retiro } medición hecha fuera de la app
   remLectura: null, // { clave, id, d } TXT de la remedición leído para su gráfica (Seguimiento FT)
   configMemoBT: null, // config/memoBT: { firmantes, ultimos: { [año]: n } } del memo CPT I

@@ -1,9 +1,27 @@
 {
   "rules": {
-    ".read": "auth != null && auth.token.email.endsWith('@usuarios.nettracker.app')",
-    ".write": "auth != null && auth.token.email.endsWith('@usuarios.nettracker.app')",
     "cuentas": {
-      ".read": true
+      ".read": true,
+      "$perfil": {
+        ".write": "auth != null && (auth.token.email === $perfil + '@usuarios.nettracker.app' || root.child('autorizados').child(auth.uid).child('admin').val() === true)"
+      }
+    },
+    "autorizados": {
+      ".read": "auth != null && root.child('autorizados').child(auth.uid).exists()",
+      "$uid": {
+        ".write": "auth != null && root.child('autorizados').child(auth.uid).child('admin').val() === true"
+      }
+    },
+    "solicitudes": {
+      ".read": "auth != null && root.child('autorizados').child(auth.uid).child('admin').val() === true",
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || root.child('autorizados').child(auth.uid).child('admin').val() === true)",
+        ".validate": "newData.hasChildren(['perfil', 'fecha']) && newData.child('perfil').isString() && newData.child('perfil').val().length < 60"
+      }
+    },
+    "$otro": {
+      ".read": "auth != null && root.child('autorizados').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('autorizados').child(auth.uid).exists()"
     }
   }
 }

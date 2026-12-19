@@ -1,11 +1,15 @@
 // Entrada a la app: se elige el perfil y se pone su PIN de 6 dígitos.
 // - Cada perfil es una cuenta de Firebase Authentication: correo interno <perfil>@usuarios.nettracker.app y el PIN como
-//   contraseña. Las reglas de la base solo dejan leer y escribir a esas cuentas (ver database.rules.json).
+//   contraseña. Las reglas de la base solo dejan leer y escribir a las cuentas autorizadas (ver database.rules.json).
+// - Cuentas autorizadas (pedido del equipo, después de ver una cuenta ajena en Authentication): autorizados/{uid} =
+//   { perfil, fecha, admin? }. Con las reglas nuevas solo esas cuentas leen y escriben, y solo el administrador las
+//   agrega. Transición: mientras sigan las reglas anteriores (por dominio del correo), cada perfil que entra se anota solo;
+//   con las nuevas, una cuenta nueva deja una solicitud (solicitudes/{uid}) y espera a que el administrador la autorice.
 // - La primera vez, cada quien crea su PIN (confirmado). En cuentas/{perfil} queda solo que ya tiene cuenta (es lo único
 //   público, para saber si pedir el PIN o crearlo). El PIN no se guarda en la base.
 // - Firebase bloquea los intentos repetidos; además la app espera un minuto después de 5 PIN equivocados.
 // - La sesión la recuerda Firebase en el dispositivo hasta "Cambiar de perfil".
-import { isAdmin, USUARIOS } from '../config.js';
+import { ADMIN, isAdmin, USUARIOS } from '../config.js';
 import { auth, createUserWithEmailAndPassword, db, get, onAuthStateChanged, ref, remove, set, signInWithEmailAndPassword, signOut } from '../firebase.js';
 import { detenerSync, iniciarSync } from '../data/sync.js';
 import { state } from '../state.js';
@@ -67,14 +71,16 @@ async function confirmarPin() {
   try {
     if (l.paso === 'confirmar') {
       if (l.pin2 !== l.pin) { Object.assign(l, { cargando: false, paso: 'crear', pin: '', pin2: '', error: 'Los PIN no coinciden. Vuelve a crearlo.' }); render(); return; }
-      await createUserWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin);
+      const cred = await createUserWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin);
+      l.uid = cred?.user?.uid || null;
       await set(ref(db, 'cuentas/' + clavePerfil(l.nombre)), { creado: new Date().toISOString().slice(0, 10) });
       remove(ref(db, 'pines/' + clavePerfil(l.nombre))).catch(() => {}); // PIN viejo de 4 dígitos (ya no se usa)
       showToast('PIN creado');
     } else {
-      await signInWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin);
+      const cred = await signInWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin);
+      l.uid = cred?.user?.uid || null;
     }
-    entrar(l.nombre);
+    entrar(l.nombre, l.uid);
   } catch (err) {
     const msg = mensajeError(err);
     if (l.paso === 'confirmar') { Object.assign(l, { cargando: false, paso: 'crear', pin: '', pin2: '', error: msg }); render(); return; }
@@ -88,8 +94,23 @@ async function confirmarPin() {
   }
 }
 
+// ¿La cuenta está autorizada? Si no está en autorizados, se intenta anotar (lo permiten las reglas anteriores, durante la
+// transición); si las reglas ya no lo permiten, deja la solicitud para el administrador. true: puede leer los datos.
+const hoyISO = () => new Date().toISOString().slice(0, 10);
+export async function revisarAutorizacion(uid, nombre) {
+  if (!uid) return true;
+  try { if ((await get(ref(db, `autorizados/${uid}`))).exists()) return true; } catch (e) { /* sin permiso: todavía no está autorizada */ }
+  try {
+    await set(ref(db, `autorizados/${uid}`), { perfil: nombre, fecha: hoyISO(), ...(nombre === ADMIN ? { admin: true } : {}) });
+    return true;
+  } catch (e) {
+    await set(ref(db, `solicitudes/${uid}`), { perfil: nombre, fecha: hoyISO() }).catch(() => {});
+    return false;
+  }
+}
+
 // Deja la sesión lista para un perfil (la llama el login y el aviso de Firebase al abrir la app)
-function entrar(nombre) {
+async function entrar(nombre, uid = null) {
   const user = USUARIOS.find(u => u.nombre === nombre);
   if (!user) return;
   const nuevo = state.sesionUsuario?.nombre !== nombre;
@@ -99,9 +120,14 @@ function entrar(nombre) {
     state.instTab = user.area === 'CPT BT' ? 'cpt_bt' : 'cpt_mt';
     state.alertaDismissed = false;
   }
-  iniciarSync(); // los datos se leen solo con sesión (las reglas no dejan antes)
+  if (uid) state.uidSesion = uid;
+  state.sinAutorizacion = !(await revisarAutorizacion(uid, user.nombre));
+  if (state.sesionUsuario?.nombre !== user.nombre) return;
+  if (!state.sinAutorizacion) iniciarSync(); // los datos se leen solo con sesión autorizada (las reglas no dejan antes)
   render();
 }
+// "Volver a intentar" en la pantalla de espera (cuando el administrador ya la autorizó)
+export function reintentarAutorizacion() { const u = auth.currentUser; if (state.sesionUsuario) entrar(state.sesionUsuario.nombre, u?.uid || state.uidSesion); }
 
 // Al abrir la app: Firebase dice si hay sesión guardada en el dispositivo
 export function iniciarAuth() {
@@ -109,7 +135,7 @@ export function iniciarAuth() {
   onAuthStateChanged(auth, user => {
     state.authListo = true;
     const perfil = user && USUARIOS.find(u => correoPerfil(u.nombre) === user.email);
-    if (perfil) return entrar(perfil.nombre);
+    if (perfil) { state.uidSesion = user.uid; return entrar(perfil.nombre, user.uid); }
     if (user) signOut(auth); // cuenta que no es de un perfil de la app
     if (state.sesionUsuario) limpiarSesion();
     render();
@@ -118,7 +144,7 @@ export function iniciarAuth() {
 
 function limpiarSesion() {
   detenerSync();
-  state.sesionUsuario = null; state.login = null; state.menuPerfil = false;
+  state.sesionUsuario = null; state.login = null; state.menuPerfil = false; state.sinAutorizacion = false; state.cuentasAut = null;
   state.tab = 'dashboard'; state.view = 'lista'; state.showMas = false; state.campanaClave = null;
 }
 
@@ -137,4 +163,47 @@ export async function borrarPin(nombre) {
   if (!confirm(`¿Borrar el PIN de ${nombre}? Después borra también su cuenta en la consola de Firebase (Authentication → Users → ${correoPerfil(nombre)}) para que pueda crear uno nuevo.`)) return;
   await remove(ref(db, 'cuentas/' + clavePerfil(nombre)));
   showToast(`PIN de ${nombre} borrado. Falta borrar su cuenta en Firebase.`);
+}
+
+// ── Cuentas autorizadas (solo el administrador) ──
+export async function abrirCuentasAutorizadas() {
+  if (!isAdmin()) return;
+  state.menuPerfil = false;
+  state.cuentasAut = { cargando: true };
+  render();
+  try {
+    const [a, s] = await Promise.all([get(ref(db, 'autorizados')), get(ref(db, 'solicitudes')).catch(() => null)]);
+    state.cuentasAut = { autorizados: a.exists() ? a.val() : {}, solicitudes: s?.exists() ? s.val() : {} };
+  } catch (e) {
+    state.cuentasAut = { error: e.message };
+  }
+  render();
+}
+export function cerrarCuentasAutorizadas() { state.cuentasAut = null; render(); }
+// Autorizar una solicitud: la cuenta queda en autorizados y se quitan las entradas viejas del mismo perfil (PIN borrado)
+export async function autorizarCuenta(uid) {
+  const c = state.cuentasAut; const sol = c?.solicitudes?.[uid]; if (!sol) return;
+  const cambios = { [`autorizados/${uid}`]: { perfil: sol.perfil, fecha: hoyISO(), por: state.sesionUsuario?.nombre || '' }, [`solicitudes/${uid}`]: null };
+  Object.entries(c.autorizados || {}).forEach(([k, v]) => { if (k !== uid && v?.perfil === sol.perfil && !v.admin) cambios[`autorizados/${k}`] = null; });
+  await Promise.all(Object.entries(cambios).map(([ruta, v]) => (v === null ? remove(ref(db, ruta)) : set(ref(db, ruta), v))));
+  showToast(`${sol.perfil} autorizado`);
+  abrirCuentasAutorizadas();
+}
+export async function rechazarSolicitud(uid) {
+  await remove(ref(db, `solicitudes/${uid}`));
+  abrirCuentasAutorizadas();
+}
+export async function quitarAutorizacion(uid) {
+  const v = state.cuentasAut?.autorizados?.[uid]; if (!v || v.admin) return;
+  if (!confirm(`¿Quitar la autorización de ${v.perfil}? Ya no podrá ver ni cambiar los datos hasta que la autorices de nuevo.`)) return;
+  await remove(ref(db, `autorizados/${uid}`));
+  abrirCuentasAutorizadas();
+}
+// Copia las reglas nuevas (database.rules.json) para pegarlas en la consola de Firebase
+export async function copiarReglas() {
+  try {
+    const texto = await (await fetch('database.rules.json', { cache: 'no-store' })).text();
+    await navigator.clipboard.writeText(texto);
+    showToast('Reglas copiadas: pégalas en Firebase → Realtime Database → Reglas y publica');
+  } catch (e) { showToast('No se pudieron copiar: ' + e.message); }
 }
