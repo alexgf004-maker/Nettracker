@@ -241,6 +241,27 @@ export function reclamosParaDespacho(lista) {
 // Código del DS del reclamo: el campo "Centro MT/BT o corte" del expediente
 export const codigoDS = e => String(e?.corte || '').trim();
 
+// Puntos del estudio que salen solos de un reclamo (pedido del equipo: no volver a subir lo que ya se analizó): las
+// instalaciones de la medición FT (o, si no hay FT, de la última) con su TXT de tensión guardado. La principal es el
+// usuario, la del DS el transformador y los demás puntos, muestras. Los datos del punto salen de su análisis.
+export function puntosEstudioDeReclamo(exp, mediciones) {
+  const m = mediciones.find(x => x.ft && x.inst) || [...mediciones].reverse().find(x => x.inst || x.puntos.length);
+  if (!m) return [];
+  const datos = (inst, rol, nombre) => {
+    const pr = inst.analisisReclamo?.params || {};
+    const urb = String(pr.red || '').startsWith('rural') || /^R/i.test(String(exp.urbanidad || '')) ? 'R' : 'U';
+    return { instId: inst.id, rol, nombre, fases: Number(pr.fases) || 2, urbanidad: urb, vll: Number(pr.vll) || 240, ...(pr.kva ? { kva: String(pr.kva) } : {}) };
+  };
+  const conTXT = inst => inst?.id && inst.analisisReclamo?.archivos?.tension;
+  const out = [];
+  if (conTXT(m.inst)) out.push(datos(m.inst, 'usuario', 'Usuario'));
+  m.puntos.filter(x => conTXT(x.inst)).forEach(x => {
+    const ds = x.inst.reclamo?.punto === PUNTO_DS;
+    out.push(datos(x.inst, ds ? 'transformador' : 'muestra', ds ? codigoDS(exp) || exp.ct || 'Transformador' : x.nombre));
+  });
+  return out;
+}
+
 // Filas del despacho (formato de BT) para un reclamo: usuario y DS. fecha y retiro: ISO (sin retiro, al 8.º día).
 export function filasDespachoReclamo(e, m, { fecha, retiro, usuario, ds }) {
   const dmy = iso => iso.split('-').reverse().join('/');

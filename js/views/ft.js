@@ -137,7 +137,7 @@ export function renderFTModal() {
   if (x.area === 'CPT BT') {
     const trafo = x.tipo === 'reclamo' ? (state.reclamos?.[x.id]?.ct || state.reclamos?.[x.id]?.corte || '') : (x.caso.ct || '');
     const n = Object.keys((x.tipo === 'reclamo' ? state.reclamos?.[x.id]?.estudio : x.ft?.estudio)?.puntos || {}).length;
-    html += `<button class="btn btn-secondary btn-estudio" onclick='abrirEstudio(${JSON.stringify(x.tipo === 'reclamo' ? 'reclamo' : 'campana')}, ${JSON.stringify(clave)}, ${JSON.stringify(id)}, ${esc(JSON.stringify({ codigo: x.codigo, trafoCaso: trafo }))})'><i class="ic ic-grafica"></i> Estudio${n ? ` (${n} ${n === 1 ? 'punto' : 'puntos'})` : ''}</button>`;
+    html += `<button class="btn btn-secondary btn-estudio" onclick='abrirEstudio(${JSON.stringify(x.tipo === 'reclamo' ? 'reclamo' : 'campana')}, ${JSON.stringify(clave)}, ${JSON.stringify(id)}, ${esc(JSON.stringify({ codigo: x.codigo, trafoCaso: trafo }))})'><i class="ic ic-grafica"></i> Estudio: comparar puntos y proponer solución${n ? ` (${n} ${n === 1 ? 'punto' : 'puntos'})` : ''}</button>`;
   }
   if (x.tipo === 'reclamo' && x.instId) html += `<button class="btn btn-secondary" onclick="cerrarFT(); abrirAnalisisReclamo('${x.instId}')"><i class="ic ic-grafica"></i> Ver análisis de la medición</button>`;
   else if (x.caso.resultado?.graficas) html += `<button class="btn btn-secondary" onclick="verGraficas('${clave}', '${id}')"><i class="ic ic-grafica"></i> Ver gráficas de voltaje y corriente</button>`;

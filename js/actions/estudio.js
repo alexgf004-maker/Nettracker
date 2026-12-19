@@ -10,7 +10,7 @@ import { analizarPunto, diagnosticoEstudio, tapEstudio } from '../domain/estudio
 import { digitoInstalacion } from '../domain/analisis-bt.js';
 import { codigoCPTI, FIRMANTES_VACIOS, modeloMemo, NOTIFICAR, recomendacionesMemo, siguienteCorrelativo } from '../domain/memo-bt.js';
 import { modeloCierre, remedicionDeCampana, remedicionDeReclamo, trabajosCierre } from '../domain/memo-cierre.js';
-import { medicionesExpediente, todosFT } from '../domain/expedientes.js';
+import { medicionesExpediente, puntosEstudioDeReclamo, todosFT } from '../domain/expedientes.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { descargarDocx } from '../docx.js';
 import { generarDocxMemo } from '../docx-memo.js';
@@ -39,9 +39,21 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
   const est = datosEstudio();
   // El transformador del caso se toma del caso la primera vez (se puede corregir)
   if (!est.trafoCaso && datos.trafoCaso) update(ref(db, rutaEstudio(state.estudio)), { trafoCaso: datos.trafoCaso });
-  await Promise.all(Object.entries(est.puntos || {}).map(([pid, p]) => cargarLectura(pid, p)));
+  const nuevos = tipo === 'reclamo' ? puntosNuevosDelReclamo(state.estudio, est) : {};
+  await Promise.all([...Object.entries(est.puntos || {}), ...Object.entries(nuevos)].map(([pid, p]) => cargarLectura(pid, p)));
   if (state.estudio) state.estudio.cargando = false;
   render();
+}
+// Mediciones del reclamo ya analizadas que todavía no están en el estudio (ni se quitaron a propósito): se agregan solas
+function puntosNuevosDelReclamo(e, est) {
+  const exp = state.reclamos?.[e.id]; if (!exp) return {};
+  const usados = new Set(Object.values(est.puntos || {}).map(p => p.instId).filter(Boolean));
+  const quitados = est.quitados || {};
+  const base = Date.now(); const out = {};
+  puntosEstudioDeReclamo(exp, medicionesExpediente({ ...exp, id: e.id }, state.records, hoyLocal()))
+    .filter(p => !usados.has(p.instId) && !quitados[p.instId])
+    .forEach((p, i) => { const r = push(ref(db, rutaEstudio(e) + '/puntos'), { ...p, orden: base + i }); out[r.key] = p; });
+  return out;
 }
 export function cerrarEstudio() { state.estudio = null; render(); }
 
@@ -72,6 +84,9 @@ export function agregarPuntoEstudio(rol) {
 export function quitarPuntoEstudio(pid) {
   const e = state.estudio; if (!e) return;
   if (!confirm('¿Quitar este punto del estudio?')) return;
+  // Si venía de una medición del reclamo, no se vuelve a agregar sola
+  const instId = datosEstudio(e).puntos?.[pid]?.instId;
+  if (instId) update(ref(db, `${rutaEstudio(e)}/quitados`), { [instId]: true });
   remove(ref(db, `${rutaEstudio(e)}/puntos/${pid}`));
   remove(ref(db, rutaArchivos(e, pid)));
   delete e.lecturas[pid];
