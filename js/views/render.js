@@ -23,7 +23,7 @@ import { renderCampanas, renderRequerimientos } from './trabajo.js';
 import { renderCasoExterno, renderDespachoRemediciones } from './remediciones.js';
 import { renderCorreoFT } from './correo-ft.js';
 import { renderPlanillasContratista } from './planillas-contratista.js';
-import { renderDespachoReclamos, renderNuevoReclamo, renderPuntoReclamo, renderReclamos } from './expedientes.js';
+import { renderDespachoReclamos, renderMedicionFuera, renderNuevoReclamo, renderPuntoReclamo, renderReclamos } from './expedientes.js';
 import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
@@ -109,6 +109,7 @@ export function render() {
   if (state.showConfigCartas) html += renderConfigCartas();
   if (state.nuevoReclamo) html += renderNuevoReclamo();
   if (state.puntoReclamo) html += renderPuntoReclamo();
+  if (state.medicionFuera) html += renderMedicionFuera();
   if (state.despachoReclamos) html += renderDespachoReclamos();
   if (state.despachoRemediciones) html += renderDespachoRemediciones();
   if (state.casoExterno) html += renderCasoExterno();

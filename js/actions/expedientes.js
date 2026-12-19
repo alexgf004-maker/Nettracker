@@ -1,12 +1,14 @@
 // Expedientes de reclamo: crear desde el correo de DELSUR, editar datos, ubicar al usuario
 // y registrar la instalación de cada medición.
-import { db, ref, remove, set, update } from '../firebase.js';
+import { db, push, ref, remove, set, update } from '../firebase.js';
 import { aplicarDatosPlanilla } from './planilla.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { userArea } from '../config.js';
 import { emptyForm } from '../utils.js';
-import { CAMPOS_RECLAMO, claveExpediente, DIAS_RETIRO_RECLAMO, filasDespachoReclamo, leerCorreoReclamo, listaExpedientes, partesCodigoRE, reclamosParaDespacho } from '../domain/expedientes.js';
+import { CAMPOS_RECLAMO, claveExpediente, codigoDS, codigoMedicion, DIAS_RETIRO_RECLAMO, filasDespachoReclamo, leerCorreoReclamo, listaExpedientes, partesCodigoRE, PUNTO_DS, reclamosParaDespacho } from '../domain/expedientes.js';
+import { leerTension, tipoDeTXT } from '../domain/reclamo.js';
+import { abrirAnalisisReclamo, cargarTXTReclamo } from './analisis-reclamo.js';
 import { validarFilaCarga } from './carga.js';
 import { coordenadaValida } from '../domain/listados.js';
 import { hoyLocal, normalizarCodigo, sumarDias } from '../domain/trabajo.js';
@@ -182,4 +184,64 @@ export function enviarReclamosADespachos() {
   state.cargaView = 'preview'; state.cargaSubView = 'subir';
   state.tab = 'carga'; state.expedienteId = null;
   render();
+}
+
+// ── Medición hecha fuera de la app (pedido del equipo: reclamos que se midieron antes de estar en la app, o con un
+// equipo que en la app figura en otro lado). Se registra sin equipo del inventario (no lo mueve), con la serie escrita y
+// las fechas del TXT, ligada al expediente; después se abre su análisis con el TXT ya cargado.
+// punto: 'usuario' (principal, con el código RE), 'ds' o 'otro' (con nombre)
+export function abrirMedicionFuera(id, n, punto = 'usuario') {
+  state.medicionFuera = { id, n: Number(n) || 1, punto, nombre: '', serie: '', retirado: true, archivos: [], inicio: '', fin: '', retiro: '' };
+  render();
+}
+export function cerrarMedicionFuera() { state.medicionFuera = null; render(); }
+export function setMedicionFuera(campo, valor) {
+  const f = state.medicionFuera; if (!f) return;
+  f[campo] = campo === 'retirado' ? !!valor : campo === 'n' ? Number(valor) || 1 : valor;
+  if (['punto', 'retirado', 'n'].includes(campo)) render();
+}
+const isoDeTXT = s => { const m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
+const leerArchivoTexto = f => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => mal(r.error); r.readAsText(f); });
+export async function archivosMedicionFuera(files) {
+  const f = state.medicionFuera; if (!f) return;
+  const archivos = await Promise.all([...files].map(async x => ({ nombre: x.name, texto: await leerArchivoTexto(x) })));
+  cargarArchivosMedicionFuera(archivos);
+}
+// archivos: [{ nombre, texto }] (separado de la lectura para poder probarlo)
+export function cargarArchivosMedicionFuera(archivos) {
+  const f = state.medicionFuera; if (!f) return;
+  const buenos = archivos.filter(a => tipoDeTXT(a.texto));
+  if (buenos.length < archivos.length) showToast('Algún archivo no es un TXT de tensión ni de armónicos');
+  f.archivos = buenos;
+  const t = buenos.find(a => tipoDeTXT(a.texto) === 'tension') || buenos[0];
+  const d = t ? leerTension(t.texto) : null;
+  if (d) { f.inicio = isoDeTXT(d.inicio); f.fin = isoDeTXT(d.fin); }
+  render();
+}
+export async function guardarMedicionFuera() {
+  const f = state.medicionFuera; if (!f) return;
+  const e = state.reclamos?.[f.id]; const pc = partesCodigoRE(e?.codigo); if (!e || !pc) return;
+  if (!f.archivos.length) return showToast('Sube el TXT de la medición');
+  if (!f.inicio) return showToast('Escribe la fecha de instalación');
+  if (f.retirado && !f.fin) return showToast('Escribe la fecha de retiro');
+  if (!f.retirado && !f.retiro) return showToast('Escribe la fecha programada de retiro');
+  const nombre = f.punto === 'ds' ? PUNTO_DS : String(f.nombre || '').trim();
+  if (f.punto === 'otro' && !nombre) return showToast('Escribe el nombre del punto');
+  const codigo = codigoMedicion(pc.resto, f.n);
+  const rec = {
+    caso: f.punto === 'ds' ? codigoDS(e) || codigo : f.punto === 'otro' ? nombre.replace(/\s+/g, '').toLowerCase() : codigo,
+    serie: String(f.serie || '').trim().toUpperCase() || 'SIN SERIE', modelo: '',
+    lugar: f.punto === 'ds' ? `${PUNTO_DS} · ${e.nombre || ''}` : [e.nombre, e.direccion].filter(Boolean).join(' · ') || e.codigo,
+    fechaInstalacion: f.inicio, fechaRetiro: f.retirado ? f.fin : f.retiro, retirado: !!f.retirado, ...(f.retirado ? { fechaRetiroReal: f.fin } : {}),
+    areaInstalacion: e.area || userArea(), fechaRegistro: hoyLocal(), creadoPor: state.sesionUsuario?.nombre || 'Desconocido',
+    fueraDeApp: true, ...(f.punto !== 'usuario' ? { reclamo: { id: f.id, n: f.n, punto: nombre } } : {}),
+  };
+  const archivos = f.archivos;
+  state.medicionFuera = null;
+  const nuevo = await push(ref(db, 'analizadores'), rec);
+  showToast('Medición agregada: revisa su análisis y guárdalo');
+  // La instalación llega a state.records por el listener; luego se abre su análisis con el TXT ya cargado
+  for (let i = 0; i < 40 && !state.records.some(r => r.id === nuevo.key); i++) await new Promise(ok => setTimeout(ok, 50));
+  await abrirAnalisisReclamo(nuevo.key, { parcial: !rec.retirado });
+  cargarTXTReclamo(archivos);
 }

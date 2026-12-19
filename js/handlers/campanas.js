@@ -21,7 +21,7 @@ import { abrirPlanillasContratista, bajarTXTPlanillas, cerrarPlanillasContratist
 import { abrirCorreoFT, abrirEnCorreoFT, bajarGraficaFT, cerrarCorreoFT, copiarAsuntoFT, copiarCorreoFT, copiarGraficaFT, setCorreoFT } from '../actions/correo-ft.js';
 import { abrirCasoExterno, abrirDespachoRemediciones, cerrarCasoExterno, cerrarDespachoRemediciones, enviarRemedicionesADespachos, guardarCasoExterno, marcarDespachoRemedicion, setCasoExterno, setDespachoRemedicion } from '../actions/remediciones.js';
 import { abrirDespachoReclamos, cerrarDespachoReclamos, enviarReclamosADespachos, marcarDespachoReclamo, setDespachoReclamo } from '../actions/expedientes.js';
-import { abrirPuntoReclamo, cerrarPuntoReclamo, desvincularPuntoReclamo, registrarPuntoReclamo, setNombrePunto, vincularPuntoReclamo } from '../actions/expedientes.js';
+import { abrirMedicionFuera, abrirPuntoReclamo, archivosMedicionFuera, cerrarMedicionFuera, cerrarPuntoReclamo, desvincularPuntoReclamo, guardarMedicionFuera, registrarPuntoReclamo, setMedicionFuera, setNombrePunto, vincularPuntoReclamo } from '../actions/expedientes.js';
 import { abrirExpediente, abrirNuevoReclamo, cerrarExpediente, cerrarNuevoReclamo, completarCoordenadasReclamo, eliminarExpediente, guardarDatoExpediente, guardarNuevoReclamo, leerCorreoNuevoReclamo, registrarInstalacionReclamo, setCampoNuevoReclamo, setExpedienteVista } from '../actions/expedientes.js';
 import { abrirFT, agregarNotaFT, bajarKMLFT, setFTMes, setFTVista, cerrarFT, marcarAvisoFT, marcarPasoFT, quitarAvisoFT, quitarPasoFT, setCompensacionFT, setRemedicionFT, setRutaFT, subirTXTRemedicionFT, verGraficaRemedicionFT } from '../actions/ft.js';
 import { codigoConSistema } from '../domain/listados.js';
@@ -91,5 +91,5 @@ Object.assign(window, { abrirRecorteTablaReclamo, aplicarRecorteTablaReclamo, ba
 // Expedientes de reclamo
 Object.assign(window, { abrirDespachoReclamos, cerrarDespachoReclamos, enviarReclamosADespachos, marcarDespachoReclamo, setDespachoReclamo });
 Object.assign(window, { abrirNuevoReclamo, cerrarNuevoReclamo, leerCorreoNuevoReclamo, setCampoNuevoReclamo, guardarNuevoReclamo, abrirExpediente, cerrarExpediente, setExpedienteVista, guardarDatoExpediente, completarCoordenadasReclamo, registrarInstalacionReclamo, eliminarExpediente, guardarInspeccion, marcarInspeccion, agregarItemInspeccion, quitarItemInspeccion, generarFormularioInspeccion, abrirFirma, cerrarFirma, firmaInicio, firmaMover, firmaFin, limpiarFirma, guardarFirma, borrarFirma });
-Object.assign(window, { abrirPuntoReclamo, cerrarPuntoReclamo, setNombrePunto, registrarPuntoReclamo, vincularPuntoReclamo, desvincularPuntoReclamo });
+Object.assign(window, { abrirPuntoReclamo, cerrarPuntoReclamo, setNombrePunto, registrarPuntoReclamo, vincularPuntoReclamo, desvincularPuntoReclamo, abrirMedicionFuera, cerrarMedicionFuera, setMedicionFuera, archivosMedicionFuera, guardarMedicionFuera });
 Object.assign(window, { limpiarGraficar, setZoomReclamo, restablecerZoomReclamo, toggleEscalaReclamo, toggleSerieComboReclamo, agregarComboReclamo, quitarComboReclamo, limpiarComboReclamo });
