@@ -4353,9 +4353,14 @@ test.describe('Análisis de reclamos', () => {
     expect(texto).toContain('Firmante Uno');
     expect(texto).toContain('Ejecutado por:');
     expect(texto).toContain('ANEXOS');
-    // Diseño A2 (elegido por el equipo): Calibri azul marino, logo en la primera página y en el encabezado de las demás,
+    // Diseño A2 (elegido por el equipo): Century Gothic azul marino, logo en la primera página y en el encabezado de las demás,
     // datos en tabla, recuadro Resumen con el estado de cada punto, adjuntos y tabla del TAP, fecha límite resaltada
-    expect(XLSX.CFB.find(zip, '/word/styles.xml').content.toString()).toContain('w:ascii="Calibri"');
+    expect(XLSX.CFB.find(zip, '/word/styles.xml').content.toString()).toContain('w:ascii="Century Gothic"'); // pedida por el equipo al verlo en Word
+    // Las cuatro firmas nunca se parten: la primera fila queda pegada a la segunda y "Atentamente" a las firmas
+    expect(doc).toMatch(/<w:keepNext\/><w:spacing w:before="0" w:after="0"\/><\/w:pPr><w:r><w:rPr>(?:(?!<\/w:p>).)*Atentamente,/);
+    expect((doc.match(/<w:keepNext\/><w:pBdr><w:top w:val="single" w:sz="6"/g) || []).length).toBe(2);
+    // Word no marca la ortografía de las etiquetas técnicas (FebNoPer, Va-n, Ia…)
+    expect(doc).toMatch(/<w:noProof\/>(?:(?!<\/w:r>).)*Va-n/);
     expect(texto).toMatch(/DEUNIDAD DE CALIDAD INNOVAFECHA.*PARAUNIDAD DE CALIDAD DELSURCASORE192026777ASUNTOESTUDIO POR VARIACIONES DE VOLTAJE/);
     expect(texto).toMatch(/Resumen.*Usuario: fuera de tolerancia · FebNoPer 100\.00%.*CT20002: fuera de tolerancia · 112\.8% de carga/);
     expect(texto).toMatch(/Se adjuntan a este memorando:1\. +Perfil de voltaje del cliente/);
