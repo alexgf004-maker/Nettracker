@@ -4366,14 +4366,16 @@ test.describe('Análisis de reclamos', () => {
     await bloque.getByRole('button', { name: 'Sección' }).click();
     const sec = bloque.locator('.fs-sec').first();
     // Cada campo se guarda antes de escribir el siguiente (la pantalla se vuelve a dibujar al guardar)
-    const guardado = async ruta => expect.poll(() => page.evaluate(r => r.split('/').reduce((o, k) => o?.[k], window.__DB__), ruta)).toBeTruthy();
+    // Escribir y confirmar en la base; si un redibujado reemplazó el campo justo al escribir, se vuelve a escribir
+    const escribir = (loc, valor, ruta) => expect(async () => {
+      await loc().fill(valor); await loc().press('Tab');
+      await expect.poll(() => page.evaluate(r => r.split('/').reduce((o, k) => o?.[k], window.__DB__), ruta), { timeout: 1500 }).toBe(valor);
+    }).toPass({ timeout: 10000 });
     const secId = await sec.getAttribute('data-sid');
     await sec.locator('.fs-titulo').fill('Transformador CT20002'); await sec.locator('.fs-titulo').press('Tab');
     await expect.poll(() => page.evaluate(id => window.__DB__.reclamos['RE-92026777'].estudio.fotos.secciones[id].titulo, secId)).toBe('Transformador CT20002');
-    await sec.locator('.fs-dato').fill('P1 · 25 kVA'); await sec.locator('.fs-dato').press('Tab');
-    await guardado(`reclamos/RE-92026777/estudio/fotos/secciones/${secId}/dato`);
-    await sec.locator('.fs-resumen').fill('Bajadas en buen estado.'); await sec.locator('.fs-resumen').press('Tab');
-    await guardado(`reclamos/RE-92026777/estudio/fotos/secciones/${secId}/resumen`);
+    await escribir(() => sec.locator('.fs-dato'), 'P1 · 25 kVA', `reclamos/RE-92026777/estudio/fotos/secciones/${secId}/dato`);
+    await escribir(() => sec.locator('.fs-resumen'), 'Bajadas en buen estado.', `reclamos/RE-92026777/estudio/fotos/secciones/${secId}/resumen`);
     // Tres fotos inventadas (imágenes de colores hechas en el navegador)
     const png = await page.evaluate(() => ['#4a90d9', '#7cb342', '#d97706'].map(c => { const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 160, 120); return k.toDataURL('image/png').split(',')[1]; }));
     await sec.locator('input[type=file]').setInputFiles(png.map((b, i) => ({ name: `foto${i + 1}.png`, mimeType: 'image/png', buffer: Buffer.from(b, 'base64') })));
@@ -4395,8 +4397,7 @@ test.describe('Análisis de reclamos', () => {
     await page.mouse.click(caja.x + caja.width * 0.5, caja.y + caja.height * 0.25);
     await expect(f1.locator('.fs-marca')).toHaveText('1');
     await f1.getByRole('button', { name: 'Listo' }).click();
-    await sec.locator('.fs-leyenda input').fill('Transformador CT20002, 25 kVA'); await sec.locator('.fs-leyenda input').press('Tab');
-    await guardado(`reclamos/RE-92026777/estudio/fotos/secciones/${secId}/leyenda/1`);
+    await escribir(() => sec.locator('.fs-leyenda input'), 'Transformador CT20002, 25 kVA', `reclamos/RE-92026777/estudio/fotos/secciones/${secId}/leyenda/1`);
     const marca = (await app.escrituras()).find(([op, ruta]) => op === 'push' && /\/fotos\/items\/k\d+\/marcas$/.test(ruta))[2];
     expect(marca).toMatchObject({ n: 1, x: 0.5 });
     // Word: la sección con su dato, la ficha (foto grande y dos chicas), los pies y la leyenda
