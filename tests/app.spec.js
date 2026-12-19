@@ -4241,7 +4241,8 @@ test.describe('Análisis de reclamos', () => {
     const XLSX = require('xlsx');
     const datos = { ...fixture, reclamos: { ...fixture.reclamos,
       'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', medidor: '555111', direccion: 'CALLE DE PRUEBA 1', area: 'CPT BT', recibido: '2026-09-20' } } };
-    datos.config = { ...(datos.config || {}), memoBT: { ultimos: { 2026: 76, 2027: 3 }, firmantes: { 0: { nombre: 'Firmante Uno' } } } };
+    datos.config = { ...(datos.config || {}), memoBT: { ultimos: { 2026: 76, 2027: 3 }, firmantes: { 0: { nombre: 'Firmante Uno' } } },
+      cartas: { logo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' } };
     app = await abrirApp(page, { datos, excel: true });
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
@@ -4292,7 +4293,7 @@ test.describe('Análisis de reclamos', () => {
     const db = await page.evaluate(() => window.__DB__);
     expect(db.config.memoBT.ultimos[anio]).toBe(esperado);
     expect(db.reclamos['RE-92026777'].estudio.memo).toMatchObject({ codigo, region: '4', extras: 'Poda en tramo de P1 a P2' });
-    // El Word: diseño clásico, asunto, código, recomendaciones elegidas, notificar al final y los firmantes
+    // El Word: asunto, código, recomendaciones elegidas, notificar al final y los firmantes
     const zip = XLSX.CFB.read(require('fs').readFileSync(await archivo.path()), { type: 'buffer' });
     const doc = XLSX.CFB.find(zip, '/word/document.xml').content.toString();
     const texto = doc.replace(/<[^>]+>/g, '');
@@ -4304,7 +4305,20 @@ test.describe('Análisis de reclamos', () => {
     expect(texto).toContain('Firmante Uno');
     expect(texto).toContain('Ejecutado por:');
     expect(texto).toContain('ANEXOS');
-    expect(XLSX.CFB.find(zip, '/word/styles.xml').content.toString()).toContain('w:ascii="Arial"');
+    // Diseño A2 (elegido por el equipo): Calibri azul marino, logo en la primera página y en el encabezado de las demás,
+    // datos en tabla, recuadro Resumen con el estado de cada punto, adjuntos y tabla del TAP, fecha límite resaltada
+    expect(XLSX.CFB.find(zip, '/word/styles.xml').content.toString()).toContain('w:ascii="Calibri"');
+    expect(texto).toMatch(/DEUNIDAD DE CALIDAD INNOVAFECHA.*PARAUNIDAD DE CALIDAD DELSURCASORE192026777ASUNTOESTUDIO POR VARIACIONES DE VOLTAJE/);
+    expect(texto).toMatch(/Resumen.*Usuario: fuera de tolerancia · FebNoPer 100\.00%.*CT20002: fuera de tolerancia · 112\.8% de carga/);
+    expect(texto).toMatch(/Se adjuntan a este memorando:1\. +Perfil de voltaje del cliente/);
+    expect(texto).toContain('Antes del cambio de TAPDespués del cambio de TAP');
+    expect(doc).toContain('w:fill="FFF8E1"'); // fecha límite resaltada
+    expect(doc).toContain('<w:titlePg/>');
+    const encabezado = XLSX.CFB.find(zip, '/word/header1.xml').content.toString();
+    expect(encabezado.replace(/<[^>]+>/g, '').trim()).toBe(`${codigo} · RE192026777`);
+    expect(encabezado).toContain('r:embed="rIdLogo"');
+    expect(zip.FullPaths.some(r => r.endsWith('/word/media/logo_encabezado.png'))).toBe(true);
+    expect(zip.FullPaths.some(r => r.endsWith('/word/media/imagen1.png'))).toBe(true); // el logo de la primera página
     // Anexos con las gráficas de Word y las tablas de los memos del equipo (pedido del equipo)
     const graficas = zip.FullPaths.filter(r => /\/word\/charts\/chart\d+\.xml$/.test(r)).map(r => XLSX.CFB.find(zip, r).content.toString().replace(/<[^>]+>/g, ' '));
     expect(graficas.length).toBe(8); // usuario: tensión, corriente, flicker y demanda (su TXT trae STOTAL); trafo: tensión, corriente, flicker y cargabilidad

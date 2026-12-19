@@ -325,6 +325,17 @@ export function revisarMemo(ctx, textos) {
 }
 
 // Todo el memo listo para el Word
+// Estado de cada punto medido para el recuadro del resumen: "Usuario: fuera de tolerancia · FebNoPer 12.50 %",
+// "DS111530: dentro de tolerancia · 87.7 % de carga"
+export function estadosMemo(ctx) {
+  const u = usuarioDe(ctx.puntos || []);
+  return (ctx.puntos || []).filter(pt => pt.analisis?.resumen).map(pt => {
+    const a = pt.analisis; const ft = esFT(a);
+    const nombre = pt === u ? 'Usuario' : o(pt.nombre) || 'Punto';
+    const extra = pt.rol === 'transformador' && a.cargabilidad !== null && a.cargabilidad !== undefined ? ` · ${pctTxt(a.cargabilidad, 1)} de carga` : ` · FebNoPer ${pctTxt(a.resumen.febNoPer)}`;
+    return { ft, texto: `${nombre}: ${ft ? 'fuera' : 'dentro'} de tolerancia${extra}` };
+  });
+}
 export function modeloMemo(ctx, { fecha, codigoCPTI: codigo, firmantes = FIRMANTES_VACIOS } = {}) {
   const memo = ctx.est?.memo || {};
   const asunto = ASUNTOS_MEMO[memo.asunto] ? memo.asunto : asuntoSugerido({ tipo: ctx.tipo, usuario: usuarioDe(ctx.puntos)?.analisis });
@@ -335,6 +346,6 @@ export function modeloMemo(ctx, { fecha, codigoCPTI: codigo, firmantes = FIRMANT
     codigo: codigo || C, apertura: memo.textos?.apertura ? String(memo.textos.apertura).trim() : textoApertura(ctx), resumen,
     recomendaciones: recomendacionesMemo(ctx), adjuntos: ADJUNTOS_MEMO,
     fechaLimite: limite, fechaLimiteTexto: fechaLimiteTexto(limite), firmantes: firmantes.map((x, i) => ({ ...FIRMANTES_VACIOS[i], ...x })),
-    anexos: anexosMemo(ctx),
+    anexos: anexosMemo(ctx), estados: estadosMemo(ctx),
   };
 }

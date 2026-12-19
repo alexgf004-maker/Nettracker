@@ -17,6 +17,8 @@ import { generarDocxMemo } from '../docx-memo.js';
 import { defMemo, partesGraficaWord } from '../graficas-word.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
+import { configCartas } from './documentos.js';
+import { imagenDeConfig } from './informe.js';
 
 // Dónde vive el estudio y sus archivos
 export const rutaEstudio = e => (e.tipo === 'reclamo' ? `reclamos/${e.id}/estudio` : `campanas/${e.clave}/casos/${e.id}/ft/estudio`);
@@ -194,6 +196,9 @@ export function setFirmanteMemo(i, campo, valor) {
   update(ref(db, `config/memoBT/firmantes/${i}`), { [campo]: String(valor || '').trim() || null });
 }
 
+// Logo de la configuración de cartas e informes (si no hay o no se puede leer, el memo sale sin logo)
+const logoMemo = () => imagenDeConfig(configCartas().logo).catch(() => null);
+
 // Descarga el Word. La primera vez asigna el código CPT I (correlativo del año) y lo guarda en el memo
 export async function descargarMemo() {
   const e = state.estudio; if (!e) return;
@@ -210,7 +215,7 @@ export async function descargarMemo() {
   const m = modeloMemo({ ...ctx, est: { ...ctx.est, memo: { ...memo, fecha, codigo } } }, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
   const puestas = graficasMemo(m.anexos, ctx.puntos);
   await update(ref(db, rutaMemo()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
-  descargarDocx(generarDocxMemo(m), `MEMO_${codigo.replace(/\s+/g, '_')}_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
+  descargarDocx(generarDocxMemo(m, 'innova', { logo: await logoMemo() }), `MEMO_${codigo.replace(/\s+/g, '_')}_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
   showToast(`Memo ${codigo} descargado${puestas ? ` con ${puestas} ${puestas === 1 ? 'gráfica' : 'gráficas'}` : ''}`);
 }
 
@@ -284,6 +289,6 @@ export async function descargarCierre() {
   const est = { ...ctx.est, cierre: { ...cierre, fecha, codigo } };
   const m = modeloCierre({ ...ctx, est }, remedicionEstudio(e), { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
   await update(ref(db, rutaCierre()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
-  descargarDocx(generarDocxMemo(m), `MEMO_${codigo.replace(/\s+/g, '_')}_CIERRE_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
+  descargarDocx(generarDocxMemo(m, 'innova', { logo: await logoMemo() }), `MEMO_${codigo.replace(/\s+/g, '_')}_CIERRE_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
   showToast(`Memo de cierre ${codigo} descargado`);
 }
