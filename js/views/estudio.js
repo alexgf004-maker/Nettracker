@@ -2,7 +2,7 @@
 // TAP para todos los puntos, traslado de carga, repotenciación, diagnóstico y avisos de coherencia. Todo editable.
 import { codigoPropuesto, contextoMemo, datosEstudio, diagnosticoDeEntrada, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
 import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
-import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
+import { ASUNTOS_MEMO, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, incluye, incluyeSimulacion, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
 import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
@@ -212,6 +212,18 @@ function bloqueMemo(e) {
       <input class="memo-rec-tx" value="${esc(memo.rec?.[r.clave] ?? r.texto)}" onchange="textoRecMemo('${r.clave}', this.value)"></div>`).join('') || '<div class="page-sub">Con el estudio completo (TAP, carga, desbalance) se sugieren recomendaciones.</div>'}</div>
     <div class="field"><label>Otras recomendaciones y trabajos de red (una por línea)</label><textarea id="memo-extras" rows="3" onchange="setMemo('extras', this.value)" placeholder="Trasladar al área de mantenimiento de redes…">${esc(memo.extras || '')}</textarea></div>
     <div class="page-sub">"${NOTIFICAR}" va siempre al final.</div>`;
+  // Contenido de los anexos: qué va de cada punto (pedido del equipo); lo que no se marca no sale, ni su texto ni su gráfica
+  const conDatos = ctx.puntos.filter(p => p.analisis);
+  if (conDatos.length) {
+    const chip = (on, accion, texto) => `<button class="memo-chip ${on ? 'on' : ''}" aria-pressed="${on}" onclick="${accion}">${texto}</button>`;
+    html += `<div class="insp-sub">Contenido de los anexos</div><div class="page-sub">Marca lo que va en el memo de cada punto. Lo que no marques no sale (ni su texto ni su gráfica).</div><div class="memo-contenido">`;
+    conDatos.forEach(p => {
+      const items = CONTENIDO_PUNTO.filter(c => !c.soloConDemanda || p.analisis.demanda);
+      const grupos = [...new Set(items.map(c => c.grupo))];
+      html += `<div class="memo-cont-pt" data-pid="${esc(p.pid)}"><b>${esc(p.rol === 'usuario' ? `Usuario ${ctx.caso.nc ? `NC${String(ctx.caso.nc).replace(/^NC/i, '')}` : ''}` : p.nombre || ROLES_PUNTO[p.rol])}</b>${grupos.map(g => `<div class="memo-cont-g"><span>${g}</span>${items.filter(c => c.grupo === g).map(c => chip(incluye(p, c.clave), `setIncluirPunto('${p.pid}', '${c.clave}', ${!incluye(p, c.clave)})`, c.nombre)).join('')}</div>`).join('')}</div>`;
+    });
+    html += `<div class="memo-cont-pt"><b>Simulación del cambio de TAP</b><div class="memo-cont-g">${CONTENIDO_SIMULACION.map(c => chip(incluyeSimulacion(ctx.est, c.clave), `setSimulacionMemo('${c.clave}', ${!incluyeSimulacion(ctx.est, c.clave)})`, c.nombre)).join('')}</div></div></div>`;
+  }
   // Firmantes
   html += `<details class="memo-firmantes"><summary>Firmantes (se guardan para todos los memos)</summary><div class="form-analisis">${firmantesMemo().map((f, i) => `
     <div class="field"><label>Firmante ${i + 1}</label><input id="memo-firmante-${i}" value="${esc(f.nombre)}" placeholder="Nombre" onchange="setFirmanteMemo(${i}, 'nombre', this.value)"></div>

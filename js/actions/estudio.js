@@ -154,6 +154,16 @@ export function setTapEstudio(campo, valor, i = null) {
   update(ref(db, rutaEstudio(e)), { tap });
 }
 
+// Contenido de los anexos del memo: qué va de cada punto y de la simulación
+export function setIncluirPunto(pid, clave, valor) {
+  const e = state.estudio; if (!e) return;
+  update(ref(db, `${rutaEstudio(e)}/puntos/${pid}/incluir`), { [clave]: !!valor });
+}
+export function setSimulacionMemo(clave, valor) {
+  const e = state.estudio; if (!e) return;
+  update(ref(db, `${rutaEstudio(e)}/simulacionMemo`), { [clave]: !!valor });
+}
+
 // TAP con tapón: usar la posición calculada con el trafo vecino (y como TAP actual del estudio si no hay)
 export async function usarTapVecino(pid, pos) {
   const e = state.estudio; if (!e) return;
