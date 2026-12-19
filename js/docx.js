@@ -10,10 +10,11 @@ let ANCHO_TEXTO = 9638; // A4 con márgenes de 2 cm, en twips (carta con 2.5 cm:
 export const xml = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // Texto con [completar] resaltado en amarillo para encontrarlo rápido
-export function corridas(texto, { negrita = false, color = null, sz = 20, italica = false, fondo = null } = {}) {
+// sinRevisar: Word no marca la ortografía (etiquetas técnicas como FebNoPer, Ia, Va-n)
+export function corridas(texto, { negrita = false, color = null, sz = 20, italica = false, fondo = null, sinRevisar = false } = {}) {
   return String(texto ?? '').split(/(\[completar\])/).filter(Boolean).map(parte => {
     const marca = parte === '[completar]';
-    const rpr = `<w:rPr>${negrita ? '<w:b/>' : ''}${italica ? '<w:i/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}<w:sz w:val="${sz}"/>${marca ? '<w:highlight w:val="yellow"/>' : ''}${fondo ? `<w:shd w:val="clear" w:color="auto" w:fill="${fondo}"/>` : ''}</w:rPr>`;
+    const rpr = `<w:rPr>${negrita ? '<w:b/>' : ''}${italica ? '<w:i/>' : ''}${sinRevisar ? '<w:noProof/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}<w:sz w:val="${sz}"/>${marca ? '<w:highlight w:val="yellow"/>' : ''}${fondo ? `<w:shd w:val="clear" w:color="auto" w:fill="${fondo}"/>` : ''}</w:rPr>`;
     return `<w:r>${rpr}<w:t xml:space="preserve">${xml(parte)}</w:t></w:r>`;
   }).join('');
 }
