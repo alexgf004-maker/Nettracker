@@ -2142,3 +2142,29 @@ td.mono > .b-chico { margin-top: 4px; }
 .pista { border-left: 4px solid var(--primary); padding: 6px 10px; background: var(--primary-light); border-radius: 6px; display: grid; gap: 2px; font-size: 13px; color: var(--text); }
 .pista-aviso { border-left-color: var(--yellow); background: var(--yellow-light); }
 .pista small { color: var(--text2); }
+
+/* Inspección de la red BT en el levantamiento */
+.lev-insp { margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--white); }
+.lev-insp > summary { list-style: none; cursor: pointer; padding: 9px 12px; display: flex; flex-direction: column; gap: 2px; }
+.lev-insp > summary::-webkit-details-marker { display: none; }
+.lev-insp > summary b { font-size: 13px; color: var(--text); }
+.lev-insp > summary b::after { content: " ›"; color: var(--text3); }
+.lev-insp[open] > summary b::after { content: " ⌄"; }
+.lev-insp > summary span { font-size: 12px; color: var(--text2); }
+.lev-insp[open] { padding-bottom: 8px; }
+.lev-insp-g { display: block; padding: 4px 12px; }
+.lev-insp-t { display: block; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--text3); margin: 4px 0; }
+.lev-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lev-chip { font: inherit; font-size: 13px; padding: 7px 11px; min-height: 36px; border-radius: 99px; border: 1px solid var(--border); background: var(--white); color: var(--text2); cursor: pointer; }
+.lev-chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.lev-chip.on.mal { background: var(--red-light); border-color: var(--red); color: var(--red); }
+.lev-chip.on.reg { background: var(--yellow-light); border-color: var(--yellow); color: var(--yellow); }
+.lev-chip.on.ok { background: var(--green-light); border-color: var(--green); color: var(--green); }
+.lev-chip.on.info { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
+.lev-insp-sistema { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: var(--white); color: var(--text); }
+.lev-hallazgos { display: grid; gap: 6px; }
+.lev-h-sec { font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--text3); margin-top: 6px; }
+.lev-h { border-left: 4px solid var(--red); background: var(--red-light); border-radius: 6px; padding: 8px 10px; display: grid; gap: 2px; font-size: 13px; color: var(--text); }
+.lev-h.reg { border-left-color: var(--yellow); background: var(--yellow-light); }
+.lev-h small { color: var(--text2); }
+.lev-h-acom { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 2px; }

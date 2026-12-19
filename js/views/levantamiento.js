@@ -3,6 +3,7 @@ import { SIMBOLOS } from '../domain/dibujo.js';
 import { acometidasLevantamiento, KVA_TRAFO, listaPuntos, listaVanos, metrosDeVano, nuevaPantallaLev, resumenLevantamiento, simboloPunto, textoTrafos, TIPOS_PUNTO } from '../domain/levantamiento.js';
 import { fmtMetros, TIPOS_TRAMO } from '../domain/plano.js';
 import { balanceAcometidas, CALIBRES, grupoEstructurasDe, textoAcometidas, textoAltura, textoEstructuras, TIPOS_ACOMETIDA, TIPOS_CONDUCTOR } from '../domain/red.js';
+import { CALIBRES_INSP, CONECTORES, DISPOSICION, ESTADO_VANO, hallazgosLevantamiento, MARCAS_POSTE, MARCAS_TRAFO, MARCAS_VANO, MATERIAL_POSTE, MATERIALES_INSP, resumenInspVano, TAP_INSP, textoTap, TIERRA } from '../domain/inspeccion-red.js';
 import { state } from '../state.js';
 import { controlesConductor, fila as filaC, lista as listaC, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
 import { escapeHtml, fmtDate } from '../utils.js';
@@ -55,7 +56,7 @@ function renderDetalle(id, l) {
   const sel = u.sel && l.puntos?.[u.sel] ? { id: u.sel, ...l.puntos[u.sel] } : null;
   const r = resumenLevantamiento(l);
   // Pestaña activa: con un punto seleccionado se abre "Punto"
-  const hoja = sel && u.hoja !== 'vanos' && u.hoja !== 'mas' ? 'punto' : u.hoja === 'punto' || !u.hoja ? 'marcar' : u.hoja;
+  const hoja = sel && !['vanos', 'mas', 'hallazgos'].includes(u.hoja) ? 'punto' : u.hoja === 'punto' || !u.hoja ? 'marcar' : u.hoja;
   const abierta = hoja !== 'marcar';
   let html = `<div class="lev-app ${abierta ? 'hoja-abierta' : ''} ${u.hojaMin ? 'hoja-min' : ''}">`;
 
@@ -79,9 +80,9 @@ function renderDetalle(id, l) {
   // Hoja con pestañas
   const pest = (k, t, dis = false) => `<button class="lev-tab ${hoja === k ? 'activo' : ''}" ${dis ? 'disabled' : ''} onclick="setHojaLev('${k}')">${t}</button>`;
   // En el celular la hoja se baja con el asa para dejar casi todo el mapa (quedan las pestañas)
-  html += `<section class="lev-hoja" aria-label="Controles del levantamiento"><button class="lev-asa" aria-label="${u.hojaMin ? 'Subir la hoja' : 'Bajar la hoja'}" onclick="setLev('hojaMin', ${!u.hojaMin})"><i></i></button><div class="lev-tabs">${pest('marcar', 'Marcar')}${pest('punto', sel ? esc(sel.nombre || 'Punto') : 'Punto', !sel)}${pest('vanos', `Vanos (${vanos.length})`)}${pest('mas', 'Más')}
+  html += `<section class="lev-hoja" aria-label="Controles del levantamiento"><button class="lev-asa" aria-label="${u.hojaMin ? 'Subir la hoja' : 'Bajar la hoja'}" onclick="setLev('hojaMin', ${!u.hojaMin})"><i></i></button><div class="lev-tabs">${pest('marcar', 'Marcar')}${pest('punto', sel ? esc(sel.nombre || 'Punto') : 'Punto', !sel)}${pest('vanos', `Vanos (${vanos.length})`)}${pest('hallazgos', 'Hallazgos')}${pest('mas', 'Más')}
       ${abierta ? '<button class="lev-tab-cerrar" aria-label="Cerrar" onclick="setHojaLev(\'marcar\')">✕</button>' : ''}</div>
-    <div class="lev-hoja-cuerpo" data-hoja="${hoja}${hoja === 'punto' ? u.sel : ''}" onscroll="guardarScrollLev(this)">${hoja === 'punto' ? (enCompu() ? panelPunto(sel, l) : hojaPunto(sel, l)) : hoja === 'vanos' ? (enCompu() ? panelVanos(l, vanos) : hojaVanos(l, vanos)) : hoja === 'mas' ? hojaMas(l, u) : hojaMarcar(l, u, vanos, actual)}</div></section>`;
+    <div class="lev-hoja-cuerpo" data-hoja="${hoja}${hoja === 'punto' ? u.sel : ''}" onscroll="guardarScrollLev(this)">${hoja === 'punto' ? (enCompu() ? panelPunto(sel, l) : hojaPunto(sel, l)) : hoja === 'vanos' ? (enCompu() ? panelVanos(l, vanos) : hojaVanos(l, vanos)) : hoja === 'hallazgos' ? hojaHallazgos(l) : hoja === 'mas' ? hojaMas(l, u) : hojaMarcar(l, u, vanos, actual)}</div></section>`;
   html += '</div>' + ventanaElegir(l, u, sel, vanos, actual);
   return html + '</div>';
 }
@@ -124,6 +125,7 @@ function hojaPunto(sel, l) {
       ${fila('Nota', sel.nota ? esc(sel.nota) : nada, 'nota', 'aria-label="Nota del punto"')}
       ${corteLev(sel)}
     </div>
+    ${inspPunto(sel)}
     <div class="page-sub">Para corregir la posición, arrastra el punto en el mapa.</div></div>`;
 }
 
@@ -151,6 +153,7 @@ function panelPunto(sel, l) {
       ${filaC('Agregar', listaC('lev-p-kva', KVA_TRAFO.map(k => [k, `${k} kVA`]), '', 'agregarTrafoLev(', { vacio: 'kVA…', aria: 'Agregar transformador (kVA)' }))}
       <div class="page-sub">Para un banco, agrega uno por cada unidad.</div></section>
     <section class="dib-sec"><h4>Poste</h4>${posteCompacto(sel, { id: 'lev-poste', altura: 'alturaPuntoLev', agregar: 'agregarEstructuraLev', quitar: 'quitarEstructuraLev', escrita: 'agregarEstructuraEscritaLev', clave: `lev-${sel.id}`, grupo: grupoEstructurasDe(tramos) })}</section>
+    ${inspPunto(sel)}
     <div class="page-sub">Para corregir la posición, arrastra el punto en el mapa.</div></div>`;
 }
 
@@ -167,7 +170,7 @@ function panelVanos(l, vanos) {
         <label><span>Metros medidos</span><input id="lev-v-${v.id}" inputmode="decimal" value="${v.metros ?? ''}" placeholder="${gps !== null ? `GPS ${gps.toFixed(1)}` : 'm'}" onchange="datoVanoLev('${v.id}', 'metros', this.value)" aria-label="Metros medidos"></label>
         <label><span>Tipo de vano</span><select onchange="datoVanoLev('${v.id}', 'tramo', this.value)" aria-label="Tipo de vano">${Object.entries(TIPOS_TRAMO).map(([k, t]) => `<option value="${k}" ${v.tramo === k ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></label>
         <label><span>Calibre</span>${listaC(`lev-v-${v.id}-calibre`, CALIBRES.map(x => [x, x]), v.calibre, `conductorVanoLev('${v.id}', 'calibre', `, { aria: 'Calibre' })}</label>
-        <label><span>Conductor</span>${listaC(`lev-v-${v.id}-tipo`, TIPOS_CONDUCTOR.map(x => [x, x]), v.conductor, `conductorVanoLev('${v.id}', 'tipo', `, { otro: '', aria: 'Conductor' })}</label></div></div>`;
+        <label><span>Conductor</span>${listaC(`lev-v-${v.id}-tipo`, TIPOS_CONDUCTOR.map(x => [x, x]), v.conductor, `conductorVanoLev('${v.id}', 'tipo', `, { otro: '', aria: 'Conductor' })}</label></div>${inspVano(v)}</div>`;
   }).join('')}
     <div class="page-sub">La distancia sale del GPS (3 a 10 m de precisión con buena señal). Si mediste el vano con cinta o telémetro, escríbelo: manda sobre el GPS.</div>`;
 }
@@ -227,7 +230,7 @@ function hojaVanos(l, vanos) {
       <div class="lev-vano-campos">
         <label><span>Metros medidos</span><input id="lev-v-${v.id}" inputmode="decimal" value="${v.metros ?? ''}" placeholder="${gps !== null ? `GPS ${gps.toFixed(1)}` : 'm'}" onchange="datoVanoLev('${v.id}', 'metros', this.value)" aria-label="Metros medidos"></label>
         <label><span>Tipo de vano</span><select onchange="datoVanoLev('${v.id}', 'tramo', this.value)" aria-label="Tipo de vano">${Object.entries(TIPOS_TRAMO).map(([k, t]) => `<option value="${k}" ${v.tramo === k ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></label></div>
-      <div class="lev-vano-cond">${controlesConductor({ calibre: v.calibre, tipo: v.conductor }, { id: `lev-v-${v.id}`, fn: (c, val) => `conductorVanoLev('${v.id}', '${c}', ${val})` })}</div></div>`;
+      <div class="lev-vano-cond">${controlesConductor({ calibre: v.calibre, tipo: v.conductor }, { id: `lev-v-${v.id}`, fn: (c, val) => `conductorVanoLev('${v.id}', '${c}', ${val})` })}</div>${inspVano(v)}</div>`;
   }).join('')}
     <datalist id="lev-calibres">${CALIBRES.map(c => `<option value="${c}">`).join('')}</datalist>
     <div class="page-sub">La distancia sale del GPS (3 a 10 m de precisión con buena señal). Si mediste el vano con cinta o telémetro, escríbelo: manda sobre el GPS.</div>`;
@@ -259,4 +262,61 @@ function bloqueAcometidas(l, u, vanos, actual) {
     <div class="lev-acom-botones">${TIPOS_ACOMETIDA.map(x => `<div class="lev-acom-tipo"><button class="lev-acom-mas" onclick="sumarAcometidaLev('${x.k}', 1)" aria-label="Sumar acometida ${x.nombre}"><span>${x.nombre}</span><b class="lev-acom-n" id="lev-acom-${x.k}">${Number(cuenta[x.k]) || 0}</b><small>toca para sumar</small></button>
       <button class="lev-acom-menos" onclick="sumarAcometidaLev('${x.k}', -1)" aria-label="Restar acometida ${x.nombre}">− 1</button></div>`).join('')}</div>
     ${b.total ? `<div class="lev-acom-total"><span>Total del levantamiento: fase A <b>${b.faseA}</b> · fase B <b>${b.faseB}</b></span><span class="${b.dif ? 'lev-acom-dif' : 'lev-acom-ok'}">${b.mayor ? `Diferencia ${b.dif} (más en ${b.mayor})` : 'Balanceadas'}</span></div>` : ''}</div>`;
+}
+
+// ── Inspección de la red BT ──
+// Opción de un toque (tocar la elegida la quita). nivel: 'mal', 'reg', 'ok' o 'info' (color cuando está elegida)
+const chip = (on, texto, accion, nivel = '') => `<button class="lev-chip ${on ? `on ${nivel}` : ''}" aria-pressed="${on ? 'true' : 'false'}" onclick="${accion}">${esc(texto)}</button>`;
+const grupoInsp = (titulo, html) => `<div class="lev-insp-g"><span class="lev-insp-t">${titulo}</span><div class="lev-chips">${html}</div></div>`;
+// El plegable recuerda si quedó abierto (cada toque guarda y la pantalla se vuelve a dibujar)
+const plegable = (clave, resumen, cuerpo, titulo) => `<details class="lev-insp" data-insp="${clave}" ${state.lev?.inspAbierta?.[clave] ? 'open' : ''} ontoggle="toggleInspLev('${clave}', this.open)"><summary><b>${titulo}</b><span>${resumen}</span></summary>${cuerpo}</details>`;
+
+function inspVano(v) {
+  const i = v.insp || {}; const m = i.marcas || {}; const id = v.id;
+  const cuerpo = [
+    grupoInsp('Disposición', DISPOSICION.map(([k, t]) => chip(i.disp === k, t, `inspVanoLev('${id}', 'disp', '${k}')`)).join('')),
+    grupoInsp('Fases · material (el calibre va arriba)', MATERIALES_INSP.map(x => chip(i.fasesMat === x, x, `inspVanoLev('${id}', 'fasesMat', '${x}')`)).join('')),
+    grupoInsp('Neutro · calibre', CALIBRES_INSP.map(c => chip(i.neutroCal === c, c, `inspVanoLev('${id}', 'neutroCal', '${c}')`)).join('')),
+    grupoInsp('Neutro · material', MATERIALES_INSP.map(x => chip(i.neutroMat === x, x, `inspVanoLev('${id}', 'neutroMat', '${x}')`)).join('')),
+    `<label class="lev-insp-g"><span class="lev-insp-t">Según el sistema</span><input class="lev-insp-sistema" value="${esc(i.sistema || '')}" placeholder="Ej. ALFP 1/0 (lo que dice el sistema)" onchange="inspVanoLev('${id}', 'sistema', this.value)"></label>`,
+    grupoInsp('Estado', ESTADO_VANO.map(([k, t]) => chip(i.estado === k, t, `inspVanoLev('${id}', 'estado', '${k}')`, { bueno: 'ok', leve: 'reg', alto: 'mal' }[k])).join('')),
+    grupoInsp('Problemas', MARCAS_VANO.map(([k, t, n]) => chip(!!m[k], t, `marcaVanoLev('${id}', '${k}')`, n)).join('')),
+  ].join('');
+  return plegable(`v:${id}`, esc(resumenInspVano(v) || 'Sin inspeccionar'), cuerpo, 'Inspección');
+}
+
+function inspPunto(sel) {
+  const i = sel.insp || {}; const m = i.marcas || {};
+  let html = plegable(`p:${sel.id}`, esc([i.material, MARCAS_POSTE.filter(([k]) => m[k]).map(([, t]) => t).join(', ')].filter(Boolean).join(' · ') || 'Sin inspeccionar'), [
+    grupoInsp('Material', MATERIAL_POSTE.map(x => chip(i.material === x, x, `inspPuntoLev('insp', 'material', '${x}')`)).join('')),
+    grupoInsp('Estado', MARCAS_POSTE.map(([k, t, n]) => chip(!!m[k], t, `marcaPuntoLev('insp', '${k}')`, n)).join('')),
+  ].join(''), 'Inspección del poste');
+  if (sel.trafos?.length) {
+    const t = sel.inspTrafo || {}; const mt = t.marcas || {};
+    const resumen = [textoTap(t.tap), t.tierra === 'no' ? 'sin puesta a tierra' : '', t.conectores && t.conectores !== 'bien' ? `conectores ${t.conectores}` : ''].filter(Boolean).join(' · ');
+    html += plegable(`t:${sel.id}`, esc(resumen || 'Sin inspeccionar'), [
+      grupoInsp('TAP', TAP_INSP.map(x => chip(t.tap === x, x === 'tapon' ? 'Tapón (no visible)' : x, `inspPuntoLev('inspTrafo', 'tap', '${x}')`, x === 'tapon' ? 'reg' : '')).join('')),
+      grupoInsp('Bajadas · calibre', CALIBRES_INSP.map(c => chip(t.bajadasCal === c, c, `inspPuntoLev('inspTrafo', 'bajadasCal', '${c}')`)).join('')),
+      grupoInsp('Bajadas · material', MATERIALES_INSP.map(x => chip(t.bajadasMat === x, x, `inspPuntoLev('inspTrafo', 'bajadasMat', '${x}')`)).join('')),
+      grupoInsp('Conectores en bornes', CONECTORES.map(([k, x]) => chip(t.conectores === k, x, `inspPuntoLev('inspTrafo', 'conectores', '${k}')`, k === 'bien' ? 'ok' : 'mal')).join('')),
+      grupoInsp('Puesta a tierra', TIERRA.map(([k, x]) => chip(t.tierra === k, x, `inspPuntoLev('inspTrafo', 'tierra', '${k}')`, k === 'tiene' ? 'ok' : 'mal')).join('')),
+      grupoInsp('Otros', MARCAS_TRAFO.map(([k, x, n]) => chip(!!mt[k], x, `marcaPuntoLev('inspTrafo', '${k}')`, n)).join('')),
+      '<div class="page-sub">Toma foto de la placa: kVA, voltajes y posiciones del TAP.</div>',
+    ].join(''), 'Inspección del transformador');
+  }
+  return html;
+}
+
+// Pestaña Hallazgos: lo encontrado, agrupado por tramo seguido, listo para el memo
+function hojaHallazgos(l) {
+  const h = hallazgosLevantamiento(l);
+  const item = x => `<div class="lev-h ${x.nivel}"><b>${esc(x.titulo)}</b>${x.detalle ? `<small>${esc(x.detalle)}</small>` : ''}</div>`;
+  const sec = (t, lista) => (lista.length ? `<div class="lev-h-sec">${t}</div>${lista.map(item).join('')}` : '');
+  const ac = h.acometidas;
+  let html = '<div class="lev-hallazgos">';
+  if (!h.total) html += '<div class="page-sub">Todavía no hay hallazgos. Marca el estado de los vanos (pestaña Vanos), de los postes y del transformador (al tocar el punto).</div>';
+  html += sec('Red BT', h.red) + sec('Postes', h.postes) + sec('Transformador', h.trafos);
+  if (ac.v120 || ac.v240) html += `<div class="lev-h-sec">Acometidas</div><div class="lev-h-acom"><span>120 V / 240 V</span><b>${ac.v120} / ${ac.v240}</b></div>`;
+  if (h.total) html += '<div class="lev-acciones"><button class="b b-p" onclick="copiarHallazgosLev()">Copiar para el memo</button></div>';
+  return html + '</div>';
 }
