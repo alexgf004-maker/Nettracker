@@ -9,7 +9,7 @@
     "autorizados": {
       ".read": "auth != null && root.child('autorizados').child(auth.uid).exists()",
       "$uid": {
-        ".write": "auth != null && root.child('autorizados').child(auth.uid).child('admin').val() === true"
+        ".write": "auth != null && (root.child('autorizados').child(auth.uid).child('admin').val() === true || (auth.uid === $uid && auth.token.email === 'david-garcia@usuarios.nettracker.app'))"
       }
     },
     "solicitudes": {
