@@ -3,6 +3,7 @@
 // ejecución del TAP, fecha límite, firmas y anexos), con un diseño más limpio: una sola fuente, encabezado en tabla,
 // firmas alineadas y pie con el código y el número de página.
 import { NS_IMAGEN, NS_W, corridas, cuerpoBloques, generarDocx, numerarImagenes, parrafo, xml } from './docx.js';
+import { FORMAS_FOTOS } from './domain/fotos-memo.js';
 
 // Opciones de diseño. El equipo eligió "Clásico sobrio" (negro, Arial, doble línea en el encabezado); las otras quedan por si se cambia. acento: color de títulos, líneas y viñetas
 export const TEMAS_MEMO = {
@@ -180,6 +181,15 @@ function fotosXML(b) {
   for (const s of b.secciones) {
     x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="D6E0EA"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO}"/></w:tabs><w:spacing w:before="200" w:after="100"/></w:pPr>${r(s.titulo || '[completar]', { negrita: true, color: T.acento, sz: 22 })}${s.dato ? `<w:r><w:tab/></w:r>${r(s.dato, { color: T.gris, sz: 16 })}` : ''}</w:p>`;
     if (s.resumen) x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="${T.acento}"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="F5F8FB"/><w:spacing w:before="0" w:after="100"/><w:ind w:left="200" w:right="80"/></w:pPr>${r(s.resumen)}</w:p>`;
+    // Cuadrícula (una, dos, cuatro o tres por fila): la que sobra al final queda del mismo tamaño, a la izquierda
+    const forma = FORMAS_FOTOS[s.forma];
+    (s.filas || []).forEach((fila, k) => {
+      const w = Math.floor(ANCHO / forma.cols); const anchos = Array(forma.cols).fill(w);
+      const sep = i => (i ? '<w:tcMar><w:left w:w="140" w:type="dxa"/></w:tcMar>' : '');
+      const celdas = anchos.map((cw, i) => celda(cw, fila[i] ? img(fila[i], forma.cm, forma.alto) + pie(fila[i]) : p(''), `${sep(i)}<w:vAlign w:val="top"/>`)).join('');
+      x += tabla(anchos, [`<w:tr><w:trPr><w:cantSplit/></w:trPr>${celdas}</w:tr>`], { margen: 0 });
+      if (k < s.filas.length - 1) x += p('', { despues: 40 });
+    });
     s.fichas.forEach((fi, k) => {
       const ultima = k === s.fichas.length - 1;
       const filaPr = '<w:trPr><w:cantSplit/></w:trPr>';

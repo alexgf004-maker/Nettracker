@@ -2190,6 +2190,21 @@ td.mono > .b-chico { margin-top: 4px; }
 .fs-resumen { width: 100%; margin-top: 6px; resize: vertical; }
 .fs-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 8px; }
 .fs-foto.grande { grid-column: span 2; }
+.fs-fotos.fs-forma-una { grid-template-columns: 1fr; }
+.fs-fotos.fs-forma-dos, .fs-fotos.fs-forma-cuatro { grid-template-columns: repeat(2, 1fr); }
+.fs-fotos.fs-forma-tres { grid-template-columns: repeat(3, 1fr); }
+.fs-forma-cuatro .fs-img img { max-height: 150px; object-fit: cover; }
+.fs-formas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.fs-forma { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--surface, #fff); color: var(--text2); border-radius: 8px; padding: 5px 9px; font-size: 12px; cursor: pointer; }
+.fs-forma.on { border-color: var(--primary); color: var(--primary); font-weight: 700; background: var(--primary-bg, rgba(11, 58, 102, .08)); }
+.fs-ic { display: grid; gap: 1.5px; width: 24px; height: 16px; }
+.fs-ic i { display: block; background: currentColor; opacity: .45; border-radius: 1.5px; }
+.fs-forma.on .fs-ic i { opacity: .9; }
+.fs-ic-grande2 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+.fs-ic-grande2 i:first-child { grid-row: span 2; }
+.fs-ic-dos { grid-template-columns: 1fr 1fr; }
+.fs-ic-cuatro { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.fs-ic-tres { grid-template-columns: 1fr 1fr 1fr; }
 .fs-img { position: relative; border-radius: 6px; overflow: hidden; background: var(--border2); }
 .fs-img img { width: 100%; display: block; }
 .fs-img.marcando { outline: 3px solid var(--primary); cursor: crosshair; }

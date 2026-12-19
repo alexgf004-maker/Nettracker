@@ -4351,6 +4351,23 @@ test.describe('Análisis de reclamos', () => {
     await expect(sim).toContainText('Es la posición actual');
   });
 
+  test('fotografías del memo: cada sección elige su forma (la que sobra queda a la izquierda)', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const f = await import('/js/domain/fotos-memo.js');
+      const items = Object.fromEntries([1, 2, 3, 4, 5].map(i => [`f${i}`, { seccion: 's1', orden: i }]));
+      const forma = x => f.bloqueFotos({ secciones: { s1: { titulo: 'T', orden: 1, ...(x ? { forma: x } : {}) } }, items }).secciones[0];
+      const filas = s => s.filas.map(fl => fl.map(x => x.numero));
+      return { nombres: Object.values(f.FORMAS_FOTOS).map(x => x.nombre), defecto: forma(null), una: filas(forma('una')), dos: filas(forma('dos')), cuatro: filas(forma('cuatro')), tres: filas(forma('tres')), rara: forma('otra').forma };
+    });
+    expect(r.nombres).toEqual(['1 grande + 2 chicas', 'Una sola', 'Dos a la mitad', 'Cuatro chicas', 'Tres en fila']);
+    expect(r.defecto.forma).toBe('grande2'); expect(r.defecto.fichas).toHaveLength(2); expect(r.defecto.filas).toEqual([]);
+    expect(r.una).toEqual([[1], [2], [3], [4], [5]]);
+    expect(r.dos).toEqual([[1, 2], [3, 4], [5]]); expect(r.cuatro).toEqual([[1, 2], [3, 4], [5]]);
+    expect(r.tres).toEqual([[1, 2, 3], [4, 5]]);
+    expect(r.rara).toBe('grande2');
+  });
+
   test('fotografías del memo (ficha por punto): secciones, fotos con pie, números sobre la foto, leyenda y Word', async ({ page }) => {
     const XLSX = require('xlsx');
     const datos = { ...fixture, reclamos: { ...fixture.reclamos,
@@ -4376,6 +4393,13 @@ test.describe('Análisis de reclamos', () => {
     await expect.poll(() => page.evaluate(id => window.__DB__.reclamos['RE-92026777'].estudio.fotos.secciones[id].titulo, secId)).toBe('Transformador CT20002');
     await escribir(() => sec.locator('.fs-dato'), 'P1 · 25 kVA', `reclamos/RE-92026777/estudio/fotos/secciones/${secId}/dato`);
     await escribir(() => sec.locator('.fs-resumen'), 'Bajadas en buen estado.', `reclamos/RE-92026777/estudio/fotos/secciones/${secId}/resumen`);
+    // Forma de la sección: se guarda al tocarla
+    await sec.locator('.fs-forma[data-forma="tres"]').click();
+    await expect.poll(() => page.evaluate(id => window.__DB__.reclamos['RE-92026777'].estudio.fotos.secciones[id].forma, secId)).toBe('tres');
+    await expect(bloque.locator('.fs-sec').first().locator('.fs-forma.on')).toHaveText('Tres en fila');
+    await expect(bloque.locator('.fs-sec').first().locator('.fs-fotos.fs-forma-tres')).toHaveCount(1);
+    await bloque.locator('.fs-sec').first().locator('.fs-forma[data-forma="grande2"]').click();
+    await expect.poll(() => page.evaluate(id => window.__DB__.reclamos['RE-92026777'].estudio.fotos.secciones[id].forma, secId)).toBe('grande2');
     // Tres fotos inventadas (imágenes de colores hechas en el navegador)
     const png = await page.evaluate(() => ['#4a90d9', '#7cb342', '#d97706'].map(c => { const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 160, 120); return k.toDataURL('image/png').split(',')[1]; }));
     await sec.locator('input[type=file]').setInputFiles(png.map((b, i) => ({ name: `foto${i + 1}.png`, mimeType: 'image/png', buffer: Buffer.from(b, 'base64') })));
