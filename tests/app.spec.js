@@ -4265,7 +4265,9 @@ test.describe('Análisis de reclamos', () => {
     await expect(sim.locator('.est-sim-punto').nth(0)).toContainText('NC900200');
     await expect(sim.locator('.est-sim-punto').nth(0).locator('.est-sim-estado')).toHaveText('Hoy FT 100.00 % → TAP 5 DT 0.00 %');
     await expect(sim.locator('.est-sim-punto').nth(1).locator('.est-sim-estado')).toHaveText('Hoy DT 0.00 % → TAP 5 DT 0.00 %');
-    await expect(sim.locator('.est-sim-punto').nth(0).locator('.graf-linea.proy')).toHaveCount(2); // las dos fases simuladas, punteadas
+    // Hoy en gris de fondo y la simulada con los colores de fase, sin punteadas (opción elegida por el equipo)
+    await expect(sim.locator('.est-sim-punto').nth(0).locator('.graf-linea.proy')).toHaveCount(0);
+    await expect(sim.locator('.est-sim-punto').nth(0).locator('.graf-linea[stroke="#9aa5b4"], .graf-linea[stroke="#c3cbd6"]')).toHaveCount(2);
     await expect(sim.locator('.aviso')).toHaveText('Con TAP 5 todos los puntos quedan dentro de tolerancia.');
     // Con un paso menos (TAP 4) el trafo queda bien pero el usuario no
     await page.locator('#est-tap-simular').selectOption('4');
@@ -4397,10 +4399,10 @@ test.describe('Análisis de reclamos', () => {
     expect(r.map(x => x.texto)).toEqual(['Simulación del perfil de tensión promedio en el DS111530', 'Simulación del perfil de tensión promedio en el usuario']);
     expect(r[0].titulo).toMatch(/^SIMULACIÓN PERFIL DE TENSIÓN PROMEDIO TAP \d - DS111530 \(50 KVA\)$/);
     expect(r[1].titulo).toMatch(/^SIMULACIÓN PERFIL DE TENSIÓN PROMEDIO TAP \d - NC900200$/);
-    // Medida continua y simulada punteada (la medida por el factor de placas), y la banda
+    // Medida en gris y simulada en los colores de fase, las dos continuas (la medida por el factor de placas), y la banda
     const [u1, u2, s1, s2, sobre, sub] = r[1].series;
     expect([u1[0], u1[1], u1[2]]).toEqual(['U1 [V]', false, 108]);
-    expect(s1[0]).toMatch(/^U1 TAP \d \[V\]$/); expect(s1[1]).toBe(true); expect(s1[2]).toBeGreaterThan(108);
+    expect(s1[0]).toMatch(/^U1 TAP \d \[V\]$/); expect(s1[1]).toBe(false); expect(s1[2]).toBeGreaterThan(108);
     expect([sobre[0], sub[0]]).toEqual(['SOBRE+7%', 'SUB-7%']);
     expect(u2[0]).toBe('U2 [V]'); expect(s2[0]).toMatch(/^U2 TAP/);
   });
@@ -4501,7 +4503,8 @@ test.describe('Análisis de reclamos', () => {
     await expect(ver).toContainText('DT');
     await expect(ver).toContainText('En TAP 2 (−4.35 %)');
     await page.getByRole('tab', { name: 'Tensión', exact: true }).click();
-    await expect(page.locator('[data-graf="u"] path.graf-linea.proy')).toHaveCount(3);
+    await expect(page.locator('[data-graf="u"] path.graf-linea.proy')).toHaveCount(0); // sin punteadas: la medida en gris
+    await expect(page.locator('[data-graf="u"] path.graf-linea[stroke="#9aa5b4"], [data-graf="u"] path.graf-linea[stroke="#c3cbd6"], [data-graf="u"] path.graf-linea[stroke="#dde2e9"]')).toHaveCount(3);
     await expect(page.locator('.graf-titulo', { hasText: 'proyectada en TAP 2' })).toHaveCount(1);
     // La medición sigue igual (FT); la proyección no la cambia
     await expect(page.locator('.an-fijo')).toContainText('FebNoPer 6.94 %');
@@ -5429,7 +5432,7 @@ test.describe('Análisis de reclamos', () => {
     const chartP = Buffer.from(XLSX.CFB.find(zp, '/xl/charts/chart2.xml').content).toString();
     expect(chartP).toContain('TENSIÓN PROMEDIO MEDIDA Y PROYECTADA EN TAP 2');
     expect(chartP).toContain("'Proyección TAP'!$E$2:$E$145");
-    expect(chartP).toContain('<a:prstDash val="dash"/>');
+    expect(chartP).toContain('A6A6A6'); // la medida en gris; la proyectada con el color de la fase
 
     const da = await bajar('Excel de armónicos');
     expect(da.suggestedFilename()).toBe('RE1920264560_Armonicos.xlsx');

@@ -136,7 +136,10 @@ export function exportarTensionReclamo() {
   if (tp?.activo && nominal > 0 && placaDe(tp, tp.actual)) {
     const factor = factorTap(tp);
     const Up = factor ? proyectarU(d.U, fases, factor) : null;
-    const sProy = Up ? fases.filter(x => Up[x]).map(x => ({ nombre: `U${x} TAP ${tp.propuesta} [V]`, v: Up[x].v, color: COLOR_FASE[x], clave: x, guion: true })) : [];
+    // La medida en gris y la proyectada con los colores de fase, sin punteadas (elegido por el equipo)
+    const sProy = Up ? fases.filter(x => Up[x]).map(x => ({ nombre: `U${x} TAP ${tp.propuesta} [V]`, v: Up[x].v, color: COLOR_FASE[x], clave: x })) : [];
+    const GRIS_HOY = { 1: 'A6A6A6', 2: 'C9C9C9', 3: 'DDDDDD' };
+    const sHoy = Up ? sProm.map(x => ({ ...x, color: GRIS_HOY[x.clave] || 'A6A6A6' })) : sProm;
     const pr = factor ? resumenProyectado(d.U, p.fases || 3, nominal, tol, factor) : null;
     const filas = compararPosiciones(d.U, p.fases || 3, nominal, tol, tp);
     const recPos = tapRecomendado([{ nombre: 'Medición', U: d.U, nFases: p.fases || 3, nominal, tol }], tp)?.recomendado?.pos || null;
@@ -147,7 +150,7 @@ export function exportarTensionReclamo() {
       celda(ws, c, r, res.validos === 0 ? 'ERROR - NIVEL DE TENSIÓN INCORRECTO' : res.estado, st(fuera ? 'FFC7CE' : 'C6EFCE', { color: fuera ? '9C0006' : '006100' }));
     };
     agregar('Proyección TAP', hojaPerfil({
-      fechas: d.fechas, t: d.t, series: [...sProm, ...sProy], limites: limTension, usuario, escalaY: escala, desplazar,
+      fechas: d.fechas, t: d.t, series: [...sHoy, ...sProy], limites: limTension, usuario, escalaY: escala, desplazar,
       titulo: factor ? `TENSIÓN PROMEDIO MEDIDA Y PROYECTADA EN TAP ${tp.propuesta}` : 'PERFIL DE TENSIÓN PROMEDIO',
       tablas: ws => {
         celda(ws, 7, 1, 'PROYECCIÓN CON CAMBIO DE TAP', st('0B2E3B', { sz: 10 }));
