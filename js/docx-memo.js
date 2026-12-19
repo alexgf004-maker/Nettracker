@@ -8,7 +8,7 @@ import { NS_IMAGEN, NS_W, corridas, cuerpoBloques, generarDocx, numerarImagenes,
 export const TEMAS_MEMO = {
   // Versión A2 (elegida por el equipo con una maqueta; letra Century Gothic, pedida al verla en Word): azul marino con acento verde, encabezado con logo, datos en tabla,
   // recuadro de resumen, anexos en azul. Es la que se usa.
-  innova: { nombre: 'INNOVA (A2)', fuente: 'Century Gothic', sz: 18, firmaAntes: 440, firmaJuntas: true, acento: '0B3A66', verde: '7CB342', gris: '6B7280', texto: '1F2937', encabezado: 'innova' },
+  innova: { nombre: 'INNOVA (A2)', fuente: 'Century Gothic', sz: 18, firmaAntes: 440, firmaJuntas: true, acento: '0B3A66', verde: '7CB342', gris: '6B7280', texto: '000000', encabezado: 'innova' },
   turquesa: { nombre: 'Turquesa', fuente: 'Calibri', acento: '0E7490', gris: '64748B', texto: '1F2937', encabezado: 'linea' },
   clasico: { nombre: 'Clásico sobrio', fuente: 'Arial', sz: 19, acento: '000000', gris: '404040', texto: '000000', encabezado: 'doble' },
   azul: { nombre: 'Azul con franja', fuente: 'Calibri', acento: '1F4E79', gris: '5B6B7F', texto: '1F2937', encabezado: 'caja' },
