@@ -165,6 +165,35 @@ function encabezadoPaginasXML(m, logo) {
 <w:hdr xmlns:w="${NS_W}" ${NS_IMAGEN}><w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="18" w:space="4" w:color="${T.acento}"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${img}<w:r><w:tab/></w:r><w:r><w:rPr><w:b/><w:color w:val="${T.acento}"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${xml(`${m.codigo} · ${m.codigoCaso}`)}</w:t></w:r></w:p></w:hdr>`;
 }
 
+// Fotografías (opción B, ficha por punto): por sección el título con su dato a la derecha, el resumen, fichas de una foto
+// grande y dos chicas con su pie, y la leyenda de los números marcados sobre las fotos
+function fotosXML(b) {
+  // Anchos para que la grande (11.3 cm) mida casi lo mismo que las dos chicas (5.6 cm) apiladas con sus pies
+  const izq = 6600; const der = ANCHO - izq;
+  const img = (f, cmMax, altoMax) => {
+    if (!f.bloque) return p(r(`[insertar foto ${f.numero}]`, { italica: true, color: T.gris, sz: 16 }), { alineado: 'center' });
+    const cm = Math.min(cmMax, altoMax * (f.bloque.ancho / f.bloque.alto));
+    return cuerpoBloques([{ ...f.bloque, cm, antes: 0, despues: 0, alineado: 'left' }]);
+  };
+  const pie = f => p(r(`Foto ${f.numero}. `, { negrita: true, color: T.acento, sz: 16 }) + r(f.pie || '', { sz: 16 }), { despues: 100 });
+  let x = '';
+  for (const s of b.secciones) {
+    x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="D6E0EA"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO}"/></w:tabs><w:spacing w:before="200" w:after="100"/></w:pPr>${r(s.titulo || '[completar]', { negrita: true, color: T.acento, sz: 22 })}${s.dato ? `<w:r><w:tab/></w:r>${r(s.dato, { color: T.gris, sz: 16 })}` : ''}</w:p>`;
+    if (s.resumen) x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="${T.acento}"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="F5F8FB"/><w:spacing w:before="0" w:after="100"/><w:ind w:left="200" w:right="80"/></w:pPr>${r(s.resumen)}</w:p>`;
+    s.fichas.forEach((fi, k) => {
+      const ultima = k === s.fichas.length - 1;
+      const filaPr = '<w:trPr><w:cantSplit/></w:trPr>';
+      const derecha = fi.chicas.map(f => img(f, 5.6, 4.3) + pie(f)).join('') || p('');
+      x += tabla([izq, der], [`<w:tr>${filaPr}${celda(izq, img(fi.grande, 11.3, 9.6) + pie(fi.grande), '<w:vAlign w:val="top"/>')}${celda(der, derecha, '<w:tcMar><w:left w:w="160" w:type="dxa"/></w:tcMar><w:vAlign w:val="top"/>')}</w:tr>`], { margen: 0 });
+      if (!ultima) x += p('', { despues: 60 });
+    });
+    if (s.leyendaLista.length) {
+      x += `<w:p><w:pPr><w:spacing w:before="40" w:after="160"/></w:pPr>${s.leyendaLista.map((l, i) => `${i ? r('      ') : ''}${corridas(` ${l.n} `, { negrita: true, sz: 16, color: 'FFFFFF', fondo: T.acento, sinRevisar: true })}${r(` ${l.texto}`, { sz: 17 })}`).join('')}</w:p>`;
+    } else x += p('', { despues: 120 });
+  }
+  return x;
+}
+
 function documentoA2(m, logo) {
   let c = encabezadoA2(m, logo) + datosA2(m);
   c += p(aperturaResaltada(m), { alineado: 'both', despues: 100 });
@@ -186,7 +215,7 @@ function documentoA2(m, logo) {
   }
   c += `<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0"/></w:pPr>${r('Atentamente,')}</w:p>` + firmas(m);
   // Anexos con los colores del diseño: tablas con encabezado azul marino
-  const anexos = cuerpoBloques(m.anexos.map(b => (b.t === 'grafica' ? { ...b, t: 'marco' } : b))).replace(/w:fill="4472C4"/g, `w:fill="${T.acento}"`).replace(/w:fill="D9E2F3"/g, 'w:fill="EEF3F8"');
+  const anexos = m.anexos.map(b => (b.t === 'fotos' ? fotosXML(b) : cuerpoBloques([b.t === 'grafica' ? { ...b, t: 'marco' } : b]))).join('').replace(/w:fill="4472C4"/g, `w:fill="${T.acento}"`).replace(/w:fill="D9E2F3"/g, 'w:fill="EEF3F8"');
   c += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + anexos;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId2"/><w:footerReference w:type="first" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="794" w:right="1134" w:bottom="851" w:left="1134" w:header="454" w:footer="454" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`;
@@ -248,7 +277,8 @@ export function generarDocxMemo(m, tema = 'innova', { logo = null } = {}) {
   T = TEMAS_MEMO[tema] || TEMAS_MEMO.innova; SZ = T.sz || 20;
   if (T.encabezado === 'innova') {
     const logoBloque = logo ? { t: 'imagen', ...logo } : null;
-    const imagenes = numerarImagenes([...(logoBloque ? [logoBloque] : []), ...(m.anexos || [])]);
+    const fotos = (m.anexos || []).filter(b => b.t === 'fotos').flatMap(b => b.secciones.flatMap(x => x.fotos.map(f => f.bloque).filter(Boolean)));
+    const imagenes = numerarImagenes([...(logoBloque ? [logoBloque] : []), ...(m.anexos || []), ...fotos]);
     return generarDocx(null, { documento: documentoA2(m, logoBloque), estilos: estilosA2(), pie: pieXML(m), imagenes, encabezado: encabezadoPaginasXML(m, logo), logoEncabezado: logo });
   }
   const imagenes = numerarImagenes(m.anexos || []);

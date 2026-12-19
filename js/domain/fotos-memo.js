@@ -1,0 +1,52 @@
+// Fotografías del memo CPT I (opción B elegida por el equipo entre tres maquetas: "ficha por punto"). Funciones puras.
+// Las fotos se agrupan en secciones (p. ej. "Transformador DS104107", "Punto P13"); cada sección lleva un dato a la
+// derecha, un resumen corto y una leyenda para los números que se marcan sobre las fotos. En el Word cada sección sale
+// en fichas de tres fotos: una grande a la izquierda y dos chicas a la derecha, con su pie "Foto N. …".
+// Datos (en el estudio): fotos = { secciones: { sid: { titulo, dato, resumen, orden, leyenda: { n: texto } } },
+//   items: { fid: { seccion, orden, pie, fecha, w, h, marcas: { mid: { n, x, y } } } } } (x, y de 0 a 1 sobre la foto).
+// La imagen va aparte (fotosEstudio/…/{fid} = { src }) para no cargar la base con el estudio.
+
+export const POR_FICHA = 3;
+
+const orden = (a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0);
+
+// Secciones en orden con sus fotos en orden (las fotos de una sección que ya no existe no salen)
+export function seccionesFotos(fotos = {}) {
+  const secs = Object.entries(fotos.secciones || {}).map(([sid, s]) => ({ sid, ...s, leyenda: s.leyenda || {} })).sort(orden);
+  const items = Object.entries(fotos.items || {}).map(([fid, f]) => ({ fid, ...f, marcas: Object.entries(f.marcas || {}).map(([mid, m]) => ({ mid, ...m })) }));
+  return secs.map(s => ({ ...s, fotos: items.filter(f => f.seccion === s.sid).sort(orden) }));
+}
+
+// Número de la foto en todo el anexo (Foto 1, Foto 2…), en el orden de las secciones
+export function numerarFotos(secciones) {
+  let n = 0;
+  return secciones.map(s => ({ ...s, fotos: s.fotos.map(f => ({ ...f, numero: ++n })) }));
+}
+
+// Fichas de una sección: grupos de tres (la primera de cada grupo es la grande)
+export function fichas(fotos) {
+  const out = [];
+  for (let i = 0; i < fotos.length; i += POR_FICHA) out.push({ grande: fotos[i], chicas: fotos.slice(i + 1, i + POR_FICHA) });
+  return out;
+}
+
+// Siguiente número para marcar en una sección (los números se comparten entre las fotos de la sección)
+export function siguienteMarca(seccion) {
+  const usados = seccion.fotos.flatMap(f => f.marcas.map(m => Number(m.n) || 0));
+  return (usados.length ? Math.max(...usados) : 0) + 1;
+}
+
+// Leyenda de la sección: los números marcados en sus fotos, con su texto (sin texto: "[completar]")
+export function leyendaSeccion(seccion) {
+  const nums = [...new Set(seccion.fotos.flatMap(f => f.marcas.map(m => Number(m.n))))].filter(Boolean).sort((a, b) => a - b);
+  return nums.map(n => ({ n, texto: String(seccion.leyenda?.[n] ?? '').trim() || '[completar]' }));
+}
+
+// Fecha de la foto para la etiqueta: dd/mm/aaaa
+export const fechaFoto = iso => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
+
+// Bloque del anexo para el memo (lo arma docx-memo.js); null si no hay fotos
+export function bloqueFotos(fotos) {
+  const secciones = numerarFotos(seccionesFotos(fotos)).filter(s => s.fotos.length);
+  return secciones.length ? { t: 'fotos', secciones: secciones.map(s => ({ ...s, fichas: fichas(s.fotos), leyendaLista: leyendaSeccion(s) })) } : null;
+}

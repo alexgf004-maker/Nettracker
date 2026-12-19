@@ -6,6 +6,7 @@ import { ASUNTOS_MEMO, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomenda
 import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
+import { leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
 import { PLACAS_TAP, POSICIONES, placaDe } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -149,6 +150,7 @@ export function renderEstudio() {
   html += `<div class="bloque est-diag"><div class="bloque-head"><div class="bloque-titulo">Diagnóstico</div>${sug && est.diagnostico !== sug.texto ? `<button class="b b-g b-chico" onclick="setEstudio('diagnostico', ${esc(JSON.stringify(sug.texto))})">Usar el sugerido</button>` : ''}</div>
     ${sug ? `<div class="page-sub">Sugerido: ${esc(sug.texto)}</div>` : '<div class="page-sub">Con el transformador y el usuario medidos se sugiere dónde está la caída.</div>'}
     <textarea id="est-diagnostico" rows="4" onchange="setEstudio('diagnostico', this.value)" placeholder="Dónde está la caída y qué se recomienda">${esc(est.diagnostico || '')}</textarea></div>`;
+  html += bloqueFotosMemo(e, est);
   html += bloqueMemo(e);
   html += bloqueCierre(e);
   return html + '</div></div>';
@@ -267,5 +269,40 @@ function simulacionPerfiles(analizados, rt, tap) {
   }).join('')}</div>`;
   const todos = lista.every(x => x.y.dt);
   html += `<div class="aviso ${todos ? 'aviso-verde' : 'aviso-amarillo'}"><i class="ic ${todos ? 'ic-check' : 'ic-alerta'}"></i><div>${todos ? `Con TAP ${esc(sim.pos)} todos los puntos quedan dentro de tolerancia.` : `Con TAP ${esc(sim.pos)} queda fuera: ${esc(lista.filter(x => !x.y.dt).map(x => x.p.nombre || ROLES_PUNTO[x.p.rol]).join(', '))}.`}</div></div>`;
+  return html + '</div>';
+}
+
+// Fotografías del memo (opción B, ficha por punto): secciones con sus fotos, pie, números marcados y leyenda
+function bloqueFotosMemo(e, est) {
+  const secs = numerarFotos(seccionesFotos(est.fotos));
+  const src = e.fotosSrc || {};
+  let html = `<div class="bloque est-fotos"><div class="bloque-head"><div class="bloque-titulo">Fotografías del memo</div><button class="b b-g b-chico" onclick="agregarSeccionFoto()"><i class="ic ic-plus"></i> Sección</button></div>
+    <div class="page-sub">Una sección por punto (transformador, P13, medidor…). En el memo cada sección sale en fichas: una foto grande y dos chicas. Para poner un número sobre una foto toca "Marcar" y luego el lugar en la foto; el texto del número va en la leyenda.</div>`;
+  if (!secs.length) return html + '<div class="page-sub">Sin fotos: el memo deja el recuadro para pegarlas.</div></div>';
+  secs.forEach((sec, si) => {
+    const ley = leyendaSeccion(sec);
+    html += `<div class="fs-sec" data-sid="${esc(sec.sid)}"><div class="fs-sec-cab">
+        <input class="fs-titulo" value="${esc(sec.titulo || '')}" placeholder="Título (Transformador DS104107, Punto P13…)" onchange="setSeccionFoto('${sec.sid}', 'titulo', this.value)">
+        <input class="fs-dato" value="${esc(sec.dato || '')}" placeholder="Dato a la derecha (P1 · 75 kVA · TAP 3)" onchange="setSeccionFoto('${sec.sid}', 'dato', this.value)">
+        <span class="fs-sec-acc"><button class="b b-l b-chico" title="Subir" ${si ? '' : 'disabled'} onclick="moverSeccionFoto('${sec.sid}', -1)">↑</button><button class="b b-l b-chico" title="Bajar" ${si < secs.length - 1 ? '' : 'disabled'} onclick="moverSeccionFoto('${sec.sid}', 1)">↓</button><button class="b b-l b-chico" onclick="quitarSeccionFoto('${sec.sid}')">Quitar sección</button></span></div>
+      <textarea class="fs-resumen" rows="2" placeholder="Resumen corto de lo encontrado (opcional)" onchange="setSeccionFoto('${sec.sid}', 'resumen', this.value)">${esc(sec.resumen || '')}</textarea>
+      <div class="fs-fotos">`;
+    sec.fotos.forEach((f, fi) => {
+      const marcando = e.fotoMarcar === f.fid;
+      const usados = [...new Set(sec.fotos.flatMap(x => x.marcas.map(m => Number(m.n))))].sort((a, b) => a - b);
+      const nuevo = siguienteMarca(sec);
+      const nSel = e.marcaN || nuevo;
+      html += `<div class="fs-foto ${fi % 3 === 0 ? 'grande' : ''}" data-fid="${esc(f.fid)}">
+        <div class="fs-img ${marcando ? 'marcando' : ''}" onclick="tocarFoto(event, '${f.fid}')">${src[f.fid] ? `<img src="${src[f.fid]}" alt="Foto ${f.numero}">` : '<div class="fs-sin">Cargando…</div>'}
+          ${f.marcas.map(m => `<span class="fs-marca" style="left:${m.x * 100}%;top:${m.y * 100}%" ${marcando ? `title="Quitar" onclick="quitarMarca(event, '${f.fid}', '${m.mid}')"` : ''}>${esc(m.n)}</span>`).join('')}</div>
+        <div class="fs-pie"><b>Foto ${f.numero}.</b><input value="${esc(f.pie || '')}" placeholder="Pie de la foto" onchange="setFoto('${f.fid}', 'pie', this.value)"></div>
+        <div class="fs-acc"><button class="b b-l b-chico" title="Antes" ${fi ? '' : 'disabled'} onclick="moverFoto('${f.fid}', -1)">◀</button><button class="b b-l b-chico" title="Después" ${fi < sec.fotos.length - 1 ? '' : 'disabled'} onclick="moverFoto('${f.fid}', 1)">▶</button>
+          <button class="b ${marcando ? 'b-p' : 'b-g'} b-chico" onclick="marcarFoto('${f.fid}')">${marcando ? 'Listo' : 'Marcar'}</button><button class="b b-l b-chico" onclick="quitarFoto('${f.fid}')">Quitar</button></div>
+        ${marcando ? `<div class="fs-numeros"><span>Número:</span>${usados.map(n => `<button class="lev-chip ${nSel === n ? 'on' : ''}" onclick="elegirNumeroMarca(${n})">${n}</button>`).join('')}<button class="lev-chip ${nSel === nuevo ? 'on' : ''}" onclick="elegirNumeroMarca(${nuevo})">Nuevo (${nuevo})</button><small>Toca la foto donde va; toca un número puesto para quitarlo.</small></div>` : ''}</div>`;
+    });
+    html += `<label class="fs-subir"><i class="ic ic-subir"></i> Agregar fotos<input type="file" accept="image/*" multiple hidden onchange="subirFotos('${sec.sid}', this.files); this.value=''"></label></div>`;
+    if (ley.length) html += `<div class="fs-leyenda"><div class="fs-leyenda-t">Leyenda</div>${ley.map(l => `<label><span class="fs-marca fija">${l.n}</span><input value="${esc(sec.leyenda?.[l.n] || '')}" placeholder="Qué señala el ${l.n}" onchange="setLeyendaFoto('${sec.sid}', ${l.n}, this.value)"></label>`).join('')}</div>`;
+    html += '</div>';
+  });
   return html + '</div>';
 }

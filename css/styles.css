@@ -2176,3 +2176,32 @@ td.mono > .b-chico { margin-top: 4px; }
 .est-sim-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: 4px; }
 .est-sim-cab small { color: var(--text2); }
 .est-sim-estado { margin-left: auto; font-size: 12px; color: var(--text2); }
+
+/* Fotografías del memo (estudio) */
+.fs-sec { border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 10px; background: var(--white); }
+.fs-sec-cab { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fs-sec-cab input, .fs-resumen, .fs-pie input, .fs-leyenda input { font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--text); }
+.fs-titulo { flex: 2 1 220px; font-weight: 700 !important; }
+.fs-dato { flex: 1 1 160px; }
+.fs-sec-acc { display: flex; gap: 4px; margin-left: auto; }
+.fs-resumen { width: 100%; margin-top: 6px; resize: vertical; }
+.fs-fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 8px; }
+.fs-foto.grande { grid-column: span 2; }
+.fs-img { position: relative; border-radius: 6px; overflow: hidden; background: var(--border2); }
+.fs-img img { width: 100%; display: block; }
+.fs-img.marcando { outline: 3px solid var(--primary); cursor: crosshair; }
+.fs-sin { padding: 30px 0; text-align: center; color: var(--text3); font-size: 12px; }
+.fs-marca { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; background: #0b3a66; color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 1px 3px #0006; }
+.fs-marca.fija { position: static; transform: none; flex: none; }
+.fs-img.marcando .fs-marca { cursor: pointer; }
+.fs-pie { display: flex; gap: 6px; align-items: center; margin-top: 4px; font-size: 12px; }
+.fs-pie b { color: var(--primary); white-space: nowrap; }
+.fs-pie input { flex: 1; min-width: 0; padding: 5px 7px; }
+.fs-acc { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.fs-numeros { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; font-size: 12px; }
+.fs-numeros small { width: 100%; color: var(--text2); }
+.fs-subir { display: flex; align-items: center; justify-content: center; gap: 6px; border: 2px dashed var(--border); border-radius: 8px; min-height: 110px; color: var(--text2); cursor: pointer; font-size: 13px; }
+.fs-leyenda { margin-top: 8px; display: grid; gap: 6px; }
+.fs-leyenda-t { font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--text3); }
+.fs-leyenda label { display: flex; gap: 8px; align-items: center; }
+.fs-leyenda input { flex: 1; }

@@ -4328,6 +4328,67 @@ test.describe('Análisis de reclamos', () => {
     await expect(sim).toContainText('Es la posición actual');
   });
 
+  test('fotografías del memo (ficha por punto): secciones, fotos con pie, números sobre la foto, leyenda y Word', async ({ page }) => {
+    const XLSX = require('xlsx');
+    const datos = { ...fixture, reclamos: { ...fixture.reclamos,
+      'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20' } } };
+    app = await abrirApp(page, { datos, excel: true });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
+    await page.getByRole('button', { name: /^Estudio/ }).click();
+    const bloque = page.locator('.est-fotos');
+    await expect(bloque).toContainText('Sin fotos: el memo deja el recuadro para pegarlas');
+    await bloque.getByRole('button', { name: 'Sección' }).click();
+    const sec = bloque.locator('.fs-sec').first();
+    // Cada campo se guarda antes de escribir el siguiente (la pantalla se vuelve a dibujar al guardar)
+    const guardado = async ruta => expect.poll(() => page.evaluate(r => r.split('/').reduce((o, k) => o?.[k], window.__DB__), ruta)).toBeTruthy();
+    const secId = await sec.getAttribute('data-sid');
+    await sec.locator('.fs-titulo').fill('Transformador CT20002'); await sec.locator('.fs-titulo').press('Tab');
+    await expect.poll(() => page.evaluate(id => window.__DB__.reclamos['RE-92026777'].estudio.fotos.secciones[id].titulo, secId)).toBe('Transformador CT20002');
+    await sec.locator('.fs-dato').fill('P1 · 25 kVA'); await sec.locator('.fs-dato').press('Tab');
+    await guardado(`reclamos/RE-92026777/estudio/fotos/secciones/${secId}/dato`);
+    await sec.locator('.fs-resumen').fill('Bajadas en buen estado.'); await sec.locator('.fs-resumen').press('Tab');
+    await guardado(`reclamos/RE-92026777/estudio/fotos/secciones/${secId}/resumen`);
+    // Tres fotos inventadas (imágenes de colores hechas en el navegador)
+    const png = await page.evaluate(() => ['#4a90d9', '#7cb342', '#d97706'].map(c => { const k = document.createElement('canvas'); k.width = 160; k.height = 120; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 160, 120); return k.toDataURL('image/png').split(',')[1]; }));
+    await sec.locator('input[type=file]').setInputFiles(png.map((b, i) => ({ name: `foto${i + 1}.png`, mimeType: 'image/png', buffer: Buffer.from(b, 'base64') })));
+    await expect(sec.locator('.fs-foto')).toHaveCount(3);
+    await expect(sec.locator('.fs-foto.grande')).toHaveCount(1); // la primera de cada ficha es la grande
+    await expect(sec.locator('.fs-foto img')).toHaveCount(3);
+    const esc = await app.escrituras();
+    const blobs = esc.filter(([op, ruta]) => op === 'set' && /^fotosEstudio\/reclamo\/RE-92026777\/k\d+$/.test(ruta));
+    expect(blobs).toHaveLength(3);
+    expect(blobs[0][2].src).toMatch(/^data:image\/jpeg;base64,/); // comprimida a JPEG
+    // Pie y un número sobre la primera foto (tocar "Marcar" y luego la foto)
+    const f1 = sec.locator('.fs-foto').first();
+    await f1.locator('.fs-pie input').fill('Vista general.'); await f1.locator('.fs-pie input').press('Tab');
+    await expect(f1.locator('.fs-pie input')).toHaveValue('Vista general.');
+    await f1.getByRole('button', { name: 'Marcar' }).click();
+    await expect.poll(() => f1.locator('.fs-img img').evaluate(i => i.complete && i.naturalWidth)).toBeGreaterThan(0);
+    await f1.locator('.fs-img').scrollIntoViewIfNeeded();
+    const caja = await f1.locator('.fs-img').boundingBox();
+    await page.mouse.click(caja.x + caja.width * 0.5, caja.y + caja.height * 0.25);
+    await expect(f1.locator('.fs-marca')).toHaveText('1');
+    await f1.getByRole('button', { name: 'Listo' }).click();
+    await sec.locator('.fs-leyenda input').fill('Transformador CT20002, 25 kVA'); await sec.locator('.fs-leyenda input').press('Tab');
+    await guardado(`reclamos/RE-92026777/estudio/fotos/secciones/${secId}/leyenda/1`);
+    const marca = (await app.escrituras()).find(([op, ruta]) => op === 'push' && /\/fotos\/items\/k\d+\/marcas$/.test(ruta))[2];
+    expect(marca).toMatchObject({ n: 1, x: 0.5 });
+    // Word: la sección con su dato, la ficha (foto grande y dos chicas), los pies y la leyenda
+    const descarga = page.waitForEvent('download');
+    await page.locator('.est-memo').getByRole('button', { name: 'Descargar memo (Word)' }).click();
+    const archivo = await descarga;
+    const zip = XLSX.CFB.read(require('fs').readFileSync(await archivo.path()), { type: 'buffer' });
+    const doc = XLSX.CFB.find(zip, '/word/document.xml').content.toString();
+    const texto = doc.replace(/<[^>]+>/g, '');
+    expect(texto).toMatch(/FotografíasTransformador CT20002P1 · 25 kVABajadas en buen estado\./);
+    expect(texto).toMatch(/Foto 1\. Vista general\.Foto 2\. Foto 3\. *1  *Transformador CT20002, 25 kVA/);
+    expect(texto).not.toContain('[insertar foto: Fotografías de la inspección]');
+    expect(zip.FullPaths.filter(r => /\/word\/media\/imagen\d+\.jpeg$/.test(r))).toHaveLength(3);
+  });
+
   test('memo CPT I: borrador desde el estudio, revisión de coherencia, correlativo del año y Word (Fase 5)', async ({ page }) => {
     const XLSX = require('xlsx');
     const datos = { ...fixture, reclamos: { ...fixture.reclamos,

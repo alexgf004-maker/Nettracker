@@ -6,6 +6,7 @@
 // - Fecha límite de los trabajos: se sugiere la fecha del memo + 20 días (editable); aviso si pasa de los 90 días.
 // - Firmantes: casi nunca cambian; se configuran una vez (config/memoBT) y se pueden editar.
 // - La tabla "Ejecutado por / voltajes antes y después / posición del TAP" va siempre (en blanco: se llena en campo).
+import { bloqueFotos } from './fotos-memo.js';
 import { desbalance, repotenciacion, repotenciarPropuesto, tamanosEstudio, trasladoCarga } from './estudio-bt.js';
 import { placaDe } from './tap.js';
 import { MESES } from './trabajo.js';
@@ -295,7 +296,9 @@ export function anexosMemo(ctx) {
   h('Ubicación aproximada'); g('Ubicación aproximada');
   h('Referencia eléctrica'); g('Referencia eléctrica');
   h('Plano de ubicación IGEA'); g('Plano de ubicación IGEA');
-  h('Fotografías'); B.push({ t: 'grafica', foto: true, texto: 'Fotografías de la inspección' });
+  // Fotografías: las del estudio en fichas (una grande y dos chicas por sección); sin fotos, el recuadro para pegarlas
+  const fotos = bloqueFotos(est.fotos);
+  h('Fotografías'); B.push(fotos || { t: 'grafica', foto: true, texto: 'Fotografías de la inspección' });
   return B;
 }
 
