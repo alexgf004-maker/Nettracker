@@ -2208,3 +2208,7 @@ td.mono > .b-chico { margin-top: 4px; }
 .fs-leyenda-t { font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--text3); }
 .fs-leyenda label { display: flex; gap: 8px; align-items: center; }
 .fs-leyenda input { flex: 1; }
+
+.pasos-admin { margin: 6px 0 10px 18px; padding: 0; text-align: left; font-size: 13.5px; line-height: 1.5; }
+.uid-admin { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 6px 0 10px; flex-wrap: wrap; }
+.uid-admin code { background: var(--bg2, #f1f5f9); padding: 6px 10px; border-radius: 8px; font-size: 13px; word-break: break-all; user-select: all; }

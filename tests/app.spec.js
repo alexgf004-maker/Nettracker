@@ -67,6 +67,16 @@ test.describe('Perfiles', () => {
     await expect(app$(page)).toContainText('Hola, Samuel');
   });
 
+  test('reglas nuevas: el administrador sin autorizar ve su identificador y cómo agregarse en la consola', async ({ page }) => {
+    await page.addInitScript(() => { window.__DENEGAR__ = ['autorizados']; });
+    app = await abrirApp(page, { usuario: null });
+    await page.getByText('David García').click();
+    await marcar(page, '135790'); await marcar(page, '135790');
+    await expect(app$(page)).toContainText('Esta es la cuenta del administrador');
+    await expect(page.locator('.uid-admin code')).toHaveText('uid-david-garciausuariosnettrackerapp'); // el uid del simulador lleva @ y puntos; los de Firebase son alfanuméricos
+    await expect(app$(page)).not.toContainText('Ya le llegó la solicitud al administrador');
+  });
+
   test('cuentas autorizadas (administrador): solicitudes, autorizar, quién falta y copiar las reglas', async ({ page }) => {
     const datos = JSON.parse(JSON.stringify(fixture));
     datos.solicitudes = { 'uid-nuevo': { perfil: 'Samuel Villalobos', fecha: '2026-09-20' } };
