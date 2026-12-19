@@ -2168,3 +2168,11 @@ td.mono > .b-chico { margin-top: 4px; }
 .lev-h.reg { border-left-color: var(--yellow); background: var(--yellow-light); }
 .lev-h small { color: var(--text2); }
 .lev-h-acom { display: flex; justify-content: space-between; font-size: 14px; padding: 6px 2px; }
+
+/* Estudio: perfiles con un cambio de TAP en todos los puntos */
+.est-sim { margin-top: 10px; }
+.est-sim-graf { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; }
+.est-sim-punto { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--white); min-width: 0; }
+.est-sim-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: 4px; }
+.est-sim-cab small { color: var(--text2); }
+.est-sim-estado { margin-left: auto; font-size: 12px; color: var(--text2); }

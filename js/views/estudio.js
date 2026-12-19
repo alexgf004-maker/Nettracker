@@ -110,6 +110,7 @@ export function renderEstudio() {
     const orden = [...rt.posiciones].sort((a, b) => Number(a.pos) - Number(b.pos));
     html += `<div class="tabla-scroll"><table class="tabla-est est-tap-tabla"><thead><tr><th>Punto</th>${orden.map(x => `<th>TAP ${x.pos}<small>${signo(x.cambio)}</small></th>`).join('')}</tr></thead><tbody>
       ${analizados.map((p, i) => `<tr><td>${esc(p.nombre)}</td>${orden.map(x => { const y = x.puntos[i]; return `<td class="${y.dt ? 'ok' : 'mal'} ${rt.recomendado?.pos === x.pos ? 'est-recom' : ''}">${y.dt ? 'DT' : 'FT'} ${pct(y.febNoPer)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+    html += simulacionPerfiles(analizados, rt, tap);
   } else html += '<div class="page-sub">Elige la red y la posición actual del TAP para comparar todas las posiciones con todos los puntos.</div>';
   html += '</div>';
   // Cargabilidad: traslado de carga y repotenciación
@@ -237,4 +238,32 @@ function bloqueCierre(e) {
   const rojos = revision.filter(a => a.nivel === 'rojo').length;
   html += `<div class="barra-acciones"><button class="b b-p" onclick="descargarCierre()"><i class="ic ic-descargar"></i> Descargar memo de cierre (Word)</button>${rojos ? `<span class="txt-rojo">${rojos} ${rojos === 1 ? 'observación' : 'observaciones'} en rojo: revísalas antes de enviarlo</span>` : ''}</div>`;
   return html + '</details>';
+}
+
+// Perfiles con un cambio de TAP en todos los puntos a la vez (pedido del equipo: al mover el TAP hay que ver cómo quedan
+// el usuario y el transformador juntos; no se puede arreglar uno y dejar el otro fuera). Medida en línea continua y la
+// simulada punteada, con la banda de tolerancia. Por defecto la posición recomendada (o la de menor FebNoPer).
+function simulacionPerfiles(analizados, rt, tap) {
+  const sim = rt.posiciones.find(x => x.pos === String(tap.simular ?? '')) || rt.recomendado || rt.referencia;
+  if (!sim) return '';
+  const orden = [...rt.posiciones].sort((a, b) => Number(a.pos) - Number(b.pos));
+  const signo = x => `${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 2)} %`;
+  let html = `<div class="est-sim"><div class="form-analisis"><div class="field"><label>Ver perfiles con</label><select id="est-tap-simular" onchange="setTapEstudio('simular', this.value)">${orden.map(x => opcion(x.pos, `TAP ${x.pos}${x.pos === String(tap.actual) ? ' (actual)' : ` (${signo(x.cambio)})`}${x === rt.recomendado ? ' · recomendado' : ''}`, sim.pos)).join('')}</select></div></div>`;
+  if (sim.pos === String(tap.actual)) return html + '<div class="page-sub">Es la posición actual: elige otra para ver cómo quedarían los perfiles.</div></div>';
+  const rol = { usuario: 0, transformador: 1, muestra: 2 };
+  const lista = analizados.map((p, i) => ({ p, y: sim.puntos[i], antes: p.analisis.resumen })).sort((a, b) => (rol[a.p.rol] ?? 3) - (rol[b.p.rol] ?? 3));
+  const estado = (dt, feb) => `<span class="tg ${dt ? 'verde' : 'rojo'}">${dt ? 'DT' : 'FT'} ${pct(feb)}</span>`;
+  html += `<div class="est-sim-graf">${lista.map(({ p, y, antes }) => {
+    const a = p.analisis; const l = a.lectura;
+    const series = a.fases.flatMap(f => [
+      { nombre: `U${f} medida`, color: COLOR_FASE[f], v: l.U[f].v },
+      { nombre: `U${f} TAP ${sim.pos}`, color: COLOR_FASE[f], v: l.U[f].v.map(x => (x === null || x === undefined ? x : x * sim.factor)), proyectada: true },
+    ]);
+    return `<div class="est-sim-punto" data-punto="${esc(p.pid)}"><div class="est-sim-cab"><b>${esc(p.nombre || ROLES_PUNTO[p.rol])}</b><small>${esc(ROLES_PUNTO[p.rol] || '')}</small>
+        <span class="est-sim-estado">Hoy ${estado(antes.validos > 0 && antes.febNoPer <= 0.05, antes.febNoPer)} → TAP ${esc(sim.pos)} ${estado(y.dt, y.febNoPer)}</span></div>
+      ${graficaLinea({ id: `est-sim-${p.pid}`, titulo: `Tensión con TAP ${sim.pos} · ${p.nombre || ''}`, unidad: 'V', t: l.t, fechas: l.fechas, series, banda: { nominal: NOMINAL_BT, tol: a.tol, sup: NOMINAL_BT * (1 + a.tol), inf: NOMINAL_BT * (1 - a.tol) }, piso: NOMINAL_BT * 0.7 })}</div>`;
+  }).join('')}</div>`;
+  const todos = lista.every(x => x.y.dt);
+  html += `<div class="aviso ${todos ? 'aviso-verde' : 'aviso-amarillo'}"><i class="ic ${todos ? 'ic-check' : 'ic-alerta'}"></i><div>${todos ? `Con TAP ${esc(sim.pos)} todos los puntos quedan dentro de tolerancia.` : `Con TAP ${esc(sim.pos)} queda fuera: ${esc(lista.filter(x => !x.y.dt).map(x => x.p.nombre || ROLES_PUNTO[x.p.rol]).join(', '))}.`}</div></div>`;
+  return html + '</div>';
 }
