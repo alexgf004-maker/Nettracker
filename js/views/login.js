@@ -1,5 +1,5 @@
 // Pantallas de entrada (elegir perfil) y de mantenimiento
-import { USUARIOS } from '../config.js';
+import { ADMIN, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { LARGO_PIN } from '../actions/auth.js';
 
@@ -61,11 +61,20 @@ export function renderLogin(el) {
 }
 
 // Cuenta que todavía no está autorizada (con las reglas nuevas): no ve datos hasta que el administrador la autorice
+// El administrador no tiene quién lo autorice en la app: se agrega una sola vez en la consola de Firebase
+function esperaAdmin(uid) {
+  const u = String(uid || '').replace(/[^A-Za-z0-9_-]/g, '');
+  return `<p>Esta es la cuenta del administrador y todavía no está en la lista de cuentas autorizadas. Como nadie más puede autorizarla, se agrega una sola vez en la consola de Firebase:</p>
+    <ol class="pasos-admin"><li>Realtime Database → Datos.</li><li>En la raíz, abre (o crea) <b>autorizados</b>.</li><li>Agrega un hijo con este identificador y, dentro, <b>admin</b> = true (booleano), <b>perfil</b> = ${ADMIN} y <b>fecha</b> = la de hoy.</li></ol>
+    <div class="uid-admin"><code>${u || 'sin identificador'}</code>${u ? `<button class="btn-accion" onclick="navigator.clipboard?.writeText('${u}').then(() => { this.textContent = 'Copiado'; })">Copiar</button>` : ''}</div>
+    <p class="page-sub">Después toca "Ya me autorizaron: entrar". Desde ahí autorizas las demás cuentas en la app.</p>`;
+}
+
 export function renderEsperaAutorizacion(el) {
   const nombre = state.sesionUsuario?.nombre || '';
   el.innerHTML = `<div class="pantalla-entrada"><div class="entrada-marca"><div class="entrada-logo">${LOGO}</div><div class="entrada-titulo">CPT INNOVA</div></div>
     <div class="entrada-tarjeta espera-autorizacion"><div class="entrada-pregunta">Cuenta por autorizar</div>
-      <p>La cuenta de <b>${nombre}</b> se creó, pero todavía no está autorizada para ver los datos. Ya le llegó la solicitud al administrador: la autoriza en la app (menú del perfil → Cuentas autorizadas).</p>
+      ${nombre === ADMIN ? esperaAdmin(state.uidSesion) : `<p>La cuenta de <b>${nombre}</b> se creó, pero todavía no está autorizada para ver los datos. Ya le llegó la solicitud al administrador: la autoriza en la app (menú del perfil → Cuentas autorizadas).</p>`}
       <button class="btn btn-primary" onclick="reintentarAutorizacion()">Ya me autorizaron: entrar</button>
       <button class="btn btn-secondary" style="margin-top:8px" onclick="cerrarSesion()">Cambiar de perfil</button></div></div>`;
 }
