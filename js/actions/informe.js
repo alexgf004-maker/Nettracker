@@ -84,7 +84,7 @@ export async function exportarInformeExpediente(id, n = null) {
 // ── Formato del informe completo (portada, encabezado y pie, como los informes del equipo) ──
 
 // Imagen de la configuración (data URL) → bytes y tamaño
-async function imagenDeConfig(dataUrl) {
+export async function imagenDeConfig(dataUrl) {
   if (!dataUrl) return null;
   const m = String(dataUrl).match(/^data:image\/(png|jpe?g);base64,(.+)$/); if (!m) return null;
   const bin = atob(m[2]); const png = new Uint8Array(bin.length);
