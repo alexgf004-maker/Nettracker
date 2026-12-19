@@ -377,6 +377,12 @@ En el detalle de la campaña:
   - Neutro: ordena por distancia; si el trafo tiene las fases en espejo, revisar el neutro en el trafo; si no, el daño estaría entre el último punto parejo y el primero en espejo.
   - Umbrales en `UMBRALES_ESTUDIO` (propuestos).
 
+## Estudio de un reclamo: carga solo las mediciones ya analizadas
+
+- Pedido del equipo (el análisis de cada medición y el estudio parecían dos caminos que llevan a lo mismo): al abrir el estudio de un reclamo se agregan solas las instalaciones de la medición FT (o, si no hay, de la última) que ya tienen su TXT de tensión guardado por el análisis (`puntosEstudioDeReclamo` en `domain/expedientes.js`): la principal como usuario, la del DS (`reclamo.punto = 'DS'`) como transformador con el código del DS y las demás como muestra, con fases, kVA, V L-L y urbanidad de su análisis. No se vuelve a subir nada.
+- Si se quita un punto que venía de una medición, queda en `estudio/quitados/{instId}` y no se vuelve a agregar solo.
+- El botón se llama "Estudio: comparar puntos y proponer solución (n puntos)" en el expediente y en el seguimiento FT: el análisis de cada medición es para el informe; el estudio, para la solución y el memo.
+
 ## Estudio: perfiles con el mismo cambio de TAP en todos los puntos
 
 - Pedido del equipo: al proponer un cambio de TAP hay que ver a la vez cómo quedan el usuario y el transformador (no se puede corregir el usuario y dejar el trafo fuera). En "TAP para todos los puntos", debajo de la tabla, "Ver perfiles con" elige la posición (por defecto la recomendada o, si ninguna deja todo DT, la de menor FebNoPer; se guarda en `estudio.tap.simular`).

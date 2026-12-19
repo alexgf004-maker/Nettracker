@@ -2738,7 +2738,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
     await expect(page.locator('.modal .proceso-linea')).toContainText('Proceso: BT · Campaña');
-    await page.getByRole('button', { name: 'Estudio' }).click();
+    await page.getByRole('button', { name: /^Estudio/ }).click();
     await expect(page.locator('.est-modal')).toContainText('Estudio · CR1O2026001');
     await expect(page.locator('#est-trafo-caso')).toHaveValue('CT9');
     await page.locator('.est-modal').getByRole('button', { name: 'Transformador' }).click();
@@ -2820,7 +2820,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos, excel: true });
     await cerrarAlerta(page);
     await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
-    await page.getByRole('button', { name: 'Estudio' }).click();
+    await page.getByRole('button', { name: /^Estudio/ }).click();
     const bloque = page.locator('.est-cierre');
     await expect(bloque).toHaveAttribute('open', '');
     await expect(bloque.locator('.rem-datos')).toContainText('Remedición CR2O2026001');
@@ -4160,8 +4160,44 @@ test.describe('Análisis de reclamos', () => {
     await page.locator('.est-modal .modal-cerrar').first().click();
     await expect(page.locator('.proceso-linea .pe.hecho', { hasText: 'Estudio' })).toHaveCount(1);
     // Al volver a abrir, los TXT se leen de la base
-    await page.getByRole('button', { name: /Estudio \(2\)/ }).click();
+    await page.getByRole('button', { name: /^Estudio.*\(2 puntos\)/ }).click();
     await expect(page.locator('.est-punto').nth(1)).toContainText('112.76 %');
+  });
+
+  test('estudio de un reclamo: carga solas las mediciones ya analizadas (usuario y DS) y no vuelve a poner las que se quitan', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos['RE-92026777'] = { codigo: 'RE192026777', ct: 'CT20002', corte: 'DS20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-01' };
+    const analisis = (kva) => ({ resultado: { tension: { febNoPer: 1, estado: 'FUERA DE TOLERANCIA' } }, archivos: { tension: 'x.txt' }, params: { fases: 2, nominal: 120, red: 'urbano_bt', vll: 240, ...(kva ? { kva } : {}) } });
+    datos.analizadores.u7 = { serie: 'SN-701', caso: 'RE192026777', lugar: 'x', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', retirado: true, fechaRetiroReal: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', analisisReclamo: analisis() };
+    datos.analizadores.d7 = { serie: 'SN-702', caso: 'DS20002', lugar: 'DS', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', retirado: true, fechaRetiroReal: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS' }, analisisReclamo: analisis('25') };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    // Los TXT de las dos mediciones, ya guardados por su análisis
+    await page.evaluate(async ([tu, td]) => {
+      const { comprimir } = await import('/js/actions/analisis-reclamo.js');
+      window.__DB__.archivosReclamo = { u7: { tension: { gz: await comprimir(tu) } }, d7: { tension: { gz: await comprimir(td) } } };
+    }, [txtBT({ u: () => 108 }), txtBT({ u: () => 121, sVA: 20000 })]);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
+    await page.getByRole('button', { name: /^Estudio: comparar puntos y proponer solución/ }).click();
+    const modal = page.locator('.est-modal');
+    await expect(modal.locator('.est-punto')).toHaveCount(2);
+    const usuario = modal.locator('.est-punto').nth(0); const trafo = modal.locator('.est-punto').nth(1);
+    await expect(usuario.locator('select').first()).toHaveValue('usuario');
+    await expect(usuario).toContainText('FT');
+    await expect(trafo.locator('select').first()).toHaveValue('transformador');
+    await expect(trafo.locator('.est-nombre')).toHaveValue('DS20002');
+    await expect(trafo.locator('input[id$="-kva"]')).toHaveValue('25');
+    await expect(trafo).toContainText('Medición del reclamo');
+    // Quitar el DS: al volver a abrir no se agrega solo
+    page.once('dialog', d => d.accept());
+    await trafo.getByRole('button', { name: '✕' }).click();
+    await expect(modal.locator('.est-punto')).toHaveCount(1);
+    expect(await app.escrituras()).toContainEqual(['update', 'reclamos/RE-92026777/estudio/quitados', { d7: true }]);
+    await app.ejecutar(() => cerrarEstudio());
+    await page.getByRole('button', { name: /^Estudio: comparar puntos y proponer solución \(1 punto\)/ }).click();
+    await expect(page.locator('.est-modal .est-punto')).toHaveCount(1);
   });
 
   test('estudio: perfiles del usuario y del transformador con el mismo cambio de TAP, a la vez', async ({ page }) => {
