@@ -4,7 +4,7 @@ import { completar, fasesActivas, fechaDePunto, resumenFase } from '../domain/se
 import { pistasMedicion } from '../domain/pistas.js';
 import { state } from '../state.js';
 import { htmlPistas } from './componentes.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 // Colores de fase: primeros tres del orden categorial validado (azul, naranja, aqua)
@@ -90,7 +90,7 @@ export function renderGraficasModal() {
   html += grafica({ id: 'u', titulo: 'Voltaje', unidad: 'V', d, grupo: d.U, fases: fU, banda, dec: 0 });
   if (fI.length) html += grafica({ id: 'i', titulo: 'Corriente', unidad: 'A', d, grupo: d.I, fases: fI, banda: null, dec: 1 });
   else html += `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El TXT no trae columnas de corriente con el nombre esperado (I1 [A], I2 [A], I3 [A])${d.sinCorriente?.length ? `; se encontraron: ${esc(d.sinCorriente.join(', '))}` : ''}.</div>`;
-  html += `<div class="barra-acciones" style="margin-top:12px"><button class="b b-g" onclick="exportarSeries('${g.clave}', '${g.id}')"><i class="ic ic-excel"></i> Descargar datos en Excel</button></div>`;
+  html += `<div class="barra-acciones" style="margin-top:12px"><button class="b b-g" onclick="exportarSeries(${jsArg(g.clave)}, ${jsArg(g.id)})"><i class="ic ic-excel"></i> Descargar datos en Excel</button></div>`;
   return html + '</div></div>';
 }
 

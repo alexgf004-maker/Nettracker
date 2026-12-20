@@ -7,7 +7,7 @@ import {
 } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { areaHero, heroSeccion } from './componentes.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { avancePrecampana, renderCasosCampana, renderPrecampana } from './casos.js';
 import { contarTipos, faltantes } from '../domain/listados.js';
 import { grupoDeEstado, resumenMultiplicadores } from '../domain/multiplicadores.js';
@@ -46,7 +46,7 @@ function vacio(icono, texto) {
 
 // Fila de una instalación dentro de un caso (abre el detalle de la instalación)
 function filaInstalacion(r, hoy, extra = '') {
-  return `<div class="fila" onclick="goToInstall('${r.id}')">
+  return `<div class="fila" onclick="goToInstall(${jsArg(r.id)})">
     <div class="fila-main">
       <div class="fila-titulo mono">${esc(r.caso) || 'Sin caso'}</div>
       <div class="fila-sub">${esc(r.lugar)}${r.serie ? ' · ' + esc(r.serie) : ''}</div>
@@ -112,7 +112,7 @@ export function renderCampanas() {
     const r = c.resumen;
     const actual = a.pasos.findIndex(([, , ok]) => !ok);
     const total = c.casos.length || r.total;
-    html += `<div class="camp-card" onclick="abrirCampanaTrabajo('${c.clave}')">
+    html += `<div class="camp-card" onclick="abrirCampanaTrabajo(${jsArg(c.clave)})">
       <div class="camp-card-top ${a.entrega ? 'entregada' : ''}"><div><div class="hero-eyebrow">${esc(c.area)}</div><div class="hero-titulo" style="font-size:19px">${c.nombre}</div></div>
         ${a.entrega ? '<span class="hero-chip"><i class="ic ic-check"></i> Entregada</span>' : `<span class="hero-chip ${CLASE_CHIP_PLAZO[urgencia(c.fechaEntrega, hoy)]}">${textoPlazo(c.fechaEntrega, hoy)}</span>`}</div>
       <div class="camp-card-cuerpo">
@@ -164,8 +164,8 @@ function renderCampanaDetalle(c, hoy) {
     </div>`;
   }
   html += `<div class="hero-acciones" style="margin-top:12px">${entrega
-    ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada('${c.clave}')">Quitar marca de entregada</button>`
-    : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada('${c.clave}')"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`}</div>`;
+    ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada(${jsArg(c.clave)})">Quitar marca de entregada</button>`
+    : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada(${jsArg(c.clave)})"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`}</div>`;
   html += '</div>';
 
   // Pestañas como pasos del proceso, cada una con su estado
@@ -185,7 +185,7 @@ function renderCampanaDetalle(c, hoy) {
     html += '<div class="pasos-tabs" role="tablist">' + secciones.map(([k, label, icono, estado]) => {
       const alerta = k === 'resultados' && a.ft.length;
       const listo = !alerta && (k === 'casos' ? !faltan : pasoOk[k]);
-      return `<button role="tab" class="paso-tab ${vista === k ? 'active' : ''} ${listo ? 'listo' : ''} ${alerta ? 'alerta' : ''}" onclick="setCampanaVista('${k}')">
+      return `<button role="tab" class="paso-tab ${vista === k ? 'active' : ''} ${listo ? 'listo' : ''} ${alerta ? 'alerta' : ''}" onclick="setCampanaVista(${jsArg(k)})">
         <span class="paso-tab-ic"><i class="ic ic-${listo ? 'check' : icono}"></i></span><span class="paso-tab-tx"><b>${label}</b><small>${estado}</small></span>
         ${alerta ? `<span class="badge-ft">${a.ft.length} FT</span>` : ''}</button>`;
     }).join('') + '</div>';
@@ -217,7 +217,7 @@ function seccion(titulo, n, filas) {
 function filaConAccion(r, hoy, linea, accion) {
   return `<div class="fila fila-con-accion">
     <div class="fila-main">
-      <div class="fila-link" onclick="goToInstall('${r.id}')">
+      <div class="fila-link" onclick="goToInstall(${jsArg(r.id)})">
         <div class="fila-titulo mono">${esc(r.caso) || 'Sin caso'} ${tagEtapa(r, hoy)}</div>
         <div class="fila-sub">${esc(r.lugar)}${r.serie ? ' · ' + esc(r.serie) : ''}</div>
       </div>
@@ -245,9 +245,9 @@ export function renderRequerimientos() {
   if (!reqs.length) return html + vacio('requerimientos', 'No hay requerimientos registrados.') + '</div>';
 
   html += seccion('Por entregar', pendientes.length, pendientes.map(r => filaConAccion(r, hoy,
-    `<label class="fecha-inline">Entrega <input type="date" value="${r.entregaLimite || ''}" onchange="setEntregaLimite('${r.id}', this.value)"></label>${r.entregaLimite ? ' ' + tagPlazo(r.entregaLimite, hoy) : ''}`,
-    `<button class="btn-accion" onclick="marcarRequerimientoEntregado('${r.id}')"><i class="ic ic-check"></i> Entregado</button>`)));
+    `<label class="fecha-inline">Entrega <input type="date" value="${r.entregaLimite || ''}" onchange="setEntregaLimite(${jsArg(r.id)}, this.value)"></label>${r.entregaLimite ? ' ' + tagPlazo(r.entregaLimite, hoy) : ''}`,
+    `<button class="btn-accion" onclick="marcarRequerimientoEntregado(${jsArg(r.id)})"><i class="ic ic-check"></i> Entregado</button>`)));
   html += seccion('Entregados', entregados.length, entregados.map(r => filaConAccion(r, hoy, `Entregado ${firmado(r.entregaRealizada)}`,
-    `<button class="btn-link" onclick="desmarcarRequerimientoEntregado('${r.id}')">Deshacer</button>`)));
+    `<button class="btn-link" onclick="desmarcarRequerimientoEntregado(${jsArg(r.id)})">Deshacer</button>`)));
   return html + '</div>';
 }

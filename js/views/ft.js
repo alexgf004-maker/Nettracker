@@ -6,7 +6,7 @@ import { remedicionesPorDespachar } from '../domain/remediciones.js';
 import { listaExpedientes, procesoExpediente, todosFT } from '../domain/expedientes.js';
 import { hoyLocal, nombreCampana } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { areaVista, tagPlazo } from './trabajo.js';
 import { areaHero, htmlLineaProceso } from './componentes.js';
 import { USUARIOS, userArea } from '../config.js';
@@ -26,7 +26,7 @@ function filtroMeses(lista, elegido) {
   const meses = [...new Set(lista.map(mesFT))].sort().reverse();
   if (meses.length < 2) return '';
   const abiertos = k => lista.filter(x => !x.cerrado && mesFT(x) === k).length;
-  const boton = (k, texto, n) => `<button class="${elegido === k ? 'active' : ''}" onclick="setFTMes('${k}')">${texto}${n ? ` <b>${n}</b>` : ''}</button>`;
+  const boton = (k, texto, n) => `<button class="${elegido === k ? 'active' : ''}" onclick="setFTMes(${jsArg(k)})">${texto}${n ? ` <b>${n}</b>` : ''}</button>`;
   return `<div class="ft-meses memo-chips" role="tablist">${boton('', 'Todos', lista.filter(x => !x.cerrado).length)}${meses.map(k => boton(k, nombreMes(k), abiertos(k))).join('')}</div>`;
 }
 
@@ -70,7 +70,7 @@ export function renderFT() {
   const tarjeta = x => {
     const pct = x.dias === null ? 0 : Math.min(100, Math.round(x.dias * 100 / DIAS_SOLUCION_FT));
     const feb = x.caso.resultado?.febNoPer;
-    return `<div class="card ft-card ${x.cerrado ? 'cerrado' : ''}" onclick="abrirFT('${x.clave}', '${x.id}')"><div class="ft-item" style="border:none">
+    return `<div class="card ft-card ${x.cerrado ? 'cerrado' : ''}" onclick="abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})"><div class="ft-item" style="border:none">
       <div class="ft-pct">${feb === undefined || feb === '' ? '—' : esc(feb) + '%'}<small>FebNoPer</small></div>
       <div class="ft-info"><div class="card-top" style="margin:0"><div><b>${esc(x.codigo)}</b><div class="n">${esc(x.caso.nombre)} · ${x.tipo === 'reclamo' ? 'Reclamo' : nombreCampana(x)} · ${esc(x.area)}</div></div>
           ${x.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Cerrado</span>' : x.limite ? tagPlazo(x.limite, hoy) : '<span class="falta">Sin fecha de instalación</span>'}</div>
@@ -82,7 +82,7 @@ export function renderFT() {
           ${x.ft.ruta ? `<span class="tg azul">${esc(x.ft.ruta)}</span>` : ''}
           ${x.remedicionInstalada ? `<span class="tg gris">Remedición ${esc(x.remedicionInstalada.codigo)} ${x.remedicionInstalada.retirado ? 'retirada' : 'en campo'}</span>` : ''}
           ${x.vencido ? '<span class="tg rojo">Más de 90 días: se penalizan los 90 días y la compensación sigue</span>' : ''}
-          ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado('${x.clave}', '${x.id}')">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
+          ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado(${jsArg(x.clave)}, ${jsArg(x.id)})">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
         </div></div>
       <i class="ic ic-chevron-right" style="color:var(--text3)"></i></div></div>`;
   };
@@ -119,7 +119,7 @@ function mapaFT(abiertos) {
   let html = '<div class="ft-mapa">';
   if (puntos.length) {
     const datos = JSON.stringify(puntos).replace(/</g, '\\u003c');
-    const doc = `<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'/>\x3cscript src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'><\/script><style>*{margin:0;padding:0}body,html,#map{width:100%;height:100%;font-family:sans-serif}.et{background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:1px 5px;font-size:10px;font-weight:700;color:#0f172a;box-shadow:none}.et:before{display:none}.pc{font-weight:800;font-size:14px}.dt{border-collapse:collapse;margin:6px 0;font-size:11px}.dt td{padding:2px 6px 2px 0;vertical-align:top;color:#0f172a}.dt td.k{color:#64748b;font-weight:700;white-space:nowrap;font-size:10px}.leaflet-popup-content{max-height:230px;overflow:auto;margin:10px 12px}.pm{font-size:12px;color:#475569;margin-top:2px}<\/style><\/head><body><div id='map'><\/div>\x3cscript>var P=${datos};var map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:''}).addTo(map);var b=[];var e=function(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});};P.forEach(function(p){var m=L.circleMarker([p.lat,p.lng],{radius:8,color:'#fff',weight:2,fillColor:p.plazo.color,fillOpacity:1}).addTo(map);m.bindTooltip(e(p.codigo)+(p.febNoPer?' · '+e(p.febNoPer):''),{permanent:true,direction:'right',offset:[8,0],className:'et'});m.bindPopup('<div class=pc>'+e(p.codigo)+'<\/div><div class=pm>FebNoPer: '+e(p.febNoPer||'—')+'<\/div><div class=pm style="color:'+p.plazo.color+';font-weight:700">'+e(p.plazo.texto)+'<\/div><table class=dt>'+(p.datos||[]).filter(function(d){return d[1]!==''&&d[1]!==null&&['CÓDIGO SIGET','FEBNOPER','PLAZO','LATITUD','LONGITUD'].indexOf(d[0])<0;}).map(function(d){return '<tr><td class=k>'+e(d[0]==='CORTE'?'CT/DS':d[0])+'<\/td><td>'+e(d[1])+'<\/td><\/tr>';}).join('')+'<\/table><a href="https://maps.google.com/?q='+p.lat+','+p.lng+'" target=_blank style="font-size:11px">Ver en Google Maps<\/a>',{maxWidth:260,minWidth:220,autoPan:false});b.push([p.lat,p.lng]);});map.on('popupopen',function(ev){setTimeout(function(){var px=map.project(ev.popup.getLatLng());px.y-=ev.popup._container.clientHeight/2;map.panTo(map.unproject(px),{animate:false});},0);});if(b.length===1)map.setView(b[0],15);else map.fitBounds(b,{paddingTopLeft:[30,30],paddingBottomRight:[150,30]});<\/script><\/body><\/html>`;
+    const doc = `<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css' integrity='sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H' crossorigin='anonymous'/>\x3cscript src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js' integrity='sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH' crossorigin='anonymous'><\/script><style>*{margin:0;padding:0}body,html,#map{width:100%;height:100%;font-family:sans-serif}.et{background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:1px 5px;font-size:10px;font-weight:700;color:#0f172a;box-shadow:none}.et:before{display:none}.pc{font-weight:800;font-size:14px}.dt{border-collapse:collapse;margin:6px 0;font-size:11px}.dt td{padding:2px 6px 2px 0;vertical-align:top;color:#0f172a}.dt td.k{color:#64748b;font-weight:700;white-space:nowrap;font-size:10px}.leaflet-popup-content{max-height:230px;overflow:auto;margin:10px 12px}.pm{font-size:12px;color:#475569;margin-top:2px}<\/style><\/head><body><div id='map'><\/div>\x3cscript>var P=${datos};var map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:''}).addTo(map);var b=[];var e=function(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});};P.forEach(function(p){var m=L.circleMarker([p.lat,p.lng],{radius:8,color:'#fff',weight:2,fillColor:p.plazo.color,fillOpacity:1}).addTo(map);m.bindTooltip(e(p.codigo)+(p.febNoPer?' · '+e(p.febNoPer):''),{permanent:true,direction:'right',offset:[8,0],className:'et'});m.bindPopup('<div class=pc>'+e(p.codigo)+'<\/div><div class=pm>FebNoPer: '+e(p.febNoPer||'—')+'<\/div><div class=pm style="color:'+p.plazo.color+';font-weight:700">'+e(p.plazo.texto)+'<\/div><table class=dt>'+(p.datos||[]).filter(function(d){return d[1]!==''&&d[1]!==null&&['CÓDIGO SIGET','FEBNOPER','PLAZO','LATITUD','LONGITUD'].indexOf(d[0])<0;}).map(function(d){return '<tr><td class=k>'+e(d[0]==='CORTE'?'CT/DS':d[0])+'<\/td><td>'+e(d[1])+'<\/td><\/tr>';}).join('')+'<\/table><a href="https://maps.google.com/?q='+p.lat+','+p.lng+'" target=_blank style="font-size:11px">Ver en Google Maps<\/a>',{maxWidth:260,minWidth:220,autoPan:false});b.push([p.lat,p.lng]);});map.on('popupopen',function(ev){setTimeout(function(){var px=map.project(ev.popup.getLatLng());px.y-=ev.popup._container.clientHeight/2;map.panTo(map.unproject(px),{animate:false});},0);});if(b.length===1)map.setView(b[0],15);else map.fitBounds(b,{paddingTopLeft:[30,30],paddingBottomRight:[150,30]});<\/script><\/body><\/html>`;
     html += `<iframe title="Mapa de los casos FT" src="data:text/html;charset=utf-8,${encodeURIComponent(doc)}"></iframe>`;
   } else html += '<div class="empty"><i class="empty-icon ic ic-mapa"></i><div class="empty-text">Ningún caso FT abierto tiene GPS.</div></div>';
   html += `<div class="ft-mapa-leyenda">${leyenda}</div>`;
@@ -143,8 +143,8 @@ export function renderFTModal() {
     const n = Object.keys((x.tipo === 'reclamo' ? state.reclamos?.[x.id]?.estudio : x.ft?.estudio)?.puntos || {}).length;
     html += `<button class="btn btn-secondary btn-estudio" onclick='abrirEstudio(${JSON.stringify(x.tipo === 'reclamo' ? 'reclamo' : 'campana')}, ${JSON.stringify(clave)}, ${JSON.stringify(id)}, ${esc(JSON.stringify({ codigo: x.codigo, trafoCaso: trafo }))})'><i class="ic ic-grafica"></i> Estudio: comparar puntos y proponer solución${n ? ` (${n} ${n === 1 ? 'punto' : 'puntos'})` : ''}</button>`;
   }
-  if (x.tipo === 'reclamo' && x.instId) html += `<button class="btn btn-secondary" onclick="cerrarFT(); abrirAnalisisReclamo('${x.instId}')"><i class="ic ic-grafica"></i> Ver análisis de la medición</button>`;
-  else if (x.caso.resultado?.graficas) html += `<button class="btn btn-secondary" onclick="verGraficas('${clave}', '${id}')"><i class="ic ic-grafica"></i> Ver gráficas de voltaje y corriente</button>`;
+  if (x.tipo === 'reclamo' && x.instId) html += `<button class="btn btn-secondary" onclick="cerrarFT(); abrirAnalisisReclamo(${jsArg(x.instId)})"><i class="ic ic-grafica"></i> Ver análisis de la medición</button>`;
+  else if (x.caso.resultado?.graficas) html += `<button class="btn btn-secondary" onclick="verGraficas(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-grafica"></i> Ver gráficas de voltaje y corriente</button>`;
   html += `<div class="panel-fila"><span>${x.inicioTXT ? 'Inicio de la medición inicial (según el TXT, sin instalación registrada)' : 'Instalación de la medición inicial'}</span><b>${fmtDate(x.inicio)}</b></div>`;
   html += `<div class="panel-fila"><span>Plazo de ${DIAS_SOLUCION_FT} días</span><b>${fmtDate(x.limite)}${x.dias !== null ? ` · día ${x.dias}` : ''}</b></div>`;
 
@@ -154,15 +154,15 @@ export function renderFTModal() {
   if (pz.limiteEjec && !pz.cerrado) html += `<div class="panel-fila"><span>Ejecutar a más tardar (día ${PLAZOS_CONTROL.diaEjecucion})</span><b>${fmtDate(pz.limiteEjec)}</b></div>`;
   pz.avisos.forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`; });
   html += '<div class="section-title" style="margin-top:12px">1. Aviso a DELSUR</div>';
-  html += `<button class="btn ${ft.aviso ? 'btn-secondary' : 'btn-primary'}" onclick="abrirCorreoFT('${clave}', '${id}')"><i class="ic ic-correo"></i> Preparar correo a DELSUR</button>`;
+  html += `<button class="btn ${ft.aviso ? 'btn-secondary' : 'btn-primary'}" onclick="abrirCorreoFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-correo"></i> Preparar correo a DELSUR</button>`;
   html += ft.aviso
-    ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> Enviado el ${fmtDate(ft.aviso.fecha)} por ${esc(ft.aviso.por)} <button class="btn-link" onclick="quitarAvisoFT('${clave}', '${id}')">Deshacer</button></div>`
-    : `<button class="btn btn-secondary" onclick="marcarAvisoFT('${clave}', '${id}')"><i class="ic ic-check"></i> Marcar aviso enviado por correo</button>`;
+    ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> Enviado el ${fmtDate(ft.aviso.fecha)} por ${esc(ft.aviso.por)} <button class="btn-link" onclick="quitarAvisoFT(${jsArg(clave)}, ${jsArg(id)})">Deshacer</button></div>`
+    : `<button class="btn btn-secondary" onclick="marcarAvisoFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-check"></i> Marcar aviso enviado por correo</button>`;
 
   // Pasos que se marcan con fecha y quién (salen en Inicio hasta marcarlos)
   const paso = (k, hecho, boton, icono) => ft[k]
-    ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> ${hecho} el ${fmtDate(ft[k].fecha)} por ${esc(ft[k].por)} <button class="btn-link" onclick="quitarPasoFT('${clave}', '${id}', '${k}')">Deshacer</button></div>`
-    : `<button class="btn btn-primary" onclick="marcarPasoFT('${clave}', '${id}', '${k}')"><i class="ic ic-${icono}"></i> ${boton}</button>`;
+    ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> ${hecho} el ${fmtDate(ft[k].fecha)} por ${esc(ft[k].por)} <button class="btn-link" onclick="quitarPasoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(k)})">Deshacer</button></div>`
+    : `<button class="btn btn-primary" onclick="marcarPasoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(k)})"><i class="ic ic-${icono}"></i> ${boton}</button>`;
   html += '<div class="section-title" style="margin-top:12px">2. Subir el caso al sistema</div>';
   html += paso('sistema', 'Subido', 'Marcar caso subido al sistema', 'subir');
   html += '<div class="section-title" style="margin-top:12px">3. Resumen punto medido</div>';
@@ -170,28 +170,28 @@ export function renderFTModal() {
   html += paso('resumen', 'Enviado', 'Marcar Resumen punto medido enviado', 'correo');
 
   html += '<div class="section-title" style="margin-top:12px">4. Ruta de solución</div>';
-  html += `<div class="field"><select onchange="setRutaFT('${clave}', '${id}', this.value)"><option value="">Sin definir</option>${RUTAS_FT.map(r => `<option ${ft.ruta === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`;
-  html += `<div class="field"><label>Compensación diaria informada (el cálculo de montos está pendiente de definir)</label><input inputmode="decimal" value="${esc(ft.compensacionDiaria ?? '')}" onchange="setCompensacionFT('${clave}', '${id}', this.value)"></div>`;
+  html += `<div class="field"><select onchange="setRutaFT(${jsArg(clave)}, ${jsArg(id)}, this.value)"><option value="">Sin definir</option>${RUTAS_FT.map(r => `<option ${ft.ruta === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`;
+  html += `<div class="field"><label>Compensación diaria informada (el cálculo de montos está pendiente de definir)</label><input inputmode="decimal" value="${esc(ft.compensacionDiaria ?? '')}" onchange="setCompensacionFT(${jsArg(clave)}, ${jsArg(id)}, this.value)"></div>`;
 
   html += bloqueSolucion(x, clave, id);
   html += '<div class="section-title" style="margin-top:12px">Bitácora</div><div class="filas">';
   (ft.notas || []).forEach(n => { html += `<div class="fila"><div class="fila-main"><div class="fila-sub">${fmtDate(n.fecha)} · ${esc(n.por)}</div><div>${esc(n.texto)}</div></div></div>`; });
-  html += `</div><div class="row"><input id="ft-nota" value="${esc(state.ftNota)}" oninput="setFTNota(this.value)" placeholder="Ej.: mediciones aledañas, memo de soluciones, presupuesto enviado…"><button class="btn-accion" onclick="agregarNotaFT('${clave}', '${id}')">Agregar</button></div>`;
+  html += `</div><div class="row"><input id="ft-nota" value="${esc(state.ftNota)}" oninput="setFTNota(this.value)" placeholder="Ej.: mediciones aledañas, memo de soluciones, presupuesto enviado…"><button class="btn-accion" onclick="agregarNotaFT(${jsArg(clave)}, ${jsArg(id)})">Agregar</button></div>`;
 
   html += '<div class="section-title" style="margin-top:12px">5. Remedición (cierra el caso)</div>';
   html += avisoFotos(ft.fotos);
   html += paso('fotos', 'Fotos subidas a MEMOS', 'Marcar fotos subidas a MEMOS', 'subir');
   if (x.remedicionInstalada) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Instalación encontrada: ${esc(x.remedicionInstalada.codigo)} desde el ${fmtDate(x.remedicionInstalada.fecha)}${x.remedicionInstalada.retirado ? ' (retirada)' : ''}</div>`;
-  html += `<div class="row"><div class="field"><label>Código</label><input value="${esc(rem.codigo || x.remedicionInstalada?.codigo || '')}" onchange="setRemedicionFT('${clave}', '${id}', 'codigo', this.value)"></div>
-    <div class="field"><label>Fecha</label><input type="date" value="${esc(rem.fecha || '')}" onchange="setRemedicionFT('${clave}', '${id}', 'fecha', this.value)"></div></div>`;
+  html += `<div class="row"><div class="field"><label>Código</label><input value="${esc(rem.codigo || x.remedicionInstalada?.codigo || '')}" onchange="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'codigo', this.value)"></div>
+    <div class="field"><label>Fecha</label><input type="date" value="${esc(rem.fecha || '')}" onchange="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'fecha', this.value)"></div></div>`;
   // Análisis del TXT de la remedición (casos de campaña, MT y BT): solo sugiere la respuesta (confirmado)
   const ra = rem.analisis; const sug = sugerenciaNormalizado(ra);
   if (x.tipo !== 'reclamo') html += bloqueRemedicion(clave, id, ra, sug);
   else html += '<div class="page-sub">La remedición del reclamo (RE2…) se analiza en su expediente, como las demás mediciones.</div>';
   const marca = v => (sug === v && rem.normalizado !== v ? ' sugerido' : '');
   html += `<div class="field"><label>¿La remedición demuestra que el voltaje se normalizó?</label><div class="segmento segmento-ancho">
-    <button class="${rem.normalizado === true ? 'active' : ''}${marca(true)}" onclick="setRemedicionFT('${clave}', '${id}', 'normalizado', true)">Sí, se normalizó</button>
-    <button class="${rem.normalizado === false ? 'active' : ''}${marca(false)}" onclick="setRemedicionFT('${clave}', '${id}', 'normalizado', false)">No</button></div></div>`;
+    <button class="${rem.normalizado === true ? 'active' : ''}${marca(true)}" onclick="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'normalizado', true)">Sí, se normalizó</button>
+    <button class="${rem.normalizado === false ? 'active' : ''}${marca(false)}" onclick="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'normalizado', false)">No</button></div></div>`;
   html += x.cerrado ? '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Caso cerrado por remedición normalizada</div>' : '';
   html += '<div class="section-title" style="margin-top:12px">6. Cierre</div>';
   html += HITOS_CIERRE.map(hh => filaHito(x, clave, id, hh)).join('');
@@ -205,13 +205,13 @@ export function filaHito(x, clave, id, hh) {
   const ids = `ctl-${hh.k}`;
   if (v) {
     return `<div class="hito hecho"><i class="ic ic-check"></i><div class="hito-main"><b>${esc(hh.label)}</b><span>${esc(v.por || '')}</span></div>
-      <input type="date" value="${esc(v.fecha)}" title="Fecha" onchange="fechaHitoFT('${clave}', '${id}', '${hh.k}', 'fecha', this.value)">
-      ${hh.programada ? `<input type="date" value="${esc(v.programada || '')}" title="Fecha programada" onchange="fechaHitoFT('${clave}', '${id}', '${hh.k}', 'programada', this.value)">` : ''}
-      <button class="btn-link" onclick="quitarHitoFT('${clave}', '${id}', '${hh.k}')">Deshacer</button></div>`;
+      <input type="date" value="${esc(v.fecha)}" title="Fecha" onchange="fechaHitoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(hh.k)}, 'fecha', this.value)">
+      ${hh.programada ? `<input type="date" value="${esc(v.programada || '')}" title="Fecha programada" onchange="fechaHitoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(hh.k)}, 'programada', this.value)">` : ''}
+      <button class="btn-link" onclick="quitarHitoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(hh.k)})">Deshacer</button></div>`;
   }
   return `<div class="hito"><div class="hito-main"><b>${esc(hh.label)}</b></div>
     ${hh.programada ? `<input type="date" id="${ids}-prog" title="Fecha programada de la ejecución">` : ''}
-    <button class="btn-accion" onclick="marcarHitoFT('${clave}', '${id}', '${hh.k}', null, ${hh.programada ? `{ programada: document.getElementById('${ids}-prog').value }` : '{}'})"><i class="ic ic-check"></i> Marcar</button></div>`;
+    <button class="btn-accion" onclick="marcarHitoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(hh.k)}, null, ${hh.programada ? `{ programada: document.getElementById('${ids}-prog').value }` : '{}'})"><i class="ic ic-check"></i> Marcar</button></div>`;
 }
 
 // Solución del caso (Control de casos): trabajo menor o mayor, responsable, pasos con fecha y los datos del MCI
@@ -219,13 +219,13 @@ function bloqueSolucion(x, clave, id) {
   const sol = x.ft?.solucion || {};
   let html = '<div class="section-title" style="margin-top:12px">Solución (Control de casos)</div>';
   html += `<div class="row"><div class="field"><label>Trabajo</label><div class="segmento">
-      <button class="${sol.trabajo === 'menor' ? 'active' : ''}" onclick="setSolucionFT('${clave}', '${id}', 'trabajo', 'menor')">Menor</button>
-      <button class="${sol.trabajo === 'mayor' ? 'active' : ''}" onclick="setSolucionFT('${clave}', '${id}', 'trabajo', 'mayor')">Mayor (con presupuesto)</button></div></div>
-    <div class="field"><label>Responsable</label><select onchange="setSolucionFT('${clave}', '${id}', 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div></div>`;
-  html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT('${clave}', '${id}', 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
+      <button class="${sol.trabajo === 'menor' ? 'active' : ''}" onclick="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'trabajo', 'menor')">Menor</button>
+      <button class="${sol.trabajo === 'mayor' ? 'active' : ''}" onclick="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'trabajo', 'mayor')">Mayor (con presupuesto)</button></div></div>
+    <div class="field"><label>Responsable</label><select onchange="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div></div>`;
+  html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
   html += hitosAplican(sol.trabajo).map(hh => filaHito(x, clave, id, hh)).join('');
-  html += `<div class="row"><div class="field"><label>PPTO / RI</label><input value="${esc(sol.ri || '')}" onchange="setSolucionFT('${clave}', '${id}', 'ri', this.value)"></div>
-    <div class="field"><label>Código FPE</label><input value="${esc(sol.fpe || '')}" onchange="setSolucionFT('${clave}', '${id}', 'fpe', this.value)"></div></div>`;
+  html += `<div class="row"><div class="field"><label>PPTO / RI</label><input value="${esc(sol.ri || '')}" onchange="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'ri', this.value)"></div>
+    <div class="field"><label>Código FPE</label><input value="${esc(sol.fpe || '')}" onchange="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'fpe', this.value)"></div></div>`;
   return html;
 }
 
@@ -246,7 +246,7 @@ export function avisoRemedicionHTML(codigo) {
 // Remedición de un caso de campaña: subir el TXT, su resultado (mismos criterios de Resultados) y su gráfica
 function bloqueRemedicion(clave, id, a, sug) {
   let html = `<div class="rem-analisis"><div class="rem-cab"><b>Análisis de la remedición</b>
-    <label class="btn-accion"><i class="ic ic-subir"></i> ${a ? 'Cambiar TXT' : 'Subir TXT de la remedición'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTRemedicionFT('${clave}', '${id}', this.files); this.value=''"></label></div>`;
+    <label class="btn-accion"><i class="ic ic-subir"></i> ${a ? 'Cambiar TXT' : 'Subir TXT de la remedición'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, this.files); this.value=''"></label></div>`;
   if (!a) return html + '<div class="page-sub">Sube el TXT de la remedición (CR2…) para calcular su FebNoPer con los datos del caso.</div></div>';
   const dt = a.medicion === 'valida' && a.tolerancia ? (a.tolerancia === 'dentro' ? '<span class="tg verde">DT</span>' : '<span class="tg rojo">FT</span>') : '';
   const est = { valida: 'Válida', fallida: 'Fallida', revisar: 'Por revisar' }[a.medicion] || a.estado;
@@ -259,6 +259,6 @@ function bloqueRemedicion(clave, id, a, sug) {
     const fases = Object.keys(l.d.U || {}).filter(p => l.d.U[p]?.v?.some(v => v > 0));
     const banda = a.nominal && a.tol ? { nominal: a.nominal, tol: a.tol, sup: a.nominal * (1 + a.tol), inf: a.nominal * (1 - a.tol) } : null;
     html += graficaLinea({ id: 'rem-' + id, titulo: `Tensión de la remedición ${a.archivo}`, unidad: 'V', t: l.d.t, fechas: l.d.fechas, series: fases.map(p => ({ nombre: `U${p}`, color: COLOR_FASE[p], v: l.d.U[p].v })), banda, piso: banda ? banda.nominal * 0.7 : null });
-  } else html += `<button class="b b-g b-chico" onclick="verGraficaRemedicionFT('${clave}', '${id}')"><i class="ic ic-grafica"></i> Ver gráfica de tensión</button>`;
+  } else html += `<button class="b b-g b-chico" onclick="verGraficaRemedicionFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-grafica"></i> Ver gráfica de tensión</button>`;
   return html + '</div>';
 }

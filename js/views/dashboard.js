@@ -6,7 +6,7 @@ import { informesPorEntregar, listaExpedientes, todosFT } from '../domain/expedi
 import { DIAS_SOLUCION_FT, pasosFT } from '../domain/ft.js';
 import { DIAS_INFORME_RECLAMO } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { calcSt, escapeHtml, eqEnCampo, eqSt, fmtDate } from '../utils.js';
+import { calcSt, escapeHtml, eqEnCampo, eqSt, fmtDate, jsArg } from '../utils.js';
 import { areaVista, textoPlazo } from './trabajo.js';
 import { areaHero, heroSeccion } from './componentes.js';
 
@@ -96,7 +96,7 @@ function renderCasosFT(hoy, lista) {
     const pasos = pasosFT(x, hoy); const sig = pasos.find(p => !p.hecho) || null;
     const hechos = pasos.filter(p => p.hecho).length;
     const urgente = !x.ft.aviso || sig?.urgente || x.vencido;
-    html += `<button class="ft-caso ${urgente ? 'urgente' : ''}" onclick="switchTab('ft'); abrirFT('${x.clave}', '${x.id}')">
+    html += `<button class="ft-caso ${urgente ? 'urgente' : ''}" onclick="switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})">
       <div class="ft-caso-top"><b>${esc(x.codigo)}</b><span>${esc(x.caso.nombre || '')}</span>
         ${x.limite ? `<span class="tg ${x.vencido ? 'rojo' : 'ambar'}">${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`} · ${fmtDate(x.limite)}</span>` : ''}</div>
       ${sig ? `<div class="ft-sig"><span class="ft-sig-eti">Siguiente paso</span><b>${esc(sig.texto)}</b>${sig.detalle ? `<small>${esc(sig.detalle)}</small>` : ''}</div>` : ''}
@@ -131,7 +131,7 @@ function renderDesde(hoy, desde) {
       <button class="btn-link" onclick="toggleEditarDesde()">Cancelar</button></div>`;
   }
   if (desde) return `<div class="desde">Cuenta desde el ${fmtDate(desde)}; lo anterior no aparece. <button class="btn-link" onclick="toggleEditarDesde()">Cambiar</button></div>`;
-  return `<div class="desde">¿Aparecen mediciones viejas? <button class="btn-link" onclick="guardarSeguimientoDesde('${hoy}')">Contar solo desde hoy</button> <button class="btn-link" onclick="toggleEditarDesde()">Elegir fecha</button></div>`;
+  return `<div class="desde">¿Aparecen mediciones viejas? <button class="btn-link" onclick="guardarSeguimientoDesde(${jsArg(hoy)})">Contar solo desde hoy</button> <button class="btn-link" onclick="toggleEditarDesde()">Elegir fecha</button></div>`;
 }
 
 function accionPendiente(p) {
@@ -150,7 +150,7 @@ function renderResumenTrabajo(hoy, area, ftAbiertos) {
   const reclamos = listaExpedientes(state.reclamos, state.records, hoy).filter(e => !area || e.area === area);
   const recAbiertos = reclamos.filter(e => e.resumen.estado !== 'cerrado');
   const reqs = registrosDeTipo(state.records, 'requerimiento').filter(delArea);
-  const fila = (tab, icono, titulo, num, sub, alerta = false) => `<button class="ini-fila ${alerta ? 'alerta' : ''}" onclick="switchTab('${tab}')">
+  const fila = (tab, icono, titulo, num, sub, alerta = false) => `<button class="ini-fila ${alerta ? 'alerta' : ''}" onclick="switchTab(${jsArg(tab)})">
       <span class="ini-fila-ic"><i class="ic ic-${icono}"></i></span><span class="ini-fila-tx"><b>${titulo}</b><small>${sub}</small></span><span class="ini-fila-n">${num}</span><i class="ic ic-chevron-right ini-fila-go"></i></button>`;
   let html = '<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Trabajo</div></div><div class="ini-filas">';
   html += fila('campanas', 'campanas', 'Campañas', campAbiertas.length, campAbiertas.length === 1 ? 'sin entregar' : 'sin entregar');

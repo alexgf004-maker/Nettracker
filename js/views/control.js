@@ -9,7 +9,7 @@ import { filaHito } from './ft.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, jsArg } from '../utils.js';
 import { listaFTVista } from './ft.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -28,7 +28,7 @@ export function renderControl() {
     f === 'mios' ? x.responsable === yo : f === 'sinAsignar' ? !x.responsable : f === 'campanas' ? !String(x.x.tipo || '').startsWith('reclamo') : f === 'reclamos' ? String(x.x.tipo || '').startsWith('reclamo')
       : f === 'rojo' ? x.semaforo === 'rojo' : f === 'amarillo' ? x.semaforo === 'amarillo' : f === 'trabados' ? x.sinAvance : f.startsWith('p:') ? x.responsable === f.slice(2) : true);
   const lista = filas.filter(pasa);
-  const chip = (k, texto) => `<button class="${f === k ? 'active' : ''}" onclick="setControlFiltro('${esc(k)}')">${texto}</button>`;
+  const chip = (k, texto) => `<button class="${f === k ? 'active' : ''}" onclick="setControlFiltro(${jsArg(k)})">${texto}</button>`;
   let html = '<div class="content control">';
   html += `<div class="hero ${r.rojo ? 'hero-rojo' : ''}"><div class="hero-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Control de casos</h1>
     <div class="hero-sub">Casos FT de campañas y reclamos (${DIAS_SOLUCION_FT} días desde la instalación, el trabajo ejecutado a más tardar el día 82) y los reclamos en curso (medición subida en 5 días, inspección en 9 e informe en 8, desde el retiro). Lo que el equipo marca en cada caso alimenta este control.</div></div></div>
@@ -50,7 +50,7 @@ export function renderControl() {
     const aviso = x.avisos[0];
     const dt = c.tipo === 'reclamoDT';
     const diasTxt = dt ? (c.retiro ? `Retirado el ${dm(c.retiro)}` : c.inicio ? `Instalado el ${dm(c.inicio)}` : 'Sin instalar') : `${c.dias ?? '—'}/${DIAS_SOLUCION_FT}`;
-    html += `<button class="ctl-fila" data-codigo="${esc(c.codigo)}" onclick="${dt ? `abrirControlReclamo('${esc(c.id)}')` : `abrirFT('${esc(c.clave)}', '${esc(c.id)}')`}">
+    html += `<button class="ctl-fila" data-codigo="${esc(c.codigo)}" onclick="${dt ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`}">
       <span class="ctl-sem" style="background:${color}"></span>
       <span class="ctl-caso"><b class="mono">${esc(c.codigo)}</b><small>${esc(dt ? 'Reclamo' : c.tipo === 'reclamo' ? 'Reclamo FT' : 'Campaña FT')}${memo ? ` · ${esc(memo)}` : ''} · ${esc(c.caso?.nombre || '')}</small></span>
       <span class="ctl-dias" style="color:${color}"><b>${esc(diasTxt)}</b>${dt ? '' : `<i class="ctl-bar"><i style="width:${pct}%;background:${color}"></i></i>`}<small>${x.cerrado ? 'Cerrado' : aviso ? esc(aviso.texto) : c.limite ? `Vence el ${dm(c.limite)}` : dt ? 'En plazo' : 'Sin fecha de instalación'}</small></span>
@@ -78,12 +78,12 @@ export function renderControlReclamo() {
   if (x.retiro) html += `<div class="panel-fila"><span>Retiro</span><b>${dm(x.retiro)}</b></div>`;
   html += `<div class="panel-fila"><span>Informe</span><b>${x.informe ? `Enviado el ${dm(x.informe.fecha)}` : 'Pendiente (se marca en el expediente)'}</b></div>`;
   pz.avisos.forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`; });
-  html += `<div class="field"><label>Responsable</label><select onchange="setSolucionFT('reclamo', '${esc(x.id)}', 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div>`;
-  html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT('reclamo', '${esc(x.id)}', 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
+  html += `<div class="field"><label>Responsable</label><select onchange="setSolucionFT('reclamo', ${jsArg(x.id)}, 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div>`;
+  html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT('reclamo', ${jsArg(x.id)}, 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
   html += HITOS_RECLAMO.map(hh => filaHito(x, 'reclamo', x.id, hh)).join('');
   html += '<div class="section-title" style="margin-top:12px">Bitácora</div><div class="filas">';
   bitacoraControl(x).forEach(n => { html += `<div class="fila"><div class="fila-main"><div class="fila-sub">${dm(n.fecha)} · ${esc(n.por)}</div><div>${esc(n.texto)}</div></div></div>`; });
-  html += `</div><div class="row"><input id="ft-nota" value="${esc(state.ftNota || '')}" oninput="setFTNota(this.value)" placeholder="Avance (sale en el cuadro de CPT DELSUR y en el MCI)…"><button class="btn-accion" onclick="agregarNotaFT('reclamo', '${esc(x.id)}')">Agregar</button></div>`;
-  html += `<button class="btn btn-secondary" style="margin-top:10px" onclick="cerrarControlReclamo(); switchTab('reclamos'); abrirExpediente('${esc(x.id)}')"><i class="ic ic-archivo"></i> Abrir el expediente</button>`;
+  html += `</div><div class="row"><input id="ft-nota" value="${esc(state.ftNota || '')}" oninput="setFTNota(this.value)" placeholder="Avance (sale en el cuadro de CPT DELSUR y en el MCI)…"><button class="btn-accion" onclick="agregarNotaFT('reclamo', ${jsArg(x.id)})">Agregar</button></div>`;
+  html += `<button class="btn btn-secondary" style="margin-top:10px" onclick="cerrarControlReclamo(); switchTab('reclamos'); abrirExpediente(${jsArg(x.id)})"><i class="ic ic-archivo"></i> Abrir el expediente</button>`;
   return html + '</div></div>';
 }

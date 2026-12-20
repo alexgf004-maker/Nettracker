@@ -3,7 +3,7 @@
 // y guardarFirma (actions/inspeccion.js) con state.firmaInsp.
 import { cuentaFirmas, firmasDeMemo } from '../actions/firmas-memo.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -24,7 +24,7 @@ export function renderFirmasMemo() {
   const filas = d.roles.map(r => `<div class="firma-memo">
       <div class="firma-memo-k"><b>${esc(r.eti)}</b><span>${esc(r.de || '')}</span></div>
       ${r.firma?.img ? `<img class="insp-firma-img" src="${esc(r.firma.img)}" alt="Firma de ${esc(r.eti)}"><div class="page-sub">${esc([r.firma.nombre, fmtDate(r.firma.fecha)].filter(Boolean).join(' · '))}</div>` : '<div class="insp-firma-vacia">Sin firma: en el memo sale la línea para firmar a mano</div>'}
-      <div class="barra-acciones"><button class="b b-g" onclick="firmarMemo('${r.k}')">${r.firma?.img ? 'Firmar de nuevo' : 'Firmar en pantalla'}</button>${r.firma?.img ? `<button class="b b-l" onclick="quitarFirmaMemo('${r.k}')">Quitar firma</button>` : ''}</div>
+      <div class="barra-acciones"><button class="b b-g" onclick="firmarMemo(${jsArg(r.k)})">${r.firma?.img ? 'Firmar de nuevo' : 'Firmar en pantalla'}</button>${r.firma?.img ? `<button class="b b-l" onclick="quitarFirmaMemo(${jsArg(r.k)})">Quitar firma</button>` : ''}</div>
     </div>`).join('');
   return `<div class="modal-overlay" onclick="if (event.target === this) cerrarFirmasMemo()"><div class="modal hoja"><div class="modal-head"><div><div class="modal-titulo">Firmas del memo</div><div class="page-sub">${esc(d.titulo)}</div></div><button class="modal-cerrar" onclick="cerrarFirmasMemo()" title="Cerrar">✕</button></div>
     <div class="firmas-memo">${filas}</div>
@@ -35,5 +35,5 @@ export function renderFirmasMemo() {
 export function botonFirmas(tipo, memo, id = memo?.id) {
   if (!memo || !id) return '';
   const { hechas, total } = cuentaFirmas(tipo, memo);
-  return `<button class="b ${hechas === total ? 'b-g firmas-ok' : 'b-g'} btn-firmas" onclick="abrirFirmasMemo('${tipo}', '${id}')" aria-label="Firmas del memo"><i class="ic ic-editar"></i> Firmas ${hechas}/${total}</button>`;
+  return `<button class="b ${hechas === total ? 'b-g firmas-ok' : 'b-g'} btn-firmas" onclick="abrirFirmasMemo(${jsArg(tipo)}, ${jsArg(id)})" aria-label="Firmas del memo"><i class="ic ic-editar"></i> Firmas ${hechas}/${total}</button>`;
 }

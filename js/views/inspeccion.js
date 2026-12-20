@@ -8,7 +8,7 @@ import { medicionesExpediente } from '../domain/expedientes.js';
 import { equiposMedicion, normalizarInspeccion } from '../domain/inspeccion.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, jsArg } from '../utils.js';
 import { modalFirma } from './firma.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -24,13 +24,13 @@ export function vistaInspeccion(e) {
   const opciones = (ruta, label, ops, vacio = '—') => `<div class="field"><label>${label}</label><select id="${id(ruta)}" onchange="${guardar(ruta)}"><option value="">${esc(vacio)}</option>${Object.entries(ops).map(([k, l]) => `<option value="${esc(k)}" ${String(val(ruta)) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
   // Botones de opción única (para lo que se toca rápido en campo)
   const botones = (ruta, label, ops) => `<div class="field field-ancho"><label>${label}</label><div class="insp-opciones">${Object.entries(ops).map(([k, l]) =>
-    `<button type="button" class="insp-op ${val(ruta) === k ? 'sel' : ''}" onclick="guardarInspeccion('${e.id}', '${ruta}', '${val(ruta) === k ? '' : esc(k)}')">${esc(l)}</button>`).join('')}</div></div>`;
+    `<button type="button" class="insp-op ${val(ruta) === k ? 'sel' : ''}" onclick="guardarInspeccion(${jsArg(e.id)}, ${jsArg(ruta)}, ${jsArg(val(ruta) === k ? '' : esc(k))})">${esc(l)}</button>`).join('')}</div></div>`;
   const checks = (ruta, catalogo) => `<div class="insp-checks">${Object.entries(catalogo).map(([k, l]) =>
-    `<label class="insp-check"><input type="checkbox" id="${id(ruta + '/' + k)}" ${val(ruta + '/' + k) ? 'checked' : ''} onchange="marcarInspeccion('${e.id}', '${ruta}/${k}', this.checked)"><span>${esc(l)}</span></label>`).join('')}</div>`;
+    `<label class="insp-check"><input type="checkbox" id="${id(ruta + '/' + k)}" ${val(ruta + '/' + k) ? 'checked' : ''} onchange="marcarInspeccion(${jsArg(e.id)}, '${ruta}/${k}', this.checked)"><span>${esc(l)}</span></label>`).join('')}</div>`;
   const bloque = (titulo, cuerpo, extra = '') => `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">${titulo}</div>${extra}</div>${cuerpo}</div>`;
-  const quitar = (lst, clave) => `<button class="b b-l" onclick="quitarItemInspeccion('${e.id}', '${lst}', '${clave}')">Quitar</button>`;
+  const quitar = (lst, clave) => `<button class="b b-l" onclick="quitarItemInspeccion(${jsArg(e.id)}, ${jsArg(lst)}, ${jsArg(clave)})">Quitar</button>`;
 
-  const botonPDF = `<button class="b b-p" onclick="generarFormularioInspeccion('${e.id}')"><i class="ic ic-archivo"></i> Generar PDF del formulario</button>`;
+  const botonPDF = `<button class="b b-p" onclick="generarFormularioInspeccion(${jsArg(e.id)})"><i class="ic ic-archivo"></i> Generar PDF del formulario</button>`;
   let html = `<div class="barra-acciones" style="margin-bottom:10px">${botonPDF}<span class="page-sub">Se llena en la visita; cada campo se guarda solo. Las fotos van fuera de la app.</span></div>`;
 
   // Encabezado con los datos del reclamo (se editan en Datos)
@@ -95,7 +95,7 @@ export function vistaInspeccion(e) {
       const r = `trafosSecos/${t.id}`;
       return `<div class="insp-item"><div class="insp-item-head"><b>Transformador seco ${i + 1}</b>${quitar('trafosSecos', t.id)}</div>
         <div class="form-analisis">${texto(r + '/kva', 'Capacidad (kVA)', '', 'decimal')}${texto(r + '/vPri', 'Voltaje primario (V)', 'Ej. 480')}${texto(r + '/vSec', 'Voltaje secundario (V)', 'Ej. 240/120')}${texto(r + '/ubicacion', 'Ubicación o cargas que alimenta')}</div></div>`;
-    }).join('') + `<button class="b b-g" onclick="agregarItemInspeccion('${e.id}', 'trafosSecos')"><i class="ic ic-plus"></i> Agregar transformador seco</button>`);
+    }).join('') + `<button class="b b-g" onclick="agregarItemInspeccion(${jsArg(e.id)}, 'trafosSecos')"><i class="ic ic-plus"></i> Agregar transformador seco</button>`);
   }
 
   // Tableros: checklist de protecciones y condiciones, lecturas y puesta a tierra
@@ -109,7 +109,7 @@ export function vistaInspeccion(e) {
       <div class="insp-sub">Condiciones</div>${checks(r + '/cond', CONDICIONES_TABLERO)}
       <div class="insp-sub">Lecturas instantáneas</div><div class="insp-lecturas">${LECTURAS.map(([k, l]) => texto(`${r}/lect/${k}`, l + (k.startsWith('i') ? ' (A)' : ' (V)'), '', 'decimal')).join('')}</div>
       <div class="form-analisis">${area(r + '/observaciones', 'Observaciones del tablero')}</div></div>`;
-  }).join('') + `<button class="b b-g" onclick="agregarItemInspeccion('${e.id}', 'tableros')"><i class="ic ic-plus"></i> Agregar tablero</button>`);
+  }).join('') + `<button class="b b-g" onclick="agregarItemInspeccion(${jsArg(e.id)}, 'tableros')"><i class="ic ic-plus"></i> Agregar tablero</button>`);
 
   const equipos = lista(insp.equipos);
   html += bloque('Equipo dañado', equipos.map(eq => {
@@ -121,7 +121,7 @@ export function vistaInspeccion(e) {
       ${texto(r + '/monto', 'Monto reclamado ($)', '', 'decimal')}${opciones(r + '/disponible', '¿Disponible en sitio para verificarlo?', { si: 'Sí', no: 'No' })}
       ${area(r + '/descripcion', 'Descripción del daño', 'Lo que reporta el usuario')}</div></div>`;
   }).join('') + `<div class="page-sub" style="margin:4px 0 10px">Con el rango de placa, el borrador de informe calcula el % del tiempo que la tensión estuvo fuera de él. Más del 5 % del tiempo: NO CUMPLE.</div>
-    <button class="b b-g" onclick="agregarItemInspeccion('${e.id}', 'equipos')"><i class="ic ic-plus"></i> Agregar equipo dañado</button>`);
+    <button class="b b-g" onclick="agregarItemInspeccion(${jsArg(e.id)}, 'equipos')"><i class="ic ic-plus"></i> Agregar equipo dañado</button>`);
 
   html += bloque('Observaciones generales', `<div class="form-analisis">${area('observaciones', 'Observaciones', 'Lo que no cabe en las secciones anteriores')}</div>`);
 
@@ -133,7 +133,7 @@ export function vistaInspeccion(e) {
       <div class="field"><label>Nombre</label><input id="${id('firmas/' + rol + '/nombre')}" value="${esc(f.nombre || nombreDefecto)}" onchange="${guardar('firmas/' + rol + '/nombre')}"></div>
       <div class="field"><label>Cargo</label><input id="${id('firmas/' + rol + '/cargo')}" value="${esc(f.cargo || '')}" placeholder="${rol === 'acompanante' ? 'Ej. Encargado de mantenimiento' : 'Ej. Técnico CPT'}" onchange="${guardar('firmas/' + rol + '/cargo')}"></div>
       ${f.img ? `<img class="insp-firma-img" src="${f.img}" alt="Firma">` : '<div class="insp-firma-vacia">Sin firma en pantalla: sale la línea para firmar a mano</div>'}
-      <div class="barra-acciones"><button class="b b-g" onclick="abrirFirma('${e.id}', '${rol}')">${f.img ? 'Firmar de nuevo' : 'Firmar en pantalla'}</button>${f.img ? `<button class="b b-l" onclick="borrarFirma('${e.id}', '${rol}')">Quitar firma</button>` : ''}</div></div>`;
+      <div class="barra-acciones"><button class="b b-g" onclick="abrirFirma(${jsArg(e.id)}, ${jsArg(rol)})">${f.img ? 'Firmar de nuevo' : 'Firmar en pantalla'}</button>${f.img ? `<button class="b b-l" onclick="borrarFirma(${jsArg(e.id)}, ${jsArg(rol)})">Quitar firma</button>` : ''}</div></div>`;
   }).join('')}</div>`);
   html += `<div class="barra-acciones">${botonPDF}</div>`;
   if (state.firmaInsp?.id === e.id) html += modalFirma(ROLES_FIRMA[state.firmaInsp.rol]);

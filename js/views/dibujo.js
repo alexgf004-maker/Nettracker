@@ -9,7 +9,7 @@ import { ALTURAS_POSTE, CALIBRES, ESTRUCTURAS, grupoEstructurasDe, nombreEstruct
 import { ACCIONES, ACCIONES_ELEGIBLES, accionDe, kvaTexto, metrosTraslado, trabajos, trabajosOcultos } from '../domain/propuesta.js';
 import { esCorte, estructurasCorte, ladosDe, posteEn, trafosDe } from '../domain/seccionar.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 const ic = (d, t = 20) => `<svg viewBox="0 0 24 24" width="${t}" height="${t}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -230,7 +230,7 @@ export const posteCompacto = (p, acc) => {
   const abierta = state.dibEstrAbierta === acc.clave;
   const puestas = (p.estructuras || []).map((c, i) => `<span class="dib-estr" title="${esc(nombreEstructura(c))}">${esc(c)}<button aria-label="Quitar ${esc(c)}" onclick="${acc.quitar}(${i})">✕</button></span>`).join('');
   return `${alturaCompacta(p.altura, acc.id, acc.altura)}<div class="dib-fila-c dib-fila-arriba"><label>Estructuras</label><div><div class="dib-estructuras">${puestas || '<span class="page-sub">Ninguna</span>'}</div></div></div>
-    <details class="dib-agregar-estr" ${abierta ? 'open' : ''} ontoggle="estrAbiertaDib('${acc.clave}', this.open)"><summary>${I.mas} Agregar estructura</summary>${selectorEstructuras(p.estructuras, { ...acc, sinPuestas: true })}</details>`;
+    <details class="dib-agregar-estr" ${abierta ? 'open' : ''} ontoggle="estrAbiertaDib(${jsArg(acc.clave)}, this.open)"><summary>${I.mas} Agregar estructura</summary>${selectorEstructuras(p.estructuras, { ...acc, sinPuestas: true })}</details>`;
 };
 // Apariencia: plegable (se recuerda abierta o cerrada)
 const apariencia = (cuerpo, resumen = '') => `<details class="dib-apariencia" ${state.dibApariencia ? 'open' : ''} ontoggle="aparienciaDib(this.open)"><summary>Apariencia${resumen ? ` <small>(${resumen})</small>` : ''}${I.chev}</summary><div class="dib-apariencia-cuerpo">${cuerpo}</div></details>`;
@@ -239,16 +239,16 @@ const apariencia = (cuerpo, resumen = '') => `<details class="dib-apariencia" ${
 // acc: { id, altura, agregar, quitar, escrita, clave (punto), grupo (por defecto) }
 export function selectorAltura(altura, acc) {
   const otraAltura = altura && !ALTURAS_POSTE.includes(Number(altura));
-  return `<div class="dib-opciones">${ALTURAS_POSTE.map(a => `<button class="dib-op ${Number(altura) === a ? 'activo' : ''}" onclick="${acc.altura}('${Number(altura) === a ? '' : a}')">${a}'</button>`).join('')}
+  return `<div class="dib-opciones">${ALTURAS_POSTE.map(a => `<button class="dib-op ${Number(altura) === a ? 'activo' : ''}" onclick="${acc.altura}(${jsArg(Number(altura) === a ? '' : a)})">${a}'</button>`).join('')}
       <input id="${acc.id}-altura" class="dib-op-otra" inputmode="numeric" value="${otraAltura ? esc(altura) : ''}" placeholder="Otra" aria-label="Otra altura en pies" onchange="${acc.altura}(this.value)"></div>`;
 }
 export function selectorEstructuras(estructuras, acc) {
   const lista = estructuras || [];
   const g = state.estrGrupo?.clave === acc.clave ? state.estrGrupo.g : acc.grupo || 'sec';
   return `${acc.sinPuestas ? '' : `<div class="dib-estructuras">${lista.map((c, i) => `<span class="dib-estr" title="${esc(nombreEstructura(c))}">${esc(c)}<button aria-label="Quitar ${esc(c)}" onclick="${acc.quitar}(${i})">✕</button></span>`).join('') || '<span class="page-sub">Ninguna todavía</span>'}</div>`}
-      <div class="dib-estr-grupos segmento">${ESTRUCTURAS.map(x => `<button class="${g === x.k ? 'active' : ''}" onclick="grupoEstructurasUI('${acc.clave}', '${x.k}')">${x.corto}</button>`).join('')}</div>
-      <input id="${acc.id}-buscar" class="dib-estr-buscar" type="search" placeholder="Buscar código o nombre (ej. remate, RS)" aria-label="Buscar estructura" oninput="buscarEstructuras('${acc.id}', this.value)">
-      <div class="dib-estr-lista" id="${acc.id}-lista" data-g="${g}">${ESTRUCTURAS.map(x => x.items.map(it => `<button class="dib-estr-op ${lista.includes(it.codigo) ? 'puesta' : ''}" data-g="${x.k}" data-q="${esc((it.codigo + ' ' + it.nombre + ' ' + x.corto).toLowerCase())}" ${x.k === g ? '' : 'hidden'} onclick="${acc.agregar}('${it.codigo}')"><b>${it.codigo}</b><span>${esc(it.nombre)}</span></button>`).join('')).join('')}
+      <div class="dib-estr-grupos segmento">${ESTRUCTURAS.map(x => `<button class="${g === x.k ? 'active' : ''}" onclick="grupoEstructurasUI(${jsArg(acc.clave)}, ${jsArg(x.k)})">${x.corto}</button>`).join('')}</div>
+      <input id="${acc.id}-buscar" class="dib-estr-buscar" type="search" placeholder="Buscar código o nombre (ej. remate, RS)" aria-label="Buscar estructura" oninput="buscarEstructuras(${jsArg(acc.id)}, this.value)">
+      <div class="dib-estr-lista" id="${acc.id}-lista" data-g="${g}">${ESTRUCTURAS.map(x => x.items.map(it => `<button class="dib-estr-op ${lista.includes(it.codigo) ? 'puesta' : ''}" data-g="${x.k}" data-q="${esc((it.codigo + ' ' + it.nombre + ' ' + x.corto).toLowerCase())}" ${x.k === g ? '' : 'hidden'} onclick="${acc.agregar}(${jsArg(it.codigo)})"><b>${it.codigo}</b><span>${esc(it.nombre)}</span></button>`).join('')).join('')}
         <div class="page-sub dib-estr-nada" hidden>Ninguna coincide; puedes escribir el código abajo.</div></div>
       <div class="dib-estr-otra"><input id="${acc.id}-estr-otra" placeholder="Otro código" onkeydown="if (event.key === 'Enter') ${acc.escrita}()"><button class="b b-g" onclick="${acc.escrita}()">Agregar</button></div>`;
 }
@@ -264,10 +264,10 @@ function panel(d, sel, h, p) {
   const tiposTramo = actual => `<div class="dib-con-muestra">${muestraTramo(actual, 26)}<select id="dib-tipo-red" aria-label="Tipo de red" onchange="setTipoTramoDib(this.value)">${Object.entries(TIPOS_TRAMO).map(([k, t]) => opcion(k, t.nombre, actual)).join('')}</select></div>`;
   const coloresRed = (actual, tipo) => `<div class="dib-colores">
       <button class="dib-color-auto ${!actual ? 'activo' : ''}" title="El del tipo" aria-label="Color del tipo de red" onclick="setColorRedDib(null)">${muestraTramo(tipo, 26)}</button>
-      ${COLORES_RED.map(c => `<button class="dib-color ${actual === c ? 'activo' : ''}" style="background:${c}" title="Red de este color" aria-label="Red color ${c}" onclick="setColorRedDib('${c}')"></button>`).join('')}
+      ${COLORES_RED.map(c => `<button class="dib-color ${actual === c ? 'activo' : ''}" style="background:${c}" title="Red de este color" aria-label="Red color ${c}" onclick="setColorRedDib(${jsArg(c)})"></button>`).join('')}
       <label class="dib-color dib-color-libre" title="Otro color" style="background:${actual && !COLORES_RED.includes(actual) ? actual : 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)'}"><input type="color" value="${actual || '#a21caf'}" onchange="setColorRedDib(this.value)" aria-label="Otro color de red"></label></div>`;
-  const colores = () => `<div class="dib-colores">${COLORES.map(c => `<button class="dib-color ${d.color === c ? 'activo' : ''}" style="background:${c}" title="Color" aria-label="Color ${c}" onclick="setColorDib('${c}')"></button>`).join('')}</div>`;
-  const grosores = () => `<div class="dib-colores">${Object.keys(GROSORES).map(g => `<button class="dib-btn dib-btn-chico ${d.grosor === g ? 'activo' : ''}" title="Grosor ${g}" aria-label="Grosor ${g}" onclick="setGrosorDib('${g}')"><span class="dib-grosor" style="height:${GROSORES[g]}px"></span></button>`).join('')}</div>`;
+  const colores = () => `<div class="dib-colores">${COLORES.map(c => `<button class="dib-color ${d.color === c ? 'activo' : ''}" style="background:${c}" title="Color" aria-label="Color ${c}" onclick="setColorDib(${jsArg(c)})"></button>`).join('')}</div>`;
+  const grosores = () => `<div class="dib-colores">${Object.keys(GROSORES).map(g => `<button class="dib-btn dib-btn-chico ${d.grosor === g ? 'activo' : ''}" title="Grosor ${g}" aria-label="Grosor ${g}" onclick="setGrosorDib(${jsArg(g)})"><span class="dib-grosor" style="height:${GROSORES[g]}px"></span></button>`).join('')}</div>`;
   const tamano = (texto = 'Tamaño') => `<div class="dib-tamano"><span>${texto}</span><button class="dib-btn dib-btn-chico" title="Más chico" aria-label="Más chico" onclick="setTamanoDib(0.85)">${I.menos}</button><button class="dib-btn dib-btn-chico" title="Más grande" aria-label="Más grande" onclick="setTamanoDib(1.18)">${I.mas}</button></div>`;
   // Duplicar y Borrar van en la cabecera del panel; aquí lo demás que se hace con el elemento
   const acciones = (extra = '') => extra ? seccion('', `<div class="dib-acciones-el">${extra}</div>`) : '';
@@ -342,7 +342,7 @@ function panel(d, sel, h, p) {
     const tolP = 14 * Math.max(1, p.w / 1600); const cx = sel.x + 30 * sel.escala; const cy = sel.y + 30 * sel.escala;
     const corte = conPoste && d.elementos.find(e => esCorte(e) && Math.hypot(e.x + 30 * e.escala - cx, e.y + 30 * e.escala - cy) <= tolP);
     const enRedBT = conPoste && !corte && d.elementos.some(e => e.tipo === 'polilinea' && !/^mt|acometida|retirar/.test(e.tramo) && e.puntos?.some(([px, py]) => Math.hypot(px - cx, py - cy) <= tolP));
-    html += acciones(`<button class="b b-g" onclick="girarDib()">Girar 90°</button>${sel.desfase ? '<button class="b b-g" onclick="metrosASuLugarDib()">Datos a su lugar</button>' : ''}${enRedBT ? `<button class="b b-g" onclick="seccionarAquiDib()">${I.corte} Seccionar la red aquí</button>` : ''}${corte ? `<button class="b b-g" onclick="seleccionarDib('${corte.id}')">${I.corte} Ver el seccionamiento</button>` : ''}`);
+    html += acciones(`<button class="b b-g" onclick="girarDib()">Girar 90°</button>${sel.desfase ? '<button class="b b-g" onclick="metrosASuLugarDib()">Datos a su lugar</button>' : ''}${enRedBT ? `<button class="b b-g" onclick="seccionarAquiDib()">${I.corte} Seccionar la red aquí</button>` : ''}${corte ? `<button class="b b-g" onclick="seleccionarDib(${jsArg(corte.id)})">${I.corte} Ver el seccionamiento</button>` : ''}`);
     html += apariencia(tamano() + (red ? nota('Los que pongas después salen de este tamaño.') : fila('Color', colores())) + `<div class="dib-acciones-el">${alFrente}</div>`, red ? 'tamaño' : 'tamaño y color');
     return html;
   }
@@ -350,15 +350,15 @@ function panel(d, sel, h, p) {
     const red = SIMBOLOS[d.simbolo]?.grupo === 'red';
     let html = '';
     if (red) html += seccion('Tamaño de los nuevos', `<div class="dib-tamano"><span>${Math.round((d.tamNuevos || 1) * 100)} %</span><button class="dib-btn dib-btn-chico" aria-label="Nuevos más chicos" title="Más chicos" onclick="setTamNuevosDib(0.85)">${I.menos}</button><button class="dib-btn dib-btn-chico" aria-label="Nuevos más grandes" title="Más grandes" onclick="setTamNuevosDib(1.18)">${I.mas}</button></div>`);
-    else html += seccion('Símbolos de unifilar', `<div class="dib-simbolos">${SIMBOLOS_DIAGRAMA.map(k => `<button class="dib-simbolo ${d.simbolo === k ? 'activo' : ''}" onclick="setSimboloDib('${k}')" title="${SIMBOLOS[k].nombre}">${mini(k, 30)}<span>${SIMBOLOS[k].nombre}</span></button>`).join('')}</div>`) + apariencia(fila('Color', colores()) + fila('Grosor', grosores()), 'color y grosor');
+    else html += seccion('Símbolos de unifilar', `<div class="dib-simbolos">${SIMBOLOS_DIAGRAMA.map(k => `<button class="dib-simbolo ${d.simbolo === k ? 'activo' : ''}" onclick="setSimboloDib(${jsArg(k)})" title="${SIMBOLOS[k].nombre}">${mini(k, 30)}<span>${SIMBOLOS[k].nombre}</span></button>`).join('')}</div>`) + apariencia(fila('Color', colores()) + fila('Grosor', grosores()), 'color y grosor');
     return html;
   }
 
   // Etiqueta
-  const estilos = actual => `<div class="dib-lista">${Object.entries(ESTILOS_ETIQUETA).map(([k, e]) => `<button class="dib-chip ${actual === k ? 'activo' : ''}" onclick="setEstiloEtiquetaDib('${k}')"><span class="dib-chip-etq" style="background:${e.fondo};color:${e.texto}">${esc(e.prefijo || 'Aa')}</span>${e.nombre}</button>`).join('')}</div>`;
+  const estilos = actual => `<div class="dib-lista">${Object.entries(ESTILOS_ETIQUETA).map(([k, e]) => `<button class="dib-chip ${actual === k ? 'activo' : ''}" onclick="setEstiloEtiquetaDib(${jsArg(k)})"><span class="dib-chip-etq" style="background:${e.fondo};color:${e.texto}">${esc(e.prefijo || 'Aa')}</span>${e.nombre}</button>`).join('')}</div>`;
   if (sel?.tipo === 'etiqueta') {
     return seccion('Texto', `<textarea id="dib-texto" rows="2" oninput="textoDib(this.value)" onchange="finTextoDib()" placeholder="Ej. P1: DS111267">${esc(sel.texto)}</textarea>${nota('Enter parte el texto en dos líneas.')}`)
-      + seccion('Texto rápido', `<div class="dib-acciones">${ACCIONES_PUNTO.map(a => `<button class="dib-chip" onclick="accionEtiquetaDib('${esc(a)}')">${esc(a)}</button>`).join('')}</div>`)
+      + seccion('Texto rápido', `<div class="dib-acciones">${ACCIONES_PUNTO.map(a => `<button class="dib-chip" onclick="accionEtiquetaDib(${jsArg(a)})">${esc(a)}</button>`).join('')}</div>`)
       + seccion('Estilo', estilos(sel.estilo)) + apariencia(tamano() + `<div class="dib-acciones-el">${alFrente}</div>`, 'tamaño');
   }
   if (h === 'etiqueta') {
@@ -371,7 +371,7 @@ function panel(d, sel, h, p) {
   }
   if (sel?.tipo === 'texto') {
     return seccion('Texto', `<textarea id="dib-texto" rows="2" oninput="textoDib(this.value)" onchange="finTextoDib()" placeholder="Escribe el texto">${esc(sel.texto)}</textarea>`)
-      + seccion('Tamaño', `<div class="dib-acciones-el segmento dib-seg">${Object.keys(TAM_TEXTO).map(t => `<button class="${d.tamTexto === t ? 'active' : ''}" onclick="setTamTextoDib('${t}')">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)
+      + seccion('Tamaño', `<div class="dib-acciones-el segmento dib-seg">${Object.keys(TAM_TEXTO).map(t => `<button class="${d.tamTexto === t ? 'active' : ''}" onclick="setTamTextoDib(${jsArg(t)})">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)
       + apariencia(tamano('Ajuste fino') + fila('Color', colores()) + `<div class="dib-acciones-el">${alFrente}</div>`, 'color');
   }
   if (sel?.tipo === 'leyenda') {
@@ -399,7 +399,7 @@ function panelCorte(d, c, p, { tamano, acciones, alFrente, nota }) {
   const trafos = trafosDe(d.elementos, tol);
   let html = seccion('Lado que pasa a otro trafo', lados.length < 2
     ? nota('Aquí llega una sola red: el corte tiene que quedar entre dos partes de la red.')
-    : `<div class="dib-acciones-prop dib-lados">${lados.map(l => `<button class="dib-chip ${lado === l ? 'activo' : ''}" onclick="seccionarLadoDib('${l.tramo}')">Hacia ${esc(l.hacia || `el lado ${lados.indexOf(l) + 1}`)}</button>`).join('')}</div>
+    : `<div class="dib-acciones-prop dib-lados">${lados.map(l => `<button class="dib-chip ${lado === l ? 'activo' : ''}" onclick="seccionarLadoDib(${jsArg(l.tramo)})">Hacia ${esc(l.hacia || `el lado ${lados.indexOf(l) + 1}`)}</button>`).join('')}</div>
       ${fila('Lo alimenta', lista('dib-corte-trafo', trafos.map(t => [t.nombre, t.texto]), c.alimenta, 'alimentaCorteDib(', { vacio: 'Elige el transformador', otro: 'Otro (escribir)…', aria: 'Transformador que lo alimenta' }), 'dib-corte-trafo')}
       ${nota(lado ? `Ese lado toma otro color${c.alimenta ? ` y queda como "Red BT trafo ${esc(c.alimenta)}"` : ''}. En la situación actual se ve como una sola red.` : 'Elige el lado que cambia: toma otro color y el nombre de su transformador.')}`);
   html += seccion('Poste', !poste ? nota('El corte está a media línea (sin poste).')
@@ -423,7 +423,7 @@ const AYUDA_ACCION = {
 function seccionPropuesta(sel, d) {
   const actual = accionDe(sel) || 'existente';
   const tramo = sel.tipo === 'polilinea';
-  const op = (k, t) => `<button class="dib-chip ${actual === k ? 'activo' : ''}" onclick="setAccionDib('${k}')">${t}</button>`;
+  const op = (k, t) => `<button class="dib-chip ${actual === k ? 'activo' : ''}" onclick="setAccionDib(${jsArg(k)})">${t}</button>`;
   // Trasladar es para postes y símbolos (la red los sigue); en un tramo solo si ya lo tenía
   const opciones = Object.entries(ACCIONES_ELEGIBLES).filter(([k]) => k !== 'trasladar' || !tramo || actual === 'trasladar');
   let html = `<div class="dib-lista dib-acciones-prop">${op('existente', 'Sin cambio')}${opciones.map(([k, a]) => op(k, a.nombre)).join('')}</div>
@@ -454,16 +454,16 @@ function seccionPropuesta(sel, d) {
 // Lámina de propuesta: datos, trabajos (armados solos y corregibles), problema y resultado, y descarga
 function seccionLaminaPropuesta(d) {
   const l = d.lamina || {}; const lista = trabajos(d); const ocultos = trabajosOcultos(d);
-  const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="dib-lam-${k}" value="${esc(l[k] || '')}" placeholder="${esc(ph)}" oninput="setLaminaDib('${k}', this.value)"></div>`;
-  const area = (k, label, ph) => `<div class="field"><label>${label}</label><textarea id="dib-lam-${k}" rows="3" placeholder="${esc(ph)}" oninput="setLaminaDib('${k}', this.value)">${esc(l[k] || '')}</textarea></div>`;
+  const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="dib-lam-${k}" value="${esc(l[k] || '')}" placeholder="${esc(ph)}" oninput="setLaminaDib(${jsArg(k)}, this.value)"></div>`;
+  const area = (k, label, ph) => `<div class="field"><label>${label}</label><textarea id="dib-lam-${k}" rows="3" placeholder="${esc(ph)}" oninput="setLaminaDib(${jsArg(k)}, this.value)">${esc(l[k] || '')}</textarea></div>`;
   const pastilla = k => `<span class="dib-prop-acc" style="background:${ACCIONES[k].fondo};color:${ACCIONES[k].tinta}">${ACCIONES[k].nombre}</span>`;
   const filas = lista.map(t => t.extra !== undefined
     ? `<div class="dib-prop-trab"><b>${t.n}</b><div><select aria-label="Acción del trabajo ${t.n}" onchange="setTrabajoExtraDib(${t.extra}, 'accion', this.value)">${Object.entries(ACCIONES).map(([k, a]) => `<option value="${k}" ${t.accion === k ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select>
         <input value="${esc(t.texto)}" aria-label="Trabajo ${t.n}" oninput="setTrabajoExtraDib(${t.extra}, 'texto', this.value)"><input class="dib-prop-cant" value="${esc(t.cantidad)}" placeholder="Cant." aria-label="Cantidad del trabajo ${t.n}" oninput="setTrabajoExtraDib(${t.extra}, 'cantidad', this.value)"></div>
         <button class="b b-l" onclick="quitarTrabajoExtraDib(${t.extra})" aria-label="Quitar el trabajo ${t.n}">✕</button></div>`
-    : `<div class="dib-prop-trab"><b>${t.n}</b><div>${pastilla(t.accion)}<input value="${esc(t.texto === t.auto.texto ? '' : t.texto)}" placeholder="${esc(t.auto.texto)}" aria-label="Trabajo ${t.n}" oninput="setTrabajoDib('${t.id}', 'texto', this.value)">
-        <input class="dib-prop-cant" value="${esc(t.cantidad === t.auto.cantidad ? '' : t.cantidad)}" placeholder="${esc(t.auto.cantidad)}" aria-label="Cantidad del trabajo ${t.n}" oninput="setTrabajoDib('${t.id}', 'cantidad', this.value)"></div>
-        <button class="b b-l" onclick="ocultarTrabajoDib('${t.id}', true)" aria-label="Quitar el trabajo ${t.n} de la lista">✕</button></div>`).join('');
+    : `<div class="dib-prop-trab"><b>${t.n}</b><div>${pastilla(t.accion)}<input value="${esc(t.texto === t.auto.texto ? '' : t.texto)}" placeholder="${esc(t.auto.texto)}" aria-label="Trabajo ${t.n}" oninput="setTrabajoDib(${jsArg(t.id)}, 'texto', this.value)">
+        <input class="dib-prop-cant" value="${esc(t.cantidad === t.auto.cantidad ? '' : t.cantidad)}" placeholder="${esc(t.auto.cantidad)}" aria-label="Cantidad del trabajo ${t.n}" oninput="setTrabajoDib(${jsArg(t.id)}, 'cantidad', this.value)"></div>
+        <button class="b b-l" onclick="ocultarTrabajoDib(${jsArg(t.id)}, true)" aria-label="Quitar el trabajo ${t.n} de la lista">✕</button></div>`).join('');
   // Los trabajos escritos a mano que todavía están vacíos también se muestran para llenarlas
   const vacias = (l.trabajosExtra || []).map((t, i) => ({ ...t, i })).filter(t => !String(t.texto || '').trim()).map(t => `<div class="dib-prop-trab"><b>+</b><div><select aria-label="Acción del trabajo nuevo" onchange="setTrabajoExtraDib(${t.i}, 'accion', this.value)">${Object.entries(ACCIONES).map(([k, a]) => `<option value="${k}" ${t.accion === k ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select>
       <input value="" placeholder="Ej. Podar árbol entre P3 y P4" aria-label="Trabajo nuevo" onchange="setTrabajoExtraDib(${t.i}, 'texto', this.value, true)"><input class="dib-prop-cant" value="${esc(t.cantidad || '')}" placeholder="Cant." aria-label="Cantidad del trabajo nuevo" oninput="setTrabajoExtraDib(${t.i}, 'cantidad', this.value)"></div>
@@ -472,7 +472,7 @@ function seccionLaminaPropuesta(d) {
     ${campo('etiquetaPropuesta', 'Tipo de propuesta', 'Propuesta de mejora · Red de distribución')}${campo('referencia', 'Referencia', 'Ej. Reclamo RE192026456 · CT10001')}
     <div class="dib-dos">${campo('reviso', 'Revisó')}${campo('aprobo', 'Aprobó')}</div>
     <div class="field"><label>Trabajos a ejecutar (${lista.length})</label>${filas || '<div class="page-sub">Selecciona un poste, transformador o tramo y elige en "En la propuesta" si se instala, reemplaza, retira o traslada. Lo proyectado sale solo.</div>'}${vacias}
-      <div class="dib-acciones-el"><button class="b b-g" onclick="agregarTrabajoDib()"><i class="ic ic-plus"></i> Agregar trabajo</button>${ocultos.map(t => `<button class="b b-l" onclick="ocultarTrabajoDib('${t.id}', false)">Volver a poner: ${esc(t.texto.slice(0, 28))}</button>`).join('')}</div>
+      <div class="dib-acciones-el"><button class="b b-g" onclick="agregarTrabajoDib()"><i class="ic ic-plus"></i> Agregar trabajo</button>${ocultos.map(t => `<button class="b b-l" onclick="ocultarTrabajoDib(${jsArg(t.id)}, false)">Volver a poner: ${esc(t.texto.slice(0, 28))}</button>`).join('')}</div>
       <div class="page-sub">Los textos y cantidades se arman solos; escribe encima para cambiarlos.</div></div>
     ${area('problema', 'Problema encontrado (una línea por dato)', 'Transformador P1: 25 kVA al 118 % de carga')}${area('solucion', 'Con la propuesta (una línea por dato)', 'Transformadores: 25 kVA + 37.5 kVA nuevo en P4')}
     <div class="dib-acciones-el"><button class="b b-p" onclick="descargarPropuestaDib('pdf')"><i class="ic ic-archivo"></i> Láminas en PDF</button><button class="b b-g" onclick="descargarPropuestaDib('png')"><i class="ic ic-descargar"></i> Láminas en PNG</button></div>`);
@@ -480,8 +480,8 @@ function seccionLaminaPropuesta(d) {
 
 function panelLamina(d) {
   const l = d.lamina || {};
-  const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="dib-lam-${k}" value="${esc(l[k] || '')}" placeholder="${esc(ph)}" oninput="setLaminaDib('${k}', this.value)"></div>`;
-  const check = (k, label) => `<label class="insp-check"><input type="checkbox" id="dib-lam-${k}" ${l[k] !== false ? 'checked' : ''} onchange="setLaminaDib('${k}', this.checked)"><span>${label}</span></label>`;
+  const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="dib-lam-${k}" value="${esc(l[k] || '')}" placeholder="${esc(ph)}" oninput="setLaminaDib(${jsArg(k)}, this.value)"></div>`;
+  const check = (k, label) => `<label class="insp-check"><input type="checkbox" id="dib-lam-${k}" ${l[k] !== false ? 'checked' : ''} onchange="setLaminaDib(${jsArg(k)}, this.checked)"><span>${label}</span></label>`;
   let html = seccion('Escala', `<div class="dib-acciones-el"><span class="tg ${d.escala ? 'verde' : 'ambar'}">${d.escala ? `1 m = ${(1 / d.escala).toFixed(1)} px` : 'Sin escala'}</span>
     <button class="b b-g" onclick="setHerramientaDib('calibrar')">${d.escala ? 'Recalibrar' : 'Calibrar'}</button>${d.escala ? '<button class="b b-l" onclick="quitarEscalaDib()">Quitar escala</button>' : ''}</div>
     <div class="page-sub">Sin escala también puedes escribir los metros de cada vano al seleccionar el tramo.</div>
@@ -514,7 +514,7 @@ function listaProyectos(d) {
   return html + `<div class="list">${lista.map(x => `<div class="camp-card dib-proy-card ${d.proyecto?.id === x.id ? 'activo' : ''}"><div class="camp-card-cuerpo">
     <div class="exp-nombre">${esc(x.nombre)}</div>
     <div class="exp-sub">${esc([x.referencia, x.editado ? `Modificado ${fmtDate(x.editado.fecha)} · ${x.editado.por}` : ''].filter(Boolean).join(' · '))}</div>
-    <div class="barra-acciones"><button class="b b-p" onclick="abrirProyectoDib('${x.id}')">${d.proyecto?.id === x.id ? 'Abierto' : 'Abrir'}</button><button class="b b-l" onclick="eliminarProyectoDib('${x.id}')">Eliminar</button></div></div></div>`).join('')}</div>`;
+    <div class="barra-acciones"><button class="b b-p" onclick="abrirProyectoDib(${jsArg(x.id)})">${d.proyecto?.id === x.id ? 'Abierto' : 'Abrir'}</button><button class="b b-l" onclick="eliminarProyectoDib(${jsArg(x.id)})">Eliminar</button></div></div></div>`).join('')}</div>`;
 }
 
 // Tipos de los tramos que tienen un vértice en el centro del símbolo

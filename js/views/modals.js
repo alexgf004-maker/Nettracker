@@ -2,7 +2,7 @@
 import { CONDICIONES, FALLAS_GRAVES, FALLAS_RETIRO, SEDES, TECNICOS, userArea } from '../config.js';
 import { state } from '../state.js';
 import { badgeSt } from '../ui.js';
-import { calcSt, daysUntil, eqSt, escapeHtml } from '../utils.js';
+import { calcSt, daysUntil, eqSt, escapeHtml, jsArg } from '../utils.js';
 import { todosFT } from '../domain/expedientes.js';
 import { siguientePasoFT } from '../domain/ft.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -25,12 +25,12 @@ export function renderRetiroModal() {
         </div>
 
         ${FAULT_TYPES.map(f => `
-        <div onclick="toggleFalla('${f}')" style="padding:13px 16px;border:2px solid ${state.retiroForm.fallas.includes(f) ? '#ef4444' : '#e5e7eb'};border-radius:12px;margin-bottom:8px;cursor:pointer;font-size:15px;font-weight:600;color:${state.retiroForm.fallas.includes(f) ? '#ef4444' : '#374151'};background:${state.retiroForm.fallas.includes(f) ? '#fef2f2' : '#fff'};display:flex;align-items:center;gap:10px">
+        <div onclick="toggleFalla(${jsArg(f)})" style="padding:13px 16px;border:2px solid ${state.retiroForm.fallas.includes(f) ? '#ef4444' : '#e5e7eb'};border-radius:12px;margin-bottom:8px;cursor:pointer;font-size:15px;font-weight:600;color:${state.retiroForm.fallas.includes(f) ? '#ef4444' : '#374151'};background:${state.retiroForm.fallas.includes(f) ? '#fef2f2' : '#fff'};display:flex;align-items:center;gap:10px">
           <span style="font-size:18px">${state.retiroForm.fallas.includes(f) ? '<i class=ic-cuadro-check></i>' : '<i class=ic-cuadro></i>'}</span> ${f}
         </div>`).join('')}
         <div style="font-size:11px;font-weight:700;color:var(--red);letter-spacing:1px;text-transform:uppercase;margin:12px 0 8px;padding-top:8px;border-top:1px solid #fecaca"><i class=ic-alerta></i> Fallas graves — marcan equipo como Fuera de servicio</div>
         ${FAULT_GRAVES.map(f => `
-        <div onclick="toggleFalla('${f}')" style="padding:13px 16px;border:2px solid ${state.retiroForm.fallas.includes(f) ? '#991b1b' : '#e5e7eb'};border-radius:12px;margin-bottom:8px;cursor:pointer;font-size:15px;font-weight:600;color:${state.retiroForm.fallas.includes(f) ? '#991b1b' : '#374151'};background:${state.retiroForm.fallas.includes(f) ? '#fee2e2' : '#fff'};display:flex;align-items:center;gap:10px">
+        <div onclick="toggleFalla(${jsArg(f)})" style="padding:13px 16px;border:2px solid ${state.retiroForm.fallas.includes(f) ? '#991b1b' : '#e5e7eb'};border-radius:12px;margin-bottom:8px;cursor:pointer;font-size:15px;font-weight:600;color:${state.retiroForm.fallas.includes(f) ? '#991b1b' : '#374151'};background:${state.retiroForm.fallas.includes(f) ? '#fee2e2' : '#fff'};display:flex;align-items:center;gap:10px">
           <span style="font-size:18px">${state.retiroForm.fallas.includes(f) ? '<i class=ic-cuadro-check></i>' : '<i class=ic-cuadro></i>'}</span> ${f}
         </div>`).join('')}
 
@@ -75,7 +75,7 @@ export function renderRetiroModal() {
         })()}
           ${SEDES.length > 1 ? `<div style="font-size:12px;font-weight:600;color:#6b7280;margin-bottom:6px">¿A QUÉ SEDE REGRESA EL EQUIPO?</div>
           <div style="display:flex;gap:8px">
-            ${SEDES.map(s => `<button onclick="setRetiroSede('${s}')" style="flex:1;padding:10px 8px;border-radius:10px;border:2px solid ${state.retiroForm.sede===s?'#3b6cf4':'#e5e7eb'};background:${state.retiroForm.sede===s?'#eef2ff':'#fff'};color:${state.retiroForm.sede===s?'#3b6cf4':'#6b7280'};font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:pointer">${s}</button>`).join('')}
+            ${SEDES.map(s => `<button onclick="setRetiroSede(${jsArg(s)})" style="flex:1;padding:10px 8px;border-radius:10px;border:2px solid ${state.retiroForm.sede===s?'#3b6cf4':'#e5e7eb'};background:${state.retiroForm.sede===s?'#eef2ff':'#fff'};color:${state.retiroForm.sede===s?'#3b6cf4':'#6b7280'};font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:pointer">${s}</button>`).join('')}
           </div>` : `<div style="font-size:12px;color:#6b7280">El equipo regresa a ${SEDES[0]}.</div>`}
         </div>
         <button onclick="doRetiro()" style="width:100%;background:#3b6cf4;color:#fff;border:none;border-radius:10px;padding:14px;font-family:'DM Sans',sans-serif;font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px">Confirmar retiro</button>
@@ -195,7 +195,7 @@ export function renderCondicionModal() {
           <button onclick="closeCondicionModal()" style="background:none;border:none;font-size:24px;color:var(--text3);cursor:pointer">✕</button>
         </div>
         ${CONDICIONES.map(c => `
-          <div onclick="setCondicionField('condicion','${c.key}')" style="padding:13px 16px;border:2px solid ${state.condicionForm.condicion===c.key?c.color:'var(--border)'};border-radius:12px;margin-bottom:8px;cursor:pointer;background:${state.condicionForm.condicion===c.key?c.bg:'#fff'};display:flex;align-items:center;gap:12px">
+          <div onclick="setCondicionField('condicion',${jsArg(c.key)})" style="padding:13px 16px;border:2px solid ${state.condicionForm.condicion===c.key?c.color:'var(--border)'};border-radius:12px;margin-bottom:8px;cursor:pointer;background:${state.condicionForm.condicion===c.key?c.bg:'#fff'};display:flex;align-items:center;gap:12px">
             <span style="font-size:20px">${c.icon}</span>
             <span style="font-size:15px;font-weight:700;color:${state.condicionForm.condicion===c.key?c.color:'var(--text2)'}">${c.label}</span>
           </div>`).join('')}
@@ -231,7 +231,7 @@ export function renderSelectorModal() {
           ${filteredEq.length === 0 && state.equipos.length > 0 ? `<div style="text-align:center;color:var(--text3);padding:20px">Sin resultados para "${state.selectorSearch}"</div>` : ''}
           ${filteredEq.map(eq => {
           const avail = (eqSt(eq) === 'disponible' || eqSt(eq) === 'prestado') && (eq.condicion || 'bueno') !== 'fuera' && (eq.condicion || 'bueno') !== 'mantenimiento';
-          return `<div class="selector-item ${!avail ? 'disabled' : ''}" onclick="${avail ? `pickEquipo('${eq.id}')` : ''}">
+          return `<div class="selector-item ${!avail ? 'disabled' : ''}" onclick="${avail ? `pickEquipo(${jsArg(eq.id)})` : ''}">
               <div>
                 <div style="font-weight:700;font-size:15px">${eq.serie}</div>
                 <div style="font-size:12px;color:var(--text3)">${eq.modelo}${!avail ? ' · <span style="color:var(--yellow)">En uso</span>' : ''}</div>
@@ -312,7 +312,7 @@ export function renderAlertaRetiros() {
     html += '<div class="aviso-inicio-sec">Casos FT: lo primero</div>';
     ft.forEach(x => {
       const sig = siguientePasoFT(x);
-      html += `<button class="aviso-inicio-fila ft" onclick="cerrarAlerta(); switchTab('ft'); abrirFT('${x.clave}', '${x.id}')"><div><b>${e(x.codigo)}</b><small>${sig ? e(sig.texto) : 'Sin pasos pendientes'}</small></div>
+      html += `<button class="aviso-inicio-fila ft" onclick="cerrarAlerta(); switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})"><div><b>${e(x.codigo)}</b><small>${sig ? e(sig.texto) : 'Sin pasos pendientes'}</small></div>
         ${x.limite ? `<span class="${x.vencido ? 'rojo' : ''}">${x.vencido ? 'Vencido' : `Día ${x.dias}`}</span>` : ''}</button>`;
     });
   }
@@ -392,7 +392,7 @@ export function renderDanioModal() {
         <div style="margin-bottom:12px">
           <div style="${etiqueta}">¿EN QUÉ CONDICIÓN QUEDA EL EQUIPO?</div>
           <div style="display:flex;gap:8px">
-            ${condiciones.map(c => `<div onclick="setDanioField('condicion','${c.key}')" style="flex:1;padding:11px;border:2px solid ${f.condicion === c.key ? c.color : 'var(--border)'};border-radius:10px;cursor:pointer;background:${f.condicion === c.key ? c.bg : '#fff'};text-align:center;font-size:14px;font-weight:700;color:${f.condicion === c.key ? c.color : 'var(--text2)'}">${c.icon} ${c.label}</div>`).join('')}
+            ${condiciones.map(c => `<div onclick="setDanioField('condicion',${jsArg(c.key)})" style="flex:1;padding:11px;border:2px solid ${f.condicion === c.key ? c.color : 'var(--border)'};border-radius:10px;cursor:pointer;background:${f.condicion === c.key ? c.bg : '#fff'};text-align:center;font-size:14px;font-weight:700;color:${f.condicion === c.key ? c.color : 'var(--text2)'}">${c.icon} ${c.label}</div>`).join('')}
           </div>
         </div>
         <div style="margin-bottom:16px">

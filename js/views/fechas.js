@@ -1,7 +1,7 @@
 // Pestaña Fechas de una campaña: grupos de instalación (Fecha 1, 2 y 3) con su equipo por caso
 import { ACCESORIOS_DEFECTO, casosDeFecha, fechasDe, revisarFecha } from '../domain/fechas.js';
 import { flujoBT, MESES } from '../domain/trabajo.js';
-import { fmtDate } from '../utils.js';
+import { fmtDate, jsArg } from '../utils.js';
 import { ordenarCasos } from '../domain/listados.js';
 import { redDeCaso, calcularMultiplicador, grupoDeEstado } from '../domain/multiplicadores.js';
 import { avisoCodigosSistema } from './multiplicadores.js';
@@ -28,7 +28,7 @@ export function renderFechas(c) {
   const quien = bt ? ['caso no tiene', 'casos no tienen'] : ['caso listo para medir no tiene', 'casos listos para medir no tienen'];
   let html = avisoCodigosSistema(c) + '<div class="bloque">';
   html += `<div class="bloque-head"><div class="bloque-titulo">Programación de instalaciones</div>
-    <div class="bloque-acciones"><button class="b b-g" ${casos.some(x => x.programa?.fecha) ? '' : 'disabled'} onclick="exportarProgramacion('${c.clave}')"><i class="ic ic-excel"></i> Excel de la programación</button>
+    <div class="bloque-acciones"><button class="b b-g" ${casos.some(x => x.programa?.fecha) ? '' : 'disabled'} onclick="exportarProgramacion(${jsArg(c.clave)})"><i class="ic ic-excel"></i> Excel de la programación</button>
     <label class="b b-p"><i class="ic ic-subir"></i> Importar programación<input type="file" accept=".xlsx,.xls" hidden onchange="importarProgramacion(this.files)"></label></div></div>`;
   html += sinFecha
     ? `<div class="meta"><div class="meta-tx">${sinFecha} ${quien[sinFecha === 1 ? 0 : 1]} fecha<small>Asígnalos en la tabla de abajo o importa la programación</small></div></div>`
@@ -49,12 +49,12 @@ export function renderFechas(c) {
   html += '<div class="fecha-tabs" role="tablist">';
   FECHAS.forEach(n => {
     const f = g.fechas?.[n] || {}; const l = delTab(n); const ok = conEquipo(l);
-    html += `<button class="fecha-tab ${tab === n ? 'activo' : ''} ${l.length ? '' : 'vacio'}" role="tab" aria-selected="${tab === n}" onclick="setFechaTab('${c.clave}', '${n}')">
+    html += `<button class="fecha-tab ${tab === n ? 'activo' : ''} ${l.length ? '' : 'vacio'}" role="tab" aria-selected="${tab === n}" onclick="setFechaTab(${jsArg(c.clave)}, ${jsArg(n)})">
       <span class="fecha-tab-k">Fecha ${n}${f.instalacion ? ` · ${fmtDate(f.instalacion).slice(0, 5)}${f.retiro ? ` al ${fmtDate(f.retiro).slice(0, 5)}` : ''}` : ''}</span>
       <span class="fecha-tab-n">${l.length} ${l.length === 1 ? 'caso' : 'casos'}</span>
       ${l.length ? `<span class="fecha-tab-barra"><i style="width:${Math.round((ok / l.length) * 100)}%"></i></span><small>${ok === l.length ? 'Todos con equipo' : `${ok} de ${l.length} con equipo`}</small>` : '<small>Sin casos</small>'}</button>`;
   });
-  if (sinFechaTodos) html += `<button class="fecha-tab sin ${tab === 'sin' ? 'activo' : ''}" role="tab" aria-selected="${tab === 'sin'}" onclick="setFechaTab('${c.clave}', 'sin')"><span class="fecha-tab-k">Sin fecha</span><span class="fecha-tab-n">${sinFechaTodos} ${sinFechaTodos === 1 ? 'caso' : 'casos'}</span><small>${sinFecha ? `${sinFecha} ${bt ? 'por programar' : sinFecha === 1 ? 'listo para medir' : 'listos para medir'}` : 'no se miden'}</small></button>`;
+  if (sinFechaTodos) html += `<button class="fecha-tab sin ${tab === 'sin' ? 'activo' : ''}" role="tab" aria-selected="${tab === 'sin'}" onclick="setFechaTab(${jsArg(c.clave)}, 'sin')"><span class="fecha-tab-k">Sin fecha</span><span class="fecha-tab-n">${sinFechaTodos} ${sinFechaTodos === 1 ? 'caso' : 'casos'}</span><small>${sinFecha ? `${sinFecha} ${bt ? 'por programar' : sinFecha === 1 ? 'listo para medir' : 'listos para medir'}` : 'no se miden'}</small></button>`;
   html += '</div>';
 
   const lista = delTab(tab);
@@ -67,16 +67,16 @@ export function renderFechas(c) {
     const porDescargar = lista.map(x => instalacionDeCaso(x, state.records)).filter(descargable).length;
     html += `<div class="fecha-cab"><div class="fecha-cab-t"><b>Fecha ${n}</b><span>${lista.length} ${lista.length === 1 ? 'caso' : 'casos'}</span></div>
       <div class="fecha-campos">
-        <div><label>Instalación</label><input type="date" value="${esc(f.instalacion)}" onchange="setDatoFecha('${c.clave}', '${n}', 'instalacion', this.value)"></div>
-        <div><label>Retiro</label><input type="date" value="${esc(f.retiro)}" onchange="setDatoFecha('${c.clave}', '${n}', 'retiro', this.value)"></div>
-        <div class="ancho"><label>Accesorios</label><input value="${esc(f.accesorios || ACCESORIOS_DEFECTO)}" onchange="setDatoFecha('${c.clave}', '${n}', 'accesorios', this.value)"></div>
+        <div><label>Instalación</label><input type="date" value="${esc(f.instalacion)}" onchange="setDatoFecha(${jsArg(c.clave)}, ${jsArg(n)}, 'instalacion', this.value)"></div>
+        <div><label>Retiro</label><input type="date" value="${esc(f.retiro)}" onchange="setDatoFecha(${jsArg(c.clave)}, ${jsArg(n)}, 'retiro', this.value)"></div>
+        <div class="ancho"><label>Accesorios</label><input value="${esc(f.accesorios || ACCESORIOS_DEFECTO)}" onchange="setDatoFecha(${jsArg(c.clave)}, ${jsArg(n)}, 'accesorios', this.value)"></div>
       </div>
       <div class="fecha-acciones">
-        <button class="b b-g" ${lista.length ? '' : 'disabled'} onclick="copiarFecha('${c.clave}', '${n}')"><i class="ic ic-clipboard"></i> Copiar tabla</button>
-        <button class="b b-g" ${lista.length ? '' : 'disabled'} onclick="exportarFecha('${c.clave}', '${n}')"><i class="ic ic-excel"></i> Exportar Excel</button>
-        <button class="b b-p" ${lista.length && !faltan ? '' : 'disabled'} title="${faltan ? `Faltan ${faltan} ${faltan === 1 ? 'equipo' : 'equipos'} por asignar` : ''}" onclick="enviarFechaADespachos('${c.clave}', '${n}')"><i class="ic ic-despachos"></i> Enviar a Despachos</button>
-        ${porDescargar ? `<button class="b b-g" onclick="abrirDescargaFecha('${c.clave}', '${n}')"><i class="ic ic-descargar"></i> Registrar descargas (${porDescargar})</button>` : ''}
-        ${bt ? `<button class="b b-g" ${lista.length ? '' : 'disabled'} onclick="abrirDocumentos('${c.clave}', 'cartas', '${n}')"><i class="ic ic-correo"></i> ${f.cartas ? 'Cartas de nuevo' : 'Cartas'}</button>` : ''}
+        <button class="b b-g" ${lista.length ? '' : 'disabled'} onclick="copiarFecha(${jsArg(c.clave)}, ${jsArg(n)})"><i class="ic ic-clipboard"></i> Copiar tabla</button>
+        <button class="b b-g" ${lista.length ? '' : 'disabled'} onclick="exportarFecha(${jsArg(c.clave)}, ${jsArg(n)})"><i class="ic ic-excel"></i> Exportar Excel</button>
+        <button class="b b-p" ${lista.length && !faltan ? '' : 'disabled'} title="${faltan ? `Faltan ${faltan} ${faltan === 1 ? 'equipo' : 'equipos'} por asignar` : ''}" onclick="enviarFechaADespachos(${jsArg(c.clave)}, ${jsArg(n)})"><i class="ic ic-despachos"></i> Enviar a Despachos</button>
+        ${porDescargar ? `<button class="b b-g" onclick="abrirDescargaFecha(${jsArg(c.clave)}, ${jsArg(n)})"><i class="ic ic-descargar"></i> Registrar descargas (${porDescargar})</button>` : ''}
+        ${bt ? `<button class="b b-g" ${lista.length ? '' : 'disabled'} onclick="abrirDocumentos(${jsArg(c.clave)}, 'cartas', ${jsArg(n)})"><i class="ic ic-correo"></i> ${f.cartas ? 'Cartas de nuevo' : 'Cartas'}</button>` : ''}
       </div></div>`;
     if (avisos.length || faltan) html += `<div class="boleto-avisos fecha-avisos">${avisos.map(t => `<span class="tg ambar">${esc(t)}</span>`).join('')}${faltan ? `<span class="fecha-aviso-tx">Asigna los equipos que faltan para enviar a Despachos. Al elegir uno, pasa solo al siguiente caso sin equipo.</span>` : ''}</div>`;
     if (bt && f.cartas) html += `<div class="boleto-nota"><i class="ic ic-check"></i> Cartas generadas ${fmtDate(f.cartas.fecha)}${f.cartas.por ? ' · ' + esc(f.cartas.por) : ''}</div>`;
@@ -94,8 +94,8 @@ export function renderFechas(c) {
       <td data-l="ECAMEC" class="num">${k.ecamec ? esc(k.ecamec) : '<span class="tg ambar">Sin multiplicador</span>'}</td>
       <td data-l="TI" class="num">${esc(k.ti) || '—'}</td>
       <td data-l="Testblock">${esc(m.testblock) || '—'}</td>`}
-      <td data-l="Equipo"><button class="eqf-elegir ${p.equipo ? '' : 'vacio'}" aria-label="Equipo de ${esc(x.codigo)}" onclick="abrirEquipoFecha('${c.clave}', '${x.id}')">${p.equipo ? `<b>${esc(p.equipo)}</b>` : 'Elegir equipo'}<i class="ic ic-chevron-right"></i></button></td>
-      <td data-l="Fecha"><select aria-label="Fecha de ${esc(x.codigo)}" onchange="asignarFecha('${c.clave}', '${x.id}', this.value)"><option value="">—</option>${FECHAS.map(n => `<option value="${n}" ${String(p.fecha || '') === n ? 'selected' : ''}>Fecha ${n}</option>`).join('')}</select></td>
+      <td data-l="Equipo"><button class="eqf-elegir ${p.equipo ? '' : 'vacio'}" aria-label="Equipo de ${esc(x.codigo)}" onclick="abrirEquipoFecha(${jsArg(c.clave)}, ${jsArg(x.id)})">${p.equipo ? `<b>${esc(p.equipo)}</b>` : 'Elegir equipo'}<i class="ic ic-chevron-right"></i></button></td>
+      <td data-l="Fecha"><select aria-label="Fecha de ${esc(x.codigo)}" onchange="asignarFecha(${jsArg(c.clave)}, ${jsArg(x.id)}, this.value)"><option value="">—</option>${FECHAS.map(n => `<option value="${n}" ${String(p.fecha || '') === n ? 'selected' : ''}>Fecha ${n}</option>`).join('')}</select></td>
     </tr>`;
   });
   return html + '</tbody></table></div></div>';
@@ -120,7 +120,7 @@ export function renderEquipoFechaModal() {
   html += '<div id="eq-fecha-lista" class="eqf-lista">';
   lista.forEach(e => {
     const datos = [e.modelo, e.vineta ? 'Viñeta ' + e.vineta : '', e.sede, e.area].filter(Boolean).map(esc).join(' · ');
-    html += `<button class="eqf-op ${e.serie === actual ? 'activo' : ''} ${usados[e.serie] ? 'usado' : ''}" data-q="${q(e)}" onclick="elegirEquipoFecha('${esc(e.serie)}')">
+    html += `<button class="eqf-op ${e.serie === actual ? 'activo' : ''} ${usados[e.serie] ? 'usado' : ''}" data-q="${q(e)}" onclick="elegirEquipoFecha(${jsArg(e.serie)})">
       <span class="eqf-op-tx"><b>${esc(e.serie)}</b>${datos ? `<small>${datos}</small>` : ''}${usados[e.serie] ? `<small class="txt-ambar">Ya asignado a ${usados[e.serie].map(esc).join(', ')}</small>` : ''}</span>${e.serie === actual ? '<i class="ic ic-check"></i>' : ''}</button>`;
   });
   html += `<div class="eqf-nada page-sub" ${lista.length ? 'hidden' : ''}>No hay equipos con esa búsqueda</div></div>`;

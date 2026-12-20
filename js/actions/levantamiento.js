@@ -14,6 +14,8 @@ import { alRedibujar, render } from '../views/render.js';
 import { anclarTodo, cargarEnDibujo } from './dibujo.js';
 
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
+// Huellas (SRI): si el archivo del CDN cambia, el navegador no lo ejecuta
+const HUELLA = { css: 'sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H', js: 'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH' };
 const CAPAS = {
   // Se puede acercar más allá de lo que da el mapa (se agranda la última imagen) para ver los vanos cortos y sus distancias
   calles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 22, attribution: '© OpenStreetMap' }],
@@ -81,8 +83,8 @@ let cargaLeaflet = null; let mapa = null; let contenedor = null; let capaFondo =
 function cargarLeaflet() {
   if (window.L?.map && window.L?.version) return Promise.resolve();
   cargaLeaflet ??= new Promise((resolve, reject) => {
-    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.css'; document.head.appendChild(css);
-    const js = document.createElement('script'); js.src = LEAFLET + 'leaflet.js'; js.onload = resolve; js.onerror = () => { cargaLeaflet = null; reject(new Error('sin mapa')); };
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LEAFLET + 'leaflet.css'; css.integrity = HUELLA.css; css.crossOrigin = 'anonymous'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = LEAFLET + 'leaflet.js'; js.integrity = HUELLA.js; js.crossOrigin = 'anonymous'; js.onload = resolve; js.onerror = () => { cargaLeaflet = null; reject(new Error('sin mapa')); };
     document.head.appendChild(js);
   });
   return cargaLeaflet;

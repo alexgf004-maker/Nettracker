@@ -6,7 +6,7 @@ import { balanceAcometidas, CALIBRES, grupoEstructurasDe, textoAcometidas, texto
 import { CALIBRES_INSP, CONECTORES, DISPOSICION, ESTADO_VANO, hallazgosLevantamiento, MARCAS_POSTE, MARCAS_TRAFO, MARCAS_VANO, MATERIAL_POSTE, MATERIALES_INSP, resumenInspVano, TAP_INSP, textoTap, TIERRA } from '../domain/inspeccion-red.js';
 import { state } from '../state.js';
 import { controlesConductor, fila as filaC, lista as listaC, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -34,7 +34,7 @@ export function renderLevantamientos() {
   if (!lista.length) return html + '<div class="empty"><div class="empty-text">Todavía no hay levantamientos.</div></div></div>';
   html += `<div class="list">${lista.map(x => {
     const r = resumenLevantamiento(x);
-    return `<div class="camp-card lev-card" onclick="abrirLevantamiento('${x.id}')"><div class="camp-card-cuerpo">
+    return `<div class="camp-card lev-card" onclick="abrirLevantamiento(${jsArg(x.id)})"><div class="camp-card-cuerpo">
       <div class="exp-nombre">${esc(x.nombre)}</div><div class="exp-sub">${esc([x.referencia, x.creado ? `${fmtDate(x.creado.fecha)} · ${x.creado.por}` : ''].filter(Boolean).join(' · '))}</div>
       <div class="tags" style="margin-top:8px"><span class="tg gris">${r.puntos} ${r.puntos === 1 ? 'punto' : 'puntos'}</span><span class="tg gris">${r.vanos} ${r.vanos === 1 ? 'vano' : 'vanos'}</span>${r.vanos ? `<span class="tg gris">${fmtMetros(r.metros)}</span>` : ''}</div></div></div>`;
   }).join('')}</div>`;
@@ -78,7 +78,7 @@ function renderDetalle(id, l) {
     ${u.modo === 'gps' ? '<button class="b b-p lev-flotante" onclick="marcarAqui()"><i class="ic ic-map-pin"></i> Poste aquí</button>' : '<div class="lev-flotante lev-flotante-info">Toca el mapa donde está el punto</div>'}</div>`;
 
   // Hoja con pestañas
-  const pest = (k, t, dis = false) => `<button class="lev-tab ${hoja === k ? 'activo' : ''}" ${dis ? 'disabled' : ''} onclick="setHojaLev('${k}')">${t}</button>`;
+  const pest = (k, t, dis = false) => `<button class="lev-tab ${hoja === k ? 'activo' : ''}" ${dis ? 'disabled' : ''} onclick="setHojaLev(${jsArg(k)})">${t}</button>`;
   // En el celular la hoja se baja con el asa para dejar casi todo el mapa (quedan las pestañas)
   html += `<section class="lev-hoja" aria-label="Controles del levantamiento"><button class="lev-asa" aria-label="${u.hojaMin ? 'Subir la hoja' : 'Bajar la hoja'}" onclick="setLev('hojaMin', ${!u.hojaMin})"><i></i></button><div class="lev-tabs">${pest('marcar', 'Marcar')}${pest('punto', sel ? esc(sel.nombre || 'Punto') : 'Punto', !sel)}${pest('vanos', `Vanos (${vanos.length})`)}${pest('hallazgos', 'Hallazgos')}${pest('mas', 'Más')}
       ${abierta ? '<button class="lev-tab-cerrar" aria-label="Cerrar" onclick="setHojaLev(\'marcar\')">✕</button>' : ''}</div>
@@ -88,7 +88,7 @@ function renderDetalle(id, l) {
 }
 
 // Fila de "ajustes": qué es, su valor y una flecha; al tocarla se abre una ventana solo para elegir eso
-const fila = (k, valor, abrir, extra = '') => `<button class="lev-op" onclick="abrirPickerLev('${abrir}')" ${extra}><span class="lev-op-k">${k}</span><span class="lev-op-v">${valor}</span><span class="lev-op-f" aria-hidden="true">›</span></button>`;
+const fila = (k, valor, abrir, extra = '') => `<button class="lev-op" onclick="abrirPickerLev(${jsArg(abrir)})" ${extra}><span class="lev-op-k">${k}</span><span class="lev-op-v">${valor}</span><span class="lev-op-f" aria-hidden="true">›</span></button>`;
 
 function hojaMarcar(l, u, vanos, actual) {
   const pc = enCompu();
@@ -165,10 +165,10 @@ function panelVanos(l, vanos) {
     const gps = a && b ? metrosDeVano(l, { ...v, metros: null }).metros : null;
     return `<div class="lev-vano lev-vano-pc"><div class="lev-vano-nombre">${muestra(v.tramo)}<b>${esc(a?.nombre || '?')} – ${esc(b?.nombre || '?')}</b>
         <span class="tg ${m.origen === 'medido' ? 'verde' : 'gris'}">${fmtMetros(m.metros)} ${m.origen === 'medido' ? 'medido' : 'GPS'}</span>${textoAcometidas(v.acom) ? `<span class="tg azul">${esc(textoAcometidas(v.acom))}</span>` : ''}
-        <button class="lev-vano-quitar" aria-label="Quitar vano" title="Quitar vano" onclick="borrarVanoLev('${v.id}')">✕</button></div>
+        <button class="lev-vano-quitar" aria-label="Quitar vano" title="Quitar vano" onclick="borrarVanoLev(${jsArg(v.id)})">✕</button></div>
       <div class="lev-vano-grid">
-        <label><span>Metros medidos</span><input id="lev-v-${v.id}" inputmode="decimal" value="${v.metros ?? ''}" placeholder="${gps !== null ? `GPS ${gps.toFixed(1)}` : 'm'}" onchange="datoVanoLev('${v.id}', 'metros', this.value)" aria-label="Metros medidos"></label>
-        <label><span>Tipo de vano</span><select onchange="datoVanoLev('${v.id}', 'tramo', this.value)" aria-label="Tipo de vano">${Object.entries(TIPOS_TRAMO).map(([k, t]) => `<option value="${k}" ${v.tramo === k ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></label>
+        <label><span>Metros medidos</span><input id="lev-v-${v.id}" inputmode="decimal" value="${v.metros ?? ''}" placeholder="${gps !== null ? `GPS ${gps.toFixed(1)}` : 'm'}" onchange="datoVanoLev(${jsArg(v.id)}, 'metros', this.value)" aria-label="Metros medidos"></label>
+        <label><span>Tipo de vano</span><select onchange="datoVanoLev(${jsArg(v.id)}, 'tramo', this.value)" aria-label="Tipo de vano">${Object.entries(TIPOS_TRAMO).map(([k, t]) => `<option value="${k}" ${v.tramo === k ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></label>
         <label><span>Calibre</span>${listaC(`lev-v-${v.id}-calibre`, CALIBRES.map(x => [x, x]), v.calibre, `conductorVanoLev('${v.id}', 'calibre', `, { aria: 'Calibre' })}</label>
         <label><span>Conductor</span>${listaC(`lev-v-${v.id}-tipo`, TIPOS_CONDUCTOR.map(x => [x, x]), v.conductor, `conductorVanoLev('${v.id}', 'tipo', `, { otro: '', aria: 'Conductor' })}</label></div>${inspVano(v)}</div>`;
   }).join('')}
@@ -208,11 +208,11 @@ function ventanaElegir(l, u, sel, vanos, actual) {
       <div class="dib-estructuras lev-trafos">${lista.length ? lista.map((k, i) => `<span class="dib-estr">${esc(k)} kVA<button aria-label="Quitar ${esc(k)} kVA" onclick="quitarTrafoLev(${i})">✕</button></span>`).join('') : '<span class="page-sub">Sin transformador</span>'}</div>
       ${lista.length ? `<div class="lev-trafo-texto">${esc(textoTrafos(lista))}</div>` : ''}
       <div class="lev-trafo-sub">Toca los kVA para agregar un transformador (para un banco, agrega uno por cada unidad)</div>
-      <div class="lev-kva">${KVA_TRAFO.map(k => `<button class="b b-g" onclick="agregarTrafoLev('${k}')">${k}</button>`).join('')}</div>
+      <div class="lev-kva">${KVA_TRAFO.map(k => `<button class="b b-g" onclick="agregarTrafoLev(${jsArg(k)})">${k}</button>`).join('')}</div>
       <div class="dib-estr-otra lev-trafo-otro"><input id="lev-trafo-otro" inputmode="decimal" placeholder="Otro (kVA)" onkeydown="if (event.key === 'Enter') agregarTrafoEscritoLev()"><button class="b b-g" onclick="agregarTrafoEscritoLev()">Agregar</button></div>`;
   } else if (sel && (p === 'nombre' || p === 'nota')) {
     titulo = p === 'nombre' ? 'Nombre del punto' : 'Nota del punto'; listo = true;
-    cuerpo = `<input id="lev-p-${p}" class="lev-elegir-texto" value="${esc(sel[p] || '')}" placeholder="${p === 'nota' ? 'Ej. poste de madera deteriorado, retenida…' : 'Ej. P3'}" onchange="datoPuntoLev('${p}', this.value)" onkeydown="if (event.key === 'Enter') { datoPuntoLev('${p}', this.value); cerrarPickerLev(); }">`;
+    cuerpo = `<input id="lev-p-${p}" class="lev-elegir-texto" value="${esc(sel[p] || '')}" placeholder="${p === 'nota' ? 'Ej. poste de madera deteriorado, retenida…' : 'Ej. P3'}" onchange="datoPuntoLev(${jsArg(p)}, this.value)" onkeydown="if (event.key === 'Enter') { datoPuntoLev(${jsArg(p)}, this.value); cerrarPickerLev(); }">`;
   } else return '';
   return `<div class="lev-elegir-fondo" onclick="if (event.target === this) cerrarPickerLev()"><div class="lev-elegir" role="dialog" aria-label="${titulo}">
     <div class="lev-elegir-cab"><b>${titulo}</b><button class="${listo ? 'b b-p' : 'lev-elegir-x'}" onclick="cerrarPickerLev()" aria-label="${listo ? 'Listo' : 'Cerrar'}">${listo ? 'Listo' : '✕'}</button></div>
@@ -226,10 +226,10 @@ function hojaVanos(l, vanos) {
     const gps = a && b ? metrosDeVano(l, { ...v, metros: null }).metros : null;
     return `<div class="lev-vano"><div class="lev-vano-nombre"><b>${esc(a?.nombre || '?')} – ${esc(b?.nombre || '?')}</b>
         <span class="tg ${m.origen === 'medido' ? 'verde' : 'gris'}">${fmtMetros(m.metros)} ${m.origen === 'medido' ? 'medido' : 'GPS'}</span>${textoAcometidas(v.acom) ? `<span class="tg azul">${esc(textoAcometidas(v.acom))}</span>` : ''}
-        <button class="lev-vano-quitar" aria-label="Quitar vano" title="Quitar vano" onclick="borrarVanoLev('${v.id}')">✕</button></div>
+        <button class="lev-vano-quitar" aria-label="Quitar vano" title="Quitar vano" onclick="borrarVanoLev(${jsArg(v.id)})">✕</button></div>
       <div class="lev-vano-campos">
-        <label><span>Metros medidos</span><input id="lev-v-${v.id}" inputmode="decimal" value="${v.metros ?? ''}" placeholder="${gps !== null ? `GPS ${gps.toFixed(1)}` : 'm'}" onchange="datoVanoLev('${v.id}', 'metros', this.value)" aria-label="Metros medidos"></label>
-        <label><span>Tipo de vano</span><select onchange="datoVanoLev('${v.id}', 'tramo', this.value)" aria-label="Tipo de vano">${Object.entries(TIPOS_TRAMO).map(([k, t]) => `<option value="${k}" ${v.tramo === k ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></label></div>
+        <label><span>Metros medidos</span><input id="lev-v-${v.id}" inputmode="decimal" value="${v.metros ?? ''}" placeholder="${gps !== null ? `GPS ${gps.toFixed(1)}` : 'm'}" onchange="datoVanoLev(${jsArg(v.id)}, 'metros', this.value)" aria-label="Metros medidos"></label>
+        <label><span>Tipo de vano</span><select onchange="datoVanoLev(${jsArg(v.id)}, 'tramo', this.value)" aria-label="Tipo de vano">${Object.entries(TIPOS_TRAMO).map(([k, t]) => `<option value="${k}" ${v.tramo === k ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></label></div>
       <div class="lev-vano-cond">${controlesConductor({ calibre: v.calibre, tipo: v.conductor }, { id: `lev-v-${v.id}`, fn: (c, val) => `conductorVanoLev('${v.id}', '${c}', ${val})` })}</div>${inspVano(v)}</div>`;
   }).join('')}
     <datalist id="lev-calibres">${CALIBRES.map(c => `<option value="${c}">`).join('')}</datalist>
@@ -239,7 +239,7 @@ function hojaVanos(l, vanos) {
 function hojaMas(l, u) {
   return `<div class="field"><label>Nombre del levantamiento</label><input class="lev-titulo" id="lev-titulo" value="${esc(l.nombre)}" onchange="guardarDatoLev('nombre', this.value)"></div>
     <div class="field"><label>Referencia</label><input class="lev-ref" id="lev-ref" value="${esc(l.referencia || '')}" placeholder="WO, NC, reclamo…" onchange="guardarDatoLev('referencia', this.value)"></div>
-    <div class="field"><label>Mapa de fondo en Dibujar</label><div class="segmento segmento-ancho">${[['calles', 'Calles'], ['satelite', 'Satélite'], ['ninguno', 'Sin mapa']].map(([k, t]) => `<button class="${(u.fondoDibujo || 'calles') === k ? 'active' : ''}" onclick="setLev('fondoDibujo', '${k}')">${t}</button>`).join('')}</div>
+    <div class="field"><label>Mapa de fondo en Dibujar</label><div class="segmento segmento-ancho">${[['calles', 'Calles'], ['satelite', 'Satélite'], ['ninguno', 'Sin mapa']].map(([k, t]) => `<button class="${(u.fondoDibujo || 'calles') === k ? 'active' : ''}" onclick="setLev('fondoDibujo', ${jsArg(k)})">${t}</button>`).join('')}</div>
       <div class="page-sub">El mapa de la zona queda de fondo, a la misma escala del levantamiento (necesita conexión).</div></div>
     <div class="lev-acciones lev-salidas"><button class="b b-p" onclick="pasarADibujarLev()"><i class="ic ic-editar"></i> Pasar a Dibujar (lámina)</button>
       <button class="b b-g" onclick="descargarKmlLev()"><i class="ic ic-descargar"></i> KML para Google Earth</button></div>
@@ -259,8 +259,8 @@ function bloqueAcometidas(l, u, vanos, actual) {
   return `<div class="lev-acom"><div class="lev-acom-titulo">Acometidas</div>
     ${enCompu() ? filaC('Contando en', `<select id="lev-acom-donde" aria-label="Vano donde se cuentan" onchange="elegirLev('vanoAcom', this.value)">${actual ? `<option value="" ${!elegido ? 'selected' : ''}>Próximo vano desde ${esc(actual.nombre)}</option>` : !elegido ? '<option value="" selected disabled>Elige el vano</option>' : ''}${vanos.slice().reverse().map(v => `<option value="${v.id}" ${elegido === v.id ? 'selected' : ''}>${esc(nombre(v.a))} – ${esc(nombre(v.b))}${textoAcometidas(v.acom) ? ` (${esc(textoAcometidas(v.acom))})` : ''}</option>`).join('')}</select><span id="lev-acom-vano" hidden>${donde}</span>`, 'lev-acom-donde')
       : `<button class="lev-op" onclick="abrirPickerLev('vanoAcom')" aria-label="Vano donde se cuentan"><span class="lev-op-k">Contando en</span><span class="lev-op-v" id="lev-acom-vano">${donde}</span><span class="lev-op-f" aria-hidden="true">›</span></button>`}
-    <div class="lev-acom-botones">${TIPOS_ACOMETIDA.map(x => `<div class="lev-acom-tipo"><button class="lev-acom-mas" onclick="sumarAcometidaLev('${x.k}', 1)" aria-label="Sumar acometida ${x.nombre}"><span>${x.nombre}</span><b class="lev-acom-n" id="lev-acom-${x.k}">${Number(cuenta[x.k]) || 0}</b><small>toca para sumar</small></button>
-      <button class="lev-acom-menos" onclick="sumarAcometidaLev('${x.k}', -1)" aria-label="Restar acometida ${x.nombre}">− 1</button></div>`).join('')}</div>
+    <div class="lev-acom-botones">${TIPOS_ACOMETIDA.map(x => `<div class="lev-acom-tipo"><button class="lev-acom-mas" onclick="sumarAcometidaLev(${jsArg(x.k)}, 1)" aria-label="Sumar acometida ${x.nombre}"><span>${x.nombre}</span><b class="lev-acom-n" id="lev-acom-${x.k}">${Number(cuenta[x.k]) || 0}</b><small>toca para sumar</small></button>
+      <button class="lev-acom-menos" onclick="sumarAcometidaLev(${jsArg(x.k)}, -1)" aria-label="Restar acometida ${x.nombre}">− 1</button></div>`).join('')}</div>
     ${b.total ? `<div class="lev-acom-total"><span>Total del levantamiento: fase A <b>${b.faseA}</b> · fase B <b>${b.faseB}</b></span><span class="${b.dif ? 'lev-acom-dif' : 'lev-acom-ok'}">${b.mayor ? `Diferencia ${b.dif} (más en ${b.mayor})` : 'Balanceadas'}</span></div>` : ''}</div>`;
 }
 
@@ -269,7 +269,7 @@ function bloqueAcometidas(l, u, vanos, actual) {
 const chip = (on, texto, accion, nivel = '') => `<button class="lev-chip ${on ? `on ${nivel}` : ''}" aria-pressed="${on ? 'true' : 'false'}" onclick="${accion}">${esc(texto)}</button>`;
 const grupoInsp = (titulo, html) => `<div class="lev-insp-g"><span class="lev-insp-t">${titulo}</span><div class="lev-chips">${html}</div></div>`;
 // El plegable recuerda si quedó abierto (cada toque guarda y la pantalla se vuelve a dibujar)
-const plegable = (clave, resumen, cuerpo, titulo) => `<details class="lev-insp" data-insp="${clave}" ${state.lev?.inspAbierta?.[clave] ? 'open' : ''} ontoggle="toggleInspLev('${clave}', this.open)"><summary><b>${titulo}</b><span>${resumen}</span></summary>${cuerpo}</details>`;
+const plegable = (clave, resumen, cuerpo, titulo) => `<details class="lev-insp" data-insp="${clave}" ${state.lev?.inspAbierta?.[clave] ? 'open' : ''} ontoggle="toggleInspLev(${jsArg(clave)}, this.open)"><summary><b>${titulo}</b><span>${resumen}</span></summary>${cuerpo}</details>`;
 
 function inspVano(v) {
   const i = v.insp || {}; const m = i.marcas || {}; const id = v.id;
@@ -278,7 +278,7 @@ function inspVano(v) {
     grupoInsp('Fases · material (el calibre va arriba)', MATERIALES_INSP.map(x => chip(i.fasesMat === x, x, `inspVanoLev('${id}', 'fasesMat', '${x}')`)).join('')),
     grupoInsp('Neutro · calibre', CALIBRES_INSP.map(c => chip(i.neutroCal === c, c, `inspVanoLev('${id}', 'neutroCal', '${c}')`)).join('')),
     grupoInsp('Neutro · material', MATERIALES_INSP.map(x => chip(i.neutroMat === x, x, `inspVanoLev('${id}', 'neutroMat', '${x}')`)).join('')),
-    `<label class="lev-insp-g"><span class="lev-insp-t">Según el sistema</span><input class="lev-insp-sistema" value="${esc(i.sistema || '')}" placeholder="Ej. ALFP 1/0 (lo que dice el sistema)" onchange="inspVanoLev('${id}', 'sistema', this.value)"></label>`,
+    `<label class="lev-insp-g"><span class="lev-insp-t">Según el sistema</span><input class="lev-insp-sistema" value="${esc(i.sistema || '')}" placeholder="Ej. ALFP 1/0 (lo que dice el sistema)" onchange="inspVanoLev(${jsArg(id)}, 'sistema', this.value)"></label>`,
     grupoInsp('Estado', ESTADO_VANO.map(([k, t]) => chip(i.estado === k, t, `inspVanoLev('${id}', 'estado', '${k}')`, { bueno: 'ok', leve: 'reg', alto: 'mal' }[k])).join('')),
     grupoInsp('Problemas', MARCAS_VANO.map(([k, t, n]) => chip(!!m[k], t, `marcaVanoLev('${id}', '${k}')`, n)).join('')),
   ].join('');

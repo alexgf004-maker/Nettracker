@@ -3,6 +3,7 @@ import { isAdmin, userArea, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { iniciales } from './login.js';
 import { mostrarInstalar } from '../actions/instalar.js';
+import { jsArg } from '../utils.js';
 
 // Secciones del menú: [pestaña, nombre, ícono]
 export const SECCIONES = [
@@ -50,7 +51,8 @@ export function renderHeader() {
         ${mostrarInstalar() ? '<button onclick="instalarApp()"><i class="ic ic-descargar"></i> Instalar app</button>' : ''}
         <button onclick="cerrarSesion()"><i class="ic ic-chevron-left"></i> Cambiar de perfil</button>
         ${isAdmin() ? '<button onclick="abrirCuentasAutorizadas()"><i class="ic ic-check"></i> Cuentas autorizadas</button>' : ''}
-        ${isAdmin() ? `<div class="perfil-menu-t">Borrar PIN (si alguien lo olvidó)</div>${USUARIOS.filter(u => u.nombre !== nombre).map(u => `<button onclick="borrarPin('${u.nombre}')">${u.nombre}</button>`).join('')}` : ''}
+        ${isAdmin() ? '<button onclick="abrirRespaldo()"><i class="ic ic-descargar"></i> Respaldo de datos</button>' : ''}
+        ${isAdmin() ? `<div class="perfil-menu-t">Borrar PIN (si alguien lo olvidó)</div>${USUARIOS.filter(u => u.nombre !== nombre).map(u => `<button onclick="borrarPin(${jsArg(u.nombre)})">${u.nombre}</button>`).join('')}` : ''}
       </div>` : ''}
       </div>
     </div>
@@ -59,7 +61,7 @@ export function renderHeader() {
 
 function navBtn([tab, label, icono], extra = '') {
   const activo = state.tab === tab;
-  return `<button class="nav-btn ${extra} ${activo ? 'active' : ''}" title="${label}" onclick="switchTab('${tab}')">
+  return `<button class="nav-btn ${extra} ${activo ? 'active' : ''}" title="${label}" onclick="switchTab(${jsArg(tab)})">
       <i class="nav-icon ic ic-${icono}"></i><span class="nav-label">${label}</span>
     </button>`;
 }
@@ -87,7 +89,7 @@ function renderMas() {
     if (!items.length) return;
     html += `<div class="mas-titulo">${s.titulo}</div><div class="mas-grid">`;
     items.forEach(([tab, label, icono]) => {
-      html += `<button class="mas-item ${state.tab === tab ? 'active' : ''}" onclick="switchTab('${tab}')"><i class="ic ic-${icono}"></i><span>${label}</span></button>`;
+      html += `<button class="mas-item ${state.tab === tab ? 'active' : ''}" onclick="switchTab(${jsArg(tab)})"><i class="ic ic-${icono}"></i><span>${label}</span></button>`;
     });
     html += '</div>';
   });

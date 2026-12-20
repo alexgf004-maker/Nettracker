@@ -1,13 +1,13 @@
 // Ventana del correo "Reporte de caso Fuera de tolerancia DGEHM" de un caso FT
 import { state } from '../state.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, jsArg } from '../utils.js';
 import { ALIMENTADOR_FALTA, htmlCorreoFT, PROPUESTA_FALTA } from '../domain/correo-ft.js';
 
 const esc = s => escapeHtml(s ?? '');
 
 export function renderCorreoFT() {
   const c = state.correoFT;
-  const area = (k, label, filas, ph = '') => `<div class="field"><label>${label}</label><textarea id="correo-ft-${k}" rows="${filas}" placeholder="${esc(ph)}" oninput="setCorreoFT('${k}', this.value)" onchange="setCorreoFT('${k}', this.value, true)">${esc(c[k])}</textarea></div>`;
+  const area = (k, label, filas, ph = '') => `<div class="field"><label>${label}</label><textarea id="correo-ft-${k}" rows="${filas}" placeholder="${esc(ph)}" oninput="setCorreoFT(${jsArg(k)}, this.value)" onchange="setCorreoFT(${jsArg(k)}, this.value, true)">${esc(c[k])}</textarea></div>`;
   let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha correo-ft">';
   html += `<div class="modal-head"><div><div class="modal-titulo">Reporte de caso FT a DELSUR · <span class="mono">${esc(c.codigo)}</span></div><div class="page-sub">Revisa el párrafo, el borrador del análisis y escribe la propuesta. "Copiar correo" copia todo con la tabla y la gráfica para pegarlo en Outlook; los destinatarios los pones tú. Al enviarlo, marca el aviso como enviado.</div></div><button class="modal-cerrar" onclick="cerrarCorreoFT()" title="Cerrar">✕</button></div>`;
   if (c.tabla.datos.some(([, v]) => v === ALIMENTADOR_FALTA)) html += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El caso no tiene el alimentador: agrégalo en los datos del caso (o del reclamo) y vuelve a abrir el correo.</div>';

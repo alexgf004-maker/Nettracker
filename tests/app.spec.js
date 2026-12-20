@@ -29,6 +29,21 @@ test.afterEach(async () => {
 test.describe('Perfiles', () => {
   const marcar = async (page, pin) => { for (const d of pin) await page.locator('.pin-tecla', { hasText: new RegExp(`^${d}$`) }).click(); };
 
+  test('seguridad: si nadie usa la app en 8 horas, la sesión se cierra y pide el PIN otra vez', async ({ page }) => {
+    // Último uso hace 9 horas en este dispositivo (la fecha de prueba es el 23/09/2026 12:00)
+    await page.addInitScript(() => { if (window === window.top) localStorage.setItem('cpt_actividad', String(new Date('2026-09-23T03:00:00').getTime())); });
+    app = await abrirApp(page);
+    await expect(app$(page)).toContainText('¿Quién eres?');
+    await expect(page.locator('#toast')).toContainText('se cerró por no usarse en 8 horas');
+  });
+
+  test('seguridad: con uso reciente la sesión sigue abierta y queda anotado el último uso', async ({ page }) => {
+    await page.addInitScript(() => { if (window === window.top) localStorage.setItem('cpt_actividad', String(new Date('2026-09-23T05:00:00').getTime())); });
+    app = await abrirApp(page);
+    await expect(app$(page)).toContainText('Hola, David');
+    expect(Number(await page.evaluate(() => localStorage.getItem('cpt_actividad')))).toBe(new Date('2026-09-23T12:00:00').getTime());
+  });
+
   test('la primera vez cada quien crea su PIN de 6 dígitos (dos veces): queda una cuenta de Firebase y entra', async ({ page }) => {
     app = await abrirApp(page, { usuario: null });
     await expect(app$(page)).toContainText('¿Quién eres?');
@@ -80,6 +95,36 @@ test.describe('Perfiles', () => {
     await expect(app$(page)).toContainText('Esta es la cuenta del administrador');
     await expect(page.locator('.uid-admin code')).toHaveText('uid-david-garciausuariosnettrackerapp'); // el uid del simulador lleva @ y puntos; los de Firebase son alfanuméricos
     await expect(app$(page)).not.toContainText('Ya le llegó la solicitud al administrador');
+  });
+
+  test('respaldo de datos (administrador): peso de cada parte, descarga de toda la base y fecha del último respaldo', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.config = { ...(datos.config || {}), respaldo: { fecha: '2026-08-01', por: 'David García' } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await app.ejecutar(() => toggleMenuPerfil());
+    await page.getByRole('button', { name: 'Respaldo de datos' }).click();
+    const modal = page.locator('.respaldo');
+    await expect(modal.locator('.aviso').first()).toContainText('Último respaldo: 2026-08-01 por David García (hace 53 días)');
+    await expect(modal).toContainText('Instalaciones de equipos');
+    await expect(modal).toContainText('Uso de la base:');
+    const descarga = page.waitForEvent('download');
+    await modal.getByRole('button', { name: /Descargar respaldo/ }).click();
+    const archivo = await descarga;
+    expect(archivo.suggestedFilename()).toBe('respaldo-nettracker-2026-09-23.json');
+    const json = JSON.parse(require('fs').readFileSync(await archivo.path(), 'utf8'));
+    expect(json.analizadores).toEqual(datos.analizadores);
+    expect(json.campanas).toEqual(datos.campanas);
+    expect(json).not.toHaveProperty('pines');
+    expect(await app.escrituras()).toContainEqual(['set', 'config/respaldo', { fecha: '2026-09-23', por: 'David García' }]);
+    await expect(modal.locator('.aviso').first()).toContainText('(hoy)');
+  });
+
+  test('respaldo de datos: solo el administrador lo ve en su menú', async ({ page }) => {
+    app = await abrirApp(page, { usuario: 'Samuel Villalobos' });
+    await cerrarAlerta(page);
+    await app.ejecutar(() => toggleMenuPerfil());
+    await expect(page.getByRole('button', { name: 'Respaldo de datos' })).toHaveCount(0);
   });
 
   test('cuentas autorizadas (administrador): solicitudes, autorizar, quién falta y copiar las reglas', async ({ page }) => {
@@ -437,7 +482,7 @@ test.describe('Instalaciones', () => {
   ]) {
     test(`retiro con "${falla}" deja el equipo como ${condicion}`, async ({ page }) => {
       await app.ejecutar(() => openRetiroModal('r2')); // SN-101, equipo e2 en condición "bueno"
-      await page.locator(`div[onclick="toggleFalla('${falla}')"]`).click();
+      await page.locator(`div[onclick='toggleFalla("${falla}")']`).click();
       await page.getByText('Sí, ya descargué').click();
       await page.getByText('Confirmar retiro').click();
       await expect.poll(async () => (await app.escrituras()).length).toBe(2);
@@ -1004,7 +1049,7 @@ test.describe('Campos y Servicios', () => {
     await page.getByText('Memo de equipo dañado').click();
     await expect(page.locator('#danio-descripcion')).toHaveValue('No enciende / Sin señales de vida. Carcasa quebrada');
     await expect(page.locator('#danio-fecha')).toHaveValue('2026-09-12');
-    await expect(page.locator(`div[onclick="setDanioField('condicion','fuera')"]`)).toHaveCSS('border-top-color', 'rgb(220, 38, 38)');
+    await expect(page.locator(`div[onclick*='setDanioField'][onclick*='"fuera"']`)).toHaveCSS('border-top-color', 'rgb(220, 38, 38)');
     await page.locator('#danio-tecnico').fill('Juan Pérez');
     await page.getByText('Generar memo').click();
 
@@ -1066,7 +1111,7 @@ test.describe('Editar memos', () => {
     await expect(page.getByText('Editar memo de equipo dañado')).toBeVisible();
     await expect(page.locator('#danio-descripcion')).toHaveValue('No enciende / Sin señales de vida. Carcasa quebrada');
     await page.locator('#danio-descripcion').fill('Pantalla rota');
-    await page.locator(`div[onclick="setDanioField('condicion','detalles')"]`).click();
+    await page.locator(`div[onclick*='setDanioField'][onclick*='"detalles"']`).click();
     await page.getByText('Guardar cambios').click();
 
     await expect.poll(async () => (await docs()).length).toBe(2);
@@ -2761,6 +2806,22 @@ test.describe('Precampaña', () => {
     expect([filas[2][3], filas[2][10], filas[2][11]]).toEqual(['RE1X2026999', '', '']);
     const rev = XLSX.utils.sheet_to_json(wb.Sheets.Revisar, { header: 1 });
     expect(rev[1]).toEqual(['En el cuadro y no en la app (llenarlos a mano)', 'RE1X2026999']);
+  });
+
+  test('seguridad: un código de caso con comillas y código (p. ej. de un Excel importado) no se ejecuta al tocar el caso', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    const k = "CR1O2026201');window.__XSS=1;//";
+    datos.campanas = { '2026-10_CPT-BT': { anio: 2026, mes: 10, area: 'CPT BT', casos: { [k]: { codigo: k, nc: '1', nombre: '<img src=x onerror="window.__XSS=2">', resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7 } } } } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    for (const t of ['ft', 'control', 'dashboard']) {
+      await app.ejecutar(t => { switchTab(t); setAreaFiltro('todas'); }, t);
+      const el = page.locator('[onclick*="__XSS"]');
+      await expect(el.first()).toBeAttached(); // el código llega al botón, pero como texto
+      await el.first().click({ force: true });
+      expect(await page.evaluate(() => window.__XSS || 0)).toBe(0);
+      if (await page.locator('.modal-cerrar').count()) await page.locator('.modal-cerrar').first().click();
+    }
   });
 
   test('despacho de remediciones: casos FT de campaña y reclamo, y casos que no estaban en la app', async ({ page }) => {
@@ -6237,10 +6298,11 @@ test.describe('Herramienta Dibujar', () => {
     });
     await nav(page, 'Dibujar');
     // Lo proyectado ya sale como trabajo; los tramos P1–P3 se marcan como "Reemplazar" (cambio de conductor)
-    const sel = async filtro => { await page.evaluate(async f => { const { state } = await import('/js/state.js'); const { render } = await import('/js/views/render.js'); state.dibujo.sel = state.dibujo.elementos.find(new Function('e', `return ${f}`)).id; render(); }, filtro); };
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); const { render } = await import('/js/views/render.js'); window.__sel = p => { state.dibujo.sel = state.dibujo.elementos.find(p).id; render(); }; });
+    const sel = cond => page.evaluate(cond);
     await page.evaluate(async () => { const { state } = await import('/js/state.js'); window.__tramos = () => state.dibujo.elementos.filter(e => e.tipo === 'polilinea' && e.tramo === 'bt'); });
     for (const i of [0, 1]) {
-      await sel(`e === window.__tramos()[${i}]`);
+      await page.evaluate(i => window.__sel(e => e === window.__tramos()[i]), i);
       await page.locator('.dib-acciones-prop .dib-chip', { hasText: 'Reemplazar' }).click();
     }
     await expect(page.locator('#dib-detalle-accion')).toBeVisible();
@@ -6305,10 +6367,11 @@ test.describe('Herramienta Dibujar', () => {
       ad.cargarEnDibujo({ elementos: x.elementos, escala: x.escala, lamina: { titulo: 'Propuesta' } });
     });
     await nav(page, 'Dibujar');
-    const sel = async f => { await page.evaluate(async f => { const { state } = await import('/js/state.js'); const { render } = await import('/js/views/render.js'); state.dibujo.sel = state.dibujo.elementos.find(new Function('e', `return ${f}`)).id; render(); }, f); };
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); const { render } = await import('/js/views/render.js'); window.__sel = p => { state.dibujo.sel = state.dibujo.elementos.find(p).id; render(); }; });
+    const sel = cond => page.evaluate(cond);
     const chip = t => page.locator('.dib-acciones-prop .dib-chip', { hasText: t });
     // Tramo P1–P2: cambio de conductor
-    await sel("e.tipo === 'polilinea' && e.conductor?.calibre === '#4'");
+    await sel(() => window.__sel(e => e.tipo === 'polilinea' && e.conductor?.calibre === '#4'));
     await expect(chip('Trasladar')).toHaveCount(0); // en un tramo no se traslada (la red sigue a los postes)
     await chip('Reemplazar').click();
     await expect(page.locator('.dib-ayuda-accion')).toContainText('Elige abajo lo nuevo');
@@ -6316,16 +6379,16 @@ test.describe('Herramienta Dibujar', () => {
     await page.locator('#dib-remp-calibre').selectOption('#2');
     await page.locator('#dib-remp-tipo').selectOption('Triplex');
     // P2: poste de 40' con TS3 (escrita) y P1: transformador de 50 kVA
-    await sel("e.tipo === 'simbolo' && e.simbolo === 'poste' && e.altura === 35");
+    await sel(() => window.__sel(e => e.tipo === 'simbolo' && e.simbolo === 'poste' && e.altura === 35));
     await chip('Reemplazar').click();
     await page.locator('#dib-remp-altura').selectOption('40');
     await page.locator('.dib-reemplazo .dib-agregar-estr summary').click();
     await page.fill('#dib-remp-estr-otra', 'ts3'); await page.locator('.dib-reemplazo .dib-estr-otra button').click();
-    await sel("e.tipo === 'simbolo' && e.simbolo === 'trafo'");
+    await sel(() => window.__sel(e => e.tipo === 'simbolo' && e.simbolo === 'trafo'));
     await chip('Reemplazar').click();
     await page.fill('#dib-remp-kva', '50'); await page.press('#dib-remp-kva', 'Tab');
     // P3: se traslada; el toque en el plano marca dónde queda
-    await sel("e.tipo === 'simbolo' && e.altura === 30");
+    await sel(() => window.__sel(e => e.tipo === 'simbolo' && e.altura === 30));
     await chip('Trasladar').click();
     await page.getByRole('button', { name: 'Marcar dónde queda' }).click();
     const pos = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const e = state.dibujo.elementos.find(x => x.tipo === 'simbolo' && x.altura === 30); const svg = document.querySelector('#dib-svg'); const pt = svg.createSVGPoint(); pt.x = e.x + 30 * e.escala - 150; pt.y = e.y + 30 * e.escala; const s = pt.matrixTransform(svg.getScreenCTM()); return [s.x, s.y]; });
@@ -6639,7 +6702,8 @@ test.describe('Herramienta Dibujar', () => {
     });
     await nav(page, 'Dibujar');
     const d = () => page.evaluate(async () => { const { state } = await import('/js/state.js'); return JSON.parse(JSON.stringify(state.dibujo.elementos)); });
-    const pr = f => page.evaluate(async src => { const { state } = await import('/js/state.js'); const m = await import('/js/domain/propuesta.js'); return new Function('m', 'd', `return ${src}`)(m, state.dibujo); }, f);
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); const m = await import('/js/domain/propuesta.js'); window.__pr = f => f(m, state.dibujo); });
+    const pr = calc => page.evaluate(calc);
     // Seccionar red: se toca el poste P3; el tramo se parte ahí (los metros del vano 3 siguen con su vano)
     await page.getByRole('button', { name: 'Seccionar red' }).click();
     await tocar(page, 703, 452);
@@ -6658,16 +6722,16 @@ test.describe('Herramienta Dibujar', () => {
     expect(e.find(x => x.id === 't1').colorRed).toBeUndefined();
     await expect(page.locator('.dib-panel-cab')).toContainText('Hacia P4 pasa a trafo P6');
     // Trabajo y cantidades: TS3 → CS3 en el poste del corte
-    expect(await pr("m.trabajos(d).map(t => t.texto)")).toContain('Seccionar red BT en P3 (TS3 → CS3); hacia P4 pasa al trafo P6');
-    expect(await pr("m.cantidades(d).map(f => f.material + ' ' + f.texto)")).toEqual(expect.arrayContaining(['Estructura CS3 1 u', 'Seccionamiento de red BT 1 u']));
-    expect(await pr("m.elementosPropuestos(d.elementos).find(x => x.id === 'p3')")).toMatchObject({ estructuras: ['CS3'], _antes: 'TS3' });
+    expect(await pr(() => window.__pr((m, d) => m.trabajos(d).map(t => t.texto)))).toContain('Seccionar red BT en P3 (TS3 → CS3); hacia P4 pasa al trafo P6');
+    expect(await pr(() => window.__pr((m, d) => m.cantidades(d).map(f => f.material + ' ' + f.texto)))).toEqual(expect.arrayContaining(['Estructura CS3 1 u', 'Seccionamiento de red BT 1 u']));
+    expect(await pr(() => window.__pr((m, d) => m.elementosPropuestos(d.elementos).find(x => x.id === 'p3')))).toMatchObject({ estructuras: ['CS3'], _antes: 'TS3' });
     // Situación actual: sin el corte y como una sola red (sin el color ni el nombre nuevos)
-    const act = await pr("m.elementosActuales(d.elementos)");
+    const act = await pr(() => window.__pr((m, d) => m.elementosActuales(d.elementos)));
     expect(act.some(x => x.simbolo === 'seccionamiento')).toBe(false);
     expect(act.filter(x => x.tipo === 'polilinea' && x.tramo === 'bt').every(t => !t.colorRed && !t.nombreRed)).toBe(true);
     // Sin cambio de estructura
     await page.locator('#dib-corte-estr').uncheck();
-    expect(await pr("m.trabajos(d).map(t => t.texto)")).toContain('Seccionar red BT en P3; hacia P4 pasa al trafo P6');
+    expect(await pr(() => window.__pr((m, d) => m.trabajos(d).map(t => t.texto)))).toContain('Seccionar red BT en P3; hacia P4 pasa al trafo P6');
     // Otro lado: el de P4 vuelve a como estaba y cambia el de P2
     await page.getByRole('button', { name: 'Hacia P2' }).click();
     e = await d();

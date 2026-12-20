@@ -6,6 +6,7 @@ import { renderInstalaciones } from './instalaciones.js';
 import { renderInventario } from './inventario.js';
 import { renderDescargaBloque } from './descargas.js';
 import { renderAyudaInstalar, renderBottomNav, renderHeader } from './layout.js';
+import { renderRespaldo } from './respaldo.js';
 import { renderCuentasAutorizadas, renderEsperaAutorizacion, renderLogin, renderMantenimiento } from './login.js';
 import { renderMapa } from './mapa.js';
 import { modalFirma, renderFirmasMemo } from './firma.js';
@@ -86,6 +87,7 @@ export function render() {
 
   let html = renderHeader();
   if (state.cuentasAut) html += renderCuentasAutorizadas();
+  if (state.respaldo) html += renderRespaldo();
   if (state.showRetiroModal) html += renderRetiroModal();
   if (state.showDescargaModal) html += renderDescargaModal();
   if (state.descargaBloque) html += renderDescargaBloque();

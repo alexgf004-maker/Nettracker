@@ -2,7 +2,7 @@
 import { isAdmin } from '../config.js';
 import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, estadoEquipo, motivoNoMovimiento, enSedeVieja, pendientesDevolverCampos, planOrdenar } from '../domain/inventario.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
 import { botonFirmas } from './firma.js';
 
@@ -15,7 +15,7 @@ function tarjetaEquipo(eq, est) {
   const linea = est.clave === 'campo' ? `<i class="ic ic-antena"></i> #${esc(est.inst.caso)} · ${esc(est.inst.lugar || '')}${eq.prestado ? ` · ${esc(est.tenedor === CAMPOS ? 'Con Campos y Servicios' : `Prestado a ${est.tenedor}`)}` : ''}`
     : est.clave === 'prestado' ? `<i class="ic ic-repetir"></i> ${esc(est.label)}${eq.prestadoFecha ? ' desde ' + fmtDate(eq.prestadoFecha) : ''}`
       : esc(eq.sede || 'Plantel Central');
-  return `<button class="eq-item ${COLOR[est.clave]}" onclick="openEqDetalle('${eq.id}')">
+  return `<button class="eq-item ${COLOR[est.clave]}" onclick="openEqDetalle(${jsArg(eq.id)})">
     <div class="eq-item-main">
       <div class="eq-item-top"><b>${esc(eq.serie)}</b>${eq.vineta ? `<span class="eq-vineta"><i class="ic ic-etiqueta"></i> ${esc(eq.vineta)}</span>` : ''}</div>
       <div class="eq-item-sub">${esc(eq.modelo || 'Sin modelo')} · ${eq.area ? esc(eq.area) : '<span class="falta">Sin área</span>'}</div>
@@ -52,9 +52,9 @@ export function renderListaEquipos() {
 
   const filtro = state.inventarioFiltro || 'TODOS';
   const FILTROS = [['TODOS', 'Todos', todos.length], ['disponible', 'Disponibles', cuenta('disponible')], ['prestado', 'Prestados', cuenta('prestado')], ['instalado', 'En campo', cuenta('campo')], ['mant', 'Mant. / fuera', cuenta('mantenimiento') + cuenta('fuera')]];
-  html += `<div class="filtros inv-filtros">${FILTROS.map(([k, l, n]) => `<button class="pildora ${filtro === k ? 'active' : ''}" onclick="setInvFiltro('${k}')">${l} <b>${n}</b></button>`).join('')}</div>`;
+  html += `<div class="filtros inv-filtros">${FILTROS.map(([k, l, n]) => `<button class="pildora ${filtro === k ? 'active' : ''}" onclick="setInvFiltro(${jsArg(k)})">${l} <b>${n}</b></button>`).join('')}</div>`;
   html += `<div class="inv-buscar"><input class="search-input" placeholder="Buscar serie, viñeta o modelo" value="${esc(state.inventarioSearch)}" oninput="setInvSearch(this.value)" ${state.inventarioSearch ? 'data-active="true"' : ''}>
-    <div class="segmento">${[['', 'Todas'], ...AREAS_DUENAS.map(a => [a, a])].map(([k, l]) => `<button class="${(state.invArea || '') === k ? 'active' : ''}" onclick="setInvArea('${k}')">${l}</button>`).join('')}</div></div>`;
+    <div class="segmento">${[['', 'Todas'], ...AREAS_DUENAS.map(a => [a, a])].map(([k, l]) => `<button class="${(state.invArea || '') === k ? 'active' : ''}" onclick="setInvArea(${jsArg(k)})">${l}</button>`).join('')}</div></div>`;
 
   const visibles = todos.filter(({ eq, est }) => {
     if (filtro === 'disponible' && est.clave !== 'disponible') return false;
@@ -98,7 +98,7 @@ function renderMemosEquipos() {
         <div class="memo-item-sub">${fmtDate(m.fecha)}${m.hora ? ' · ' + esc(m.hora) : ''} · ${n} ${n === 1 ? 'equipo' : 'equipos'} · ${esc(m.registradoPor || '')}</div>
         <div class="memo-item-series">${(m.equipos || []).map(e => esc(e.serie)).join(', ')}</div>
         ${m.nota ? `<div class="memo-item-nota">${esc(m.nota)}</div>` : ''}
-      </div><div class="memo-item-btns"><button class="b b-g" onclick="reimprimirMemoEquipos('${m.id}')"><i class="ic ic-archivo"></i> Memo</button>${botonFirmas('equipos', m)}</div></div>`;
+      </div><div class="memo-item-btns"><button class="b b-g" onclick="reimprimirMemoEquipos(${jsArg(m.id)})"><i class="ic ic-archivo"></i> Memo</button>${botonFirmas('equipos', m)}</div></div>`;
   }).join('') + '</div>';
 }
 
@@ -108,7 +108,7 @@ export function renderMemoNuevo() {
   const esPrestamo = m.tipo === 'prestamo';
   const opcionesDe = esPrestamo ? AREAS_DUENAS : AREAS_MOVIMIENTO;
   const opcionesA = (esPrestamo ? AREAS_MOVIMIENTO : AREAS_DUENAS).filter(a => a !== m.de);
-  const chips = (campo, opciones, valor) => `<div class="memo-chips">${opciones.map(a => `<button class="${valor === a ? 'active' : ''}" onclick="setMemoNuevo('${campo}', '${a}')">${esc(a)}</button>`).join('')}</div>`;
+  const chips = (campo, opciones, valor) => `<div class="memo-chips">${opciones.map(a => `<button class="${valor === a ? 'active' : ''}" onclick="setMemoNuevo(${jsArg(campo)}, ${jsArg(a)})">${esc(a)}</button>`).join('')}</div>`;
   const lista = state.equipos.filter(eq => coincideBusqueda(eq, m.busqueda)).map(eq => ({ eq, motivo: motivoNoMovimiento(eq, m, state.records) }));
   const elegibles = lista.filter(x => !x.motivo);
   const noElegibles = lista.filter(x => x.motivo);
@@ -128,7 +128,7 @@ export function renderMemoNuevo() {
   else {
     // Elegidos siempre a la vista (se quitan con ×); la lista va en una caja desplegable con su propio scroll
     const elegidos = m.sel.map(id => state.equipos.find(x => x.id === id)).filter(Boolean);
-    if (elegidos.length) html += `<div class="memo-sel-chips">${elegidos.map(eq => `<span class="memo-sel-chip">${esc(eq.serie)}<button onclick="toggleEquipoMemo('${eq.id}')" title="Quitar">×</button></span>`).join('')}</div>`;
+    if (elegidos.length) html += `<div class="memo-sel-chips">${elegidos.map(eq => `<span class="memo-sel-chip">${esc(eq.serie)}<button onclick="toggleEquipoMemo(${jsArg(eq.id)})" title="Quitar">×</button></span>`).join('')}</div>`;
     const abierta = m.listaAbierta !== false || !!m.busqueda;
     html += `<div class="memo-lista ${abierta ? 'abierta' : ''}">
       <div class="memo-lista-head"><button class="memo-lista-toggle" onclick="toggleListaMemo()"><i class="ic ic-chevron-down"></i> ${abierta ? 'Ocultar' : 'Ver'} equipos disponibles (${elegibles.length})</button>
@@ -136,7 +136,7 @@ export function renderMemoNuevo() {
     if (abierta) html += '<div class="memo-eqs">' + elegibles.map(({ eq }) => {
       const sel = m.sel.includes(eq.id);
       const inst = state.records.find(r => r.equipoId === eq.id && !r.retirado);
-      return `<button class="memo-eq ${sel ? 'sel' : ''}" onclick="toggleEquipoMemo('${eq.id}')"><span class="memo-check">${sel ? '<i class="ic ic-check"></i>' : ''}</span>
+      return `<button class="memo-eq ${sel ? 'sel' : ''}" onclick="toggleEquipoMemo(${jsArg(eq.id)})"><span class="memo-check">${sel ? '<i class="ic ic-check"></i>' : ''}</span>
         <span class="memo-eq-main"><b>${esc(eq.serie)}</b>${eq.vineta ? ` · ${esc(eq.vineta)}` : ''}<small>${esc(eq.modelo || '')}${eq.area !== m.de && esPrestamo ? ` · de ${esc(eq.area)} (${esc(eq.sede || '')})` : ''}${!esPrestamo && eq.prestadoFecha ? ' · prestado desde ' + fmtDate(eq.prestadoFecha) : ''}</small></span>
         ${inst ? `<span class="tg ambar">En campo · #${esc(inst.caso || '?')}</span>` : ''}${(eq.condicion || 'bueno') === 'detalles' ? '<span class="tg ambar">Con detalles</span>' : ''}</button>`;
     }).join('') + '</div>';
@@ -167,7 +167,7 @@ export function renderOrdenar() {
         const mt = o.mt.includes(eq.id);
         const est = estadoEquipo(eq, state.records);
         const nota = '';
-        return `<button class="memo-eq ${mt ? 'sel' : ''}" onclick="toggleOrdenarMT('${eq.id}')"><span class="memo-check">${mt ? '<i class="ic ic-check"></i>' : ''}</span>
+        return `<button class="memo-eq ${mt ? 'sel' : ''}" onclick="toggleOrdenarMT(${jsArg(eq.id)})"><span class="memo-check">${mt ? '<i class="ic ic-check"></i>' : ''}</span>
           <span class="memo-eq-main"><b>${esc(eq.serie)}</b>${eq.vineta ? ` · ${esc(eq.vineta)}` : ''}<small>${mt ? 'CPT MT' : 'CPT BT'} · ${esc(est.clave === 'disponible' ? eq.sede || 'Plantel Central' : est.label)}</small></span>${nota}</button>`;
       }).join('')}</div></div></div>
     <div class="memo-pie"><div><b>${o.mt.length} de CPT MT · ${state.equipos.length - o.mt.length} de CPT BT</b><small>${plan.length ? `${plan.length} ${plan.length === 1 ? 'cambio' : 'cambios'}` : 'Sin cambios'}</small></div>
