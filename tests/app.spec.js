@@ -252,7 +252,7 @@ test.describe('Inicio', () => {
     await expect(grupo('Por hacer')).toContainText('Descargar medición de SN-201');
     // SN-102 es de CPT BT: solo aparece al ver todas las áreas
     await expect(app$(page)).not.toContainText('Retirar SN-102');
-    await page.getByRole('button', { name: 'Todas las áreas' }).click();
+    await page.getByRole('button', { name: 'Ambas' }).click();
     await expect(grupo('Vencido')).toContainText('Retirar SN-102');
     await expect(app$(page)).toContainText('Validaciones de TAP (1 campañas)');
   });
@@ -6277,6 +6277,38 @@ test.describe('Expedientes de reclamo', () => {
     await expect(dentro.locator('.exp-res.dt')).toHaveText('DT 1.85 %');
     await expect(dentro.locator('.exp-res.dt .exp-res-barra i')).toHaveAttribute('style', /left:\s*18\.5%/);
     await expect(page.locator('.exp-card', { hasText: 'USUARIO ERROR' }).locator('.exp-res')).toHaveText('Error de nivel de tensión');
+  });
+
+  test('área: al entrar sale la del usuario; se cambia a Solo MT, Solo BT o Ambas y se mantiene entre pantallas', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos = { 'RE-92026901': { codigo: 'RE192026901', area: 'CPT MT', nombre: 'USUARIO MT', recibido: '2026-09-20' },
+      'RE-92026902': { codigo: 'RE192026902', area: 'CPT BT', nombre: 'USUARIO BT', recibido: '2026-09-20' } };
+    app = await abrirApp(page, { datos }); // David García es de CPT MT
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    const sel = page.locator('.area-sel').first();
+    await expect(sel.locator('button')).toHaveText(['MT', 'BT', 'Ambas']);
+    await expect(sel.locator('button.active')).toHaveText('MT');
+    await expect(page.locator('.rec-card .rec-nom')).toHaveText(['USUARIO MT']);
+    await sel.getByRole('button', { name: 'BT' }).click();
+    await expect(page.locator('.rec-card .rec-nom')).toHaveText(['USUARIO BT']);
+    // Se mantiene en otra pantalla
+    await nav(page, 'Control de casos');
+    await expect(page.locator('.area-sel button.active').first()).toHaveText('BT');
+    await page.locator('.area-sel').first().getByRole('button', { name: 'Ambas' }).click();
+    await nav(page, 'Reclamos');
+    await expect(page.locator('.rec-card')).toHaveCount(2);
+  });
+
+  test('área: un usuario de CPT BT entra viendo solo BT', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos = { 'RE-92026901': { codigo: 'RE192026901', area: 'CPT MT', nombre: 'USUARIO MT', recibido: '2026-09-20' },
+      'RE-92026902': { codigo: 'RE192026902', area: 'CPT BT', nombre: 'USUARIO BT', recibido: '2026-09-20' } };
+    app = await abrirApp(page, { datos, usuario: 'Samuel Villalobos' });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await expect(page.locator('.area-sel button.active').first()).toHaveText('BT');
+    await expect(page.locator('.rec-card .rec-nom')).toHaveText(['USUARIO BT']);
   });
 
   test('pantalla de reclamos: conteos de plazos, línea de fechas, orden por urgencia y buscador (DS)', async ({ page }) => {

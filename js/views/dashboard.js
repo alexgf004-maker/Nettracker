@@ -34,7 +34,7 @@ export function renderDashboard() {
   let html = '<div class="content inicio">';
   html += heroSeccion({
     eyebrow: fechaLarga, titulo: `Hola, ${nombre}`, sub: pend.length ? `Tienes ${pend.length} ${pend.length === 1 ? 'pendiente' : 'pendientes'}${resumen ? ': ' + resumen : ''}.` : 'Todo al día.',
-    derecha: areaHero(state.areaFiltro !== 'todas', userArea()),
+    derecha: areaHero(),
     kpis: [
       { v: enCampo, l: 'Mediciones en campo', onclick: "switchTab('instalaciones')" },
       { v: retirosSemana, l: 'Retiros esta semana', onclick: "switchTab('instalaciones')" },

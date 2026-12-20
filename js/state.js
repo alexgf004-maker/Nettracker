@@ -30,7 +30,7 @@ export const state = {
   menuPerfil: false, // menú del perfil en el encabezado
   tab: 'dashboard',
   showMas: false, // hoja "Más" del menú en celular
-  areaFiltro: 'mia', // mia | todas (Inicio y pestañas de Trabajo)
+  areaFiltro: null, // CPT MT | CPT BT | todas; null = el área del usuario (Inicio y pestañas de Trabajo)
   seguimientoDesde: null, // config/seguimientoDesde: el Inicio ignora lo vencido o retirado antes
   editandoDesde: false,
   campanas: {}, // campanas/{clave} en Firebase: { entrega: { fecha, por } }

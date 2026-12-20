@@ -1,4 +1,5 @@
 // Despacho de remediciones (Seguimiento FT) y registro de casos FT que no están en la app
+import { areaVista } from '../views/trabajo.js';
 import { db, ref, set } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -66,7 +67,7 @@ export function enviarRemedicionesADespachos() {
 // ── Caso FT que no está en la app ──
 const FORM_VACIO = { codigo: '', area: '', febNoPer: '', inicio: '', nombre: '', nc: '', direccion: '', ct: '', medidor: '', alimentador: '', urbanidad: '', tipoInstalacion: '', lat: '', lng: '' };
 export function abrirCasoExterno() {
-  const area = ['CPT MT', 'CPT BT'].includes(state.areaFiltro) ? state.areaFiltro : '';
+  const area = areaVista() || '';
   state.casoExterno = { ...FORM_VACIO, area };
   render();
 }

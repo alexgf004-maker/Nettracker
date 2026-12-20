@@ -10,13 +10,13 @@ import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../doma
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { areaHero, heroSeccion, htmlLineaProceso } from './componentes.js';
-import { tagPlazo, textoPlazo } from './trabajo.js';
+import { areaVista, tagPlazo, textoPlazo } from './trabajo.js';
 
 const esc = s => escapeHtml(s ?? '');
 const ETIQUETA = { codigo: 'Código', wo: 'Orden de trabajo (WO)', ct: 'CT', motivo: 'Motivo', zona: 'Zona', nc: 'ID de usuario (NC)', nombre: 'Nombre del usuario', direccion: 'Dirección', corte: 'Centro MT/BT o corte', medidor: 'Medidor', alimentador: 'Alimentador' };
 const CLASE_ETAPA = { sin_instalar: 'gris', externa: 'gris', programada: 'gris', en_campo: 'azul', descarga_pendiente: 'ambar', retirada: 'verde' };
 const pct = v => (typeof v === 'number' ? `${(v * 100).toFixed(2)} %` : '—');
-const delArea = e => state.areaFiltro === 'todas' || !e.area || e.area === userArea();
+const delArea = e => !areaVista() || !e.area || e.area === areaVista();
 
 // Chip del estado del expediente para la tarjeta y el encabezado
 function chipEstado(e, hoy) {
@@ -60,7 +60,7 @@ export function renderReclamos() {
     <div class="rec-acc"><button class="hero-btn blanco" onclick="abrirNuevoReclamo()" aria-label="Nuevo reclamo"><i class="ic ic-plus"></i> Nuevo</button>
     ${despacho ? `<details class="ctl-reportes"><summary title="Más opciones" aria-label="Más opciones">⋯</summary><div class="ctl-reportes-menu"><button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button></div></details>` : ''}</div></div>
     <div class="hero-kpis">${kpi('vencido', ind.vencido, 'Informe vencido', ind.vencido)}${kpi('pronto', ind.pronto, 'Vence en 3 días')}${kpi('retiro', ind.retiro, 'Retiro atrasado', ind.retiro)}${kpi('abiertos', ind.abiertos, 'Abiertos')}</div>
-    <div class="rec-area">${areaHero(state.areaFiltro !== 'todas', userArea())}</div></div>`;
+    <div class="rec-area">${areaHero()}</div></div>`;
   if (!todos.length) {
     return html + '<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">Todavía no hay reclamos. Cuando llegue el correo de DELSUR, toca "Nuevo reclamo" y pega el asunto y la tabla.</div></div></div>';
   }

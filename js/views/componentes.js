@@ -1,4 +1,5 @@
 // Piezas visuales comunes de las pantallas (encabezado de sección con degradado y onda)
+import { areaElegida } from '../config.js';
 import { escapeHtml } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -17,8 +18,12 @@ export function heroSeccion({ eyebrow = '', titulo, sub = '', derecha = '', kpis
 }
 
 // Selector de área sobre el encabezado
-export function areaHero(mia, area) {
-  return `<div class="segmento"><button class="${mia ? 'active' : ''}" onclick="setAreaFiltro('mia')">${esc(area)}</button><button class="${!mia ? 'active' : ''}" onclick="setAreaFiltro('todas')">Todas las áreas</button></div>`;
+// Selector de área (Inicio y pestañas de Trabajo): Solo MT, Solo BT o Ambas; al entrar, el área del usuario.
+// Lo elegido se mantiene al cambiar de pantalla.
+export function areaHero() {
+  const sel = areaElegida();
+  const b = (k, t) => `<button class="${sel === k ? 'active' : ''}" onclick="setAreaFiltro(${JSON.stringify(k).replace(/"/g, '&quot;')})" aria-pressed="${sel === k}">${t}</button>`;
+  return `<div class="segmento area-sel" role="group" aria-label="Área">${b('CPT MT', 'MT')}${b('CPT BT', 'BT')}${b('todas', 'Ambas')}</div>`;
 }
 
 // Línea de etapas del proceso del caso (MT/BT × campaña/reclamo) con la etapa actual; las que aún no existen salen
