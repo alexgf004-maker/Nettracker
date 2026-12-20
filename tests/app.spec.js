@@ -4700,6 +4700,39 @@ test.describe('Análisis de reclamos', () => {
     expect(r.avisos).toContain('El memo no lleva simulación del cambio de TAP: falta el TAP actual.');
   });
 
+  test('usuario con arranques: desbalance con las corrientes promedio, pista de picos y su frase en el memo', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const { analizarPunto, desbalance } = await import('/js/domain/estudio-bt.js');
+      const { arranques, pistasMedicion } = await import('/js/domain/pistas.js');
+      const m = await import('/js/domain/memo-bt.js');
+      // 8 días cada 15 min; fase 1 con 2 A de promedio y picos de 30 A cada hora (con caída de la U mín en esos picos)
+      const n = 768; const z = x => String(x).padStart(2, '0');
+      const fechas = Array.from({ length: n }, (_, i) => { const d = new Date(Date.UTC(2026, 10, 16) + i * 900000); return `${z(d.getUTCDate())}/${z(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}:00`; });
+      const pico = i => i % 4 === 0;
+      const L = { n, inicio: fechas[0], fin: fechas[n - 1], fechas, t: fechas.map((_, i) => i * 15), PST: {}, S: null,
+        U: { 1: { v: fechas.map(() => 115), max: fechas.map(() => 117), min: fechas.map((_, i) => (pico(i) ? 108 : 113)) }, 2: { v: fechas.map(() => 116), max: fechas.map(() => 118), min: fechas.map(() => 114) } },
+        I: { 1: { v: fechas.map(() => 2), max: fechas.map((_, i) => (pico(i) ? 30 : 3)) }, 2: { v: fechas.map(() => 3.4), max: fechas.map(() => 8) } } };
+      const pt = { pid: 'u', rol: 'usuario', nombre: 'Usuario', fases: 2, urbanidad: 'U' };
+      const a = analizarPunto(L, pt);
+      const ctx = { tipo: 'reclamo', est: {}, puntos: [{ ...pt, analisis: a }], caso: { nc: '900200' } };
+      return { dMax: desbalance(a.I), dProm: desbalance(a.I, { base: 'prom' }), arr: arranques(L, { fases: ['1', '2'] }),
+        pista: pistasMedicion(L, { fases: ['1', '2'], rol: 'usuario' }).pistas.find(x => x.clave === 'arranques'),
+        recs: m.recomendacionesSugeridas(ctx).map(x => [x.clave, x.marcada]),
+        corriente: m.anexosMemo(ctx).find(b => b.t === 'p' && b.texto.startsWith('Se presenta el perfil de corriente promedio')).texto };
+    });
+    // Desbalance: con las máximas 22 A; con los promedios 1.4 A (la base del usuario)
+    expect(r.dMax.dif).toBeCloseTo(22, 6); expect(r.dProm.base).toBe('prom'); expect(r.dProm.dif).toBeCloseTo(1.4, 6); expect(r.dProm.faseAlta).toBe('2');
+    // Arranques en la fase 1: 15 veces, picos en el 25 % y las 192 caídas coinciden
+    expect(r.arr).toHaveLength(1);
+    expect(r.arr[0]).toMatchObject({ fase: '1', max: 30, veces: 15, picos: 192, caidas: 192, coinciden: 192, causa: true });
+    expect(r.pista.texto).toBe('La corriente máxima de la fase 1 (30.00 A) es 15 veces su promedio (2.00 A); hay picos en el 25 % de los intervalos. De los 192 intervalos con la tensión mínima de la fase 1 bajo el límite (111.6 V), 192 coinciden con esos picos: las caídas van con los arranques.');
+    // Recomendaciones: balanceo (por 1.4 A de promedio) y revisar los arranques, las dos sin marcar
+    expect(r.recs).toEqual(expect.arrayContaining([['usuario_balanceo', false], ['usuario_arranques', false]]));
+    expect(r.corriente).toContain('Existe desbalance de carga entre las corrientes promedio, aproximadamente 1 A.');
+    expect(r.corriente).toContain('La corriente máxima de la fase A es unas 15 veces su promedio, lo que indica picos cortos de corriente, como el arranque de un motor; 192 de los 192 intervalos con la tensión mínima bajo el límite coinciden con esos picos.');
+  });
+
   test('memo CPT I: textos, fechas, correlativo y revisión (dominio, Fase 5)', async ({ page }) => {
     app = await abrirApp(page);
     const r = await page.evaluate(async () => {
