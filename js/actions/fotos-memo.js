@@ -1,7 +1,7 @@
 // Fotografías del memo (opción B, ficha por punto): secciones, fotos con pie, números marcados sobre la foto y su
 // leyenda. La foto se guarda comprimida (JPEG de 1600 px como máximo) en fotosEstudio/…/{fid} y sus datos en el estudio.
 import { db, get, push, ref, remove, set, update } from '../firebase.js';
-import { seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
+import { ANEXOS_FOTO, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { render } from '../views/render.js';
@@ -27,6 +27,13 @@ export function agregarSeccionFoto() {
   const e = state.estudio; if (!e) return;
   const n = Object.keys(datos().secciones || {}).length;
   push(ref(db, `${rutaDatos(e)}/secciones`), { titulo: n ? `Punto ${n}` : 'Transformador', orden: Date.now() });
+}
+// Anexo del memo (ubicación, referencia eléctrica, plano IGEA) como sección de fotos: va con el mismo diseño
+export function agregarAnexoFoto(clave) {
+  const e = state.estudio; if (!e) return;
+  const ax = ANEXOS_FOTO.find(x => x.clave === clave); if (!ax) return;
+  if (Object.values(datos().secciones || {}).some(x => x.anexo === clave)) return;
+  push(ref(db, `${rutaDatos(e)}/secciones`), { titulo: ax.titulo, anexo: clave, forma: 'una', orden: Date.now() });
 }
 export function setSeccionFoto(sid, campo, valor) {
   const e = state.estudio; if (!e) return;

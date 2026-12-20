@@ -6,7 +6,7 @@ import { ASUNTOS_MEMO, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, incluye, incluyeSi
 import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
-import { FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
+import { ANEXOS_FOTO, FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
 import { PLACAS_TAP, POSICIONES, placaDe, tapPorVecino } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -310,12 +310,14 @@ function bloqueFotosMemo(e, est) {
   const src = e.fotosSrc || {};
   let html = `<div class="bloque est-fotos"><div class="bloque-head"><div class="bloque-titulo">Fotografías del memo</div><button class="b b-g b-chico" onclick="agregarSeccionFoto()"><i class="ic ic-plus"></i> Sección</button></div>
     <div class="page-sub">Una sección por punto (transformador, P13, medidor…). En el memo cada sección sale en la forma que elijas (1 grande + 2 chicas, una sola, dos a la mitad, cuatro chicas o tres en fila). Para poner un número sobre una foto toca "Marcar" y luego el lugar en la foto; el texto del número va en la leyenda.</div>`;
+  const faltanAnexos = ANEXOS_FOTO.filter(ax => !secs.some(x => x.anexo === ax.clave));
+  if (faltanAnexos.length) html += `<div class="fs-anexos"><span>Anexos con el mismo diseño:</span>${faltanAnexos.map(ax => `<button class="b b-g b-chico" onclick="agregarAnexoFoto('${ax.clave}')"><i class="ic ic-plus"></i> ${ax.titulo}</button>`).join('')}</div>`;
   if (est.fotosQuitadas && !secs.length) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Las ${esc(est.fotosQuitadas.n)} fotos del memo se quitaron de la app el ${esc(String(est.fotosQuitadas.fecha).split('-').reverse().join('/'))} al cerrar el caso: van en el Word del memo que se descargó.</div>`;
   if (!secs.length) return html + '<div class="page-sub">Sin fotos: el memo deja el recuadro para pegarlas.</div></div>';
   secs.forEach((sec, si) => {
     const ley = leyendaSeccion(sec); const forma = formaSeccion(sec);
     html += `<div class="fs-sec" data-sid="${esc(sec.sid)}"><div class="fs-sec-cab">
-        <input class="fs-titulo" value="${esc(sec.titulo || '')}" placeholder="Título (Transformador DS104107, Punto P13…)" onchange="setSeccionFoto('${sec.sid}', 'titulo', this.value)">
+        <input class="fs-titulo" value="${esc(sec.titulo || '')}" placeholder="Título (Transformador DS104107, Punto P13…)" ${sec.anexo ? 'readonly title="Anexo del memo"' : ''} onchange="setSeccionFoto('${sec.sid}', 'titulo', this.value)">
         <input class="fs-dato" value="${esc(sec.dato || '')}" placeholder="Dato a la derecha (P1 · 75 kVA · TAP 3)" onchange="setSeccionFoto('${sec.sid}', 'dato', this.value)">
         <span class="fs-sec-acc"><button class="b b-l b-chico" title="Subir" ${si ? '' : 'disabled'} onclick="moverSeccionFoto('${sec.sid}', -1)">↑</button><button class="b b-l b-chico" title="Bajar" ${si < secs.length - 1 ? '' : 'disabled'} onclick="moverSeccionFoto('${sec.sid}', 1)">↓</button><button class="b b-l b-chico" onclick="quitarSeccionFoto('${sec.sid}')">Quitar sección</button></span></div>
       <textarea class="fs-resumen" rows="2" placeholder="Resumen corto de lo encontrado (opcional)" onchange="setSeccionFoto('${sec.sid}', 'resumen', this.value)">${esc(sec.resumen || '')}</textarea>
