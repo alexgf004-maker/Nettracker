@@ -5353,6 +5353,60 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.toast')).toContainText('con 5 gráficas');
   });
 
+  test('informe no procedente BT: formato del de MT desde el estudio, inspección con las fotos, interrupciones como dato y cierre', async ({ page }) => {
+    const XLSX = require('xlsx-js-style');
+    const datos = JSON.parse(JSON.stringify(fixture));
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    datos.reclamos['RE-92026777'] = { codigo: 'RE192026777', ct: 'DS200002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', motivo: 'Variaciones de voltaje', recibido: '2026-09-10',
+      estudio: { informeNP: { inspeccion: 'Se inspeccionó la red del DS200002.\n- Bajadas en buen estado' }, fotos: { secciones: { s1: { titulo: 'Transformador DS200002', orden: 1, forma: 'dos' }, ax: { titulo: 'Referencia eléctrica', anexo: 'referencia', forma: 'una', orden: 0 } },
+        items: { a: { seccion: 's1', orden: 1, pie: 'Vista general.', fecha: '2026-09-16' }, r: { seccion: 'ax', orden: 1, fecha: '2026-09-16' } } } } };
+    datos.fotosEstudio = { reclamo: { 'RE-92026777': { a: { src: png }, r: { src: png } } } };
+    const base = { modelo: 'ECAMEC', areaInstalacion: 'CPT BT', fechaInstalacion: '2026-09-16', fechaRetiro: '2026-09-18', fechaRegistro: '2026-09-16T10:00', retirado: true, fechaRetiroReal: '2026-09-18', caso: 'RE192026777' };
+    datos.analizadores.bu = { ...base, serie: 'BT-101', lugar: 'Usuario', reclamo: { id: 'RE-92026777', n: 1, punto: 'Usuario' } };
+    datos.analizadores.bt = { ...base, serie: 'BT-102', lugar: 'DS200002', reclamo: { id: 'RE-92026777', n: 1, punto: 'DS200002' } };
+    app = await abrirApp(page, { datos, excel: true });
+    await cerrarAlerta(page);
+    // Un corte de 3 registros (todas las fases en cero) en las dos mediciones
+    const conCorte = txt => txt.split('\r\n').map((l, i) => (i >= 51 && i <= 53 ? l.split(',').map((x, k) => (k >= 1 && k <= 9 ? '0' : x)).join(',') : l)).join('\r\n');
+    const analizar = async (id, nombre, texto) => {
+      await page.evaluate(([id, archivos]) => { abrirAnalisisReclamo(id); cargarTXTReclamo(archivos); }, [id, [{ nombre, texto }]]);
+      await page.getByRole('button', { name: 'Guardar en el reclamo' }).click();
+      await expect(page.locator('.toast')).toContainText('Análisis guardado');
+      await app.ejecutar(() => cerrarAnalisisReclamo());
+    };
+    await analizar('bu', 'RE192026777.txt', conCorte(txtBT({ u: () => 118 })));
+    await analizar('bt', 'DS200002.txt', conCorte(txtBT({ u: () => 121 })));
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
+    await page.getByRole('button', { name: 'Informe no procedente' }).click();
+    await expect(page.locator('.est-informe #np-cierre')).toHaveValue(/por lo que el reclamo no procede\.$/);
+    await expect(page.locator('.est-informe #np-inspeccion')).toHaveValue('Se inspeccionó la red del DS200002.\n- Bajadas en buen estado');
+    const descarga = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Descargar informe no procedente (Word)' }).click();
+    const d = await descarga;
+    expect(d.suggestedFilename()).toBe('RE192026777_Informe_no_procedente.docx');
+    const zip = XLSX.CFB.read(require('fs').readFileSync(await d.path()), { type: 'buffer' });
+    const texto = Buffer.from(XLSX.CFB.find(zip, '/word/document.xml').content).toString().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(texto).toContain('INFORME DE CALIDAD DE PRODUCTO TÉCNICO Y SERVICIO');
+    // Inspección: el texto, la viñeta y luego las fotos (la referencia eléctrica sin número y la foto 1)
+    expect(texto).toMatch(/3\. INSPECCIÓN DE LA RED Se inspeccionó la red del DS200002\. ▪ Bajadas en buen estado Referencia eléctrica .*Transformador DS200002 .*Foto 1\. Vista general\./);
+    expect(texto).not.toContain('INSPECCIÓN DE INSTALACIONES DEL USUARIO');
+    expect(texto).toContain('Resultados de calidad de energía en baja tensión');
+    // Interrupciones como dato, conclusiones por atributo y el cierre
+    expect(texto).toMatch(/6\. ANÁLISIS DE CALIDAD DEL SERVICIO .* Usuario 01\/09\/2026 08:20 01\/09\/2026 08:40 30 min DS200002/);
+    expect(texto).toMatch(/Interrupciones durante la medición \(dato\) Sin límite \(dato\) 1 \(30 min\) 1 \(30 min\) DATO/);
+    expect(texto).toContain('7. CONCLUSIONES');
+    expect(texto).toContain('por lo que el reclamo no procede.');
+    expect(texto).not.toContain('SAIFI');
+    expect(texto).not.toContain('ANÁLISIS DEL EVENTO REPORTADO');
+    // Recomendaciones: las de MT no van (redes de media tensión)
+    expect(texto).toMatch(/8\. RECOMENDACIONES \[completar\]/);
+    expect(texto).not.toContain('redes aéreas desnudas de media tensión');
+    // La tabla de tensión sin los registros del corte (no "Mín 0.00")
+    expect(texto).not.toMatch(/Mín 0\.00/);
+  });
+
   test('informe completo desde el expediente: todos los puntos analizados, una tabla de equipo por analizador y conclusiones por punto', async ({ page }) => {
     const XLSX = require('xlsx-js-style');
     const datos = JSON.parse(JSON.stringify(fixture));

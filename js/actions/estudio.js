@@ -8,7 +8,7 @@ import { leerTension, tipoDeTXT } from '../domain/reclamo.js';
 import { PLACAS_TAP, placaDe } from '../domain/tap.js';
 import { analizarPunto, diagnosticoEstudio, tapEstudio } from '../domain/estudio-bt.js';
 import { digitoInstalacion } from '../domain/analisis-bt.js';
-import { codigoCPTI, FIRMANTES_VACIOS, modeloMemo, NOTIFICAR, recomendacionesMemo, siguienteCorrelativo } from '../domain/memo-bt.js';
+import { CIERRE_NO_PROCEDENTE, codigoCPTI, FIRMANTES_VACIOS, inspeccionSugerida, modeloMemo, NOTIFICAR, recomendacionesMemo, siguienteCorrelativo } from '../domain/memo-bt.js';
 import { modeloCierre, remedicionDeCampana, remedicionDeReclamo, trabajosCierre } from '../domain/memo-cierre.js';
 import { medicionesExpediente, puntosEstudioDeReclamo, todosFT } from '../domain/expedientes.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -19,8 +19,8 @@ import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 import { configCartas } from './documentos.js';
 import { cargarFotosEstudio, imagenFotoWord } from './fotos-memo.js';
-import { fechaFoto } from '../domain/fotos-memo.js';
-import { imagenDeConfig } from './informe.js';
+import { ANEXOS_FOTO, bloqueFotos, fechaFoto } from '../domain/fotos-memo.js';
+import { exportarInformeExpediente, imagenDeConfig } from './informe.js';
 
 // Dónde vive el estudio y sus archivos
 export const rutaEstudio = e => (e.tipo === 'reclamo' ? `reclamos/${e.id}/estudio` : `campanas/${e.clave}/casos/${e.id}/ft/estudio`);
@@ -48,6 +48,8 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
   await cargarFotosEstudio(state.estudio);
   if (state.estudio) state.estudio.cargando = false;
   render();
+  // Desde el botón "Informe no procedente" del expediente: ir al bloque del informe
+  if (datos.ir === 'informe') setTimeout(() => document.querySelector('.est-informe')?.scrollIntoView({ block: 'start' }), 50);
 }
 // Mediciones del reclamo ya analizadas que todavía no están en el estudio (ni se quitaron a propósito): se agregan solas
 function puntosNuevosDelReclamo(e, est) {
@@ -246,6 +248,24 @@ export async function descargarMemo() {
   await update(ref(db, rutaMemo()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
   descargarDocx(generarDocxMemo(m, 'innova', { logo: await logoMemo() }), `MEMO_${codigo.replace(/\s+/g, '_')}_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
   showToast(`Memo ${codigo} descargado${puestas ? ` con ${puestas} ${puestas === 1 ? 'gráfica' : 'gráficas'}` : ''}`);
+}
+
+// Informe no procedente BT con el formato del de MT (pedido del equipo): las mediciones del reclamo (usuario y DS), el
+// texto de la inspección y las fotos del estudio (anexos y fotografías) ordenadas como en el memo
+export function setInformeNP(campo, valor) {
+  const e = state.estudio; if (!e) return;
+  update(ref(db, `${rutaEstudio(e)}/informeNP`), { [campo]: String(valor ?? '').trim() || null });
+}
+export async function descargarInformeNoProcedente() {
+  const e = state.estudio; if (!e || e.tipo !== 'reclamo') return;
+  const ctx = contextoMemo(e); const inf = ctx.est.informeNP || {};
+  const fotos = [...ANEXOS_FOTO.map(ax => bloqueFotos(ctx.est.fotos, { anexo: ax.clave })), bloqueFotos(ctx.est.fotos)].filter(Boolean);
+  for (const f of fotos.flatMap(bf => bf.secciones.flatMap(x => x.fotos))) {
+    const src = e.fotosSrc?.[f.fid];
+    if (src) f.bloque = { t: 'imagen', ...(await imagenFotoWord(src, f, fechaFoto(f.fecha)).catch(() => ({}))) };
+    if (!f.bloque?.png) f.bloque = null;
+  }
+  await exportarInformeExpediente(e.id, null, { inspeccion: inf.inspeccion ?? inspeccionSugerida(ctx), cierre: inf.cierre ?? CIERRE_NO_PROCEDENTE, fotos });
 }
 
 // Las gráficas de los anexos van como gráficas de Word (pedido del equipo), con los datos de cada punto del estudio;

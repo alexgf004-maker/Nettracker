@@ -59,6 +59,7 @@ export function cuerpoBloques(bloques) {
         + (b.sub ? parrafo(corridas(b.sub, { sz: 22, color: '475569' }), { alineado: 'center', despues: 240 }) : '');
       case 'nota': return parrafo(corridas(b.texto, { italica: true, sz: 18, color: '64748B' }), { despues: 240 });
       case 'h': return parrafo(corridas(b.texto), { estilo: b.nivel === 1 ? 'Titulo1' : b.nivel === 3 ? 'Titulo3' : 'Titulo2', antes: b.nivel === 1 ? 240 : b.nivel === 3 ? 120 : 160 });
+      case 'xml': return b.xml || ''; // ya armado (p. ej. las fotos del estudio en el informe no procedente)
       case 'p': return parrafo(corridas(b.texto), { alineado: 'both' });
       case 'vineta': return parrafo(corridas('▪ ') + corridas(b.texto), { alineado: 'both', sangria: 360 });
       case 'formula': return parrafo(corridas(b.texto, { negrita: true, sz: 22 }), { alineado: 'center', antes: 60, despues: 180 });
