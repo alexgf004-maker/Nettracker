@@ -10,7 +10,7 @@ import { escapeHtml, fmtDate } from '../utils.js';
 import { areaVista, tagPlazo } from './trabajo.js';
 import { areaHero, htmlLineaProceso } from './componentes.js';
 import { USUARIOS, userArea } from '../config.js';
-import { estadoControl, HITOS_CIERRE, hitosAplican, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
+import { ESTADOS_CONTROL, estadoAutomatico, estadoControl, HITOS_CIERRE, hitosAplican, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -222,6 +222,7 @@ function bloqueSolucion(x, clave, id) {
       <button class="${sol.trabajo === 'menor' ? 'active' : ''}" onclick="setSolucionFT('${clave}', '${id}', 'trabajo', 'menor')">Menor</button>
       <button class="${sol.trabajo === 'mayor' ? 'active' : ''}" onclick="setSolucionFT('${clave}', '${id}', 'trabajo', 'mayor')">Mayor (con presupuesto)</button></div></div>
     <div class="field"><label>Responsable</label><select onchange="setSolucionFT('${clave}', '${id}', 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div></div>`;
+  html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT('${clave}', '${id}', 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
   html += hitosAplican(sol.trabajo).map(hh => filaHito(x, clave, id, hh)).join('');
   html += `<div class="row"><div class="field"><label>PPTO / RI</label><input value="${esc(sol.ri || '')}" onchange="setSolucionFT('${clave}', '${id}', 'ri', this.value)"></div>
     <div class="field"><label>Código FPE</label><input value="${esc(sol.fpe || '')}" onchange="setSolucionFT('${clave}', '${id}', 'fpe', this.value)"></div></div>`;

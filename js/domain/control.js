@@ -61,6 +61,11 @@ export const hitosAplican = trabajo => HITOS_SOLUCION.filter(h => !h.mayor || tr
 
 // Estado del caso según lo marcado (y lo que la app ya sabe: remedición instalada o normalizada)
 export function estadoControl(x) {
+  const manual = x.ft?.solucion?.estado;
+  if (manual && ESTADOS_CONTROL.includes(manual)) return manual; // elegido a mano (Espera, Avances de obra…)
+  return estadoAutomatico(x);
+}
+export function estadoAutomatico(x) {
   const h = hitosDe(x); const sol = x.ft?.solucion || {};
   if (x.tipo === 'reclamoDT') {
     if (h.informeAprobado) return 'Finalizado';
@@ -184,7 +189,7 @@ export function reclamosControl(expedientes, hoy) {
   return expedientes.filter(e => !e.resumen.ft && reciente(e)).map(e => {
     const m = e.resumen.actual || {}; const inst = m.inst || null;
     return {
-      tipo: 'reclamoDT', clave: 'reclamo', id: e.id, area: e.area, codigo: m.codigo || e.codigo, caso: { nombre: e.nombre || '' }, ft: e.ft || {},
+      tipo: 'reclamoDT', clave: 'reclamo', id: e.id, area: e.area, codigo: m.codigo || e.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '', caso: { nombre: e.nombre || '' }, ft: e.ft || {},
       inst, etapa: m.etapa, retiro: inst?.retirado ? inst.fechaRetiroReal || null : null, retiroSugerido: m.retiroSugerido || null, informe: m.informe || null,
       recibido: e.recibido || null, avisosUsuario: e.resumen.avisos || [], inicio: inst?.fechaInstalacion || null, limite: null, dias: null, vencido: false,
     };
