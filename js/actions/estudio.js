@@ -235,9 +235,9 @@ export async function descargarMemo() {
   const m = modeloMemo({ ...ctx, est: { ...ctx.est, memo: { ...memo, fecha, codigo } } }, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
   const puestas = graficasMemo(m.anexos, ctx.puntos);
   // Fotografías: cada foto dibujada con sus números y la fecha para el Word
-  const bf = m.anexos.find(b => b.t === 'fotos');
-  if (bf) {
-    for (const f of bf.secciones.flatMap(x => x.fotos)) {
+  const bfs = m.anexos.filter(b => b.t === 'fotos');
+  if (bfs.length) {
+    for (const f of bfs.flatMap(bf => bf.secciones.flatMap(x => x.fotos))) {
       const src = e.fotosSrc?.[f.fid];
       if (src) f.bloque = { t: 'imagen', ...(await imagenFotoWord(src, f, fechaFoto(f.fecha)).catch(() => ({}))) };
       if (!f.bloque?.png) f.bloque = null;
@@ -256,7 +256,7 @@ export function graficasMemo(anexos, puntos) {
     if (b.t !== 'grafica' || !b.g) return;
     const def = defMemo(b.g, puntos.find(x => x.pid === b.g.pid)?.analisis);
     if (!def) return;
-    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 17, altoCm: 9 }; n++;
+    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 18, altoCm: 6.6 }; // más bajas para que no salten de página (pedido del equipo) n++;
   });
   return n;
 }

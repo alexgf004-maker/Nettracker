@@ -2236,3 +2236,5 @@ td.mono > .b-chico { margin-top: 4px; }
 .memo-chip { border: 1px solid var(--border); background: var(--surface, #fff); color: var(--text2); border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
 .memo-chip.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
 .memo-chip.on::before { content: '✓ '; }
+.fs-anexos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.fs-anexos > span { font-size: 12px; color: var(--text3); }

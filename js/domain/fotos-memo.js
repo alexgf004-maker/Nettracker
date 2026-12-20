@@ -14,10 +14,10 @@ export const POR_FICHA = 3;
 // tamaño, a la izquierda (decisión del equipo).
 export const FORMAS_FOTOS = {
   grande2: { nombre: '1 grande + 2 chicas' },
-  una: { nombre: 'Una sola', cols: 1, cm: 17.2, alto: 9.6 },
-  dos: { nombre: 'Dos a la mitad', cols: 2, cm: 8.5, alto: 6.6 },
-  cuatro: { nombre: 'Cuatro chicas', cols: 2, cm: 8.5, alto: 4.8 },
-  tres: { nombre: 'Tres en fila', cols: 3, cm: 5.6, alto: 4.3 },
+  una: { nombre: 'Una sola', cols: 1, cm: 18.5, alto: 9.6 },
+  dos: { nombre: 'Dos a la mitad', cols: 2, cm: 9.2, alto: 6.6 },
+  cuatro: { nombre: 'Cuatro chicas', cols: 2, cm: 9.2, alto: 4.8 },
+  tres: { nombre: 'Tres en fila', cols: 3, cm: 6.1, alto: 4.3 },
 };
 export const formaSeccion = s => (FORMAS_FOTOS[s?.forma] ? s.forma : 'grande2');
 
@@ -30,17 +30,26 @@ export function filasFotos(fotos, cols) {
 
 const orden = (a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0);
 
-// Secciones en orden con sus fotos en orden (las fotos de una sección que ya no existe no salen)
+// Anexos del memo que van con el diseño de las fotos (pedido del equipo: "los anexos deberían ir en las fotos"; antes eran
+// recuadros para pegar a mano). Cada uno es una sección con anexo = clave; en el Word van primero, sin "Foto N.".
+export const ANEXOS_FOTO = [
+  { clave: 'ubicacion', titulo: 'Ubicación aproximada' },
+  { clave: 'referencia', titulo: 'Referencia eléctrica' },
+  { clave: 'igea', titulo: 'Plano de ubicación IGEA' },
+];
+const posAnexo = s => { const i = ANEXOS_FOTO.findIndex(a => a.clave === s.anexo); return i < 0 ? ANEXOS_FOTO.length : i; };
+
+// Secciones en orden con sus fotos en orden (las fotos de una sección que ya no existe no salen); los anexos primero
 export function seccionesFotos(fotos = {}) {
-  const secs = Object.entries(fotos.secciones || {}).map(([sid, s]) => ({ sid, ...s, leyenda: s.leyenda || {} })).sort(orden);
+  const secs = Object.entries(fotos.secciones || {}).map(([sid, s]) => ({ sid, ...s, leyenda: s.leyenda || {} })).sort((a, b) => posAnexo(a) - posAnexo(b) || orden(a, b));
   const items = Object.entries(fotos.items || {}).map(([fid, f]) => ({ fid, ...f, marcas: Object.entries(f.marcas || {}).map(([mid, m]) => ({ mid, ...m })) }));
   return secs.map(s => ({ ...s, fotos: items.filter(f => f.seccion === s.sid).sort(orden) }));
 }
 
-// Número de la foto en todo el anexo (Foto 1, Foto 2…), en el orden de las secciones
+// Número de la foto en todo el anexo (Foto 1, Foto 2…), en el orden de las secciones (las de los anexos no se numeran)
 export function numerarFotos(secciones) {
   let n = 0;
-  return secciones.map(s => ({ ...s, fotos: s.fotos.map(f => ({ ...f, numero: ++n })) }));
+  return secciones.map(s => ({ ...s, fotos: s.fotos.map(f => ({ ...f, numero: s.anexo ? null : ++n })) }));
 }
 
 // Fichas de una sección: grupos de tres (la primera de cada grupo es la grande)
@@ -65,9 +74,10 @@ export function leyendaSeccion(seccion) {
 // Fecha de la foto para la etiqueta: dd/mm/aaaa
 export const fechaFoto = iso => (/^\d{4}-\d{2}-\d{2}/.test(String(iso || '')) ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
 
-// Bloque del anexo para el memo (lo arma docx-memo.js); null si no hay fotos
-export function bloqueFotos(fotos) {
-  const secciones = numerarFotos(seccionesFotos(fotos)).filter(s => s.fotos.length);
+// Bloque del anexo para el memo (lo arma docx-memo.js); null si no hay fotos. anexo: la clave de un anexo (solo esa
+// sección), o sin anexo las secciones de fotos que no son anexos
+export function bloqueFotos(fotos, { anexo = null } = {}) {
+  const secciones = numerarFotos(seccionesFotos(fotos)).filter(s => s.fotos.length && (anexo ? s.anexo === anexo : !s.anexo));
   return secciones.length ? { t: 'fotos', secciones: secciones.map(s => {
     const forma = formaSeccion(s); const f = FORMAS_FOTOS[forma];
     return { ...s, forma, fichas: forma === 'grande2' ? fichas(s.fotos) : [], filas: f.cols ? filasFotos(s.fotos, f.cols) : [], leyendaLista: leyendaSeccion(s) };

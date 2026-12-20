@@ -15,7 +15,7 @@ export const TEMAS_MEMO = {
   azul: { nombre: 'Azul con franja', fuente: 'Calibri', acento: '1F4E79', gris: '5B6B7F', texto: '1F2937', encabezado: 'caja' },
 };
 let T = TEMAS_MEMO.innova;
-const ANCHO = 9972; // carta con márgenes de 2 cm, en twips
+const ANCHO = 10800; // carta con márgenes estrechos (1.27 cm, pedido del equipo), en twips
 let SZ = 20; // 10 pt (9.5 pt con Arial, que es más ancha)
 
 const sinBordes = '<w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>';
@@ -101,7 +101,7 @@ const fondo = color => `<w:shd w:val="clear" w:color="auto" w:fill="${color}"/>`
 // Encabezado de la primera página: logo a la izquierda, MEMORANDO y el código a la derecha, barra azul con un tramo verde
 function encabezadoA2(m, logo) {
   const izq = 4200; const der = ANCHO - izq;
-  const logoXML = logo ? cuerpoBloques([{ ...logo, cm: 4.0, antes: 0, despues: 0, alineado: 'left' }]) : p('');
+  const logoXML = logo ? cuerpoBloques([{ ...logo, cm: 2.8, antes: 0, despues: 0, alineado: 'left' }]) : p(''); // pequeño para que las firmas quepan en la primera página
   const titulo = `<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="${T.acento}"/><w:spacing w:val="100"/><w:sz w:val="40"/></w:rPr><w:t>MEMORANDO</w:t></w:r></w:p>`
     + p(r(m.codigo, { negrita: true, color: T.acento, sz: 22 }), { alineado: 'right' });
   const cab = tabla([izq, der], [`<w:tr>${celda(izq, logoXML, '<w:vAlign w:val="center"/>')}${celda(der, titulo, '<w:vAlign w:val="bottom"/>')}</w:tr>`], { margen: 0 });
@@ -128,7 +128,7 @@ function resumenA2(m) {
   let c = caja(r('Resumen', { negrita: true, color: T.acento, sz: 22 }), { antes: 80, despues: 30, jc: 'left' });
   m.resumen.forEach(x => { c += caja(r(x), { despues: 30 }); });
   if (m.estados?.length) {
-    c += caja(m.estados.map((e, i) => (i ? r('     ') : '') + corridas(` ${e.texto} `, { sz: 15, negrita: true, sinRevisar: true, color: e.ft ? 'C62828' : '2E7D32', fondo: e.ft ? 'FDE2E1' : 'E3F2E1' })).join(''), { antes: 30, despues: 80, jc: 'left' });
+    c += caja(m.estados.map((e, i) => (i ? r('     ') : '') + corridas(` ${e.texto} `, { sz: 15, negrita: true, sinRevisar: true, color: T.texto, fondo: e.ft ? 'FDE2E1' : 'E3F2E1' })).join(''), { antes: 30, despues: 80, jc: 'left' });
   }
   return c;
 }
@@ -170,14 +170,16 @@ function encabezadoPaginasXML(m, logo) {
 // grande y dos chicas con su pie, y la leyenda de los números marcados sobre las fotos
 function fotosXML(b) {
   // Anchos para que la grande (11.3 cm) mida casi lo mismo que las dos chicas (5.6 cm) apiladas con sus pies
-  const izq = 6600; const der = ANCHO - izq;
+  const izq = Math.round(ANCHO * 0.662); const der = ANCHO - izq;
   // Centradas en su espacio, con el pie centrado debajo (pedido del equipo)
   const img = (f, cmMax, altoMax) => {
     if (!f.bloque) return p(r(`[insertar foto ${f.numero}]`, { italica: true, color: T.gris, sz: 16 }), { alineado: 'center' });
     const cm = Math.min(cmMax, altoMax * (f.bloque.ancho / f.bloque.alto));
     return cuerpoBloques([{ ...f.bloque, cm, antes: 0, despues: 0, alineado: 'center' }]);
   };
-  const pie = f => p(r(`Foto ${f.numero}. `, { negrita: true, color: T.acento, sz: 16 }) + r(f.pie || '', { sz: 16 }), { despues: 100, alineado: 'center' });
+  // Los anexos (ubicación, referencia, plano) no llevan "Foto N.": solo su pie si tiene
+  const pie = f => (f.numero ? p(r(`Foto ${f.numero}. `, { negrita: true, color: T.acento, sz: 16 }) + r(f.pie || '', { sz: 16 }), { despues: 100, alineado: 'center' })
+    : p(r(f.pie || '', { sz: 16 }), { despues: f.pie ? 100 : 60, alineado: 'center' }));
   let x = '';
   for (const s of b.secciones) {
     x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="D6E0EA"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO}"/></w:tabs><w:spacing w:before="200" w:after="100"/></w:pPr>${r(s.titulo || '[completar]', { negrita: true, color: T.acento, sz: 22 })}${s.dato ? `<w:r><w:tab/></w:r>${r(s.dato, { color: T.gris, sz: 16 })}` : ''}</w:p>`;
@@ -194,8 +196,8 @@ function fotosXML(b) {
     s.fichas.forEach((fi, k) => {
       const ultima = k === s.fichas.length - 1;
       const filaPr = '<w:trPr><w:cantSplit/></w:trPr>';
-      const derecha = fi.chicas.map(f => img(f, 5.6, 4.3) + pie(f)).join('') || p('');
-      x += tabla([izq, der], [`<w:tr>${filaPr}${celda(izq, img(fi.grande, 11.3, 9.6) + pie(fi.grande), '<w:vAlign w:val="top"/>')}${celda(der, derecha, '<w:tcMar><w:left w:w="160" w:type="dxa"/></w:tcMar><w:vAlign w:val="top"/>')}</w:tr>`], { margen: 0 });
+      const derecha = fi.chicas.map(f => img(f, 6.0, 4.3) + pie(f)).join('') || p('');
+      x += tabla([izq, der], [`<w:tr>${filaPr}${celda(izq, img(fi.grande, 12.4, 9.6) + pie(fi.grande), '<w:vAlign w:val="top"/>')}${celda(der, derecha, '<w:tcMar><w:left w:w="160" w:type="dxa"/></w:tcMar><w:vAlign w:val="top"/>')}</w:tr>`], { margen: 0 });
       if (!ultima) x += p('', { despues: 60 });
     });
     if (s.leyendaLista.length) {
@@ -229,7 +231,7 @@ function documentoA2(m, logo) {
   const anexos = m.anexos.map(b => (b.t === 'fotos' ? fotosXML(b) : b.t === 'formula' ? parrafo(corridas(b.texto, { negrita: true, sz: T.sz }), { alineado: 'center', antes: 40, despues: 100 }) : cuerpoBloques([b.t === 'grafica' ? { ...b, t: 'marco' } : b]))).join('').replace(/w:fill="4472C4"/g, `w:fill="${T.acento}"`).replace(/w:fill="D9E2F3"/g, 'w:fill="EEF3F8"');
   c += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + anexos;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId2"/><w:footerReference w:type="first" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="794" w:right="1134" w:bottom="851" w:left="1134" w:header="454" w:footer="454" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`;
+<w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId2"/><w:footerReference w:type="first" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="454" w:footer="454" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`;
 }
 
 export function documentoMemoXML(m) {
@@ -256,7 +258,7 @@ export function documentoMemoXML(m) {
   // Las gráficas que la app pudo armar llegan como 'grafico' (gráfica de Word); las demás quedan como recuadro para pegar
   c += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + cuerpoBloques(m.anexos.map(b => (b.t === 'grafica' ? { ...b, t: 'marco' } : b)));
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="794" w:right="1134" w:bottom="851" w:left="1134" w:header="567" w:footer="454" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+<w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="567" w:footer="454" w:gutter="0"/></w:sectPr></w:body></w:document>`;
 }
 
 // Pie: código del memo y del caso a la izquierda, número de página a la derecha

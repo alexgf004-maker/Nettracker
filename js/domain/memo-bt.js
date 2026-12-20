@@ -6,7 +6,7 @@
 // - Fecha límite de los trabajos: se sugiere la fecha del memo + 20 días (editable); aviso si pasa de los 90 días.
 // - Firmantes: casi nunca cambian; se configuran una vez (config/memoBT) y se pueden editar.
 // - La tabla "Ejecutado por / voltajes antes y después / posición del TAP" va siempre (en blanco: se llena en campo).
-import { bloqueFotos } from './fotos-memo.js';
+import { ANEXOS_FOTO, bloqueFotos } from './fotos-memo.js';
 import { desbalance, repotenciacion, repotenciarPropuesto, tamanosEstudio, trasladoCarga } from './estudio-bt.js';
 import { placaDe, resumenProyectado, tapPorVecino } from './tap.js';
 import { MESES } from './trabajo.js';
@@ -238,7 +238,6 @@ export function anexosMemo(ctx) {
   const h = texto => B.push({ t: 'h', nivel: 2, texto });
   const p = texto => B.push({ t: 'p', texto });
   const g = texto => B.push({ t: 'grafica', texto });
-  B.push({ t: 'h', nivel: 1, texto: 'ANEXOS' });
   h('Resumen de punto medido');
   B.push({ t: 'grafica', doc: true, texto: 'Resumen de punto medido descargado del sistema de DELSUR' });
   // Por punto, como en los memos del equipo: tensión, corriente (con su tabla Máx / Prom), flicker (percentil 95) y, en
@@ -354,26 +353,34 @@ export function anexosMemo(ctx) {
   const c = cambioTap(ctx);
   if (c) {
     const verbo = `${c.sube ? 'aumentando' : 'disminuyendo'} ${c.pasos} TAP [${pasoTxt(c)}]`;
+    // Tensión promedio por fase hoy y con el TAP propuesto (sin los registros inválidos, bajo el 70 %)
+    const proyeccionPunto = pt => {
+      const a0 = pt?.analisis; const L = a0?.lectura; if (!L) return null;
+      const fs = a0.fases.filter(f => L.U[f]?.v);
+      const U = Object.fromEntries(fs.map(f => [f, { ...L.U[f], v: L.U[f].v.map(x => (x === null || x === undefined || x < 84 ? null : x)) }]));
+      const nF = Number(pt.fases) || 3;
+      return { fs, hoy: resumenProyectado(U, nF, 120, a0.tol, 1), con: resumenProyectado(U, nF, 120, a0.tol, c.factor) };
+    };
     // Antes y después (pedido del equipo: decir qué se logra con el cambio): FEBNOPER y tensión mínima hoy y con el TAP
     const resultado = (nombrePt, quien) => {
       const conLectura = puntos.filter(x => x.analisis?.lectura);
       const i = conLectura.findIndex(x => x.nombre === nombrePt);
       const r = c.puntos?.[i]; const a0 = conLectura[i]?.analisis;
       if (!r || !a0) return '';
-      const mins = a0.fases.map(f => a0.U[f]?.min).filter(v => v !== null && v !== undefined);
+      // La tensión mínima de la tensión promedio (la que se simula y la de la tabla), sin los registros inválidos; no la
+      // de la columna Min del TXT, que tiene caídas de un instante (salía 87.7 V "dentro de los límites")
+      const sim = proyeccionPunto(conLectura[i]);
+      const mins = sim ? Object.values(sim.hoy.est).map(x => x?.min).filter(v => v !== null && v !== undefined) : [];
       const umin = mins.length ? Math.min(...mins) : null;
-      const hoy = `Hoy ${quien} tiene un FEBNOPER de ${pctTxt(a0.resumen.febNoPer)}${umin !== null ? ` y una tensión mínima de ${n1(umin)} V` : ''}`;
+      const hoy = `Hoy ${quien} tiene un FEBNOPER de ${pctTxt(a0.resumen.febNoPer)}${umin !== null ? ` y una tensión promedio mínima de ${n1(umin)} V` : ''}`;
       const con = `con el cambio quedaría en ${pctTxt(r.febNoPer)}${umin !== null ? ` y ${n1(umin * c.factor)} V` : ''}`;
       return ` ${hoy}; ${con}, ${r.dt ? 'dentro de' : 'todavía fuera de'} los límites permisibles por normativa SIGET.`;
     };
     // Tabla antes y después (pedido del equipo: ver cómo quedaría con el cambio): tensión promedio por fase máx / prom / mín
     // y FEBNOPER, hoy y con el TAP propuesto (sin los registros inválidos, bajo el 70 %)
     const antesDespues = pt => {
-      const a0 = pt?.analisis; const L = a0?.lectura; if (!L || !incluyeSimulacion(est, 'tabla')) return;
-      const fs = a0.fases.filter(f => L.U[f]?.v);
-      const U = Object.fromEntries(fs.map(f => [f, { ...L.U[f], v: L.U[f].v.map(x => (x === null || x === undefined || x < 84 ? null : x)) }]));
-      const nF = Number(pt.fases) || 3;
-      const hoy = resumenProyectado(U, nF, 120, a0.tol, 1); const con = resumenProyectado(U, nF, 120, a0.tol, c.factor);
+      const sim = proyeccionPunto(pt); if (!sim || !incluyeSimulacion(est, 'tabla')) return;
+      const { fs, hoy, con } = sim;
       const col = (r, f, k) => (k === 'feb' ? pctTxt(r.resumen.porFase?.[f]?.febNoPer) : n1(r.est[f]?.[k]));
       B.push({ t: 'tabla', estilo: 'parametros', encabezado: ['Tensión promedio', ...fs.flatMap(f => [`U${f} hoy`, `U${f} con TAP ${c.pos}`])],
         filas: [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min'], ['FEBNOPER', 'feb']].map(([l, k]) => [l, ...fs.flatMap(f => [col(hoy, f, k), col(con, f, k)])]) });
@@ -392,10 +399,13 @@ export function anexosMemo(ctx) {
       antesDespues(u);
     }
   }
-  h('Ubicación aproximada'); g('Ubicación aproximada');
-  h('Referencia eléctrica'); g('Referencia eléctrica');
-  h('Plano de ubicación IGEA'); g('Plano de ubicación IGEA');
-  // Fotografías: las del estudio en fichas (una grande y dos chicas por sección); sin fotos, el recuadro para pegarlas
+  // Anexos (ubicación, referencia eléctrica, plano IGEA) con el diseño de las fotos si se subieron en el estudio; si no,
+  // el recuadro para pegarlos. Luego las fotografías (pedido del equipo: los anexos van con las fotos)
+  B.push({ t: 'h', nivel: 1, texto: 'ANEXOS' }); // aquí y no al inicio de los parámetros (como lo movió el equipo en su memo)
+  for (const ax of ANEXOS_FOTO) {
+    const bf = bloqueFotos(est.fotos, { anexo: ax.clave });
+    if (bf) B.push(bf); else { h(ax.titulo); g(ax.titulo); }
+  }
   const fotos = bloqueFotos(est.fotos);
   h('Fotografías'); B.push(fotos || { t: 'grafica', foto: true, texto: 'Fotografías de la inspección' });
   return B;

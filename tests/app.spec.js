@@ -4375,6 +4375,26 @@ test.describe('Análisis de reclamos', () => {
     await expect(sim).toContainText('Es la posición actual');
   });
 
+  test('fotografías del memo: los anexos (ubicación, referencia, plano IGEA) van con el diseño de las fotos, primero y sin número', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const f = await import('/js/domain/fotos-memo.js');
+      const m = await import('/js/domain/memo-bt.js');
+      const fotos = { secciones: { s1: { titulo: 'Transformador', orden: 1 }, ax: { titulo: 'Referencia eléctrica', anexo: 'referencia', forma: 'una', orden: 9 } },
+        items: { a: { seccion: 's1', orden: 1 }, b: { seccion: 's1', orden: 2 }, c: { seccion: 'ax', orden: 1, pie: 'Placa del poste' } } };
+      const B = m.anexosMemo({ tipo: 'reclamo', est: { fotos }, puntos: [], caso: { nc: '1' } });
+      const tras = B.slice(B.findIndex(b => b.t === 'h' && b.texto === 'ANEXOS'));
+      return {
+        orden: f.seccionesFotos(fotos).map(x => x.sid),
+        numeros: f.numerarFotos(f.seccionesFotos(fotos)).flatMap(x => x.fotos.map(y => y.numero)),
+        resumen: tras.map(b => (b.t === 'fotos' ? `fotos:${b.secciones.map(x => x.titulo).join('+')}` : `${b.t}:${b.texto}`)),
+      };
+    });
+    expect(r.orden).toEqual(['ax', 's1']);
+    expect(r.numeros).toEqual([null, 1, 2]);
+    expect(r.resumen).toEqual(['h:ANEXOS', 'h:Ubicación aproximada', 'grafica:Ubicación aproximada', 'fotos:Referencia eléctrica', 'h:Plano de ubicación IGEA', 'grafica:Plano de ubicación IGEA', 'h:Fotografías', 'fotos:Transformador']);
+  });
+
   test('fotografías del memo: cada sección elige su forma (la que sobra queda a la izquierda)', async ({ page }) => {
     app = await abrirApp(page);
     const r = await page.evaluate(async () => {
@@ -4628,7 +4648,7 @@ test.describe('Análisis de reclamos', () => {
     expect(r.B[i + 4].texto).toContain(`TAP ${r.vec.pos}`);
     // Simulación: hoy y con el cambio, con sus números
     const sim = r.B.filter(b => b.t === 'p' && /Hoy /.test(b.texto)).map(b => b.texto).join(' ');
-    expect(sim).toMatch(/Hoy el usuario tiene un FEBNOPER de 100\.00% y una tensión mínima de \d+\.\d V; con el cambio quedaría en 0\.00% y \d+\.\d V, dentro de los límites/);
+    expect(sim).toMatch(/Hoy el usuario tiene un FEBNOPER de 100\.00% y una tensión promedio mínima de 108\.0 V; con el cambio quedaría en 0\.00% y \d+\.\d V, dentro de los límites/);
   });
 
   test('memo CPT I: subtítulos por perfil, elegir qué va de cada punto, máximas y mínimas, y la tabla antes y después del TAP', async ({ page }) => {
