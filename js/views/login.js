@@ -89,17 +89,19 @@ export function renderCuentasAutorizadas() {
   if (c.error) return html + `<div class="aviso aviso-rojo">No se pudieron leer: ${e(c.error)}</div></div></div>`;
   const aut = Object.entries(c.autorizados || {}).sort(([, a], [, b]) => String(a.perfil).localeCompare(String(b.perfil)));
   const sol = Object.entries(c.solicitudes || {});
+  if (c.errorSol) html += `<div class="aviso aviso-rojo">No se pudieron leer las solicitudes: tu cuenta no tiene la marca de administrador en Firebase. Cierra sesión y vuelve a entrar para que la app se la ponga; si sigue igual, avísale a quien mantiene la app.</div>`;
   if (sol.length) {
     html += `<div class="section-title">Solicitudes (${sol.length})</div><div class="filas">` + sol.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}</div><div class="fila-sub">Pidió entrar el ${e(x.fecha)} · cuenta ${e(uid.slice(0, 8))}…</div></div>
       <button class="btn-accion" onclick="autorizarCuenta('${e(uid)}')">Autorizar</button><button class="btn-accion" onclick="rechazarSolicitud('${e(uid)}')">Rechazar</button></div>`).join('') + '</div>';
   }
   html += `<div class="section-title">Autorizadas (${aut.length})</div><div class="filas">` + (aut.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}${x.admin ? ' <span class="tg azul">Administrador</span>' : ''}</div><div class="fila-sub">Desde el ${e(x.fecha)}${x.por ? ` · por ${e(x.por)}` : ''}</div></div>
-    ${x.admin ? '' : `<button class="btn-accion" onclick="quitarAutorizacion('${e(uid)}')">Quitar</button>`}</div>`).join('') || '<div class="page-sub">Ninguna todavía.</div>') + '</div>';
+    ${x.admin || uid === state.uidSesion ? '' : `<button class="btn-accion" onclick="quitarAutorizacion('${e(uid)}')">Quitar</button>`}</div>`).join('') || '<div class="page-sub">Ninguna todavía.</div>') + '</div>';
   const con = new Set(aut.map(([, x]) => x.perfil));
   const faltan = USUARIOS.filter(u => !con.has(u.nombre)).map(u => u.nombre);
-  html += `<div class="bloque cuentas-reglas"><div class="bloque-titulo">Reglas de Firebase</div>
-    ${faltan.length ? `<div class="aviso aviso-amarillo">Todavía no han entrado desde el cambio: <b>${e(faltan.join(', '))}</b>. Mientras sigan las reglas actuales, cada perfil queda autorizado solo al entrar a la app. Si publicas las reglas nuevas antes, esos perfiles verán "Cuenta por autorizar" y te llegará su solicitud aquí.</div>` : '<div class="aviso aviso-verde">Todos los perfiles ya están autorizados: puedes publicar las reglas nuevas.</div>'}
-    <ol class="cuentas-pasos"><li>Toca "Copiar reglas".</li><li>En la consola de Firebase: Realtime Database → Reglas.</li><li>Borra lo que hay, pega y toca Publicar.</li></ol>
-    <button class="btn btn-primary" onclick="copiarReglas()">Copiar reglas</button></div>`;
+  // Las reglas ya están publicadas: solo quién falta y, plegado, copiar las reglas por si hay que volver a pegarlas
+  html += `<div class="bloque cuentas-reglas">
+    ${faltan.length ? `<div class="aviso aviso-azul">Sin cuenta autorizada todavía: <b>${e(faltan.join(', '))}</b>. Cuando entren con su PIN verán "Cuenta por autorizar" y su solicitud te llega aquí arriba.</div>` : '<div class="aviso aviso-verde">Todos los perfiles tienen su cuenta autorizada.</div>'}
+    <details><summary>Reglas de Firebase</summary><ol class="cuentas-pasos"><li>Toca "Copiar reglas".</li><li>En la consola de Firebase: Realtime Database → Reglas.</li><li>Borra lo que hay, pega y toca Publicar.</li></ol>
+    <button class="btn btn-primary" onclick="copiarReglas()">Copiar reglas</button></details></div>`;
   return html + '</div></div>';
 }

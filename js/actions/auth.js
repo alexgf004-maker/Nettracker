@@ -10,7 +10,7 @@
 // - Firebase bloquea los intentos repetidos; además la app espera un minuto después de 5 PIN equivocados.
 // - La sesión la recuerda Firebase en el dispositivo hasta "Cambiar de perfil".
 import { ADMIN, isAdmin, USUARIOS } from '../config.js';
-import { auth, createUserWithEmailAndPassword, db, get, onAuthStateChanged, ref, remove, set, signInWithEmailAndPassword, signOut } from '../firebase.js';
+import { auth, createUserWithEmailAndPassword, db, get, onAuthStateChanged, ref, remove, set, signInWithEmailAndPassword, signOut, update } from '../firebase.js';
 import { detenerSync, iniciarSync } from '../data/sync.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -99,7 +99,15 @@ async function confirmarPin() {
 const hoyISO = () => new Date().toISOString().slice(0, 10);
 export async function revisarAutorizacion(uid, nombre) {
   if (!uid) return true;
-  try { if ((await get(ref(db, `autorizados/${uid}`))).exists()) return true; } catch (e) { /* sin permiso: todavía no está autorizada */ }
+  try {
+    const ya = await get(ref(db, `autorizados/${uid}`));
+    if (ya.exists()) {
+      // El administrador autorizado sin su marca no puede leer las solicitudes ni autorizar (pasó una vez): se la pone él
+      // mismo (las reglas lo dejan solo a la cuenta de su perfil)
+      if (nombre === ADMIN && ya.val()?.admin !== true) await update(ref(db, `autorizados/${uid}`), { admin: true }).catch(() => {});
+      return true;
+    }
+  } catch (e) { /* sin permiso: todavía no está autorizada */ }
   try {
     await set(ref(db, `autorizados/${uid}`), { perfil: nombre, fecha: hoyISO(), ...(nombre === ADMIN ? { admin: true } : {}) });
     return true;
@@ -172,8 +180,9 @@ export async function abrirCuentasAutorizadas() {
   state.cuentasAut = { cargando: true };
   render();
   try {
-    const [a, s] = await Promise.all([get(ref(db, 'autorizados')), get(ref(db, 'solicitudes')).catch(() => null)]);
-    state.cuentasAut = { autorizados: a.exists() ? a.val() : {}, solicitudes: s?.exists() ? s.val() : {} };
+    let errorSol = '';
+    const [a, s] = await Promise.all([get(ref(db, 'autorizados')), get(ref(db, 'solicitudes')).catch(e => { errorSol = e.message || 'sin permiso'; return null; })]);
+    state.cuentasAut = { autorizados: a.exists() ? a.val() : {}, solicitudes: s?.exists() ? s.val() : {}, errorSol };
   } catch (e) {
     state.cuentasAut = { error: e.message };
   }
