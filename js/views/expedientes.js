@@ -1,7 +1,7 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // Lista como tarjetas (igual que campañas) y el expediente con pestañas Datos / Mediciones / Seguimiento.
 import { userArea } from '../config.js';
-import { CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, procesoExpediente, reclamosParaDespacho } from '../domain/expedientes.js';
+import { resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, procesoExpediente, reclamosParaDespacho } from '../domain/expedientes.js';
 import { equiposLibres } from './fechas.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { inspeccionVacia } from '../domain/inspeccion.js';
@@ -28,6 +28,20 @@ function chipEstado(e, hoy) {
   const a = r.actual;
   if (a?.etapa === 'en_campo' && a.retiroSugerido) return `<span class="hero-chip">Retiro ${fmtDate(a.retiroSugerido)}</span>`;
   return `<span class="hero-chip">${esc(r.siguiente ? 'Sigue: ' + r.siguiente.label.toLowerCase() : '')}</span>`;
+}
+
+// Barra del FebNoPer de cada medición contra el límite de 5 % (la marca del medio); escala de 0 a 10 %
+function barrasResultado(r) {
+  const res = resultadosMediciones(r.mediciones);
+  const varias = r.mediciones.filter(m => m.inst || m.externa).length > 1;
+  return res.map(x => {
+    const pre = varias ? `M${x.n} ` : '';
+    if (x.estado === 'pend') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}Sin analizar</small></div>`;
+    if (x.estado === 'error') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}Error de nivel de tensión</small></div>`;
+    const v = x.feb === null ? null : x.feb * 100;
+    const marca = v === null ? '' : `<i style="left:${Math.max(1, Math.min(99, v * 10))}%"></i>`;
+    return `<div class="exp-res ${x.estado}" data-n="${x.n}" title="FebNoPer ${v === null ? '—' : v.toFixed(2) + ' %'} (límite 5 %)"><span class="exp-res-barra"><u></u>${marca}</span><b>${pre}${x.estado.toUpperCase()} ${v === null ? '' : v.toFixed(2) + ' %'}</b></div>`;
+  }).join('');
 }
 
 export function renderReclamos() {
@@ -58,6 +72,7 @@ export function renderReclamos() {
         <div class="exp-nombre">${esc(e.nombre) || 'Sin nombre'}</div><div class="exp-sub">${esc(e.motivo || '')}${e.motivo && e.direccion ? ' · ' : ''}${esc(e.direccion || '')}</div>
         <div class="camp-pasos">${r.pasos.map((p, i) => `<i class="${p.ok ? 'ok' : i === actual ? 'en' : ''}" title="${p.label}"></i>`).join('')}</div>
         <div class="camp-pasos-l"><span>${actual < 0 ? 'Todo listo' : 'Paso actual: ' + PASOS_RECLAMO[actual][1]}</span><span>${r.mediciones.filter(m => m.inst).length} de ${r.mediciones.length} ${r.mediciones.length === 1 ? 'medición' : 'mediciones'}</span></div>
+        ${barrasResultado(r)}
         ${r.avisos.length ? `<div class="tags" style="margin-top:8px"><span class="tg ambar"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</span></div>` : ''}
       </div></div>`;
   };
