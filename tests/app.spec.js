@@ -87,7 +87,7 @@ test.describe('Perfiles', () => {
     await page.getByRole('button', { name: 'Cuentas autorizadas' }).click();
     const modal = page.locator('.cuentas-aut');
     await expect(modal.locator('.fila[data-uid="uid-nuevo"]')).toContainText('Samuel Villalobos');
-    await expect(modal.locator('.cuentas-reglas .aviso-amarillo')).toContainText('Todavía no han entrado desde el cambio');
+    await expect(modal.locator('.cuentas-reglas .aviso')).toContainText('Sin cuenta autorizada todavía:');
     await modal.locator('.fila[data-uid="uid-nuevo"]').getByRole('button', { name: 'Autorizar' }).click();
     const esc = await app.escrituras();
     expect(esc).toContainEqual(['set', 'autorizados/uid-nuevo', { perfil: 'Samuel Villalobos', fecha: '2026-09-23', por: 'David García' }]);
@@ -97,8 +97,32 @@ test.describe('Perfiles', () => {
     await expect(modal.locator('.fila', { hasText: 'Administrador' })).toHaveCount(1);
     // Copiar las reglas nuevas para pegarlas en la consola de Firebase
     await page.evaluate(() => { window.__copiado = null; navigator.clipboard.writeText = t => { window.__copiado = t; return Promise.resolve(); }; });
+    await modal.locator('.cuentas-reglas summary').click();
     await modal.getByRole('button', { name: 'Copiar reglas' }).click();
     await expect.poll(() => page.evaluate(() => window.__copiado)).toContain("root.child('autorizados').child(auth.uid).exists()");
+  });
+
+  test('cuentas autorizadas: el administrador autorizado sin su marca se la pone al entrar y ve las solicitudes', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.solicitudes = { 'uid-fran': { perfil: 'Samuel Villalobos', fecha: '2026-09-23' } };
+    datos.autorizados = { 'uid-david-garcia@usuarios.nettracker.app': { perfil: 'David García', fecha: '2026-09-22', por: 'David García' } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    expect(await app.escrituras()).toContainEqual(['update', 'autorizados/uid-david-garcia@usuarios.nettracker.app', { admin: true }]);
+    await app.ejecutar(() => toggleMenuPerfil());
+    await page.getByRole('button', { name: 'Cuentas autorizadas' }).click();
+    const modal = page.locator('.cuentas-aut');
+    await expect(modal.locator('.fila[data-uid="uid-fran"]')).toContainText('Samuel Villalobos');
+    await expect(modal.locator('.fila', { hasText: 'David García' }).getByRole('button', { name: 'Quitar' })).toHaveCount(0); // no se quita a sí mismo
+  });
+
+  test('cuentas autorizadas: si no se pueden leer las solicitudes, lo dice', async ({ page }) => {
+    await page.addInitScript(() => { window.__DENEGAR__ = ['solicitudes']; });
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await app.ejecutar(() => toggleMenuPerfil());
+    await page.getByRole('button', { name: 'Cuentas autorizadas' }).click();
+    await expect(page.locator('.cuentas-aut .aviso-rojo')).toContainText('No se pudieron leer las solicitudes');
   });
 
   test('con cuenta: un PIN equivocado no deja entrar y el correcto sí', async ({ page }) => {
