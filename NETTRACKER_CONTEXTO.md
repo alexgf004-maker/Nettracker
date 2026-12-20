@@ -439,6 +439,7 @@ En el detalle de la campaña:
 
 ## Expedientes de reclamo
 
+- Lista (pedido del equipo): cada tarjeta muestra, sin entrar, el resultado de cada medición instalada (`resultadosMediciones`): una barra del FebNoPer de 0 a 10 % con el límite de 5 % en medio y "DT 1.85 %" o "FT 7.52 %" (con M1, M2… si hay varias); "Sin analizar" si no tiene análisis y "Error de nivel de tensión" si el análisis dio ese error. Es el resultado del punto principal (el del usuario); los demás puntos se ven en el expediente.
 - Un reclamo es un expediente (`reclamos/{RE-<resto del código>}`) que se crea **a mano** con "Nuevo reclamo" (confirmado: las instalaciones RE sueltas no se vuelven expedientes ni generan pendientes). Se pega el asunto y la tabla del correo de DELSUR y `leerCorreoReclamo` (`js/domain/expedientes.js`) llena código, WO, CT, motivo, zona, ID de usuario (NC), nombre, dirección, centro MT/BT o corte y medidor.
 - Proceso: recibido → ubicado (coordenadas por NC desde la base o a mano) → instalado → retirado (normalmente al 8.º día; "Registrar instalación" abre el formulario con el código, la dirección y el retiro a 8 días) → analizado → informe entregado (8 días calendario desde el retiro).
 - Mediciones: hasta 6, el mismo código con el número de medición siguiente (RE1… → RE2…). Cada una se liga sola con su instalación por código; el informe entregado se guarda en la instalación (`informeEntregado`).

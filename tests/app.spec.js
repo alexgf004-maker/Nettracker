@@ -6250,6 +6250,33 @@ test.describe('Expedientes de reclamo', () => {
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'reclamos/RE-92026456/ft/aviso', { fecha: '2026-09-23', por: 'David García' }]);
   });
 
+  test('lista de reclamos: DT o FT y el FebNoPer de cada medición contra el límite de 5 %, sin entrar', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos = { ...datos.reclamos,
+      'RE-92026771': { codigo: 'RE192026771', area: 'CPT BT', nombre: 'USUARIO FUERA', recibido: '2026-09-01' },
+      'RE-92026772': { codigo: 'RE192026772', area: 'CPT BT', nombre: 'USUARIO DENTRO', recibido: '2026-09-01' },
+      'RE-92026773': { codigo: 'RE192026773', area: 'CPT BT', nombre: 'USUARIO ERROR', recibido: '2026-09-01' } };
+    const inst = (caso, ini, ret, resultado) => ({ serie: 'SN-' + caso, caso, lugar: 'Usuario', fechaInstalacion: ini, fechaRetiro: ret, areaInstalacion: 'CPT BT', fechaRegistro: ini, retirado: true, fechaRetiroReal: ret, ...(resultado ? { analisisReclamo: { resultado } } : {}) });
+    const t = (estado, febNoPer) => ({ tension: { estado, febNoPer } });
+    datos.analizadores = { ...datos.analizadores,
+      a1: inst('RE192026771', '2026-09-02', '2026-09-09', t('FUERA DE TOLERANCIA', 0.0752)), a2: inst('RE292026771', '2026-09-15', '2026-09-22'),
+      a3: inst('RE192026772', '2026-09-02', '2026-09-09', t('DENTRO DE TOLERANCIA', 0.0185)),
+      a4: inst('RE192026773', '2026-09-02', '2026-09-09', t('ERROR - NIVEL DE TENSIÓN INCORRECTO', 0)) };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    const fuera = page.locator('.exp-card', { hasText: 'USUARIO FUERA' });
+    await expect(fuera.locator('.exp-res')).toHaveCount(2);
+    await expect(fuera.locator('.exp-res.ft')).toContainText('M1 FT 7.52 %');
+    await expect(fuera.locator('.exp-res.ft .exp-res-barra i')).toHaveAttribute('style', /left:\s*75\.2%/);
+    await expect(fuera.locator('.exp-res.pend')).toContainText('M2 Sin analizar');
+    const dentro = page.locator('.exp-card', { hasText: 'USUARIO DENTRO' });
+    await expect(dentro.locator('.exp-res.dt')).toHaveText('DT 1.85 %');
+    await expect(dentro.locator('.exp-res.dt .exp-res-barra i')).toHaveAttribute('style', /left:\s*18\.5%/);
+    await expect(page.locator('.exp-card', { hasText: 'USUARIO ERROR' }).locator('.exp-res')).toHaveText('Error de nivel de tensión');
+  });
+
   test('varios puntos en la misma medición: el principal lleva el código y los demás se vinculan', async ({ page }) => {
     const datos = JSON.parse(JSON.stringify(fixture));
     datos.analizadores.tab = { serie: 'SN-400', caso: 'tableroprincipal', lugar: 'x', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', retirado: true, fechaRetiroReal: '2026-09-16', areaInstalacion: 'CPT MT',

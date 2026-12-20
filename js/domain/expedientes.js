@@ -119,6 +119,17 @@ export function medicionesExpediente(exp, registros, hoy) {
   return lista;
 }
 
+// Resultado de cada medición para la lista (sin entrar al expediente): DT o FT con su FebNoPer (fracción), error de
+// nivel de tensión o sin analizar (instalada pero sin análisis). Las que no se han instalado no salen.
+export function resultadosMediciones(mediciones) {
+  return mediciones.filter(m => m.inst || m.externa).map(m => {
+    const t = m.resultado?.tension;
+    if (!t?.estado) return { n: m.n, estado: 'pend', feb: null };
+    if (/^ERROR/.test(t.estado)) return { n: m.n, estado: 'error', feb: null };
+    return { n: m.n, estado: t.estado === 'FUERA DE TOLERANCIA' ? 'ft' : 'dt', feb: typeof t.febNoPer === 'number' ? t.febNoPer : null };
+  });
+}
+
 // Armónicos o flicker fuera de límite: le toca al usuario (no es FT de la distribuidora)
 export function avisosUsuario(res) {
   const out = [];
