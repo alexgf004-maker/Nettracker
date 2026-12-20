@@ -2433,7 +2433,7 @@ test.describe('Precampaña', () => {
     await expect(modal).toContainText('Instalación encontrada: CR2O2026201');
     await modal.getByRole('button', { name: 'Marcar aviso enviado por correo' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/aviso', { fecha: '2026-09-23', por: 'David García' }]);
-    await modal.locator('select').selectOption('Transferencia de alimentador');
+    await modal.locator('select[onchange^="setRutaFT"]').selectOption('Transferencia de alimentador');
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft', { ruta: 'Transferencia de alimentador' }]);
     await page.locator('#ft-nota').fill('Se transfirió al AL092');
     await modal.getByRole('button', { name: 'Agregar' }).click();
@@ -2607,6 +2607,57 @@ test.describe('Precampaña', () => {
     expect(await page.evaluate(async () => (await import('/js/domain/ft.js')).mesFT({ tipo: 'campana', codigo: 'CR1N2026007' }))).toBe('2026-11');
     await meses.filter({ hasText: 'Todos' }).click();
     await expect(page.locator('.ft-card')).toHaveCount(3);
+  });
+
+  test('control de casos: estado, último avance y plazos salen de los pasos marcados; día 82, Construcción y compensación', async ({ page }) => {
+    const datos = conCampana();
+    const inst = (id, caso, ini, fin) => ({ serie: 'SN-' + id, caso, lugar: 'X', fechaInstalacion: ini, fechaRetiro: fin, areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: fin, fechaRegistro: ini });
+    datos.analizadores = { ...datos.analizadores, c1: inst('c1', 'CR1O2026201', '2026-07-10', '2026-07-18'), c2: inst('c2', 'CR1O2026202', '2026-06-20', '2026-06-28') };
+    const c1 = datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201; const c2 = datos.campanas['2026-10_CPT-MT'].casos.CR1O2026202;
+    c1.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };
+    c2.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 6.1 };
+    const f = (fecha, por = 'Persona A') => ({ fecha, por });
+    c1.ft = { notas: [{ fecha: '2026-09-06', por: 'Persona B', texto: 'Construcción pidió reprogramar' }],
+      solucion: { trabajo: 'menor', responsable: 'Samuel Villalobos', hitos: { inspeccion: f('2026-08-01'), memoFirmado: f('2026-08-10'), memoEnviado: f('2026-08-11'), memoAprobado: f('2026-08-20'), ejecSolicitada: f('2026-09-05') } } };
+    c2.ft = { compensacionDiaria: 13.89 };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Control de casos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    const filas = page.locator('.ctl-fila');
+    await expect(filas).toHaveCount(2);
+    // El vencido primero, con la compensación por los días pasados; sin pasos: estado Inspección
+    await expect(filas.nth(0)).toHaveAttribute('data-codigo', 'CR1O2026202');
+    await expect(filas.nth(0)).toContainText('95/90');
+    await expect(filas.nth(0)).toContainText('Vencido hace 5 días: compensación de $69.45 ($13.89 por día)');
+    await expect(filas.nth(0).locator('.ctl-estado')).toHaveText('Inspección');
+    // El otro: día 75 (amarillo), en Gestión de ejecución, su último avance es la nota y Construcción sin fecha
+    await expect(filas.nth(1)).toContainText('75/90');
+    await expect(filas.nth(1).locator('.ctl-estado')).toHaveText('Gestión de ejecución');
+    await expect(filas.nth(1).locator('.ctl-avance')).toContainText('Construcción pidió reprogramar');
+    await expect(filas.nth(1).locator('.ctl-resp')).toHaveText('SV');
+    await expect(page.locator('.hero-kpi').nth(0)).toContainText('1');
+    // La ficha: avisos y la solución; confirmar la ejecución después del día 82 lo marca en rojo
+    await filas.nth(1).click();
+    const modal = page.locator('.modal');
+    await expect(modal).toContainText('Ejecutar a más tardar (día 82)');
+    await expect(modal.locator('.aviso-amarillo', { hasText: 'Construcción sin fecha confirmada hace 18 días' })).toBeVisible();
+    await expect(modal.locator('.hito.hecho')).toHaveCount(5);
+    await modal.locator('#ctl-ejecConfirmada-prog').fill('2026-10-05');
+    await modal.locator('.hito', { hasText: 'Fecha de ejecución confirmada' }).getByRole('button', { name: 'Marcar' }).click();
+    await expect(modal.locator('.aviso-rojo', { hasText: 'La ejecución está programada el 5/10, después del día 82 (30/9)' })).toBeVisible();
+    expect((await app.escrituras()).find(([op, r]) => op === 'set' && r.endsWith('/solucion/hitos/ejecConfirmada'))[2]).toEqual({ fecha: '2026-09-23', por: 'David García', programada: '2026-10-05' });
+    // Trabajo mayor: aparecen los pasos del presupuesto
+    await modal.getByRole('button', { name: 'Mayor (con presupuesto)' }).click();
+    await expect(modal.locator('.hito', { hasText: 'Presupuesto solicitado a INNOVA' })).toBeVisible();
+    // Dominio: estado del flujo mayor y la carga al sistema (día 10 del mes siguiente al retiro)
+    const r = await page.evaluate(async () => {
+      const c = await import('/js/domain/control.js');
+      const x = h => ({ ft: { solucion: { trabajo: 'mayor', hitos: h } } });
+      return { a: c.estadoControl(x({ memoAprobado: { fecha: '2026-09-01' } })), b: c.estadoControl(x({ memoAprobado: { fecha: '2026-09-01' }, pttoSolicitado: { fecha: '2026-09-02' }, pttoRecibido: { fecha: '2026-09-05' } })),
+        c: c.estadoControl(x({ correoDT: { fecha: '2026-09-20' } })), carga: [c.limiteCarga('2026-10-18'), c.limiteCarga('2026-12-28')] };
+    });
+    expect(r).toEqual({ a: 'Elaboración de PTTO', b: 'Aprobación de presupuesto', c: 'Finalizado', carga: ['2026-11-10', '2027-01-10'] });
   });
 
   test('despacho de remediciones: casos FT de campaña y reclamo, y casos que no estaban en la app', async ({ page }) => {

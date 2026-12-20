@@ -9,7 +9,8 @@ import { state } from '../state.js';
 import { escapeHtml, fmtDate } from '../utils.js';
 import { areaVista, tagPlazo } from './trabajo.js';
 import { areaHero, htmlLineaProceso } from './componentes.js';
-import { userArea } from '../config.js';
+import { USUARIOS, userArea } from '../config.js';
+import { estadoControl, HITOS_CIERRE, hitosAplican, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -147,6 +148,11 @@ export function renderFTModal() {
   html += `<div class="panel-fila"><span>${x.inicioTXT ? 'Inicio de la medición inicial (según el TXT, sin instalación registrada)' : 'Instalación de la medición inicial'}</span><b>${fmtDate(x.inicio)}</b></div>`;
   html += `<div class="panel-fila"><span>Plazo de ${DIAS_SOLUCION_FT} días</span><b>${fmtDate(x.limite)}${x.dias !== null ? ` · día ${x.dias}` : ''}</b></div>`;
 
+  // Plazos del Control de casos (día 82 para ejecutar, presupuesto, Construcción, carga al sistema)
+  const pz = plazosControl(x, hoyLocal());
+  html += `<div class="panel-fila"><span>Estado</span><b>${esc(estadoControl(x))}</b></div>`;
+  if (pz.limiteEjec && !pz.cerrado) html += `<div class="panel-fila"><span>Ejecutar a más tardar (día ${PLAZOS_CONTROL.diaEjecucion})</span><b>${fmtDate(pz.limiteEjec)}</b></div>`;
+  pz.avisos.forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`; });
   html += '<div class="section-title" style="margin-top:12px">1. Aviso a DELSUR</div>';
   html += `<button class="btn ${ft.aviso ? 'btn-secondary' : 'btn-primary'}" onclick="abrirCorreoFT('${clave}', '${id}')"><i class="ic ic-correo"></i> Preparar correo a DELSUR</button>`;
   html += ft.aviso
@@ -167,6 +173,7 @@ export function renderFTModal() {
   html += `<div class="field"><select onchange="setRutaFT('${clave}', '${id}', this.value)"><option value="">Sin definir</option>${RUTAS_FT.map(r => `<option ${ft.ruta === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`;
   html += `<div class="field"><label>Compensación diaria informada (el cálculo de montos está pendiente de definir)</label><input inputmode="decimal" value="${esc(ft.compensacionDiaria ?? '')}" onchange="setCompensacionFT('${clave}', '${id}', this.value)"></div>`;
 
+  html += bloqueSolucion(x, clave, id);
   html += '<div class="section-title" style="margin-top:12px">Bitácora</div><div class="filas">';
   (ft.notas || []).forEach(n => { html += `<div class="fila"><div class="fila-main"><div class="fila-sub">${fmtDate(n.fecha)} · ${esc(n.por)}</div><div>${esc(n.texto)}</div></div></div>`; });
   html += `</div><div class="row"><input id="ft-nota" value="${esc(state.ftNota)}" oninput="setFTNota(this.value)" placeholder="Ej.: mediciones aledañas, memo de soluciones, presupuesto enviado…"><button class="btn-accion" onclick="agregarNotaFT('${clave}', '${id}')">Agregar</button></div>`;
@@ -186,8 +193,39 @@ export function renderFTModal() {
     <button class="${rem.normalizado === true ? 'active' : ''}${marca(true)}" onclick="setRemedicionFT('${clave}', '${id}', 'normalizado', true)">Sí, se normalizó</button>
     <button class="${rem.normalizado === false ? 'active' : ''}${marca(false)}" onclick="setRemedicionFT('${clave}', '${id}', 'normalizado', false)">No</button></div></div>`;
   html += x.cerrado ? '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Caso cerrado por remedición normalizada</div>' : '';
+  html += '<div class="section-title" style="margin-top:12px">6. Cierre</div>';
+  html += HITOS_CIERRE.map(hh => filaHito(x, clave, id, hh)).join('');
   html += '<button class="btn btn-secondary" style="margin-top:8px" onclick="cerrarFT()">Cerrar</button>';
   return html + '</div></div>';
+}
+
+// Un paso de la solución: marcado (con su fecha editable y quién) o el botón para marcarlo
+function filaHito(x, clave, id, hh) {
+  const v = x.ft?.solucion?.hitos?.[hh.k];
+  const ids = `ctl-${hh.k}`;
+  if (v) {
+    return `<div class="hito hecho"><i class="ic ic-check"></i><div class="hito-main"><b>${esc(hh.label)}</b><span>${esc(v.por || '')}</span></div>
+      <input type="date" value="${esc(v.fecha)}" title="Fecha" onchange="fechaHitoFT('${clave}', '${id}', '${hh.k}', 'fecha', this.value)">
+      ${hh.programada ? `<input type="date" value="${esc(v.programada || '')}" title="Fecha programada" onchange="fechaHitoFT('${clave}', '${id}', '${hh.k}', 'programada', this.value)">` : ''}
+      <button class="btn-link" onclick="quitarHitoFT('${clave}', '${id}', '${hh.k}')">Deshacer</button></div>`;
+  }
+  return `<div class="hito"><div class="hito-main"><b>${esc(hh.label)}</b></div>
+    ${hh.programada ? `<input type="date" id="${ids}-prog" title="Fecha programada de la ejecución">` : ''}
+    <button class="btn-accion" onclick="marcarHitoFT('${clave}', '${id}', '${hh.k}', null, ${hh.programada ? `{ programada: document.getElementById('${ids}-prog').value }` : '{}'})"><i class="ic ic-check"></i> Marcar</button></div>`;
+}
+
+// Solución del caso (Control de casos): trabajo menor o mayor, responsable, pasos con fecha y los datos del MCI
+function bloqueSolucion(x, clave, id) {
+  const sol = x.ft?.solucion || {};
+  let html = '<div class="section-title" style="margin-top:12px">Solución (Control de casos)</div>';
+  html += `<div class="row"><div class="field"><label>Trabajo</label><div class="segmento">
+      <button class="${sol.trabajo === 'menor' ? 'active' : ''}" onclick="setSolucionFT('${clave}', '${id}', 'trabajo', 'menor')">Menor</button>
+      <button class="${sol.trabajo === 'mayor' ? 'active' : ''}" onclick="setSolucionFT('${clave}', '${id}', 'trabajo', 'mayor')">Mayor (con presupuesto)</button></div></div>
+    <div class="field"><label>Responsable</label><select onchange="setSolucionFT('${clave}', '${id}', 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div></div>`;
+  html += hitosAplican(sol.trabajo).map(hh => filaHito(x, clave, id, hh)).join('');
+  html += `<div class="row"><div class="field"><label>PPTO / RI</label><input value="${esc(sol.ri || '')}" onchange="setSolucionFT('${clave}', '${id}', 'ri', this.value)"></div>
+    <div class="field"><label>Código FPE</label><input value="${esc(sol.fpe || '')}" onchange="setSolucionFT('${clave}', '${id}', 'fpe', this.value)"></div></div>`;
+  return html;
 }
 
 // Recordatorio de las fotos de los trabajos antes de la remedición (en Seguimiento FT y al registrar la remedición)

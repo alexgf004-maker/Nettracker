@@ -7,7 +7,7 @@ import { mostrarInstalar } from '../actions/instalar.js';
 // Secciones del menú: [pestaña, nombre, ícono]
 export const SECCIONES = [
   { titulo: null, items: [['dashboard', 'Inicio', 'home']] },
-  { titulo: 'Trabajo', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft']] },
+  { titulo: 'Trabajo', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'validacion']] },
   { titulo: 'Recursos', items: [['inventario', 'Equipos', 'equipos']] },
   { titulo: 'Herramientas', items: [['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['levantamiento', 'Levantamiento', 'map-pin'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['validaciones', 'Validación de TAP', 'validacion'], ['carga', 'Despachos', 'despachos'], ['mapa', 'Mapa', 'mapa']] },
 ];

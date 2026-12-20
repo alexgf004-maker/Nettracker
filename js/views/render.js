@@ -27,6 +27,7 @@ import { renderDespachoReclamos, renderMedicionFuera, renderNuevoReclamo, render
 import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
+import { renderControl } from './control.js';
 
 export const TAB_VIEWS = {
   dashboard: renderDashboard,
@@ -34,6 +35,7 @@ export const TAB_VIEWS = {
   reclamos: renderReclamos,
   requerimientos: renderRequerimientos,
   ft: renderFT,
+  control: renderControl,
   instalaciones: renderInstalaciones,
   inventario: renderInventario,
   validaciones: renderValidaciones,
