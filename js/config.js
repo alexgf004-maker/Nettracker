@@ -19,6 +19,8 @@ export const USUARIOS = [
 ];
 
 export const userArea = () => { const u = USUARIOS.find(x => x.nombre === state.sesionUsuario?.nombre); return u?.area || 'CPT MT'; };
+// Área que se está viendo: la elegida (CPT MT, CPT BT o 'todas') o, si no se ha elegido, la del usuario
+export const areaElegida = () => (['CPT MT', 'CPT BT', 'todas'].includes(state.areaFiltro) ? state.areaFiltro : userArea());
 export const userInstTab = () => userArea() === 'CPT BT' ? 'cpt_bt' : 'cpt_mt';
 
 export const CONDICIONES = [

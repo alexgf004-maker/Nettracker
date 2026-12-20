@@ -628,7 +628,7 @@ Pendiente: verificar los cálculos con un Excel de multiplicadores ya lleno e im
 
 **Contar desde una fecha** (`config/seguimientoDesde`, compartido): lo que venció o se retiró antes de esa fecha no aparece en Pendientes (retiro programado, retiro real para descargas e informes, fecha límite de requerimientos y entrega de campañas). Sirve para no arrastrar mediciones viejas. Se pone desde el Inicio ("Contar solo desde hoy" o elegir fecha) y se quita con "Contar todo".
 
-Por defecto muestra el área del perfil; "Todas las áreas" (`state.areaFiltro`) aplica también a las pestañas de Trabajo.
+Selector de área (pedido del equipo, opción 1): botones "MT | BT | Ambas" (`areaHero()`, `.area-sel`) en Inicio, Campañas, Reclamos, Requerimientos, Seguimiento FT y Control de casos. `state.areaFiltro` = CPT MT, CPT BT o `todas`; vacío = el área del perfil (`areaElegida()` en config.js; `areaVista()` devuelve null con Ambas). Al entrar o cambiar de perfil vuelve al área del perfil; lo elegido se mantiene al cambiar de pantalla. Instalaciones (pestañas MT/BT/Campos y Servicios) y Equipos (área dueña) tienen sus propios filtros.
 
 ---
 

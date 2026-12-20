@@ -1,6 +1,6 @@
 // Pestañas de Trabajo: Campañas, Reclamos, Requerimientos y Seguimiento FT.
 // Todo se arma a partir de las instalaciones según el código del caso.
-import { userArea } from '../config.js';
+import { areaElegida, userArea } from '../config.js';
 import {
   agruparCampanas, areaDeInstalacion, diasEntre, ETAPAS, etapaInstalacion, flujoBT, hoyLocal,
   registrosDeTipo, subtipoCampana, urgencia,
@@ -20,7 +20,7 @@ import { filasPerturbacionesMes, filasResultados, renderPerturbaciones, renderRe
 const esc = s => escapeHtml(s ?? '');
 
 // Área que se está viendo: la del usuario o todas
-export const areaVista = () => (state.areaFiltro === 'todas' ? null : userArea());
+export const areaVista = () => (areaElegida() === 'todas' ? null : areaElegida());
 const delArea = r => !areaVista() || areaDeInstalacion(r) === areaVista();
 
 // "faltan 3 días", "vence hoy", "venció hace 2 días"
@@ -104,7 +104,7 @@ export function renderCampanas() {
   let html = '<div class="content">';
   html += `<div class="hero"><div class="hero-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Campañas</h1>
     <div class="hero-sub">Casos CR, DA y DF por mes. La entrega en el sistema CPT DELSUR vence el día 10 del mes siguiente.</div></div></div>
-    <div class="hero-acciones page-hero-acciones"><button class="hero-btn blanco" onclick="abrirImportListados()"><i class="ic ic-subir"></i> Importar listados del ente</button>${areaHero(state.areaFiltro !== 'todas', userArea())}</div></div>`;
+    <div class="hero-acciones page-hero-acciones"><button class="hero-btn blanco" onclick="abrirImportListados()"><i class="ic ic-subir"></i> Importar listados del ente</button>${areaHero()}</div></div>`;
   if (!campanas.length) return html + vacio('campanas', 'Todavía no hay campañas. Importa los listados que manda el ente para empezar la precampaña.') + '</div>';
   html += '<div class="list">';
   campanas.forEach(c => {
@@ -239,7 +239,7 @@ export function renderRequerimientos() {
   const entregados = reqs.filter(r => r.entregaRealizada);
   const vencidosReq = pendientes.filter(r => r.entregaLimite && urgencia(r.entregaLimite, hoy) === 'vencido').length;
   html += heroSeccion({
-    eyebrow: 'Trabajo', titulo: 'Requerimientos', sub: 'Mediciones esporádicas (otros códigos). La fecha de entrega se anota en cada una.', derecha: areaHero(state.areaFiltro !== 'todas', userArea()),
+    eyebrow: 'Trabajo', titulo: 'Requerimientos', sub: 'Mediciones esporádicas (otros códigos). La fecha de entrega se anota en cada una.', derecha: areaHero(),
     kpis: [{ v: pendientes.length, l: 'Por entregar' }, { v: vencidosReq, l: 'Entrega vencida', alerta: vencidosReq > 0 }, { v: entregados.length, l: 'Entregados' }],
   });
   if (!reqs.length) return html + vacio('requerimientos', 'No hay requerimientos registrados.') + '</div>';

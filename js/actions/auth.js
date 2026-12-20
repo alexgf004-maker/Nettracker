@@ -156,7 +156,7 @@ export function iniciarAuth() {
 
 function limpiarSesion() {
   detenerSync();
-  state.sesionUsuario = null; state.login = null; state.menuPerfil = false; state.sinAutorizacion = false; state.cuentasAut = null; state.respaldo = null;
+  state.sesionUsuario = null; state.login = null; state.menuPerfil = false; state.sinAutorizacion = false; state.cuentasAut = null; state.respaldo = null; state.areaFiltro = null;
   state.tab = 'dashboard'; state.view = 'lista'; state.showMas = false; state.campanaClave = null;
 }
 

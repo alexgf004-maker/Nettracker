@@ -5,6 +5,7 @@ import { bitacoraControl, coincideBusqueda, ESTADOS_CONTROL, estadoAutomatico, e
 import { listaExpedientes } from '../domain/expedientes.js';
 import { USUARIOS } from '../config.js';
 import { areaVista } from './trabajo.js';
+import { areaHero } from './componentes.js';
 import { filaHito } from './ft.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -85,7 +86,7 @@ export function renderControl() {
   html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Control de casos</h1></div>
     ${pc ? '' : `<details class="ctl-reportes"><summary title="MCI y cuadro de CPT DELSUR">⋯</summary><div class="ctl-reportes-menu">${reportes}</div></details>`}</div>
     <div class="hero-kpis">${kpi('rojo', r.rojo, 'En rojo', r.rojo)}${kpi('amarillo', r.amarillo, 'En amarillo')}${kpi('verde', r.verde, 'En plazo')}${kpi('trabados', r.sinAvance, pc ? 'Sin avance en 7 días' : 'Sin avance', r.sinAvance)}</div>
-    ${pc ? `<div class="hero-acciones">${reportes}</div>` : ''}</div>`;
+    ${pc ? `<div class="hero-acciones">${reportes}</div>` : ''}<div class="rec-area">${areaHero()}</div></div>`;
   html += `<div class="ctl-barra"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="ctl-buscar" type="text" autocomplete="off" placeholder="Buscar nombre, NC, medidor, DS, caso, memo…" value="${esc(state.controlBuscar || '')}" oninput="setControlBuscar(this.value)" aria-label="Buscar caso">${q ? '<button class="ctl-limpiar" onclick="setControlBuscar(\'\')" title="Limpiar">✕</button>' : ''}</div>`;
   html += q ? `<div class="ctl-resultados">${lista.length} caso${lista.length === 1 ? '' : 's'} con "${esc(q)}" (abiertos y cerrados)</div>`
     : `<div class="memo-chips ctl-filtros">${chip('abiertos', `Abiertos <b>${r.abiertas}</b>`)}${chip('mios', 'Míos')}${responsables.filter(n => n !== yo).map(n => chip('p:' + n, esc(n.split(' ')[0]))).join('')}${chip('sinAsignar', 'Sin asignar')}${chip('campanas', 'Campañas')}${chip('reclamos', 'Reclamos')}${chip('cerrados', 'Cerrados')}</div>`;

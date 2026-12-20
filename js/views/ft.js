@@ -51,7 +51,7 @@ export function renderFT() {
       <div class="hero-kpi ${vencidos ? 'alerta' : ''}"><b>${vencidos}</b><span>Plazo vencido</span></div>
       <div class="hero-kpi"><b>${todos.length - abiertosTodos.length}</b><span>Cerrados</span></div>
     </div>
-    <div class="hero-acciones page-hero-acciones">${areaHero(state.areaFiltro !== 'todas', userArea())}
+    <div class="hero-acciones page-hero-acciones">${areaHero()}
       <button class="hero-btn blanco" onclick="abrirDespachoRemediciones()"><i class="ic ic-despachos"></i> Despacho de remediciones${porDespachar ? ` (${porDespachar})` : ''}</button>
       <button class="hero-btn" onclick="abrirCasoExterno()"><i class="ic ic-plus"></i> Caso FT que no está en la app</button></div></div>`;
   html += filtroMeses(todos, mes);
