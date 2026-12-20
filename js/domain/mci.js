@@ -73,7 +73,12 @@ export function generarMCI({ filas, previas = [], hoy, desde = null }) {
     if (!prev) r[16] = 0;
     return r;
   };
-  const out = previas.map(prev => {
+  // Los que ya salieron como FINALIZADO en el MCI anterior no se repiten (confirmado por el equipo: aparecen una semana)
+  const out = previas.filter(prev => {
+    if (norm(prev[5]) !== 'FINALIZADO') return true;
+    const f = porCodigo.get(norm(prev[0])); if (f) usados.add(f);
+    return false;
+  }).map(prev => {
     const f = porCodigo.get(norm(prev[0]));
     if (!f) {
       // No está en la app: igual, solo los días con su fecha de inicio (antes salía 46363 con la fecha vacía)
