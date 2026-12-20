@@ -101,6 +101,18 @@ export function defInforme(g, { d = null, t = null, arm = null, primario = null,
   }
 }
 
+// MAQUETA (temporal): formas de las etiquetas de fecha y hora del eje
+function etiquetasMemo(d) {
+  const op = globalThis.__ETIQ_MEMO__ || 'B';
+  const cada = h => Math.max(1, Math.round((h * 60) / (intervaloMin(d.t) || 15)));
+  const dm = x => String(x || '').slice(0, 5); const hm = x => String(x || '').slice(11, 16);
+  const solo = (k, f) => d.fechas.map((x, i) => (i % k === 0 ? f(x) : ''));
+  if (op === 'A') { const k = cada(4); return { categorias: solo(k, x => `${dm(x)} ${hm(x)}`), saltoEtiquetas: k, rotarEtiquetas: true }; }
+  if (op === 'B') { const k = cada(6); return { categorias: solo(k, x => `${dm(x)} ${hm(x)}`), saltoEtiquetas: k, rotacion: -45 }; }
+  if (op === 'C') { const k = cada(24); return { categorias: solo(k, x => `${dm(x)} ${hm(x)}`), saltoEtiquetas: k, rotarEtiquetas: false }; }
+  const k = cada(24); return { categorias: solo(k, dm), saltoEtiquetas: k, rotarEtiquetas: false };
+}
+
 // Gráficas de los anexos del memo CPT I (bloque { t: 'grafica', g: { tipo, etiqueta } } de js/domain/memo-bt.js), como en
 // los memos del equipo: "PERFIL DE TENSIÓN PROMEDIO - NC102609701", "PERFIL DE CORRIENTES PROMEDIO - DS111530 (50 KVA)"…
 // a: análisis del punto (analizarPunto de js/domain/estudio-bt.js, con su lectura). null si no hay datos (queda el recuadro).
@@ -108,7 +120,11 @@ export function defMemo(g, a, nominal = 120) {
   const d = a?.lectura; if (!g || !d?.fechas?.length) return null;
   const fases = (a.fases || ['1', '2', '3']).map(String);
   const hay = arr => Array.isArray(arr) && arr.some(v => v !== null && v !== undefined && Number.isFinite(v));
-  const perfil = (titulo, series, limites = [], escalaY = null) => (series.length ? defPerfil({ fechas: d.fechas, t: d.t, series, limites, titulo, usuario: g.etiqueta || '', escalaY }) : null);
+  // Fechas cortas (dd/mm), una por día y horizontales: las completas y paradas ocupaban más de la mitad del alto y
+  // dejaban la curva aplastada (pedido del equipo)
+  const perfil = (titulo, series, limites = [], escalaY = null) => (series.length
+    ? { ...defPerfil({ fechas: d.fechas, t: d.t, series, limites, titulo, usuario: g.etiqueta || '', escalaY }), ...etiquetasMemo(d) }
+    : null);
   const pct = Math.round((a.tol || 0.07) * 100);
   const negro = '000000';
   switch (g.tipo) {
