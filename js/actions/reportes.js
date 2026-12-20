@@ -3,6 +3,7 @@ import { filasControl, reclamosControl } from '../domain/control.js';
 import { listaExpedientes, todosFT } from '../domain/expedientes.js';
 import { COLUMNAS_FECHA, COLUMNAS_MCI, fechaDeHoja, filasPrevias, generarMCI, nombreHojaMCI, resumenMCI, ultimaHojaDatos } from '../domain/mci.js';
 import { hoyLocal } from '../domain/trabajo.js';
+import { hojaCuadro, llenarCuadro } from '../domain/cuadro.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 
@@ -53,4 +54,40 @@ function descargarMCI(filas, hoy) {
   XLSX.utils.book_append_sheet(wb, ws, nombreHojaMCI('DATA AL', hoy));
   XLSX.utils.book_append_sheet(wb, rs, nombreHojaMCI('RESUMEN AL', hoy));
   XLSX.writeFile(wb, `MCI_BT_${nombreHojaMCI('DATA_AL', hoy).replace(/\s+/g, '_')}.xlsx`, { cellDates: true });
+}
+
+// Cuadro de avance de CPT DELSUR: se sube el que mandan y se descarga con el ESTADO y el "Avance al {hoy}" llenos para
+// los casos que la app conoce (de todas las áreas), y una hoja "Revisar" con los que no cuadran
+export async function llenarCuadroDesdeArchivo(files) {
+  const f = files?.[0]; if (!f) return;
+  if (typeof XLSX === 'undefined') return showToast('No se pudo cargar la librería de Excel. Revisa la conexión.');
+  let wb;
+  try { wb = await leerLibro(f); } catch (err) { return showToast('No se pudo leer el archivo: ' + err.message); }
+  const libro = wb.SheetNames.map(nombre => ({ nombre, filas: XLSX.utils.sheet_to_json(wb.Sheets[nombre], { header: 1, defval: '', raw: true }) }));
+  const hoja = hojaCuadro(libro);
+  if (!hoja) return showToast('No se encontró la hoja del cuadro (con CÓDIGO SIGET-CGD, ESTADO y "Avance al …")');
+  const hoy = hoyLocal();
+  const control = filasControl([...todosFT(state.campanas, state.reclamos, state.records, hoy), ...reclamosControl(listaExpedientes(state.reclamos, state.records, hoy), hoy)], hoy);
+  // Sin las filas vacías del final ni las columnas vacías de la derecha
+  const filas = hoja.filas.filter((r, i) => i === 0 || r.some(v => String(v).trim()));
+  const r = llenarCuadro(filas, control, hoy);
+  const ancho = Math.max(...r.filas.map(x => x.reduce((m, v, i) => (String(v).trim() ? i + 1 : m), 0)));
+  const ws = XLSX.utils.aoa_to_sheet(r.filas.map(x => x.slice(0, ancho)));
+  const borde = { style: 'thin', color: { rgb: 'A6A6A6' } }; const B = { top: borde, bottom: borde, left: borde, right: borde };
+  const rango = XLSX.utils.decode_range(ws['!ref']);
+  for (let i = rango.s.r; i <= rango.e.r; i++) for (let c = rango.s.c; c <= rango.e.c; c++) {
+    const ref = XLSX.utils.encode_cell({ r: i, c }); const cel = ws[ref] || (ws[ref] = { t: 's', v: '' });
+    const lleno = i > 0 && (c === r.col.estado || c === r.col.avance);
+    cel.s = i === 0 ? { font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 10 }, fill: { fgColor: { rgb: '1F3864' } }, alignment: { horizontal: 'center', vertical: 'center', wrapText: true }, border: B }
+      : { font: { sz: 10 }, alignment: { vertical: 'top', wrapText: lleno || c === 9 }, border: B };
+  }
+  ws['!cols'] = Array.from({ length: ancho }, (_, c) => ({ wch: c === r.col.avance ? 48 : c === r.col.estado ? 24 : c === 9 ? 34 : c === 8 ? 28 : 14 }));
+  const rev = XLSX.utils.aoa_to_sheet([['Revisar', ''], ['En el cuadro y no en la app (llenarlos a mano)', r.noEnApp.join(', ') || '—'], ['Abiertos en la app y no en el cuadro', r.faltan.join(', ') || '—']]);
+  rev['!cols'] = [{ wch: 44 }, { wch: 90 }];
+  const out = XLSX.utils.book_new();
+  const nombre = `Resumen ${hoy.slice(8, 10)}-${hoy.slice(5, 7)}-${hoy.slice(0, 4)}`;
+  XLSX.utils.book_append_sheet(out, ws, nombre);
+  XLSX.utils.book_append_sheet(out, rev, 'Revisar');
+  XLSX.writeFile(out, `Cuadro_CPT_DELSUR_${nombre.replace(/\s+/g, '_')}.xlsx`);
+  showToast(`Cuadro llenado desde "${hoja.nombre}": ${r.llenas} casos con estado y avance; ${r.noEnApp.length} para llenar a mano`);
 }

@@ -2709,7 +2709,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await nav(page, 'Control de casos');
     const descarga = page.waitForEvent('download');
-    await page.locator('.control input[type=file]').setInputFiles(archivo);
+    await page.locator('.control input[type=file]').first().setInputFiles(archivo); // el primero: Generar MCI
     const d = await descarga;
     expect(d.suggestedFilename()).toBe('MCI_BT_DATA_AL_23-09-2026.xlsx');
     const wb = XLSX.read(fs.readFileSync(await d.path()), { type: 'buffer', cellDates: true });
@@ -2725,6 +2725,36 @@ test.describe('Precampaña', () => {
     expect([er[0], er[1], er[2], er[5], er[8]]).toEqual(['ER-0001-26', '', '', 'ELABORACIÓN DE INFORME', 'Caso DGEHM']);
     const resumen = XLSX.utils.sheet_to_json(wb.Sheets['RESUMEN AL 23-09-2026'], { header: 1 });
     expect(resumen).toEqual([['Etiquetas de fila', 'Cuenta de COD SIGET'], ['ELABORACIÓN DE INFORME', 1], ['GESTIÓN EJECUCIÓN', 1], ['Total general', 2]]);
+  });
+
+  test('cuadro de CPT DELSUR: se llena el ESTADO y el avance de los casos de la app; los demás quedan y van a "Revisar"', async ({ page }) => {
+    const XLSX = require('xlsx-js-style'); const fs = require('fs'); const path = require('path'); const os = require('os');
+    const datos = conCampana();
+    const c1 = datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201;
+    c1.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };
+    c1.ft = { solucion: { trabajo: 'menor', hitos: { inspeccion: { fecha: '2026-09-02', por: 'A' }, memoEnviado: { fecha: '2026-09-12', por: 'A' } } } };
+    datos.analizadores = { ...datos.analizadores, c1: { serie: 'SN-1', caso: 'CR1O2026201', lugar: 'X', fechaInstalacion: '2026-08-01', fechaRetiro: '2026-08-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: '2026-08-09', fechaRegistro: '2026-08-01' } };
+    // Cuadro inventado con dos hojas: la más reciente (por la fecha del nombre) es la que se llena
+    const enc = ['ITEM', 'TIPO DE CASO', 'SUBTIPO', 'CÓDIGO SIGET-CGD', 'Días sin solución', 'CODIGO MEMO CPT', 'TIPO DE TRABAJO', 'NC', 'NOMBRE', 'DIRECCION', 'ESTADO', 'Avance al 10-09-2026', 'Observación'];
+    const wbIn = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wbIn, XLSX.utils.aoa_to_sheet([enc, [1, 'Campaña RT', 'BT', 'CR1O2026201', 53, '', 'MENOR', '111', 'USUARIO 111', 'CALLE 1', '', '', 'Observación de DELSUR'], [2, 'RETE', 'BT', 'RE1X2026999', 10, '', '', '', 'OTRO', '', '', '', '']]), 'Resumen 10-09-2026');
+    XLSX.utils.book_append_sheet(wbIn, XLSX.utils.aoa_to_sheet([enc, [1, 'Campaña RT', 'BT', 'CR1O2026201']]), 'Resumen 27-08-2026');
+    const archivo = path.join(os.tmpdir(), `cuadro-prueba-${Date.now()}.xlsx`); XLSX.writeFile(wbIn, archivo);
+    app = await abrirApp(page, { datos, excel: true });
+    await cerrarAlerta(page);
+    await nav(page, 'Control de casos');
+    const descarga = page.waitForEvent('download');
+    await page.locator('.control input[type=file]').nth(1).setInputFiles(archivo);
+    const d = await descarga;
+    expect(d.suggestedFilename()).toBe('Cuadro_CPT_DELSUR_Resumen_23-09-2026.xlsx');
+    await expect(page.locator('.toast')).toContainText('Cuadro llenado desde "Resumen 10-09-2026": 1 casos con estado y avance; 1 para llenar a mano');
+    const wb = XLSX.read(fs.readFileSync(await d.path()), { type: 'buffer' });
+    const filas = XLSX.utils.sheet_to_json(wb.Sheets['Resumen 23-09-2026'], { header: 1, defval: '' });
+    expect(filas[0][11]).toBe('Avance al 23-09-2026');
+    expect([filas[1][3], filas[1][10], filas[1][11], filas[1][12]]).toEqual(['CR1O2026201', 'Aprobación de informe', 'Informe enviado a CPT DELSUR 12/9', 'Observación de DELSUR']);
+    expect([filas[2][3], filas[2][10], filas[2][11]]).toEqual(['RE1X2026999', '', '']);
+    const rev = XLSX.utils.sheet_to_json(wb.Sheets.Revisar, { header: 1 });
+    expect(rev[1]).toEqual(['En el cuadro y no en la app (llenarlos a mano)', 'RE1X2026999']);
   });
 
   test('despacho de remediciones: casos FT de campaña y reclamo, y casos que no estaban en la app', async ({ page }) => {

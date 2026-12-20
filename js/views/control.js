@@ -38,7 +38,8 @@ export function renderControl() {
       <button class="hero-kpi" onclick="setControlFiltro('abiertos')"><b>${r.verde}</b><span>En plazo</span></button>
       <button class="hero-kpi ${r.sinAvance ? 'alerta' : ''}" onclick="setControlFiltro('trabados')"><b>${r.sinAvance}</b><span>Sin avance en 7 días</span></button>
     </div>
-    <div class="hero-acciones page-hero-acciones"><label class="hero-btn blanco"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label></div></div>`;
+    <div class="hero-acciones page-hero-acciones"><label class="hero-btn blanco"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label>
+      <label class="hero-btn"><i class="ic ic-subir"></i> Llenar cuadro de CPT DELSUR (sube el que mandaron)<input type="file" accept=".xlsx,.xls" hidden onchange="llenarCuadroDesdeArchivo(this.files); this.value=''"></label></div></div>`;
   html += `<div class="memo-chips ctl-filtros">${chip('abiertos', `Abiertos <b>${r.abiertas}</b>`)}${chip('mios', 'Míos')}${responsables.filter(n => n !== yo).map(n => chip('p:' + n, esc(n.split(' ')[0]))).join('')}${chip('sinAsignar', 'Sin asignar')}${chip('campanas', 'Campañas')}${chip('reclamos', 'Reclamos')}${chip('cerrados', 'Cerrados')}</div>`;
   if (!lista.length) return html + '<div class="empty"><i class="empty-icon ic ic-ft"></i><div class="empty-text">No hay casos en este filtro.</div></div></div>';
   html += '<div class="ctl-lista">';
