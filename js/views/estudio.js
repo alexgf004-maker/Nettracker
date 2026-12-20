@@ -2,7 +2,7 @@
 // TAP para todos los puntos, traslado de carga, repotenciación, diagnóstico y avisos de coherencia. Todo editable.
 import { codigoPropuesto, contextoMemo, datosEstudio, diagnosticoDeEntrada, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
 import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
-import { ASUNTOS_MEMO, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, incluye, incluyeSimulacion, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
+import { ASUNTOS_MEMO, CIERRE_NO_PROCEDENTE, inspeccionSugerida, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, incluye, incluyeSimulacion, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
 import { avisosEstudio, baseDesbalance, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
@@ -173,10 +173,25 @@ export function renderEstudio() {
   html += bloqueFotosMemo(e, est);
   html += bloqueMemo(e);
   html += bloqueCierre(e);
+  if (e.tipo === 'reclamo') html += bloqueInformeNP(e);
   return html + '</div></div>';
 }
 
 // ── MEMO CPT I (Fase 5) ── Borrador editable del memorando; el Word se descarga con el diseño "Clásico sobrio"
+// Informe no procedente (formato del informe de MT, pedido del equipo): texto de la inspección, frase de cierre y Word
+function bloqueInformeNP(e) {
+  const ctx = contextoMemo(e); const inf = ctx.est.informeNP || {};
+  const u = ctx.puntos.find(p => p.rol === 'usuario' && p.analisis)?.analisis;
+  const volver = campo => `<button class="link-btn" onclick="setInformeNP('${campo}', '')">Volver al texto sugerido</button>`;
+  let html = `<div class="bloque est-informe"><div class="bloque-head"><div class="bloque-titulo">Informe no procedente (formato MT)</div></div>
+    <div class="page-sub">Con el formato del informe de MT: portada, generalidades, equipo, la inspección (este texto y luego las fotos de arriba, con los anexos), las mediciones del reclamo (usuario y DS), las interrupciones como dato, las conclusiones por atributo y el cierre.</div>`;
+  if (u?.dtft === 'FT') html += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> La medición del usuario está fuera de tolerancia: este informe es para los reclamos que no proceden.</div>';
+  html += `<div class="field"><label>Texto de la inspección (una idea por línea; las que empiezan con "-" van como viñetas) ${inf.inspeccion ? volver('inspeccion') : ''}</label><textarea id="np-inspeccion" rows="5" onchange="setInformeNP('inspeccion', this.value)">${esc(inf.inspeccion || inspeccionSugerida(ctx))}</textarea></div>
+    <div class="field"><label>Frase de cierre ${inf.cierre ? volver('cierre') : ''}</label><textarea id="np-cierre" rows="3" onchange="setInformeNP('cierre', this.value)">${esc(inf.cierre || CIERRE_NO_PROCEDENTE)}</textarea></div>
+    <div class="barra-acciones"><button class="b b-p" onclick="descargarInformeNoProcedente()"><i class="ic ic-descargar"></i> Descargar informe no procedente (Word)</button></div>`;
+  return html + '</div>';
+}
+
 function bloqueMemo(e) {
   const ctx = contextoMemo(e); const memo = ctx.est.memo || {};
   const hoy = hoyLocal(); const fecha = memo.fecha || hoy;

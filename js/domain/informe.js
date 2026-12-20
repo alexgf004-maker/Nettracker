@@ -140,7 +140,29 @@ function ordenesFuera(lista, fases) {
 // puntos: [{ inst, params, d, t, arm, primario, nombre }] para el informe completo del expediente (varios puntos medidos);
 // sin puntos, el borrador es del análisis abierto (inst, params, d, t, arm, primario)
 // completo: el informe de calidad del expediente (portada, índice y recomendaciones base; sin la nota del borrador)
-export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t = null, arm = null, hoy = '', parcial = null, primario = null, puntos = null, completo = false }) {
+// Interrupciones durante la medición (calidad del servicio técnico, como dato): tramos con todas las fases sin tensión
+// (bajo el 70 % del nominal). d: lectura con fechas, t y U; [{ inicio, fin, minutos }]
+export function interrupcionesMedicion(d, fases, nominal = 120) {
+  if (!d?.t?.length || !d.U) return [];
+  const fs = (fases || Object.keys(d.U)).map(String).filter(p => d.U[p]?.v);
+  if (!fs.length) return [];
+  const inv = nominal * 0.7; const n = d.t.length;
+  const paso = d.t.length > 1 ? [...d.t.slice(1).map((x, i) => x - d.t[i])].sort((a, b) => a - b)[Math.floor((n - 1) / 2)] : 0;
+  const sin = i => fs.every(p => { const v = d.U[p].v[i]; return v === null || v === undefined || v < inv; });
+  const out = []; let ini = -1;
+  for (let i = 0; i <= n; i++) {
+    const si = i < n && sin(i);
+    if (si && ini < 0) ini = i;
+    if (!si && ini >= 0) { out.push({ inicio: d.fechas?.[ini] || '', fin: d.fechas?.[i - 1] || '', minutos: d.t[i - 1] - d.t[ini] + paso }); ini = -1; }
+  }
+  return out;
+}
+const duracionTxt = min => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${Math.round(min % 60)} min` : ''}` : `${Math.round(min)} min`);
+
+// bt: informe de reclamo BT no procedente con el formato del de MT (pedido del equipo): { inspeccion (texto), fotos
+// (bloques de fotos del estudio), cierre (frase final) }. La inspección es el texto y luego las fotos ordenadas; sin
+// primario; la calidad del servicio son las interrupciones registradas en la medición, como dato.
+export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t = null, arm = null, hoy = '', parcial = null, primario = null, puntos = null, completo = false, bt = null }) {
   const P = (puntos?.length ? puntos : [{ inst, params, d, t, arm, primario, nombre: inst.reclamo?.punto || '' }]).map((pt, idx) => ({ ...pt, idx, inst: pt.inst || {}, params: pt.params || {}, concl: [], bullets: [] }));
   if (puntos?.length) ({ inst, params, d, t, arm, primario } = P[0]);
   const B = [];
@@ -225,6 +247,14 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     ], { anchos: [35, 65], estilo: completo ? 'ficha' : null });
   });
 
+  // 3. Inspección: en BT el texto de la inspección de la red y después las fotos del estudio (como en MT)
+  if (bt) {
+    h('3. INSPECCIÓN DE LA RED');
+    const lineas = String(bt.inspeccion || '').split('\n').map(x => x.trim()).filter(Boolean);
+    if (lineas.length) lineas.forEach(x => (/^[-•]\s*/.test(x) ? vineta(x.replace(/^[-•]\s*/, '')) : p(x))); else p(COMPLETAR);
+    (bt.fotos || []).forEach(b => B.push(b));
+  }
+  if (!bt) {
   // 3. Inspección (checklist del expediente)
   h('3. INSPECCIÓN DE INSTALACIONES DEL USUARIO');
   let sub3 = 0; const h3 = texto => h(`3.${++sub3}. ${texto}`, 2);
@@ -295,6 +325,7 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     });
     if (equipos.some(eq => eq.monto)) tabla(['Equipo', 'Marca / modelo', 'Monto reclamado'], equipos.map(eq => [eq.equipo || COMPLETAR, [eq.marca, eq.modelo].filter(Boolean).join(' / ') || '—', eq.monto ? `$${eq.monto}` : COMPLETAR]), { anchos: [40, 35, 25] });
   } else p(COMPLETAR);
+  }
 
   // 4. Mediciones
   h(`4. MEDICIONES – ${usuario}`);
@@ -326,10 +357,12 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
       p(`Para la medición del usuario mostrada en el gráfico anterior, se obtuvo un total de ${r.total} registros, de los cuales se obtuvieron ${r.invalidos} ${r.invalidos === 1 ? 'registro inválido' : 'registros inválidos'} y ${r.ft} ${r.ft === 1 ? 'registro' : 'registros'} fuera de tolerancia, por lo tanto, el FEBNoPer queda de la siguiente manera:`);
       formula(`FEBNoPer = NtrgNoPer / NrgTOT = ${r.ft} / (${r.total} − ${r.invalidos}) × 100% = ${pct(r.febNoPer * 100)}`);
       p('La tabla mostrada a continuación corresponde al resumen estadístico de los registros que conforman el perfil de tensión mostrado en el gráfico:');
-      const est = t.U.v;
+      // Sin los registros inválidos (bajo el 70 % del nominal: cortes), que no cuentan en el FEBNoPer y daban "Mín 0.00 V"
+      const valida = x => (x === null || x === undefined || (nominal && x < nominal * 0.7) ? null : x);
+      const est = Object.fromEntries(fases.map(f => [f, d.U[f]?.v ? estadisticas(d.U[f].v.map(valida)) : t.U.v[f]]));
       tabla(['Parámetro', ...fases.map(f => `U${f} [V]`)], [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, k]) => [l, ...fases.map(f => n(est[f]?.[k], 2))]), { anchos: [25, ...fases.map(() => 75 / fases.length)] });
       // Extremos respecto al nominal
-      const ext = fases.map(f => ({ f, e: extremos(d.U[f].v, d.fechas) })).filter(x => x.e);
+      const ext = fases.map(f => ({ f, e: d.U[f]?.v ? extremos(d.U[f].v.map(valida), d.fechas) : null })).filter(x => x.e);
       if (ext.length && nominal) {
         const alto = ext.reduce((a, b) => (b.e.max > a.e.max ? b : a)); const bajo = ext.reduce((a, b) => (b.e.min < a.e.min ? b : a));
         const dev = v => `${v >= nominal ? '+' : '−'}${n(Math.abs(v / nominal - 1) * 100, 2)}% del nominal`;
@@ -524,16 +557,31 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
     P.forEach(pt => pt.bullets.forEach(b => bullets.push(b.replace(/^([^.]+)\./, `$1 (${pt.nombre || 'punto'}).`))));
   } else { conclusiones.push(...P[0].concl); bullets.push(...P[0].bullets); }
 
-  // 6 y 7: datos que la app no tiene
+  // 6 y 7: datos que la app no tiene (en BT: las interrupciones registradas en la medición, como dato)
   h('6. ANÁLISIS DE CALIDAD DEL SERVICIO');
-  p(`${COMPLETAR} Interrupciones momentáneas y sostenidas del año y SAIFI/SAIDI frente a los límites.`);
-  h('7. ANÁLISIS DEL EVENTO REPORTADO POR EL USUARIO');
-  p(`${COMPLETAR} Contraste con la bitácora de operaciones.`);
+  if (bt) {
+    p('Se presentan como dato las interrupciones registradas por los analizadores durante el periodo de medición (registros con todas las fases sin tensión, bajo el 70% del nominal); no se evalúan frente a límites.');
+    const filasI = []; const porPunto = [];
+    P.forEach(pt => {
+      const nom = Number(pt.params?.nominal) || 120;
+      const lista = interrupcionesMedicion(pt.d, pt.t?.fases, nom);
+      porPunto.push({ pt, lista });
+      lista.forEach(x => filasI.push([pt.nombre || COMPLETAR, x.inicio.slice(0, 16), x.fin.slice(0, 16), duracionTxt(x.minutos)]));
+    });
+    if (filasI.length) tabla(['Punto', 'Desde', 'Hasta', 'Duración'], filasI, { anchos: [30, 25, 25, 20] });
+    else p('Durante el periodo de medición no se registraron interrupciones.');
+    const res = ({ lista }) => (lista.length ? `${lista.length} (${duracionTxt(lista.reduce((a, x) => a + x.minutos, 0))})` : 'Ninguna');
+    conclusiones.push(['Interrupciones durante la medición (dato)', 'Sin límite (dato)', ...porPunto.map(res), 'DATO']);
+  } else {
+    p(`${COMPLETAR} Interrupciones momentáneas y sostenidas del año y SAIFI/SAIDI frente a los límites.`);
+    h('7. ANÁLISIS DEL EVENTO REPORTADO POR EL USUARIO');
+    p(`${COMPLETAR} Contraste con la bitácora de operaciones.`);
+  }
 
-  // 8. Conclusiones
-  h('8. CONCLUSIONES');
+  // 8. Conclusiones (7 en BT, que no lleva la sección del evento)
+  h(bt ? '7. CONCLUSIONES' : '8. CONCLUSIONES');
   const cols = P.length > 1 ? P.length : 1; const fila = (param, lim, res, ver) => [param, lim, ...Array.from({ length: cols }, (_, i) => (i === 0 ? res : '')), ver];
-  conclusiones.push(fila('Continuidad (SAIFI/SAIDI)', '8 / 16 h', COMPLETAR, COMPLETAR));
+  if (!bt) conclusiones.push(fila('Continuidad (SAIFI/SAIDI)', '8 / 16 h', COMPLETAR, COMPLETAR));
   tableros.forEach(tb => {
     const ver = veredictoTierra(tb.tierra);
     if (ver) conclusiones.push(fila(`Resistencia a tierra — ${tb.nombre || 'tablero'}`, `${LIMITE_TIERRA} Ω (NEC 2008)`, `${tb.tierra} Ω`, ver));
@@ -541,9 +589,12 @@ export function borradorInforme({ exp = {}, inst = {}, params = {}, d = null, t 
   if (cols > 1) tabla(['Parámetro', 'Límite SIGET', ...P.map(pt => pt.nombre || COMPLETAR), 'Veredicto'], conclusiones, { veredicto: true, anchos: [24, 18, ...P.map(() => 40 / cols), 18] });
   else tabla(['Parámetro', 'Límite SIGET', 'Resultado', 'Veredicto'], conclusiones, { veredicto: true, anchos: [30, 24, 26, 20] });
   bullets.forEach(vineta);
+  if (bt) p(bt.cierre || COMPLETAR);
 
-  h('9. RECOMENDACIONES');
-  if (completo) recomendaciones({ P, tableros, equipos }).forEach(vineta);
+  h(bt ? '8. RECOMENDACIONES' : '9. RECOMENDACIONES');
+  // En BT no van las de MT (redes de media tensión, sistema trifásico): las escribe el equipo
+  if (bt) p(COMPLETAR);
+  else if (completo) recomendaciones({ P, tableros, equipos }).forEach(vineta);
   else p(COMPLETAR);
   return B;
 }

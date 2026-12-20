@@ -8,7 +8,8 @@ import { db, get, ref } from '../firebase.js';
 import { descomprimir, paramsIniciales } from './analisis-reclamo.js';
 import { configCartas } from './documentos.js';
 import { tamanoImagen } from './multiplicadores.js';
-import { NS_IMAGEN, NS_W, corridas, xml } from '../docx.js';
+import { NS_IMAGEN, NS_W, corridas, numerarImagenes, xml } from '../docx.js';
+import { fotosXML } from '../docx-memo.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { descargarDocx, generarDocx } from '../docx.js';
 import { state } from '../state.js';
@@ -47,7 +48,8 @@ export function exportarBorradorInforme() {
 
 // Informe completo desde el expediente: la medición más reciente con puntos analizados (o la n pedida). Cada punto se
 // recalcula con su TXT y sus parámetros guardados, sin abrir los análisis.
-export async function exportarInformeExpediente(id, n = null) {
+// bt: { inspeccion, cierre, fotos (bloques t 'fotos' con sus imágenes ya dibujadas) } para el informe no procedente BT
+export async function exportarInformeExpediente(id, n = null, bt = null) {
   const exp0 = state.reclamos?.[id]; if (!exp0) return;
   if (typeof XLSX === 'undefined') return showToast('No se pudo cargar la librería para generar el archivo. Revisa la conexión.');
   const exp = { ...exp0, id };
@@ -74,10 +76,10 @@ export async function exportarInformeExpediente(id, n = null) {
     puntos.push({ inst: x.inst, nombre: x.nombre, params: a.params, d: c.d, t: c.t, arm: c.arm, primario: c.cuentaPrimario ? c.primario : null, calculo: c });
   }
   if (!puntos.length) return showToast('No se encontraron los TXT guardados de los puntos analizados');
-  const bloques = borradorInforme({ exp, hoy, puntos, completo: true });
+  const bloques = borradorInforme({ exp, hoy, puntos, completo: true, bt });
   const varios = puntos.length > 1; const usuario = exp.nombre || '';
   const puestas = ponerGraficas(bloques, puntos.map(pt => ({ d: pt.d, t: pt.t, arm: pt.arm, primario: pt.calculo.primario, usuario: varios ? `${usuario} - ${pt.nombre}` : usuario })));
-  descargarDocx(await docxInformeCompleto(bloques, exp), `${exp.codigo || m.codigo}_Informe_de_calidad.docx`);
+  descargarDocx(await docxInformeCompleto(bloques, exp), `${exp.codigo || m.codigo}_${bt ? 'Informe_no_procedente' : 'Informe_de_calidad'}.docx`);
   showToast(`Informe descargado: ${puntos.length} ${puntos.length === 1 ? 'punto' : 'puntos'}${puestas ? `, ${puestas} gráficas` : ''}. Completa lo marcado en amarillo`);
 }
 
@@ -131,5 +133,9 @@ async function docxInformeCompleto(bloques, exp) {
   const i = bloques.findIndex(b => b.t === 'portada');
   if (i >= 0) bloques.splice(i, 1, ...bloquesPortada(bloques[i], { foto, logo, elaborado: state.sesionUsuario?.nombre || '', revisor: cfg.revisor }));
   const encabezado = encabezadoXML(`Informe CPT — NC ${exp.nc || '[completar]'} — ${exp.codigo || ''}`, logo);
-  return generarDocx(bloques, { documento: null, pie: pieXML(`${exp.nombre || ''} — Calidad de Producto Técnico`), encabezado, logoEncabezado: logo, ajustes: true, carta: true });
+  // Fotos del estudio (informe no procedente BT): con el mismo diseño que en el memo, al ancho del informe
+  const fotos = bloques.filter(b => b.t === 'fotos').flatMap(b => b.secciones.flatMap(x => x.fotos.map(f => f.bloque).filter(Boolean)));
+  const imagenes = numerarImagenes([...bloques, ...fotos]);
+  bloques.forEach((b, i) => { if (b.t === 'fotos') bloques[i] = { t: 'xml', xml: fotosXML(b, { ancho: 9404, acento: '1F3864', gris: '595959', texto: '000000', sz: 20 }) }; });
+  return generarDocx(bloques, { imagenes, documento: null, pie: pieXML(`${exp.nombre || ''} — Calidad de Producto Técnico`), encabezado, logoEncabezado: logo, ajustes: true, carta: true });
 }

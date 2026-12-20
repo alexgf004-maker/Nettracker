@@ -421,6 +421,21 @@ export function anexosMemo(ctx) {
   return B;
 }
 
+// Informe no procedente BT (formato MT, pedido del equipo): texto sugerido de la inspección de la red y frase de cierre.
+// Editables en el estudio (est.informeNP = { inspeccion, cierre }).
+export const CIERRE_NO_PROCEDENTE = 'Con base en los resultados, la tensión en el punto de entrega del usuario se mantuvo dentro de los límites permisibles establecidos por la normativa SIGET durante el periodo de medición, por lo que el reclamo no procede.';
+export function inspeccionSugerida(ctx) {
+  const { est = {}, puntos = [], caso = {} } = ctx;
+  const t = trafoPrincipal(puntos, est); const u = usuarioDe(puntos);
+  const nt = t || est.trafoVerificado || est.trafoCaso ? nombreTrafo(t, est) : o(caso.ct);
+  let s = `En la inspección de campo se verificó que el usuario ${nc(caso.nc)} se encuentra conectado al centro de transformación ${nt}`;
+  if (t) s += `, unidad de ${kvaTxt(t)} KVA en ${tapTexto(t)}`;
+  if (num(u?.distancia) !== null) s += `, a una distancia aproximada de ${corto(num(u.distancia))} m de la fuente de alimentación`;
+  s += '.';
+  const notas = puntos.map(p => String(p.notas || '').trim()).filter(Boolean);
+  return [s, ...notas.map(x => `- ${x}`)].join('\n');
+}
+
 // Revisión de coherencia antes de descargar: [{ nivel: 'rojo'|'amarillo', texto }]
 export function revisarMemo(ctx, textos) {
   const { est = {}, puntos = [], caso = {} } = ctx; const memo = est.memo || {};

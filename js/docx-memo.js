@@ -168,40 +168,45 @@ function encabezadoPaginasXML(m, logo) {
 
 // Fotografías (opción B, ficha por punto): por sección el título con su dato a la derecha, el resumen, fichas de una foto
 // grande y dos chicas con su pie, y la leyenda de los números marcados sobre las fotos
-function fotosXML(b) {
-  // Anchos para que la grande (11.3 cm) mida casi lo mismo que las dos chicas (5.6 cm) apiladas con sus pies
-  const izq = Math.round(ANCHO * 0.662); const der = ANCHO - izq;
+// o: { ancho (twips), acento, gris, texto, sz } para usarlo en otro documento (el informe no procedente BT, pedido del
+// equipo: las fotos del estudio con el mismo diseño); los tamaños de las fotos se escalan con el ancho
+export function fotosXML(b, o = {}) {
+  const ANCHO_F = o.ancho || ANCHO; const escala = ANCHO_F / ANCHO;
+  const C = { acento: o.acento || T.acento, gris: o.gris || T.gris, texto: o.texto || T.texto };
+  const r = (texto, op = {}) => corridas(texto, { sz: o.sz || SZ, color: C.texto, ...op });
+  // Anchos para que la grande mida casi lo mismo que las dos chicas apiladas con sus pies
+  const izq = Math.round(ANCHO_F * 0.662); const der = ANCHO_F - izq;
   // Centradas en su espacio, con el pie centrado debajo (pedido del equipo)
   const img = (f, cmMax, altoMax) => {
-    if (!f.bloque) return p(r(`[insertar foto ${f.numero}]`, { italica: true, color: T.gris, sz: 16 }), { alineado: 'center' });
+    if (!f.bloque) return p(r(`[insertar foto ${f.numero}]`, { italica: true, color: C.gris, sz: 16 }), { alineado: 'center' });
     const cm = Math.min(cmMax, altoMax * (f.bloque.ancho / f.bloque.alto));
     return cuerpoBloques([{ ...f.bloque, cm, antes: 0, despues: 0, alineado: 'center' }]);
   };
   // Los anexos (ubicación, referencia, plano) no llevan "Foto N.": solo su pie si tiene
-  const pie = f => (f.numero ? p(r(`Foto ${f.numero}. `, { negrita: true, color: T.acento, sz: 16 }) + r(f.pie || '', { sz: 16 }), { despues: 100, alineado: 'center' })
+  const pie = f => (f.numero ? p(r(`Foto ${f.numero}. `, { negrita: true, color: C.acento, sz: 16 }) + r(f.pie || '', { sz: 16 }), { despues: 100, alineado: 'center' })
     : p(r(f.pie || '', { sz: 16 }), { despues: f.pie ? 100 : 60, alineado: 'center' }));
   let x = '';
   for (const s of b.secciones) {
-    x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="D6E0EA"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO}"/></w:tabs><w:spacing w:before="200" w:after="100"/></w:pPr>${r(s.titulo || '[completar]', { negrita: true, color: T.acento, sz: 22 })}${s.dato ? `<w:r><w:tab/></w:r>${r(s.dato, { color: T.gris, sz: 16 })}` : ''}</w:p>`;
-    if (s.resumen) x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="${T.acento}"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="F5F8FB"/><w:spacing w:before="0" w:after="100"/><w:ind w:left="200" w:right="80"/></w:pPr>${r(s.resumen)}</w:p>`;
+    x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="D6E0EA"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO_F}"/></w:tabs><w:spacing w:before="200" w:after="100"/></w:pPr>${r(s.titulo || '[completar]', { negrita: true, color: C.acento, sz: 22 })}${s.dato ? `<w:r><w:tab/></w:r>${r(s.dato, { color: C.gris, sz: 16 })}` : ''}</w:p>`;
+    if (s.resumen) x += `<w:p><w:pPr><w:keepNext/><w:pBdr><w:left w:val="single" w:sz="24" w:space="8" w:color="${C.acento}"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="F5F8FB"/><w:spacing w:before="0" w:after="100"/><w:ind w:left="200" w:right="80"/></w:pPr>${r(s.resumen)}</w:p>`;
     // Cuadrícula (una, dos, cuatro o tres por fila): la que sobra al final queda del mismo tamaño, a la izquierda
     const forma = FORMAS_FOTOS[s.forma];
     (s.filas || []).forEach((fila, k) => {
-      const w = Math.floor(ANCHO / forma.cols); const anchos = Array(forma.cols).fill(w);
+      const w = Math.floor(ANCHO_F / forma.cols); const anchos = Array(forma.cols).fill(w);
       const sep = i => (i ? '<w:tcMar><w:left w:w="140" w:type="dxa"/></w:tcMar>' : '');
-      const celdas = anchos.map((cw, i) => celda(cw, fila[i] ? img(fila[i], forma.cm, forma.alto) + pie(fila[i]) : p(''), `${sep(i)}<w:vAlign w:val="top"/>`)).join('');
+      const celdas = anchos.map((cw, i) => celda(cw, fila[i] ? img(fila[i], forma.cm * escala, forma.alto) + pie(fila[i]) : p(''), `${sep(i)}<w:vAlign w:val="top"/>`)).join('');
       x += tabla(anchos, [`<w:tr><w:trPr><w:cantSplit/></w:trPr>${celdas}</w:tr>`], { margen: 0 });
       if (k < s.filas.length - 1) x += p('', { despues: 40 });
     });
     s.fichas.forEach((fi, k) => {
       const ultima = k === s.fichas.length - 1;
       const filaPr = '<w:trPr><w:cantSplit/></w:trPr>';
-      const derecha = fi.chicas.map(f => img(f, 6.0, 4.3) + pie(f)).join('') || p('');
-      x += tabla([izq, der], [`<w:tr>${filaPr}${celda(izq, img(fi.grande, 12.4, 9.6) + pie(fi.grande), '<w:vAlign w:val="top"/>')}${celda(der, derecha, '<w:tcMar><w:left w:w="160" w:type="dxa"/></w:tcMar><w:vAlign w:val="top"/>')}</w:tr>`], { margen: 0 });
+      const derecha = fi.chicas.map(f => img(f, 6.0 * escala, 4.3) + pie(f)).join('') || p('');
+      x += tabla([izq, der], [`<w:tr>${filaPr}${celda(izq, img(fi.grande, 12.4 * escala, 9.6) + pie(fi.grande), '<w:vAlign w:val="top"/>')}${celda(der, derecha, '<w:tcMar><w:left w:w="160" w:type="dxa"/></w:tcMar><w:vAlign w:val="top"/>')}</w:tr>`], { margen: 0 });
       if (!ultima) x += p('', { despues: 60 });
     });
     if (s.leyendaLista.length) {
-      x += `<w:p><w:pPr><w:spacing w:before="40" w:after="160"/></w:pPr>${s.leyendaLista.map((l, i) => `${i ? r('      ') : ''}${corridas(` ${l.n} `, { negrita: true, sz: 16, color: 'FFFFFF', fondo: T.acento, sinRevisar: true })}${r(` ${l.texto}`, { sz: 17 })}`).join('')}</w:p>`;
+      x += `<w:p><w:pPr><w:spacing w:before="40" w:after="160"/></w:pPr>${s.leyendaLista.map((l, i) => `${i ? r('      ') : ''}${corridas(` ${l.n} `, { negrita: true, sz: 16, color: 'FFFFFF', fondo: C.acento, sinRevisar: true })}${r(` ${l.texto}`, { sz: 17 })}`).join('')}</w:p>`;
     } else x += p('', { despues: 120 });
   }
   return x;
