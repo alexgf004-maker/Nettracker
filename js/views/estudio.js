@@ -10,7 +10,7 @@ import { ANEXOS_FOTO, FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, 
 import { PLACAS_TAP, POSICIONES, placaDe, tapPorVecino } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, jsArg } from '../utils.js';
 import { htmlPistas } from './componentes.js';
 import { COLOR_FASE } from './graficas.js';
 import { fmt, graficaLinea } from './analisis-reclamo.js';
@@ -41,44 +41,44 @@ function calculoTapon(p, a, e) {
   const proy = datosEstudio(e).tap || {};
   const fases = a?.fases?.filter(f => a.U[f]?.prom != null) || [];
   const promDS = fases.length ? fases.reduce((s, f) => s + a.U[f].prom, 0) / fases.length : null;
-  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio('${p.pid}', '${k}', this.value)"></div>`;
+  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio(${jsArg(p.pid)}, ${jsArg(k)}, this.value)"></div>`;
   let html = `<div class="est-tapon"><div class="est-tapon-tit">Cálculo con el trafo vecino</div><div class="form-analisis">
-    <div class="field"><label>TAP del vecino</label><select onchange="setPuntoEstudio('${p.pid}', 'tapVecinoPos', this.value)"><option value="">—</option>${POSICIONES.map(x => opcion(x, `TAP ${x}${placaDe(proy, x) ? ` (${placaDe(proy, x)} V)` : ''}`, p.tapVecinoPos)).join('')}</select></div>
+    <div class="field"><label>TAP del vecino</label><select onchange="setPuntoEstudio(${jsArg(p.pid)}, 'tapVecinoPos', this.value)"><option value="">—</option>${POSICIONES.map(x => opcion(x, `TAP ${x}${placaDe(proy, x) ? ` (${placaDe(proy, x)} V)` : ''}`, p.tapVecinoPos)).join('')}</select></div>
     ${campo('tapVecinoV', 'Tensión del vecino (V)', 'inputmode="decimal"')}
     ${campo('tapDSV', 'Tensión de este trafo (V)', `inputmode="decimal" placeholder="${promDS ? `promedio medido ${fmt(promDS, 1)}` : ''}"`)}</div>`;
   if (!POSICIONES.some(x => placaDe(proy, x))) return html + '<p class="nota-mini">Llena la red y las placas del TAP (Proyección de TAP) para calcular la posición.</p></div>';
   const v = tapPorVecino(proy, { posVecino: p.tapVecinoPos, vVecino: numero(p.tapVecinoV), vDS: numero(p.tapDSV) ?? promDS });
   if (!v) return html + '<p class="nota-mini">Pon el TAP y la tensión del vecino medidos en el mismo momento que este trafo.</p></div>';
   html += `<p class="nota-mini">Primario = ${fmt(numero(p.tapVecinoV), 1)} × ${v.placaVecino} / ${v.secundario} = <b>${Math.round(v.primario)} V</b> · Placa de este trafo = ${Math.round(v.primario)} × ${v.secundario} / ${fmt(numero(p.tapDSV) ?? promDS, 1)} = <b>${Math.round(v.placa)} V</b> → la más cercana es <b>TAP ${v.pos}</b> (${v.placaPos} V)${v.otra ? `; luego TAP ${v.otra.pos} (${v.otra.placa} V)` : ''}.</p>
-    ${String(p.tapDeducido || '').trim() === v.pos ? '<span class="tg verde">En uso</span>' : `<button class="btn-accion" onclick="usarTapVecino('${p.pid}', '${v.pos}')">Usar TAP ${v.pos}</button>`}`;
+    ${String(p.tapDeducido || '').trim() === v.pos ? '<span class="tg verde">En uso</span>' : `<button class="btn-accion" onclick="usarTapVecino(${jsArg(p.pid)}, ${jsArg(v.pos)})">Usar TAP ${v.pos}</button>`}`;
   return html + '</div>';
 }
 const numero = x => { const n = Number(String(x ?? '').replace(',', '.')); return String(x ?? '').trim() !== '' && Number.isFinite(n) ? n : null; };
 
 function tarjetaPunto(p, e) {
   const a = p.analisis;
-  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio('${p.pid}', '${k}', this.value)"></div>`;
-  let html = `<div class="est-punto est-${p.rol}"><div class="est-punto-head"><select onchange="setPuntoEstudio('${p.pid}', 'rol', this.value)">${Object.entries(ROLES_PUNTO).map(([k, l]) => opcion(k, l, p.rol)).join('')}</select>
-    <input class="est-nombre" value="${esc(p.nombre)}" placeholder="Nombre (DS115966, P9…)" onchange="setPuntoEstudio('${p.pid}', 'nombre', this.value)">
+  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio(${jsArg(p.pid)}, ${jsArg(k)}, this.value)"></div>`;
+  let html = `<div class="est-punto est-${p.rol}"><div class="est-punto-head"><select onchange="setPuntoEstudio(${jsArg(p.pid)}, 'rol', this.value)">${Object.entries(ROLES_PUNTO).map(([k, l]) => opcion(k, l, p.rol)).join('')}</select>
+    <input class="est-nombre" value="${esc(p.nombre)}" placeholder="Nombre (DS115966, P9…)" onchange="setPuntoEstudio(${jsArg(p.pid)}, 'nombre', this.value)">
     ${a?.dtft ? `<span class="tg ${a.dtft === 'DT' ? 'verde' : 'rojo'}">${a.dtft} · ${pct(a.resumen.febNoPer)}</span>` : ''}
-    <button class="modal-cerrar" title="Quitar punto" onclick="quitarPuntoEstudio('${p.pid}')">✕</button></div>`;
+    <button class="modal-cerrar" title="Quitar punto" onclick="quitarPuntoEstudio(${jsArg(p.pid)})">✕</button></div>`;
   // Fuente de los datos
   const meds = e.tipo === 'reclamo' ? medicionesDelReclamo(e.id) : [];
-  html += `<div class="est-fuente"><label class="btn-accion"><i class="ic ic-subir"></i> ${p.archivo ? 'Cambiar TXT' : 'Subir TXT de tensión'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTPunto('${p.pid}', this.files); this.value=''"></label>
-    ${meds.length ? `<select onchange="usarMedicionPunto('${p.pid}', this.value)"><option value="">o usar una medición del reclamo…</option>${meds.map(m => opcion(m.id, m.nombre, p.instId)).join('')}</select>` : ''}
+  html += `<div class="est-fuente"><label class="btn-accion"><i class="ic ic-subir"></i> ${p.archivo ? 'Cambiar TXT' : 'Subir TXT de tensión'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTPunto(${jsArg(p.pid)}, this.files); this.value=''"></label>
+    ${meds.length ? `<select onchange="usarMedicionPunto(${jsArg(p.pid)}, this.value)"><option value="">o usar una medición del reclamo…</option>${meds.map(m => opcion(m.id, m.nombre, p.instId)).join('')}</select>` : ''}
     <span class="page-sub">${p.archivo ? esc(p.archivo) : p.instId ? 'Medición del reclamo' : 'Sin TXT'}${a ? ` · ${a.lectura.n} registros` : ''}</span></div>`;
   html += `<div class="form-analisis">
-    <div class="field"><label>Tipo de instalación</label><select onchange="setPuntoEstudio('${p.pid}', 'fases', this.value)">${opcion(1, 'Monofásico', p.fases)}${opcion(2, 'Bifásico', p.fases)}${opcion(3, 'Trifásico', p.fases)}</select></div>
-    <div class="field"><label>Urbanidad</label><select onchange="setPuntoEstudio('${p.pid}', 'urbanidad', this.value)">${opcion('U', 'Urbano (±7 %)', p.urbanidad)}${opcion('R', 'Rural (±8 %)', p.urbanidad)}</select></div>
+    <div class="field"><label>Tipo de instalación</label><select onchange="setPuntoEstudio(${jsArg(p.pid)}, 'fases', this.value)">${opcion(1, 'Monofásico', p.fases)}${opcion(2, 'Bifásico', p.fases)}${opcion(3, 'Trifásico', p.fases)}</select></div>
+    <div class="field"><label>Urbanidad</label><select onchange="setPuntoEstudio(${jsArg(p.pid)}, 'urbanidad', this.value)">${opcion('U', 'Urbano (±7 %)', p.urbanidad)}${opcion('R', 'Rural (±8 %)', p.urbanidad)}</select></div>
     ${campo('kva', 'kVA de placa', 'inputmode="decimal"')}${campo('kvaSistema', 'kVA en el sistema', 'inputmode="decimal"')}${campo('vll', 'Voltaje L-L (V)', 'inputmode="decimal"')}
     ${campo('distancia', 'Distancia a la fuente (m)', 'inputmode="decimal"')}${p.rol === 'usuario' ? campo('faseConexion', 'Fase de conexión') : ''}
     </div>`;
   if (p.rol === 'transformador') {
-    html += `<div class="form-analisis"><label class="check-primario"><input type="checkbox" ${p.tapon ? 'checked' : ''} onchange="setPuntoEstudio('${p.pid}', 'tapon', this.checked)"> TAP con tapón o no visible</label>
+    html += `<div class="form-analisis"><label class="check-primario"><input type="checkbox" ${p.tapon ? 'checked' : ''} onchange="setPuntoEstudio(${jsArg(p.pid)}, 'tapon', this.checked)"> TAP con tapón o no visible</label>
       ${p.tapon ? campo('tapDeducido', 'Posición deducida') + campo('tapReferencia', 'Tomada del trafo vecino (misma fase MT)') : campo('tapActual', 'Posición de TAP actual')}</div>`;
     if (p.tapon) html += calculoTapon(p, a, e);
   }
-  html += `<div class="field"><label>Notas de inspección</label><input value="${esc(p.notas)}" onchange="setPuntoEstudio('${p.pid}', 'notas', this.value)"></div>`;
+  html += `<div class="field"><label>Notas de inspección</label><input value="${esc(p.notas)}" onchange="setPuntoEstudio(${jsArg(p.pid)}, 'notas', this.value)"></div>`;
   if (!a) return html + '</div>';
   // Resultados del punto
   const fases = a.fases;
@@ -114,7 +114,7 @@ export function renderEstudio() {
   // Puntos
   html += `<div class="section-title">Puntos medidos (${puntos.length})</div>`;
   html += puntos.map(p => tarjetaPunto(p, e)).join('') || '<div class="page-sub">Agrega los puntos medidos del caso.</div>';
-  html += `<div class="barra-acciones">${Object.entries(ROLES_PUNTO).map(([k, l]) => `<button class="b b-g" onclick="agregarPuntoEstudio('${k}')"><i class="ic ic-plus"></i> ${l}</button>`).join('')}</div>`;
+  html += `<div class="barra-acciones">${Object.entries(ROLES_PUNTO).map(([k, l]) => `<button class="b b-g" onclick="agregarPuntoEstudio(${jsArg(k)})"><i class="ic ic-plus"></i> ${l}</button>`).join('')}</div>`;
   const analizados = puntos.filter(p => p.analisis);
   // TAP para todos los puntos
   const tap = { red: '', placas: ['', '', '', '', ''], actual: '', ...(est.tap || {}) };
@@ -182,7 +182,7 @@ export function renderEstudio() {
 function bloqueInformeNP(e) {
   const ctx = contextoMemo(e); const inf = ctx.est.informeNP || {};
   const u = ctx.puntos.find(p => p.rol === 'usuario' && p.analisis)?.analisis;
-  const volver = campo => `<button class="link-btn" onclick="setInformeNP('${campo}', '')">Volver al texto sugerido</button>`;
+  const volver = campo => `<button class="link-btn" onclick="setInformeNP(${jsArg(campo)}, '')">Volver al texto sugerido</button>`;
   let html = `<div class="bloque est-informe"><div class="bloque-head"><div class="bloque-titulo">Informe no procedente (formato MT)</div></div>
     <div class="page-sub">Con el formato del informe de MT: portada, generalidades, equipo, la inspección (este texto y luego las fotos de arriba, con los anexos), las mediciones del reclamo (usuario y DS), las interrupciones como dato, las conclusiones por atributo y el cierre.</div>`;
   if (u?.dtft === 'FT') html += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> La medición del usuario está fuera de tolerancia: este informe es para los reclamos que no proceden.</div>';
@@ -223,8 +223,8 @@ function bloqueMemo(e) {
   // Recomendaciones
   const sug = recomendacionesSugeridas(ctx);
   html += `<div class="insp-sub">Recomendaciones</div><div class="memo-recs">${sug.map(r => `<div class="memo-rec">
-      <input type="checkbox" aria-label="Incluir recomendación" ${recomendacionMarcada(r, memo) ? 'checked' : ''} onchange="marcarRecMemo('${r.clave}', this.checked)">
-      <input class="memo-rec-tx" value="${esc(memo.rec?.[r.clave] ?? r.texto)}" onchange="textoRecMemo('${r.clave}', this.value)"></div>`).join('') || '<div class="page-sub">Con el estudio completo (TAP, carga, desbalance) se sugieren recomendaciones.</div>'}</div>
+      <input type="checkbox" aria-label="Incluir recomendación" ${recomendacionMarcada(r, memo) ? 'checked' : ''} onchange="marcarRecMemo(${jsArg(r.clave)}, this.checked)">
+      <input class="memo-rec-tx" value="${esc(memo.rec?.[r.clave] ?? r.texto)}" onchange="textoRecMemo(${jsArg(r.clave)}, this.value)"></div>`).join('') || '<div class="page-sub">Con el estudio completo (TAP, carga, desbalance) se sugieren recomendaciones.</div>'}</div>
     <div class="field"><label>Otras recomendaciones y trabajos de red (una por línea)</label><textarea id="memo-extras" rows="3" onchange="setMemo('extras', this.value)" placeholder="Trasladar al área de mantenimiento de redes…">${esc(memo.extras || '')}</textarea></div>
     <div class="page-sub">"${NOTIFICAR}" va siempre al final.</div>`;
   // Contenido de los anexos: qué va de cada punto (pedido del equipo); lo que no se marca no sale, ni su texto ni su gráfica
@@ -267,10 +267,10 @@ function bloqueCierre(e) {
   // Trabajos ejecutados
   const trabajos = trabajosCierre(cierre);
   html += `<div class="insp-sub">Trabajos ejecutados</div><div class="cierre-trabajos">${trabajos.map(t => `<div class="cierre-trabajo">
-      <input class="ct-texto" aria-label="Trabajo" value="${esc(t.texto)}" placeholder="Cambio de la unidad…" onchange="setTrabajoCierre('${t.id}', 'texto', this.value)">
-      <input class="ct-wo" aria-label="Orden de trabajo" value="${esc(t.wo)}" placeholder="WO-000000" onchange="setTrabajoCierre('${t.id}', 'wo', this.value)">
-      <input class="ct-fecha" aria-label="Fecha del trabajo" type="date" value="${esc(t.fecha)}" onchange="setTrabajoCierre('${t.id}', 'fecha', this.value)">
-      <button class="modal-cerrar" title="Quitar trabajo" onclick="quitarTrabajoCierre('${t.id}')">✕</button></div>`).join('') || '<div class="page-sub">Agrega los trabajos que se ejecutaron (o trae las recomendaciones del memo CPT I y deja las que se hicieron).</div>'}</div>
+      <input class="ct-texto" aria-label="Trabajo" value="${esc(t.texto)}" placeholder="Cambio de la unidad…" onchange="setTrabajoCierre(${jsArg(t.id)}, 'texto', this.value)">
+      <input class="ct-wo" aria-label="Orden de trabajo" value="${esc(t.wo)}" placeholder="WO-000000" onchange="setTrabajoCierre(${jsArg(t.id)}, 'wo', this.value)">
+      <input class="ct-fecha" aria-label="Fecha del trabajo" type="date" value="${esc(t.fecha)}" onchange="setTrabajoCierre(${jsArg(t.id)}, 'fecha', this.value)">
+      <button class="modal-cerrar" title="Quitar trabajo" onclick="quitarTrabajoCierre(${jsArg(t.id)})">✕</button></div>`).join('') || '<div class="page-sub">Agrega los trabajos que se ejecutaron (o trae las recomendaciones del memo CPT I y deja las que se hicieron).</div>'}</div>
     <div class="barra-acciones"><button class="b b-g" onclick="traerRecomendacionesCierre()"><i class="ic ic-clipboard"></i> Traer las recomendaciones del memo CPT I</button><button class="b b-g" onclick="agregarTrabajoCierre()"><i class="ic ic-plus"></i> Agregar trabajo</button></div>`;
   html += `<div class="form-analisis">
     <div class="field"><label>Unidad nueva (kVA, si se cambió)</label><input id="cierre-unidad" inputmode="decimal" value="${esc(cierre.unidadNueva)}" onchange="setCierre('unidadNueva', this.value)"></div>
@@ -326,17 +326,17 @@ function bloqueFotosMemo(e, est) {
   let html = `<div class="bloque est-fotos"><div class="bloque-head"><div class="bloque-titulo">Fotografías del memo</div><button class="b b-g b-chico" onclick="agregarSeccionFoto()"><i class="ic ic-plus"></i> Sección</button></div>
     <div class="page-sub">Una sección por punto (transformador, P13, medidor…). En el memo cada sección sale en la forma que elijas (1 grande + 2 chicas, una sola, dos a la mitad, cuatro chicas o tres en fila). Para poner un número sobre una foto toca "Marcar" y luego el lugar en la foto; el texto del número va en la leyenda.</div>`;
   const faltanAnexos = ANEXOS_FOTO.filter(ax => !secs.some(x => x.anexo === ax.clave));
-  if (faltanAnexos.length) html += `<div class="fs-anexos"><span>Anexos con el mismo diseño:</span>${faltanAnexos.map(ax => `<button class="b b-g b-chico" onclick="agregarAnexoFoto('${ax.clave}')"><i class="ic ic-plus"></i> ${ax.titulo}</button>`).join('')}</div>`;
+  if (faltanAnexos.length) html += `<div class="fs-anexos"><span>Anexos con el mismo diseño:</span>${faltanAnexos.map(ax => `<button class="b b-g b-chico" onclick="agregarAnexoFoto(${jsArg(ax.clave)})"><i class="ic ic-plus"></i> ${ax.titulo}</button>`).join('')}</div>`;
   if (est.fotosQuitadas && !secs.length) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Las ${esc(est.fotosQuitadas.n)} fotos del memo se quitaron de la app el ${esc(String(est.fotosQuitadas.fecha).split('-').reverse().join('/'))} al cerrar el caso: van en el Word del memo que se descargó.</div>`;
   if (!secs.length) return html + '<div class="page-sub">Sin fotos: el memo deja el recuadro para pegarlas.</div></div>';
   secs.forEach((sec, si) => {
     const ley = leyendaSeccion(sec); const forma = formaSeccion(sec);
     html += `<div class="fs-sec" data-sid="${esc(sec.sid)}"><div class="fs-sec-cab">
-        <input class="fs-titulo" value="${esc(sec.titulo || '')}" placeholder="Título (Transformador DS104107, Punto P13…)" ${sec.anexo ? 'readonly title="Anexo del memo"' : ''} onchange="setSeccionFoto('${sec.sid}', 'titulo', this.value)">
-        <input class="fs-dato" value="${esc(sec.dato || '')}" placeholder="Dato a la derecha (P1 · 75 kVA · TAP 3)" onchange="setSeccionFoto('${sec.sid}', 'dato', this.value)">
-        <span class="fs-sec-acc"><button class="b b-l b-chico" title="Subir" ${si ? '' : 'disabled'} onclick="moverSeccionFoto('${sec.sid}', -1)">↑</button><button class="b b-l b-chico" title="Bajar" ${si < secs.length - 1 ? '' : 'disabled'} onclick="moverSeccionFoto('${sec.sid}', 1)">↓</button><button class="b b-l b-chico" onclick="quitarSeccionFoto('${sec.sid}')">Quitar sección</button></span></div>
-      <textarea class="fs-resumen" rows="2" placeholder="Resumen corto de lo encontrado (opcional)" onchange="setSeccionFoto('${sec.sid}', 'resumen', this.value)">${esc(sec.resumen || '')}</textarea>
-      <div class="fs-formas">${Object.entries(FORMAS_FOTOS).map(([k, f]) => `<button class="fs-forma ${forma === k ? 'on' : ''}" data-forma="${k}" onclick="setSeccionFoto('${sec.sid}', 'forma', '${k}')"><span class="fs-ic fs-ic-${k}">${'<i></i>'.repeat({ grande2: 3, una: 1, dos: 2, cuatro: 4, tres: 3 }[k])}</span>${f.nombre}</button>`).join('')}</div>
+        <input class="fs-titulo" value="${esc(sec.titulo || '')}" placeholder="Título (Transformador DS104107, Punto P13…)" ${sec.anexo ? 'readonly title="Anexo del memo"' : ''} onchange="setSeccionFoto(${jsArg(sec.sid)}, 'titulo', this.value)">
+        <input class="fs-dato" value="${esc(sec.dato || '')}" placeholder="Dato a la derecha (P1 · 75 kVA · TAP 3)" onchange="setSeccionFoto(${jsArg(sec.sid)}, 'dato', this.value)">
+        <span class="fs-sec-acc"><button class="b b-l b-chico" title="Subir" ${si ? '' : 'disabled'} onclick="moverSeccionFoto(${jsArg(sec.sid)}, -1)">↑</button><button class="b b-l b-chico" title="Bajar" ${si < secs.length - 1 ? '' : 'disabled'} onclick="moverSeccionFoto(${jsArg(sec.sid)}, 1)">↓</button><button class="b b-l b-chico" onclick="quitarSeccionFoto(${jsArg(sec.sid)})">Quitar sección</button></span></div>
+      <textarea class="fs-resumen" rows="2" placeholder="Resumen corto de lo encontrado (opcional)" onchange="setSeccionFoto(${jsArg(sec.sid)}, 'resumen', this.value)">${esc(sec.resumen || '')}</textarea>
+      <div class="fs-formas">${Object.entries(FORMAS_FOTOS).map(([k, f]) => `<button class="fs-forma ${forma === k ? 'on' : ''}" data-forma="${k}" onclick="setSeccionFoto(${jsArg(sec.sid)}, 'forma', ${jsArg(k)})"><span class="fs-ic fs-ic-${k}">${'<i></i>'.repeat({ grande2: 3, una: 1, dos: 2, cuatro: 4, tres: 3 }[k])}</span>${f.nombre}</button>`).join('')}</div>
       <div class="fs-fotos fs-forma-${forma}">`;
     sec.fotos.forEach((f, fi) => {
       const marcando = e.fotoMarcar === f.fid;
@@ -344,15 +344,15 @@ function bloqueFotosMemo(e, est) {
       const nuevo = siguienteMarca(sec);
       const nSel = e.marcaN || nuevo;
       html += `<div class="fs-foto ${forma === 'grande2' && fi % 3 === 0 ? 'grande' : ''}" data-fid="${esc(f.fid)}">
-        <div class="fs-img ${marcando ? 'marcando' : ''}" onclick="tocarFoto(event, '${f.fid}')">${src[f.fid] ? `<img src="${src[f.fid]}" alt="Foto ${f.numero}">` : '<div class="fs-sin">Cargando…</div>'}
-          ${f.marcas.map(m => `<span class="fs-marca" style="left:${m.x * 100}%;top:${m.y * 100}%" ${marcando ? `title="Quitar" onclick="quitarMarca(event, '${f.fid}', '${m.mid}')"` : ''}>${esc(m.n)}</span>`).join('')}</div>
-        <div class="fs-pie"><b>Foto ${f.numero}.</b><input value="${esc(f.pie || '')}" placeholder="Pie de la foto" onchange="setFoto('${f.fid}', 'pie', this.value)"></div>
-        <div class="fs-acc"><button class="b b-l b-chico" title="Antes" ${fi ? '' : 'disabled'} onclick="moverFoto('${f.fid}', -1)">◀</button><button class="b b-l b-chico" title="Después" ${fi < sec.fotos.length - 1 ? '' : 'disabled'} onclick="moverFoto('${f.fid}', 1)">▶</button>
-          <button class="b ${marcando ? 'b-p' : 'b-g'} b-chico" onclick="marcarFoto('${f.fid}')">${marcando ? 'Listo' : 'Marcar'}</button><button class="b b-l b-chico" onclick="quitarFoto('${f.fid}')">Quitar</button></div>
+        <div class="fs-img ${marcando ? 'marcando' : ''}" onclick="tocarFoto(event, ${jsArg(f.fid)})">${src[f.fid] ? `<img src="${src[f.fid]}" alt="Foto ${f.numero}">` : '<div class="fs-sin">Cargando…</div>'}
+          ${f.marcas.map(m => `<span class="fs-marca" style="left:${m.x * 100}%;top:${m.y * 100}%" ${marcando ? `title="Quitar" onclick="quitarMarca(event, ${jsArg(f.fid)}, ${jsArg(m.mid)})"` : ''}>${esc(m.n)}</span>`).join('')}</div>
+        <div class="fs-pie"><b>Foto ${f.numero}.</b><input value="${esc(f.pie || '')}" placeholder="Pie de la foto" onchange="setFoto(${jsArg(f.fid)}, 'pie', this.value)"></div>
+        <div class="fs-acc"><button class="b b-l b-chico" title="Antes" ${fi ? '' : 'disabled'} onclick="moverFoto(${jsArg(f.fid)}, -1)">◀</button><button class="b b-l b-chico" title="Después" ${fi < sec.fotos.length - 1 ? '' : 'disabled'} onclick="moverFoto(${jsArg(f.fid)}, 1)">▶</button>
+          <button class="b ${marcando ? 'b-p' : 'b-g'} b-chico" onclick="marcarFoto(${jsArg(f.fid)})">${marcando ? 'Listo' : 'Marcar'}</button><button class="b b-l b-chico" onclick="quitarFoto(${jsArg(f.fid)})">Quitar</button></div>
         ${marcando ? `<div class="fs-numeros"><span>Número:</span>${usados.map(n => `<button class="lev-chip ${nSel === n ? 'on' : ''}" onclick="elegirNumeroMarca(${n})">${n}</button>`).join('')}<button class="lev-chip ${nSel === nuevo ? 'on' : ''}" onclick="elegirNumeroMarca(${nuevo})">Nuevo (${nuevo})</button><small>Toca la foto donde va; toca un número puesto para quitarlo.</small></div>` : ''}</div>`;
     });
-    html += `<label class="fs-subir"><i class="ic ic-subir"></i> Agregar fotos<input type="file" accept="image/*" multiple hidden onchange="subirFotos('${sec.sid}', this.files); this.value=''"></label></div>`;
-    if (ley.length) html += `<div class="fs-leyenda"><div class="fs-leyenda-t">Leyenda</div>${ley.map(l => `<label><span class="fs-marca fija">${l.n}</span><input value="${esc(sec.leyenda?.[l.n] || '')}" placeholder="Qué señala el ${l.n}" onchange="setLeyendaFoto('${sec.sid}', ${l.n}, this.value)"></label>`).join('')}</div>`;
+    html += `<label class="fs-subir"><i class="ic ic-subir"></i> Agregar fotos<input type="file" accept="image/*" multiple hidden onchange="subirFotos(${jsArg(sec.sid)}, this.files); this.value=''"></label></div>`;
+    if (ley.length) html += `<div class="fs-leyenda"><div class="fs-leyenda-t">Leyenda</div>${ley.map(l => `<label><span class="fs-marca fija">${l.n}</span><input value="${esc(sec.leyenda?.[l.n] || '')}" placeholder="Qué señala el ${l.n}" onchange="setLeyendaFoto(${jsArg(sec.sid)}, ${l.n}, this.value)"></label>`).join('')}</div>`;
     html += '</div>';
   });
   return html + '</div>';

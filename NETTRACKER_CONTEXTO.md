@@ -13,7 +13,7 @@ Herramienta interna del equipo CPT INNOVA / DELSUR para gestión de analizadores
 - **Firebase Realtime Database**: proyecto `pqfind`, toda la data persiste ahí
 - **Sin frameworks**: JS puro, sin React ni Vue
 - **PWA instalable**: `manifest.webmanifest` con íconos PNG 192, 512 y 512 maskable (más el SVG) y `icons/apple-touch-icon.png` para el iPhone; los PNG salen de `icons/icon.svg` con `node tools/gen-app-icons.js` (usa el Chromium de Playwright). `sw.js` (service worker): siempre busca primero en internet y solo usa lo guardado sin señal; Firebase, fuentes y librerías de otros sitios van directo a la red; solo se registra en el sitio publicado (no en localhost ni en las pruebas). Botón "Instalar app" en el menú del perfil y en la hoja "Más" del celular mientras la app no esté instalada (`js/actions/instalar.js`): con el aviso del navegador (Android, Chrome/Edge en la compu) lo abre; si no hay aviso, muestra los pasos (en iPhone: Safari → Compartir → Agregar a inicio).
-- **Librerías por CDN** (en `index.html`): `xlsx` (leer/escribir Excel) y `html2pdf.js`
+- **Librerías por CDN** (en `index.html`): `xlsx-js-style` (leer/escribir Excel con estilos) y Leaflet (mapas), con huella SRI (ver Seguridad). `html2pdf.js` se quitó porque nada lo usaba
 
 ### Estructura de archivos
 ```
@@ -830,12 +830,21 @@ sesionUsuario = { nombre }  // null = pantalla de perfiles
 
 ---
 
+## Seguridad
+
+- **Datos dentro de botones**: todo texto que va como argumento en un `onclick`/`onchange`/`oninput` se pasa con `jsArg(valor)` (`js/utils.js`), nunca como `'${valor}'`. `jsArg` lo convierte en texto de JS (comillas y barras escapadas) y luego lo escapa para el atributo HTML; así un código de caso o un nombre con comillas o código (p. ej. de un Excel importado) no se ejecuta. Prueba: "seguridad: un código de caso con comillas…".
+- **Política de contenido (CSP)** en `index.html` (`<meta http-equiv="Content-Security-Policy">`): solo se cargan scripts de la app, Firebase (`www.gstatic.com`, `*.firebaseio.com`), `cdn.jsdelivr.net` y `unpkg.com`; imágenes de los mapas (`tile.openstreetmap.org` y subdominios, `server.arcgisonline.com`); conexiones a Firebase (`*.firebaseio.com`, `*.googleapis.com`). Sin `eval`, sin `<object>`, `base-uri` y `form-action` propios. Un sitio nuevo (librería, mapa, servicio) hay que agregarlo ahí o el navegador lo bloquea. Los mapas en iframe `data:` heredan la política.
+- **Huellas SRI**: cada librería de CDN lleva `integrity="sha384-…"` y `crossorigin="anonymous"` (en `index.html`, en los iframes de `views/ft.js` y `views/mapa.js` y en `HUELLA` de `actions/levantamiento.js`). Si el CDN cambia el archivo, el navegador no lo ejecuta. Al subir de versión: `npm pack <paquete>@<versión>` y `openssl dgst -sha384 -binary <archivo> | base64`. En las pruebas (`tests/helpers.js`) se sirven los archivos reales de `node_modules` con CORS, porque un archivo falso no pasa la huella.
+- **Cierre por inactividad** (`js/actions/inactividad.js`): la app anota el último uso en el dispositivo (`localStorage cpt_actividad`, a lo más una vez por minuto); si pasan 8 horas sin uso, al abrir o al volver a la app se cierra la sesión y pide el PIN (aviso "La sesión se cerró por no usarse en 8 horas").
+- **Respaldo de datos** (administrador, menú del perfil; `js/actions/respaldo.js`, `js/views/respaldo.js`): lee cada nodo de `NODOS_RESPALDO`, muestra cuánto pesa cada uno y el total de 1 GB, y "Descargar respaldo" baja `respaldo-nettracker-AAAA-MM-DD.json` (se importa en la consola: Realtime Database → ⋮ → Importar JSON). Guarda `config/respaldo` = { fecha, por } y la ventana dice hace cuántos días fue (rojo si pasa de un mes). Un nodo nuevo de primer nivel hay que agregarlo a `NODOS_RESPALDO`.
+- Pendiente (cuando el proyecto pase al plan Blaze): entrada por el servidor (Cloud Functions) con límite de intentos y PIN con hash, desactivar el proveedor correo/contraseña, App Check (reCAPTCHA v3) y reglas por rol.
+
 ## Reglas al editar el código
 
 1. **Buscar el archivo del área** (tabla de estructura arriba): vista en `js/views/`, lógica en `js/actions/`, botones en `js/handlers/`
 2. **Estado nuevo** → agregarlo en `js/state.js` y usarlo como `state.x`
 3. **Función nueva usada en otro archivo** → `export` donde se define e `import` donde se usa (rutas relativas con `.js` al final)
-4. **Handler para un `onclick`** → `window.nombre = ...` en `js/handlers/`
+4. **Handler para un `onclick`** → `window.nombre = ...` en `js/handlers/`; los argumentos de texto siempre con `jsArg(valor)` (ver Seguridad)
 5. **`render()` debe llamarse** al final de cualquier handler que cambie estado visible
 6. **Correr `npm test`** antes de publicar; si agregas una función importante, agrega su prueba en `tests/app.spec.js`
 7. Probar en local con `npm run serve` (o `python3 -m http.server`)

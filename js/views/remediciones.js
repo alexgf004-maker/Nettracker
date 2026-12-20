@@ -1,6 +1,6 @@
 // Despacho de remediciones (Seguimiento FT) y formulario de un caso FT que no está en la app
 import { state } from '../state.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { DIAS_RETIRO_RECLAMO } from '../domain/expedientes.js';
 import { puntoRemedicion, tipoCasoExterno } from '../domain/remediciones.js';
 import { nombreCampana, sumarDias } from '../domain/trabajo.js';
@@ -23,19 +23,19 @@ export function renderDespachoRemediciones() {
     const p = puntoRemedicion(x, state.reclamos);
     const feb = x.caso?.resultado?.febNoPer;
     const origen = x.tipo === 'reclamo' ? 'Reclamo' : nombreCampana(x);
-    let t = `<div class="desp-rec ${s ? 'sel' : ''}"><label class="desp-rec-head"><input type="checkbox" ${s ? 'checked' : ''} onchange="marcarDespachoRemedicion('${k}')">
+    let t = `<div class="desp-rec ${s ? 'sel' : ''}"><label class="desp-rec-head"><input type="checkbox" ${s ? 'checked' : ''} onchange="marcarDespachoRemedicion(${jsArg(k)})">
       <span><b class="mono">${esc(r.codigo)}</b> <span class="tg gris">${esc(x.area)}</span>${x.vencido ? ' <span class="tg rojo">Plazo vencido</span>' : x.limite ? ` <span class="tg ambar">Plazo ${fmtDate(x.limite)}</span>` : ''}
       <small>Remedición de ${esc(x.codigo)} · ${esc(origen)}${feb !== '' && feb != null ? ` · FebNoPer ${esc(feb)}%` : ''}</small>
       <small>${esc([p.nombre, p.direccion, p.ct].filter(Boolean).join(' · '))}</small></span></label>`;
     if (s) {
-      const cambiaRetiro = `onchange="setDespachoRemedicion('${k}', 'retiro', this.value)"`;
+      const cambiaRetiro = `onchange="setDespachoRemedicion(${jsArg(k)}, 'retiro', this.value)"`;
       t += `<div class="form-analisis desp-rec-campos">
-        <div class="field"><label>¿Cuándo se instala?</label><input type="date" value="${esc(s.fecha)}" onchange="setDespachoRemedicion('${k}', 'fecha', this.value)"></div>
+        <div class="field"><label>¿Cuándo se instala?</label><input type="date" value="${esc(s.fecha)}" onchange="setDespachoRemedicion(${jsArg(k)}, 'fecha', this.value)"></div>
         <div class="field"><label>¿Cuándo se retira?</label><input type="date" value="${esc(s.retiro)}" min="${esc(s.fecha)}" ${cambiaRetiro}>${x.tipo === 'reclamo' && s.fecha && s.retiro === sumarDias(s.fecha, DIAS_RETIRO_RECLAMO) ? `<small class="page-sub">${DIAS_RETIRO_RECLAMO}.º día</small>` : ''}</div>
-        <div class="field"><label>Equipo</label><input type="search" list="rem-equipos" autocomplete="off" placeholder="Buscar serie o viñeta…" value="${esc(s.equipo)}" onchange="setDespachoRemedicion('${k}', 'equipo', this.value)"></div>`;
+        <div class="field"><label>Equipo</label><input type="search" list="rem-equipos" autocomplete="off" placeholder="Buscar serie o viñeta…" value="${esc(s.equipo)}" onchange="setDespachoRemedicion(${jsArg(k)}, 'equipo', this.value)"></div>`;
       if (!r.bt) {
-        t += `<div class="field"><label>Multiplicador ECAMEC</label><input inputmode="decimal" value="${esc(s.multiplicador)}" onchange="setDespachoRemedicion('${k}', 'multiplicador', this.value)"></div>
-        <div class="field"><label>TI</label><input value="${esc(s.corrientes)}" onchange="setDespachoRemedicion('${k}', 'corrientes', this.value)"></div>`;
+        t += `<div class="field"><label>Multiplicador ECAMEC</label><input inputmode="decimal" value="${esc(s.multiplicador)}" onchange="setDespachoRemedicion(${jsArg(k)}, 'multiplicador', this.value)"></div>
+        <div class="field"><label>TI</label><input value="${esc(s.corrientes)}" onchange="setDespachoRemedicion(${jsArg(k)}, 'corrientes', this.value)"></div>`;
       }
       t += '</div>';
       if (!r.bt && !s.multiplicador) t += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El caso no tiene multiplicador guardado: escríbelo para el despacho.</div>';
@@ -51,7 +51,7 @@ export function renderDespachoRemediciones() {
 export function renderCasoExterno() {
   const f = state.casoExterno;
   const tipo = tipoCasoExterno(f.codigo);
-  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="ext-${k}" value="${esc(f[k])}" ${extra} onchange="setCasoExterno('${k}', this.value)"></div>`;
+  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="ext-${k}" value="${esc(f[k])}" ${extra} onchange="setCasoExterno(${jsArg(k)}, this.value)"></div>`;
   const bt = f.area === 'CPT BT';
   let html = '<div class="modal-overlay"><div class="modal hoja">';
   html += `<div class="modal-head"><div><div class="modal-titulo">Caso FT que no está en la app</div><div class="page-sub">Para los CR de campañas pasadas (de antes de la app) o los reclamos que no se crearon. Queda como caso FT con su seguimiento y su remedición se despacha como las demás.</div></div><button class="modal-cerrar" onclick="cerrarCasoExterno()" title="Cerrar">✕</button></div>`;

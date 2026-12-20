@@ -2,6 +2,7 @@
 import { ADMIN, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { LARGO_PIN } from '../actions/auth.js';
+import { jsArg } from '../utils.js';
 
 const LOGO = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none">
   <rect x="3" y="2" width="18" height="20" rx="2" stroke="white" stroke-width="1.8" fill="none"/>
@@ -28,7 +29,7 @@ function renderPin(el) {
   const sub = l.paso === 'crear' ? `Elige ${LARGO_PIN} números que solo tú sepas. Te los pedirá cada vez que entres en un dispositivo nuevo.` : l.paso === 'confirmar' ? 'Escríbelo otra vez.' : '';
   const valor = l.paso === 'confirmar' ? l.pin2 : l.pin;
   const bloqueado = l.bloqueadoHasta && Date.now() < l.bloqueadoHasta;
-  const tecla = d => `<button class="pin-tecla" onclick="teclaPin('${d}')" ${l.cargando || bloqueado ? 'disabled' : ''}>${d === 'borrar' ? '<i class="ic ic-chevron-left"></i>' : d}</button>`;
+  const tecla = d => `<button class="pin-tecla" onclick="teclaPin(${jsArg(d)})" ${l.cargando || bloqueado ? 'disabled' : ''}>${d === 'borrar' ? '<i class="ic ic-chevron-left"></i>' : d}</button>`;
   el.innerHTML = `<div class="pantalla-entrada">
     <div class="entrada-marca"><div class="perfil-avatar grande">${iniciales(l.nombre)}</div>
       <div class="entrada-titulo">${l.nombre}</div><div class="entrada-sub">${titulo}${sub ? '<br>' + sub : ''}</div></div>
@@ -51,7 +52,7 @@ export function renderLogin(el) {
     </div>
     <div class="entrada-tarjeta">
       <div class="entrada-pregunta">¿Quién eres?</div>
-      ${USUARIOS.map(u => `<button class="perfil" onclick="entrarComo('${u.nombre}')">
+      ${USUARIOS.map(u => `<button class="perfil" onclick="entrarComo(${jsArg(u.nombre)})">
         <span class="perfil-avatar">${iniciales(u.nombre)}</span>
         <span class="perfil-datos"><span class="perfil-nombre">${u.nombre}</span><span class="perfil-area">${u.area}</span></span>
         <i class="ic ic-chevron-right"></i>
@@ -66,7 +67,7 @@ function esperaAdmin(uid) {
   const u = String(uid || '').replace(/[^A-Za-z0-9_-]/g, '');
   return `<p>Esta es la cuenta del administrador y todavía no está en la lista de cuentas autorizadas. Como nadie más puede autorizarla, se agrega una sola vez en la consola de Firebase:</p>
     <ol class="pasos-admin"><li>Realtime Database → Datos.</li><li>En la raíz, abre (o crea) <b>autorizados</b>.</li><li>Agrega un hijo con este identificador y, dentro, <b>admin</b> = true (booleano), <b>perfil</b> = ${ADMIN} y <b>fecha</b> = la de hoy.</li></ol>
-    <div class="uid-admin"><code>${u || 'sin identificador'}</code>${u ? `<button class="btn-accion" onclick="navigator.clipboard?.writeText('${u}').then(() => { this.textContent = 'Copiado'; })">Copiar</button>` : ''}</div>
+    <div class="uid-admin"><code>${u || 'sin identificador'}</code>${u ? `<button class="btn-accion" onclick="navigator.clipboard?.writeText(${jsArg(u)}).then(() => { this.textContent = 'Copiado'; })">Copiar</button>` : ''}</div>
     <p class="page-sub">Después toca "Ya me autorizaron: entrar". Desde ahí autorizas las demás cuentas en la app.</p>`;
 }
 
@@ -92,10 +93,10 @@ export function renderCuentasAutorizadas() {
   if (c.errorSol) html += `<div class="aviso aviso-rojo">No se pudieron leer las solicitudes: tu cuenta no tiene la marca de administrador en Firebase. Cierra sesión y vuelve a entrar para que la app se la ponga; si sigue igual, avísale a quien mantiene la app.</div>`;
   if (sol.length) {
     html += `<div class="section-title">Solicitudes (${sol.length})</div><div class="filas">` + sol.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}</div><div class="fila-sub">Pidió entrar el ${e(x.fecha)} · cuenta ${e(uid.slice(0, 8))}…</div></div>
-      <button class="btn-accion" onclick="autorizarCuenta('${e(uid)}')">Autorizar</button><button class="btn-accion" onclick="rechazarSolicitud('${e(uid)}')">Rechazar</button></div>`).join('') + '</div>';
+      <button class="btn-accion" onclick="autorizarCuenta(${jsArg(uid)})">Autorizar</button><button class="btn-accion" onclick="rechazarSolicitud(${jsArg(uid)})">Rechazar</button></div>`).join('') + '</div>';
   }
   html += `<div class="section-title">Autorizadas (${aut.length})</div><div class="filas">` + (aut.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}${x.admin ? ' <span class="tg azul">Administrador</span>' : ''}</div><div class="fila-sub">Desde el ${e(x.fecha)}${x.por ? ` · por ${e(x.por)}` : ''}</div></div>
-    ${x.admin || uid === state.uidSesion ? '' : `<button class="btn-accion" onclick="quitarAutorizacion('${e(uid)}')">Quitar</button>`}</div>`).join('') || '<div class="page-sub">Ninguna todavía.</div>') + '</div>';
+    ${x.admin || uid === state.uidSesion ? '' : `<button class="btn-accion" onclick="quitarAutorizacion(${jsArg(uid)})">Quitar</button>`}</div>`).join('') || '<div class="page-sub">Ninguna todavía.</div>') + '</div>';
   const con = new Set(aut.map(([, x]) => x.perfil));
   const faltan = USUARIOS.filter(u => !con.has(u.nombre)).map(u => u.nombre);
   // Las reglas ya están publicadas: solo quién falta y, plegado, copiar las reglas por si hay que volver a pegarlas

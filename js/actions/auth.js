@@ -10,6 +10,7 @@
 // - Firebase bloquea los intentos repetidos; además la app espera un minuto después de 5 PIN equivocados.
 // - La sesión la recuerda Firebase en el dispositivo hasta "Cambiar de perfil".
 import { ADMIN, isAdmin, USUARIOS } from '../config.js';
+import { marcarActividad, sesionVencida, vigilarInactividad, HORAS_INACTIVIDAD } from './inactividad.js';
 import { auth, createUserWithEmailAndPassword, db, get, onAuthStateChanged, ref, remove, set, signInWithEmailAndPassword, signOut, update } from '../firebase.js';
 import { detenerSync, iniciarSync } from '../data/sync.js';
 import { state } from '../state.js';
@@ -124,6 +125,7 @@ async function entrar(nombre, uid = null) {
   const nuevo = state.sesionUsuario?.nombre !== nombre;
   state.login = null;
   state.sesionUsuario = { nombre: user.nombre };
+  marcarActividad();
   if (nuevo) {
     state.instTab = user.area === 'CPT BT' ? 'cpt_bt' : 'cpt_mt';
     state.alertaDismissed = false;
@@ -140,9 +142,11 @@ export function reintentarAutorizacion() { const u = auth.currentUser; if (state
 // Al abrir la app: Firebase dice si hay sesión guardada en el dispositivo
 export function iniciarAuth() {
   try { localStorage.removeItem('cpt_session'); } catch (e) { /* sesión del sistema anterior */ }
+  vigilarInactividad(cerrarPorInactividad);
   onAuthStateChanged(auth, user => {
     state.authListo = true;
     const perfil = user && USUARIOS.find(u => correoPerfil(u.nombre) === user.email);
+    if (perfil && !state.sesionUsuario && sesionVencida()) return cerrarPorInactividad();
     if (perfil) { state.uidSesion = user.uid; return entrar(perfil.nombre, user.uid); }
     if (user) signOut(auth); // cuenta que no es de un perfil de la app
     if (state.sesionUsuario) limpiarSesion();
@@ -152,8 +156,14 @@ export function iniciarAuth() {
 
 function limpiarSesion() {
   detenerSync();
-  state.sesionUsuario = null; state.login = null; state.menuPerfil = false; state.sinAutorizacion = false; state.cuentasAut = null;
+  state.sesionUsuario = null; state.login = null; state.menuPerfil = false; state.sinAutorizacion = false; state.cuentasAut = null; state.respaldo = null;
   state.tab = 'dashboard'; state.view = 'lista'; state.showMas = false; state.campanaClave = null;
+}
+
+// Sin uso por varias horas: se cierra la sesión y se avisa
+function cerrarPorInactividad() {
+  cerrarSesion();
+  showToast(`La sesión se cerró por no usarse en ${HORAS_INACTIVIDAD} horas. Vuelve a entrar con tu PIN.`);
 }
 
 // Volver a la pantalla de perfiles

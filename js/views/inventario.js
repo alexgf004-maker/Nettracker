@@ -2,7 +2,7 @@
 import { CONDICIONES, SEDES, isAdmin } from '../config.js';
 import { state } from '../state.js';
 import { badgeSt } from '../ui.js';
-import { calcSt, eqEnCampo, fmtDate } from '../utils.js';
+import { calcSt, eqEnCampo, fmtDate, jsArg } from '../utils.js';
 import { AREAS_DUENAS, estadoEquipo, tenedor } from '../domain/inventario.js';
 import { renderListaEquipos, renderMemoNuevo, renderOrdenar } from './equipos.js';
 
@@ -26,7 +26,7 @@ export function renderInventario() {
           <input placeholder="Ej: ECAPLUS / DRANETZ" value="${state.equipoForm.modelo}" oninput="setEF('modelo',this.value)">
         </div>
         <div class="field"><label>Área dueña *</label>
-          <div class="segmento segmento-ancho">${AREAS_DUENAS.map(a => `<button class="${state.equipoForm.area === a ? 'active' : ''}" onclick="setEF('area', '${a}')">${a}</button>`).join('')}</div>
+          <div class="segmento segmento-ancho">${AREAS_DUENAS.map(a => `<button class="${state.equipoForm.area === a ? 'active' : ''}" onclick="setEF('area', ${jsArg(a)})">${a}</button>`).join('')}</div>
         </div>
         <div class="field"><label>Sede de almacenamiento *</label>
           <select oninput="setEF('sede',this.value)" style="background-image:url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 12 12%22%3E%3Cpath fill=%2294a3b8%22 d=%22M6 8L1 3h10z%22/%3E%3C/svg%3E');background-repeat:no-repeat;background-position:right 14px center;padding-right:36px;appearance:none">
@@ -93,20 +93,20 @@ export function renderInventario() {
           ${eq.notas ? '<div class="detail-row"><div class="detail-label">Notas</div><div class="detail-value">'+eq.notas+'</div></div>' : ''}
           <div class="detail-row"><div class="detail-label">Registrado</div><div class="detail-value">${fmtDate(eq.fechaRegistro)}${eq.creadoPor?'<span style="color:var(--text3);font-size:12px"> · '+eq.creadoPor+'</span>':''}</div></div>
         </div>`;
-      if (isAdmin()) html += `<button class="btn btn-primary" onclick="editEquipo('${eq.id}')"><i class=ic-editar></i> Editar equipo</button>`;
-      html += `<button class="btn" style="background:${(()=>{const c=CONDICIONES.find(x=>x.key===(eq.condicion||'bueno'));return c?c.bg:'var(--green-light)';})()};color:${(()=>{const c=CONDICIONES.find(x=>x.key===(eq.condicion||'bueno'));return c?c.color:'var(--green)';})()};border:1px solid ${(()=>{const c=CONDICIONES.find(x=>x.key===(eq.condicion||'bueno'));return c?c.color:'var(--green)';})()}" onclick="openCondicionModal('${eq.id}')"><i class=ic-ajustes></i> Actualizar condición</button>`;
+      if (isAdmin()) html += `<button class="btn btn-primary" onclick="editEquipo(${jsArg(eq.id)})"><i class=ic-editar></i> Editar equipo</button>`;
+      html += `<button class="btn" style="background:${(()=>{const c=CONDICIONES.find(x=>x.key===(eq.condicion||'bueno'));return c?c.bg:'var(--green-light)';})()};color:${(()=>{const c=CONDICIONES.find(x=>x.key===(eq.condicion||'bueno'));return c?c.color:'var(--green)';})()};border:1px solid ${(()=>{const c=CONDICIONES.find(x=>x.key===(eq.condicion||'bueno'));return c?c.color:'var(--green)';})()}" onclick="openCondicionModal(${jsArg(eq.id)})"><i class=ic-ajustes></i> Actualizar condición</button>`;
       // Préstamo y devolución abren el mismo flujo del memo con este equipo ya elegido
-      if (est.clave === 'disponible' && eq.area) html += `<button class="btn" style="background:var(--primary-light);color:var(--primary);border:1px solid var(--primary)" onclick="registrarPrestamo('${eq.id}')"><i class=ic-repetir></i> Registrar préstamo</button>`;
-      if (eq.prestado && !eqEnCampo(eq)) html += `<button class="btn" style="background:var(--green-light);color:var(--green);border:1px solid var(--green)" onclick="registrarDevolucion('${eq.id}')"><i class=ic-check></i> Registrar devolución</button>`;
-      if (!eqEnCampo(eq) && eq.condicion !== 'mantenimiento') html += `<button class="btn" style="background:#f3f0ff;color:#7c3aed;border:1px solid #7c3aed" onclick="openRevisionModal('${eq.id}')"><i class=ic-subir></i> Enviar a revisión</button>`;
-      html += `<button class="btn" style="background:var(--primary-light);color:var(--primary);border:1px solid var(--primary)" onclick="exportHojaVida('${eq.id}')"><i class=ic-archivo></i> Exportar hoja de vida</button>`;
-      if (isAdmin()) html += `<button class="btn btn-secondary" style="color:var(--red)" onclick="delEquipo('${eq.id}')">Eliminar del inventario</button>`;
+      if (est.clave === 'disponible' && eq.area) html += `<button class="btn" style="background:var(--primary-light);color:var(--primary);border:1px solid var(--primary)" onclick="registrarPrestamo(${jsArg(eq.id)})"><i class=ic-repetir></i> Registrar préstamo</button>`;
+      if (eq.prestado && !eqEnCampo(eq)) html += `<button class="btn" style="background:var(--green-light);color:var(--green);border:1px solid var(--green)" onclick="registrarDevolucion(${jsArg(eq.id)})"><i class=ic-check></i> Registrar devolución</button>`;
+      if (!eqEnCampo(eq) && eq.condicion !== 'mantenimiento') html += `<button class="btn" style="background:#f3f0ff;color:#7c3aed;border:1px solid #7c3aed" onclick="openRevisionModal(${jsArg(eq.id)})"><i class=ic-subir></i> Enviar a revisión</button>`;
+      html += `<button class="btn" style="background:var(--primary-light);color:var(--primary);border:1px solid var(--primary)" onclick="exportHojaVida(${jsArg(eq.id)})"><i class=ic-archivo></i> Exportar hoja de vida</button>`;
+      if (isAdmin()) html += `<button class="btn btn-secondary" style="color:var(--red)" onclick="delEquipo(${jsArg(eq.id)})">Eliminar del inventario</button>`;
     }
 
     // TAB: MANTENIMIENTO
     if (state.eqDetalleTab === 'mantenimiento') {
       if ((eq.condicion||'bueno') === 'mantenimiento') {
-        html += `<button class="btn" style="background:#f3f0ff;color:#7c3aed;border:1px solid #7c3aed" onclick="openMantModal('${eq.id}')"><i class=ic-llave></i> Registrar ficha de mantenimiento</button>`;
+        html += `<button class="btn" style="background:#f3f0ff;color:#7c3aed;border:1px solid #7c3aed" onclick="openMantModal(${jsArg(eq.id)})"><i class=ic-llave></i> Registrar ficha de mantenimiento</button>`;
       }
       if (eq.historialCondicion && eq.historialCondicion.length > 0) {
         html += '<div class="section-title" style="margin-top:4px">Historial de condición</div>';

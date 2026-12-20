@@ -1,7 +1,7 @@
 // Pestaña Despachos (carga masiva, historial, accesorios)
 import { AREAS, isAdmin } from '../config.js';
 import { state } from '../state.js';
-import { fmtDate } from '../utils.js';
+import { fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
 import { botonFirmas } from './firma.js';
 
@@ -9,7 +9,7 @@ export function renderCarga() {
   let html = '';
   html += '<div class="content">';
   const sub = state.cargaSubView;
-  const pest = (k, icono, label) => `<button class="${sub === k ? 'active' : ''}" onclick="setCargaSubView('${k}')"><i class=ic-${icono}></i> ${label}</button>`;
+  const pest = (k, icono, label) => `<button class="${sub === k ? 'active' : ''}" onclick="setCargaSubView(${jsArg(k)})"><i class=ic-${icono}></i> ${label}</button>`;
   html += heroSeccion({
     eyebrow: 'Herramientas', titulo: sub === 'historial' ? 'Historial de despachos' : sub === 'accesorios' ? 'Memo de accesorios' : 'Despachos a C&S',
     sub: sub === 'historial' ? 'Despachos enviados a Campos y Servicios.' : sub === 'accesorios' ? 'Genera un memo de entrega de accesorios.' : 'Importa instalaciones para Campos y Servicios desde un archivo Excel.',

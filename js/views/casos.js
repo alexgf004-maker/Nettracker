@@ -3,7 +3,7 @@ import { contarTipos, faltantes, ordenarCasos, SISTEMAS, sistemaDeCodigo } from 
 import { MESES } from '../domain/trabajo.js';
 import { casosDocumento } from '../domain/documentos.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 const falta = '<span class="falta">Falta</span>';
@@ -24,27 +24,27 @@ export function renderCasosCampana(c) {
 
   let html = '<div class="bloque">';
   html += `<div class="bloque-head"><div class="bloque-titulo">Datos de los casos</div>${conFaltantes.length ? `<span class="tg ambar"><i class="ic ic-alerta"></i> ${conFaltantes.length} con datos faltantes</span>` : '<span class="tg verde"><i class="ic ic-check"></i> Datos completos</span>'}</div>`;
-  const tile = (k, v, l, clase) => `<button class="tile ${clase} ${filtro === k ? 'sel' : ''} ${v ? '' : 'vacio'}" onclick="setCasosFiltro('${filtro === k ? 'todos' : k}')"><span class="v">${v}</span><span class="l">${l}</span></button>`;
+  const tile = (k, v, l, clase) => `<button class="tile ${clase} ${filtro === k ? 'sel' : ''} ${v ? '' : 'vacio'}" onclick="setCasosFiltro(${jsArg(filtro === k ? 'todos' : k)})"><span class="v">${v}</span><span class="l">${l}</span></button>`;
   html += '<div class="tiles">' + ['CR', 'DA', 'DF'].filter(t => n[t]).map(t => tile(t, n[t], { CR: 'Regulación (CR)', DA: 'Armónicos (DA)', DF: 'Flicker (DF)' }[t], 't-azul')).join('')
     + tile('faltantes', conFaltantes.length, 'Con datos faltantes', conFaltantes.length ? 't-ambar' : 't-verde') + '</div>';
   html += `<div class="barra-acciones">
-    <label class="b b-p"><i class="ic ic-excel"></i> Completar con control de puntos<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="subirArchivoCampana('${c.clave}', 'control', this.files)"></label>
-    <button class="b b-g" onclick="completarCoordenadasBase('${c.clave}')"><i class="ic ic-map-pin"></i> Completar coordenadas</button>
-    <label class="b b-l" title="Desde un Excel o CSV con NC, latitud y longitud">o desde un archivo<input type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden onchange="subirArchivoCampana('${c.clave}', 'coordenadas', this.files)"></label>
+    <label class="b b-p"><i class="ic ic-excel"></i> Completar con control de puntos<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'control', this.files)"></label>
+    <button class="b b-g" onclick="completarCoordenadasBase(${jsArg(c.clave)})"><i class="ic ic-map-pin"></i> Completar coordenadas</button>
+    <label class="b b-l" title="Desde un Excel o CSV con NC, latitud y longitud">o desde un archivo<input type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'coordenadas', this.files)"></label>
     <span class="sep"></span>
-    <button class="b b-g" onclick="exportarListado('${c.clave}')"><i class="ic ic-descargar"></i> Exportar listado</button>
-    <button class="b b-g" onclick="exportarMapa('${c.clave}')" title="Archivo KML para importar en Google My Maps"><i class="ic ic-map-pin"></i> Mapa para My Maps</button>
+    <button class="b b-g" onclick="exportarListado(${jsArg(c.clave)})"><i class="ic ic-descargar"></i> Exportar listado</button>
+    <button class="b b-g" onclick="exportarMapa(${jsArg(c.clave)})" title="Archivo KML para importar en Google My Maps"><i class="ic ic-map-pin"></i> Mapa para My Maps</button>
   </div>`;
   html += `<details class="ayuda"><summary><i class="ic ic-ayuda"></i> ¿De dónde salen los datos?</summary><p>El control de puntos completa CT/DS, medidor, alimentador y urbanidad (se busca por código y, si no está, por NC). Las coordenadas salen de la base cargada en la app. Lo que corrijas a mano en un caso no se vuelve a cambiar.${importado ? ` Listados importados el ${fmtDate(importado.fecha)} por ${esc(importado.por)}.` : ''}</p></details>`;
   html += '</div>';
 
-  html += `<div class="filtros">${FILTROS.map(([k, label]) => `<button class="pildora ${filtro === k ? 'active' : ''}" onclick="setCasosFiltro('${k}')">${label}${k === 'faltantes' ? ` <b>${conFaltantes.length}</b>` : ''}</button>`).join('')}
+  html += `<div class="filtros">${FILTROS.map(([k, label]) => `<button class="pildora ${filtro === k ? 'active' : ''}" onclick="setCasosFiltro(${jsArg(k)})">${label}${k === 'faltantes' ? ` <b>${conFaltantes.length}</b>` : ''}</button>`).join('')}
     <input class="search-input buscar casos-buscar" placeholder="Buscar código, NC o nombre" value="${esc(state.casosBusqueda || '')}" oninput="setCasosBusqueda(this.value)" ${state.casosBusqueda ? 'data-active="true"' : ''}></div>`;
 
   html += '<div class="tabla-caja"><div class="tabla-scroll"><table class="tabla-r tabla-casos"><thead><tr><th>Código</th><th>NC</th><th>Dirección</th><th>CT/DS</th><th>Medidor</th><th>Alimentador</th><th>Urb.</th><th>Coordenadas</th></tr></thead><tbody>';
   visibles.forEach(x => {
     const cambiado = x.codigo && x.codigoEnte && x.codigo !== x.codigoEnte;
-    html += `<tr onclick="abrirCaso('${c.clave}', '${x.id}')">
+    html += `<tr onclick="abrirCaso(${jsArg(c.clave)}, ${jsArg(x.id)})">
       <td class="cod"><b>${esc(x.codigo || x.codigoEnte)}</b><small>${esc(x.nombre)}</small>${cambiado ? `<small>Ente: ${esc(x.codigoEnte)}</small>` : ''}${x.crRelacionado ? `<small>Usuario de ${esc(x.crRelacionado)}</small>` : ''}</td>
       <td class="num" data-l="NC">${esc(x.nc)}${x.ncControl ? `<small class="txt-ambar" title="El control de puntos trae este código con otro NC">Control: ${esc(x.ncControl)}</small>` : ''}</td>
       <td class="col-dir ancho" data-l="Dirección">${esc(x.direccion || x.direccionEnte)}</td>
@@ -96,7 +96,7 @@ export function renderCasoModal() {
   const { clave, id } = state.casoEdit;
   const caso = state.campanas?.[clave]?.casos?.[id] || {};
   const f = state.casoForm;
-  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="caso-${k}" value="${esc(f[k])}" oninput="setCasoField('${k}', this.value)" ${extra}></div>`;
+  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="caso-${k}" value="${esc(f[k])}" oninput="setCasoField(${jsArg(k)}, this.value)" ${extra}></div>`;
   const sistema = sistemaDeCodigo(f.codigo);
   let html = '<div class="modal-overlay"><div class="modal hoja">';
   html += `<div class="modal-head"><div><div class="modal-titulo mono">${esc(f.codigo)}</div><div class="page-sub">NC ${esc(caso.nc)}${caso.ncControl ? ' · en el control de puntos: ' + esc(caso.ncControl) : ''}${caso.crRelacionado ? ' · usuario de ' + esc(caso.crRelacionado) : ''}${caso.codigoEnte && caso.codigoEnte !== f.codigo ? ' · el ente lo envió como ' + esc(caso.codigoEnte) : ''}</div></div><button class="modal-cerrar" onclick="cerrarCaso()" title="Cerrar">✕</button></div>`;
@@ -157,9 +157,9 @@ export function renderPrecampana(c) {
     if (k === 'datos' && !listo) { detalle = `${conFaltantes} ${conFaltantes === 1 ? 'caso' : 'casos'} con datos faltantes`; claseDetalle = 'falta-tx'; }
     let accion = '';
     if (k === 'datos' && !listo) accion = '<button class="b b-g" onclick="setCampanaVista(\'casos\')"><i class="ic ic-usuarios"></i> Ver casos</button>';
-    if (tipo === 'manual') accion = hecho ? `<button class="b b-l" onclick="desmarcarPaso('${c.clave}', '${k}')">Deshacer</button>` : `<button class="b ${i === actual ? 'b-p' : 'b-g'}" onclick="marcarPaso('${c.clave}', '${k}')"><i class="ic ic-check"></i> Marcar</button>`;
-    if (k === 'cartas') accion = `<button class="b ${hecho || i !== actual ? 'b-g' : 'b-p'}" onclick="abrirDocumentos('${c.clave}', 'cartas')"><i class="ic ic-correo"></i> ${hecho ? 'Generar de nuevo' : 'Generar cartas'}</button>`;
-    if (k === 'hojas') accion = `<button class="b ${hecho || i !== actual ? 'b-g' : 'b-p'}" onclick="abrirDocumentos('${c.clave}', 'hojas')"><i class="ic ic-archivo"></i> ${hecho ? 'Generar de nuevo' : 'Generar hojas'}</button>`;
+    if (tipo === 'manual') accion = hecho ? `<button class="b b-l" onclick="desmarcarPaso(${jsArg(c.clave)}, ${jsArg(k)})">Deshacer</button>` : `<button class="b ${i === actual ? 'b-p' : 'b-g'}" onclick="marcarPaso(${jsArg(c.clave)}, ${jsArg(k)})"><i class="ic ic-check"></i> Marcar</button>`;
+    if (k === 'cartas') accion = `<button class="b ${hecho || i !== actual ? 'b-g' : 'b-p'}" onclick="abrirDocumentos(${jsArg(c.clave)}, 'cartas')"><i class="ic ic-correo"></i> ${hecho ? 'Generar de nuevo' : 'Generar cartas'}</button>`;
+    if (k === 'hojas') accion = `<button class="b ${hecho || i !== actual ? 'b-g' : 'b-p'}" onclick="abrirDocumentos(${jsArg(c.clave)}, 'hojas')"><i class="ic ic-archivo"></i> ${hecho ? 'Generar de nuevo' : 'Generar hojas'}</button>`;
     html += `<div class="tl-paso paso ${listo ? 'listo paso-listo' : ''} ${i === actual ? 'actual' : ''}"><div class="tl-num">${listo ? '<i class="ic ic-check"></i>' : i + 1}</div>
       <div class="tl-cuerpo"><div class="tl-tx paso-texto"><b>${label}</b>${detalle ? `<small class="${claseDetalle}">${detalle}</small>` : ''}</div>${accion}</div></div>`;
   });
@@ -183,7 +183,7 @@ export function renderDocsModal() {
   }
   html += `<div class="field"><label>Casos (${incluidos} de ${casos.length})</label>
     <div class="fila-plazo" style="margin:0 0 6px"><button class="btn-link" onclick="excluirTodos(false)">Todos</button><button class="btn-link" onclick="excluirTodos(true)">Ninguno</button></div>
-    <div class="lista-casos">${casos.map(c => `<label class="caso-check"><input type="checkbox" ${f.excluidos[c.id] ? '' : 'checked'} onchange="toggleExcluirCaso('${c.id}')"><span class="mono">${esc(c.codigo || c.codigoEnte)}</span><span>${esc(c.nombre)}</span>${faltantes(c).length && tipo === 'hojas' ? '<span class="falta">Faltan datos</span>' : ''}</label>`).join('')}</div></div>`;
+    <div class="lista-casos">${casos.map(c => `<label class="caso-check"><input type="checkbox" ${f.excluidos[c.id] ? '' : 'checked'} onchange="toggleExcluirCaso(${jsArg(c.id)})"><span class="mono">${esc(c.codigo || c.codigoEnte)}</span><span>${esc(c.nombre)}</span>${faltantes(c).length && tipo === 'hojas' ? '<span class="falta">Faltan datos</span>' : ''}</label>`).join('')}</div></div>`;
   html += `<button class="btn btn-primary" onclick="generarDocumentos()">${tipo === 'cartas' ? 'Generar' : 'Generar'} ${incluidos} ${tipo === 'cartas' ? (incluidos === 1 ? 'carta' : 'cartas') : (incluidos === 1 ? 'hoja' : 'hojas')}</button>`;
   html += '<button class="btn btn-secondary" onclick="cerrarDocumentos()">Cancelar</button>';
   return html + '</div></div>';
@@ -193,7 +193,7 @@ export function renderDocsModal() {
 
 export function renderConfigCartas() {
   const f = state.configCartasForm;
-  const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="cfg-${k}" value="${esc(f[k])}" placeholder="${esc(ph)}" oninput="setConfigCartasField('${k}', this.value)"></div>`;
+  const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="cfg-${k}" value="${esc(f[k])}" placeholder="${esc(ph)}" oninput="setConfigCartasField(${jsArg(k)}, this.value)"></div>`;
   let html = '<div class="modal-overlay"><div class="modal hoja">';
   html += '<div class="modal-head"><div class="modal-titulo">Datos de las cartas</div><button class="modal-cerrar" onclick="cerrarConfigCartas()" title="Cerrar">✕</button></div>';
   html += '<div class="page-sub" style="margin-bottom:12px">Se usan en todas las cartas. Se guardan en la base de datos de la app, no en el código.</div>';

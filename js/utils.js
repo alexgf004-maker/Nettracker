@@ -38,6 +38,11 @@ export function eqEnCampo(eq) { return !!state.records.find(r => r.equipoId === 
 export function eqPrestado(eq) { return !!eq.prestado; }
 
 // Escapa texto escrito por el usuario antes de meterlo en HTML
+// Valor para pasar a una función dentro de onclick/onchange="…": como cadena de JS (JSON) y escapado para el atributo.
+// Con '${esc(x)}' un código con comilla (p. ej. de un Excel importado) cerraba la cadena y se ejecutaba (revisión de
+// seguridad); así siempre llega como texto. Uso: onclick="abrir(${jsArg(id)})"
+export const jsArg = v => escapeHtml(JSON.stringify(v === null || v === undefined ? '' : String(v)));
+
 export function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

@@ -2,7 +2,7 @@
 import { SEDES, USUARIOS, isAdmin, userArea } from '../config.js';
 import { state } from '../state.js';
 import { badgeSt } from '../ui.js';
-import { calcSt, daysUntil, escapeHtml, fmtDate, today } from '../utils.js';
+import { calcSt, daysUntil, escapeHtml, fmtDate, today, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
 import { botonFirmas } from './firma.js';
 import { avisoRemedicionHTML } from './ft.js';
@@ -18,10 +18,10 @@ function seccionPlanilla(f) {
   if (f.planillaOrigen) html += `<div class="aviso aviso-verde" style="margin-bottom:10px"><i class="ic ic-check"></i> ${esc(f.caso)} está en la base (${esc(f.planillaOrigen)}): los datos se completaron solos. Revísalos y corrige si hace falta.</div>`;
   else html += `<label class="check-planilla"><input type="checkbox" ${f.conPlanilla ? 'checked' : ''} onchange="setField('conPlanilla', this.checked)"> Generar planilla para esta instalación<small>El código no está en la base: marca si quieres la planilla y llena los datos del usuario.</small></label>`;
   if (f.conPlanilla) {
-    const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input value="${esc(p[k])}" placeholder="${ph}" oninput="setPlanillaCampo('${k}', this.value)"></div>`;
+    const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input value="${esc(p[k])}" placeholder="${ph}" oninput="setPlanillaCampo(${jsArg(k)}, this.value)"></div>`;
     html += campo('nombre', 'Nombre del usuario') + '<div class="row">' + campo('nc', 'ID Usuario (NC)') + campo('medidor', 'Código del medidor') + '</div>';
     html += campo('direccion', 'Dirección') + campo('centro', 'Centro MT/BT ó Corte', 'CT o DS');
-    html += `<div class="row"><div class="field"><label>Tipo de instalación</label><div class="segmento segmento-ancho">${[['M', 'Monofásico'], ['M2', 'Bifásico'], ['T', 'Trifásico']].map(([k, l]) => `<button type="button" class="${p.tipo === k ? 'active' : ''}" onclick="setPlanillaCampo('tipo', '${p.tipo === k ? '' : k}')">${l}</button>`).join('')}</div></div>`;
+    html += `<div class="row"><div class="field"><label>Tipo de instalación</label><div class="segmento segmento-ancho">${[['M', 'Monofásico'], ['M2', 'Bifásico'], ['T', 'Trifásico']].map(([k, l]) => `<button type="button" class="${p.tipo === k ? 'active' : ''}" onclick="setPlanillaCampo('tipo', ${jsArg(p.tipo === k ? '' : k)})">${l}</button>`).join('')}</div></div>`;
     html += `<div class="field"><label>Tensión de servicio (V)</label><input inputmode="decimal" placeholder="Ej. 120/240" value="${esc(f.tensionServicio)}" oninput="setField('tensionServicio', this.value)"></div></div>`;
   }
   return html + '</div>';
@@ -92,7 +92,7 @@ export function renderInstalaciones() {
     })}
         <div class="stats-bar">
           ${['TODOS','ACTIVO','PROXIMO','VENCIDO','RETIRADO'].map(s => `
-            <div class="stat-chip ${state.filterStatus===s?'active':''}" onclick="setFilter('${s}')" style="color:${s==='TODOS'?'var(--blue)':s==='ACTIVO'?'var(--green)':s==='PROXIMO'?'var(--yellow)':s==='VENCIDO'?'var(--red)':'var(--gray)'}">
+            <div class="stat-chip ${state.filterStatus===s?'active':''}" onclick="setFilter(${jsArg(s)})" style="color:${s==='TODOS'?'var(--blue)':s==='ACTIVO'?'var(--green)':s==='PROXIMO'?'var(--yellow)':s==='VENCIDO'?'var(--red)':'var(--gray)'}">
               <span class="stat-num">${countsFiltrados[s]??counts[s]}</span>
               <span class="stat-label">${s==='TODOS'?'Total':s==='ACTIVO'?'Activos':s==='VENCIDO'?'Vencidos':s==='PROXIMO'?'Próximos':'Retirados'}</span>
             </div>`).join('')}
@@ -118,7 +118,7 @@ export function renderInstalaciones() {
         const dc = dias === null ? '' : dias <= 0 ? 'color:var(--red)' : dias <= 3 ? 'color:var(--yellow)' : 'color:var(--text3)';
         const dt = diasInst !== null ? `en ${diasInst}d` : dias === null ? '' : dias === 0 ? 'Hoy' : dias < 0 ? `${Math.abs(dias)}d vencido` : `en ${dias}d`;
         const stripe = stCard==='ACTIVO'?'':stCard==='PROXIMO'?' yellow':stCard==='PROGRAMADO'?' purple':' gray';
-        html += `<div onclick="openDetail('${r.id}')" style="background:var(--white);border:1px solid var(--border);border-left:3px solid ${stCard==='ACTIVO'?'var(--green)':stCard==='PROXIMO'?'var(--yellow)':stCard==='PROGRAMADO'?'#7c3aed':'var(--border2)'};border-radius:12px;padding:10px 14px;cursor:pointer;box-shadow:var(--shadow);margin-bottom:8px">
+        html += `<div onclick="openDetail(${jsArg(r.id)})" style="background:var(--white);border:1px solid var(--border);border-left:3px solid ${stCard==='ACTIVO'?'var(--green)':stCard==='PROXIMO'?'var(--yellow)':stCard==='PROGRAMADO'?'#7c3aed':'var(--border2)'};border-radius:12px;padding:10px 14px;cursor:pointer;box-shadow:var(--shadow);margin-bottom:8px">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
               <div style="display:flex;align-items:center;gap:6px"><div style="font-family:var(--mono);font-size:14px;font-weight:800;color:var(--text)">${r.serie||'—'}</div>${(()=>{const eq=state.equipos.find(e=>e.id===r.equipoId);return eq&&eq.vineta?'<span style="font-size:10px;color:var(--text3);font-family:var(--mono);background:var(--border2);padding:2px 6px;border-radius:4px"><i class=ic-etiqueta></i>'+eq.vineta+'</span>':''})()}</div>
               ${badgeSt(stCard)}
@@ -300,25 +300,25 @@ export function renderInstalaciones() {
                 </div>
               </div>`).join('')}
           </div>` : ''}
-        ${planillaDisponible(r) ? `<button class="btn btn-secondary" style="margin-bottom:10px" onclick="abrirPlanilla('${r.id}')"><i class="ic ic-imprimir"></i> Planilla de instalación y retiro (PDF)</button>` : ''}
+        ${planillaDisponible(r) ? `<button class="btn btn-secondary" style="margin-bottom:10px" onclick="abrirPlanilla(${jsArg(r.id)})"><i class="ic ic-imprimir"></i> Planilla de instalación y retiro (PDF)</button>` : ''}
         ${r.lat || !r.retirado ? `
           <div style="display:flex;gap:8px;margin-bottom:10px">
             ${r.lat ? `<a href="https://maps.google.com/?q=${r.lat},${r.lng}" target="_blank" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;background:var(--primary-light);border:1px solid var(--primary);border-radius:10px;text-decoration:none;font-size:12px;font-weight:700;color:var(--primary)"><i class=ic-mapa></i> Google Maps</a>` : ''}
-            ${!r.retirado ? `<button onclick="addToCalendar('${r.id}')" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;background:#e8f0fb;border:1px solid #c7d5fd;border-radius:10px;font-family:var(--font);font-size:12px;font-weight:700;color:#1a73e8;cursor:pointer"><i class=ic-calendario></i> Calendar</button>` : ''}
+            ${!r.retirado ? `<button onclick="addToCalendar(${jsArg(r.id)})" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;background:#e8f0fb;border:1px solid #c7d5fd;border-radius:10px;font-family:var(--font);font-size:12px;font-weight:700;color:#1a73e8;cursor:pointer"><i class=ic-calendario></i> Calendar</button>` : ''}
           </div>` : ''}
         ${!r.retirado ? `
           <div style="display:flex;gap:8px;margin-bottom:10px">
-            ${isAdmin() ? `<button onclick="editInstall('${r.id}')" style="flex:1;padding:11px;background:var(--white);border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:13px;font-weight:700;color:var(--text2);cursor:pointer"><i class=ic-editar></i> Editar</button>` : ''}
-            <button onclick="openDescargaModal('${r.id}')" style="flex:1;padding:11px;background:var(--accent-light);border:1.5px solid var(--accent);border-radius:10px;font-family:var(--font);font-size:13px;font-weight:700;color:var(--primary);cursor:pointer"><i class=ic-descargar></i> Descarga</button>
+            ${isAdmin() ? `<button onclick="editInstall(${jsArg(r.id)})" style="flex:1;padding:11px;background:var(--white);border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:13px;font-weight:700;color:var(--text2);cursor:pointer"><i class=ic-editar></i> Editar</button>` : ''}
+            <button onclick="openDescargaModal(${jsArg(r.id)})" style="flex:1;padding:11px;background:var(--accent-light);border:1.5px solid var(--accent);border-radius:10px;font-family:var(--font);font-size:13px;font-weight:700;color:var(--primary);cursor:pointer"><i class=ic-descargar></i> Descarga</button>
           </div>
-          <button class="btn btn-danger" onclick="openRetiroModal('${r.id}')">Marcar como retirado</button>
+          <button class="btn btn-danger" onclick="openRetiroModal(${jsArg(r.id)})">Marcar como retirado</button>
         ` : ''}
-        ${r.retirado && isAdmin() ? `<button class="btn btn-secondary" style="margin-bottom:10px" onclick="editInstall('${r.id}')"><i class="ic ic-editar"></i> Editar (ya retirada)</button>` : ''}
+        ${r.retirado && isAdmin() ? `<button class="btn btn-secondary" style="margin-bottom:10px" onclick="editInstall(${jsArg(r.id)})"><i class="ic ic-editar"></i> Editar (ya retirada)</button>` : ''}
         ${r.areaInstalacion === 'Campos y Servicios' && r.equipoId ? (r.memoDanio
-          ? `<div style="display:flex;gap:8px"><button class="btn" style="flex:2;background:#fef2f2;color:#dc2626;border:1px solid #dc2626" onclick="memoDanio('${r.id}')"><i class=ic-archivo></i> Ver memo de equipo dañado</button>${botonFirmas('danio', r.memoDanio, r.id)}<button class="btn" style="flex:1;background:var(--white);color:#dc2626;border:1px solid #dc2626" onclick="editarDanio('${r.id}')"><i class=ic-editar></i> Editar</button></div>`
-          : `<button class="btn" style="background:#fef2f2;color:#dc2626;border:1px solid #dc2626" onclick="openDanioModal('${r.id}')"><i class=ic-archivo-editar></i> Memo de equipo dañado</button>`) : ''}
+          ? `<div style="display:flex;gap:8px"><button class="btn" style="flex:2;background:#fef2f2;color:#dc2626;border:1px solid #dc2626" onclick="memoDanio(${jsArg(r.id)})"><i class=ic-archivo></i> Ver memo de equipo dañado</button>${botonFirmas('danio', r.memoDanio, r.id)}<button class="btn" style="flex:1;background:var(--white);color:#dc2626;border:1px solid #dc2626" onclick="editarDanio(${jsArg(r.id)})"><i class=ic-editar></i> Editar</button></div>`
+          : `<button class="btn" style="background:#fef2f2;color:#dc2626;border:1px solid #dc2626" onclick="openDanioModal(${jsArg(r.id)})"><i class=ic-archivo-editar></i> Memo de equipo dañado</button>`) : ''}
         ${isAdmin() ? `<div style="text-align:center;margin-top:4px">
-          <button onclick="delInstall('${r.id}')" style="background:none;border:none;font-family:var(--font);font-size:12px;color:var(--text3);cursor:pointer;padding:6px 12px;text-decoration:underline">Eliminar registro</button>
+          <button onclick="delInstall(${jsArg(r.id)})" style="background:none;border:none;font-family:var(--font);font-size:12px;color:var(--text3);cursor:pointer;padding:6px 12px;text-decoration:underline">Eliminar registro</button>
         </div>` : ''}
       </div>`;
   }

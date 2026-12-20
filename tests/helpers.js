@@ -44,19 +44,15 @@ async function abrirApp(page, { usuario = 'David García', datos = fixture, exce
   }, { datos, auth });
   await page.route(/gstatic\.com\/firebasejs\/.*\/(firebase-[a-z]+\.js)$/, route =>
     route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(__dirname, 'mock', route.request().url().split('/').pop())) }));
-  // Leaflet falso: cualquier llamada (L.map(...).setView(...), etc.) devuelve el mismo objeto
-  await page.route(/leaflet.*\.js$/, route => route.fulfill({ contentType: 'text/javascript',
-    body: 'window.L = new Proxy(function () {}, { get: (t, k) => (k === "then" ? undefined : window.L), apply: () => window.L });' }));
-  await page.route(/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com|unpkg\.com\/.*\.css|tile\.openstreetmap|arcgisonline/, route => route.fulfill({ body: '' }));
-  // leaflet: true carga el Leaflet real (desde node_modules) para el mapa del levantamiento
-  if (leaflet) {
-    await page.route(/unpkg\.com\/leaflet@[^/]+\/dist\/leaflet\.js$/, route => route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(require.resolve('leaflet/dist/leaflet.js')) }));
-    await page.route(/unpkg\.com\/leaflet@[^/]+\/dist\/leaflet\.css$/, route => route.fulfill({ contentType: 'text/css', body: fs.readFileSync(require.resolve('leaflet/dist/leaflet.css')) }));
-  }
-  // excel: true carga la librería de Excel real (xlsx-js-style, SheetJS con estilos, desde node_modules) para leer y generar archivos
+  // Las librerías externas llevan huella (SRI): se sirven los archivos reales desde node_modules, con permiso CORS
+  const CORS = { 'Access-Control-Allow-Origin': '*' };
+  const servir = (archivo, tipo) => route => route.fulfill({ contentType: tipo, headers: CORS, body: fs.readFileSync(require.resolve(archivo)) });
+  await page.route(/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com|unpkg\.com|tile\.openstreetmap|arcgisonline/, route => route.fulfill({ headers: CORS, body: '' }));
+  await page.route(/unpkg\.com\/leaflet@[^/]+\/dist\/leaflet\.js$/, servir('leaflet/dist/leaflet.js', 'text/javascript'));
+  await page.route(/unpkg\.com\/leaflet@[^/]+\/dist\/leaflet\.css$/, servir('leaflet/dist/leaflet.css', 'text/css'));
+  // La librería de Excel real (xlsx-js-style, SheetJS con estilos) para leer y generar archivos
   // (va después del bloqueo general porque Playwright aplica primero la última ruta registrada)
-  if (excel) await page.route(/cdn\.jsdelivr\.net\/npm\/xlsx-js-style.*\.js$/, route =>
-    route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(require.resolve('xlsx-js-style/dist/xlsx.bundle.js')) }));
+  await page.route(/cdn\.jsdelivr\.net\/npm\/xlsx-js-style.*\.js$/, servir('xlsx-js-style/dist/xlsx.bundle.js', 'text/javascript'));
   await page.clock.setFixedTime(HOY);
 
   await page.goto('/');

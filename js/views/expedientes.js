@@ -8,7 +8,7 @@ import { inspeccionVacia } from '../domain/inspeccion.js';
 import { vistaInspeccion } from './inspeccion.js';
 import { hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { areaHero, heroSeccion, htmlLineaProceso } from './componentes.js';
 import { tagPlazo, textoPlazo } from './trabajo.js';
 
@@ -51,7 +51,7 @@ export function renderReclamos() {
   }
   const tarjeta = e => {
     const r = e.resumen; const actual = PASOS_RECLAMO.findIndex(([k]) => !r.pasos.find(p => p.k === k).ok);
-    return `<div class="camp-card exp-card" onclick="abrirExpediente('${e.id}')">
+    return `<div class="camp-card exp-card" onclick="abrirExpediente(${jsArg(e.id)})">
       <div class="camp-card-top ${r.estado === 'cerrado' ? 'entregada' : ''} ${r.estado === 'ft' ? 'ft' : ''}"><div><div class="hero-eyebrow">${esc(e.area || '')}${e.recibido ? ' · recibido ' + fmtDate(e.recibido) : ''}</div>
         <div class="hero-titulo mono" style="font-size:18px">${esc(r.actual?.codigo || e.codigo)}</div></div>${chipEstado(e, hoy)}</div>
       <div class="camp-card-cuerpo">
@@ -83,7 +83,7 @@ function renderExpediente(e, hoy) {
   const vista = secciones.some(([k]) => k === state.expedienteVista) ? state.expedienteVista : 'mediciones';
   html += '<div class="pasos-tabs" role="tablist">' + secciones.map(([k, label, icono, estado]) => {
     const alerta = k === 'seguimiento' && r.estado === 'ft';
-    return `<button role="tab" class="paso-tab ${vista === k ? 'active' : ''} ${alerta ? 'alerta' : ''}" onclick="setExpedienteVista('${k}')">
+    return `<button role="tab" class="paso-tab ${vista === k ? 'active' : ''} ${alerta ? 'alerta' : ''}" onclick="setExpedienteVista(${jsArg(k)})">
       <span class="paso-tab-ic"><i class="ic ic-${icono}"></i></span><span class="paso-tab-tx"><b>${label}</b><small>${esc(estado)}</small></span></button>`;
   }).join('') + '</div>';
   if (vista === 'datos') html += vistaDatos(e);
@@ -94,19 +94,19 @@ function renderExpediente(e, hoy) {
 }
 
 function vistaDatos(e) {
-  const campo = k => `<div class="field"><label>${ETIQUETA[k]}</label><input id="exp-${k}" value="${esc(e[k] ?? '')}" ${k === 'codigo' ? 'disabled' : ''} onchange="guardarDatoExpediente('${e.id}', '${k}', this.value)"></div>`;
+  const campo = k => `<div class="field"><label>${ETIQUETA[k]}</label><input id="exp-${k}" value="${esc(e[k] ?? '')}" ${k === 'codigo' ? 'disabled' : ''} onchange="guardarDatoExpediente(${jsArg(e.id)}, ${jsArg(k)}, this.value)"></div>`;
   let html = `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Datos del reclamo</div>${e.creado ? `<span class="page-sub">Creado el ${fmtDate(e.creado.fecha)} por ${esc(e.creado.por)}</span>` : ''}</div>
     <div class="form-analisis">${[...CAMPOS_RECLAMO, 'alimentador'].map(campo).join('')}
-      <div class="field"><label>Fecha en que se recibió</label><input type="date" id="exp-recibido" value="${esc(e.recibido || '')}" onchange="guardarDatoExpediente('${e.id}', 'recibido', this.value)"></div>
-      <div class="field"><label>Área</label><select onchange="guardarDatoExpediente('${e.id}', 'area', this.value)">${['CPT MT', 'CPT BT'].map(a => `<option ${e.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div></div>`;
+      <div class="field"><label>Fecha en que se recibió</label><input type="date" id="exp-recibido" value="${esc(e.recibido || '')}" onchange="guardarDatoExpediente(${jsArg(e.id)}, 'recibido', this.value)"></div>
+      <div class="field"><label>Área</label><select onchange="guardarDatoExpediente(${jsArg(e.id)}, 'area', this.value)">${['CPT MT', 'CPT BT'].map(a => `<option ${e.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div></div>`;
   const ubicado = e.lat != null && e.lng != null && e.lat !== '' && e.lng !== '';
   html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Ubicación del usuario</div>${ubicado ? '<span class="tg verde"><i class="ic ic-check"></i> Ubicado</span>' : '<span class="tg ambar">Sin coordenadas</span>'}</div>
     <div class="form-analisis">
-      <div class="field"><label>Latitud</label><input id="exp-lat" inputmode="decimal" value="${esc(e.lat ?? '')}" onchange="guardarDatoExpediente('${e.id}', 'lat', this.value)"></div>
-      <div class="field"><label>Longitud</label><input id="exp-lng" inputmode="decimal" value="${esc(e.lng ?? '')}" onchange="guardarDatoExpediente('${e.id}', 'lng', this.value)"></div></div>
-    <div class="barra-acciones"><button class="b b-g" onclick="completarCoordenadasReclamo('${e.id}')"><i class="ic ic-map-pin"></i> Buscar en la base por NC</button>
+      <div class="field"><label>Latitud</label><input id="exp-lat" inputmode="decimal" value="${esc(e.lat ?? '')}" onchange="guardarDatoExpediente(${jsArg(e.id)}, 'lat', this.value)"></div>
+      <div class="field"><label>Longitud</label><input id="exp-lng" inputmode="decimal" value="${esc(e.lng ?? '')}" onchange="guardarDatoExpediente(${jsArg(e.id)}, 'lng', this.value)"></div></div>
+    <div class="barra-acciones"><button class="b b-g" onclick="completarCoordenadasReclamo(${jsArg(e.id)})"><i class="ic ic-map-pin"></i> Buscar en la base por NC</button>
       ${ubicado ? `<a class="b b-g" href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener"><i class="ic ic-mapa"></i> Ver en Google Maps</a>` : ''}
-      <span class="sep"></span><button class="b b-l" onclick="eliminarExpediente('${e.id}')">Eliminar expediente</button></div></div>`;
+      <span class="sep"></span><button class="b b-l" onclick="eliminarExpediente(${jsArg(e.id)})">Eliminar expediente</button></div></div>`;
   return html;
 }
 
@@ -125,8 +125,8 @@ function vistaMediciones(e, hoy) {
     }
     if (!i) {
       html += `<div class="page-sub" style="margin-bottom:10px">Todavía no hay una instalación con el código ${esc(m.codigo)} (punto principal). Al registrarla con ese código se liga sola a este expediente.</div>
-        <div class="barra-acciones"><button class="b b-p" onclick="registrarInstalacionReclamo('${e.id}', '${m.codigo}')"><i class="ic ic-plus"></i> Registrar instalación</button>
-        <button class="b b-g" onclick="abrirMedicionFuera('${e.id}', ${m.n}, 'usuario')"><i class="ic ic-subir"></i> Agregar medición hecha fuera de la app</button></div>${bloquePuntos(e, m)}</div>`;
+        <div class="barra-acciones"><button class="b b-p" onclick="registrarInstalacionReclamo(${jsArg(e.id)}, ${jsArg(m.codigo)})"><i class="ic ic-plus"></i> Registrar instalación</button>
+        <button class="b b-g" onclick="abrirMedicionFuera(${jsArg(e.id)}, ${m.n}, 'usuario')"><i class="ic ic-subir"></i> Agregar medición hecha fuera de la app</button></div>${bloquePuntos(e, m)}</div>`;
       return;
     }
     html += `<div class="exp-punto-t">Punto principal · ${esc(i.serie || '')}</div><div class="exp-fechas">
@@ -151,17 +151,17 @@ function vistaMediciones(e, hoy) {
     }
     html += '<div class="barra-acciones" style="margin-top:10px">';
     // Instalada por Campos y Servicios: el análisis del TXT retira la medición con las fechas del primer y último registro
-    if (instaladaPorContratista(i)) html += `<button class="b b-p" onclick="abrirAnalisisReclamo('${i.id}', { parcial: false })"><i class="ic ic-grafica"></i> Analizar TXT del usuario</button><span class="tg azul">Campos y Servicios</span>`;
-    else if (i.retirado) html += `<button class="b ${res ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}')"><i class="ic ic-grafica"></i> ${res ? 'Ver análisis' : 'Analizar TXT'}</button>`;
-    if ((!i.retirado && !instaladaPorContratista(i)) || rp) html += `<button class="b ${i.retirado ? 'b-l' : rp ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}', { parcial: true })"><i class="ic ic-grafica"></i> ${rp ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`;
-    if (i.retirado && !m.informe) html += `<button class="b b-p" onclick="marcarInformeEntregado('${i.id}')"><i class="ic ic-check"></i> Informe entregado</button> ${m.informeLimite ? tagPlazo(m.informeLimite, hoy) : ''}`;
-    if (m.informe) html += `<button class="b b-l" onclick="desmarcarInformeEntregado('${i.id}')">Quitar marca de informe</button>`;
-    html += `<span class="sep"></span><button class="b b-l" onclick="goToInstall('${i.id}')">Ver instalación</button></div>${bloquePuntos(e, m)}</div>`;
+    if (instaladaPorContratista(i)) html += `<button class="b b-p" onclick="abrirAnalisisReclamo(${jsArg(i.id)}, { parcial: false })"><i class="ic ic-grafica"></i> Analizar TXT del usuario</button><span class="tg azul">Campos y Servicios</span>`;
+    else if (i.retirado) html += `<button class="b ${res ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo(${jsArg(i.id)})"><i class="ic ic-grafica"></i> ${res ? 'Ver análisis' : 'Analizar TXT'}</button>`;
+    if ((!i.retirado && !instaladaPorContratista(i)) || rp) html += `<button class="b ${i.retirado ? 'b-l' : rp ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo(${jsArg(i.id)}, { parcial: true })"><i class="ic ic-grafica"></i> ${rp ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`;
+    if (i.retirado && !m.informe) html += `<button class="b b-p" onclick="marcarInformeEntregado(${jsArg(i.id)})"><i class="ic ic-check"></i> Informe entregado</button> ${m.informeLimite ? tagPlazo(m.informeLimite, hoy) : ''}`;
+    if (m.informe) html += `<button class="b b-l" onclick="desmarcarInformeEntregado(${jsArg(i.id)})">Quitar marca de informe</button>`;
+    html += `<span class="sep"></span><button class="b b-l" onclick="goToInstall(${jsArg(i.id)})">Ver instalación</button></div>${bloquePuntos(e, m)}</div>`;
   });
   const ultima = r.mediciones[r.mediciones.length - 1];
   const siguiente = ultima && ultima.n < 6 && ultima.inst?.retirado ? `RE${ultima.n + 1}${ultima.codigo.slice(3)}` : null;
-  if (siguiente) html += `<div class="barra-acciones"><button class="b b-g" onclick="registrarInstalacionReclamo('${e.id}', '${siguiente}')"><i class="ic ic-plus"></i> Registrar remedición ${esc(siguiente)}</button>
-    <button class="b b-l" onclick="abrirMedicionFuera('${e.id}', ${ultima.n + 1}, 'usuario')"><i class="ic ic-subir"></i> Remedición hecha fuera de la app</button></div>`;
+  if (siguiente) html += `<div class="barra-acciones"><button class="b b-g" onclick="registrarInstalacionReclamo(${jsArg(e.id)}, ${jsArg(siguiente)})"><i class="ic ic-plus"></i> Registrar remedición ${esc(siguiente)}</button>
+    <button class="b b-l" onclick="abrirMedicionFuera(${jsArg(e.id)}, ${ultima.n + 1}, 'usuario')"><i class="ic ic-subir"></i> Remedición hecha fuera de la app</button></div>`;
   return html;
 }
 
@@ -180,13 +180,13 @@ function bloquePuntos(e, m) {
     const i = p.inst;
     html += `<div class="exp-punto"><div class="exp-punto-main"><b>${esc(p.nombre)}</b><span>${esc(i.serie || '')} · ${fmtDate(i.fechaInstalacion)} → ${i.retirado ? fmtDate(i.fechaRetiroReal) : fmtDate(i.fechaRetiro)}</span>
       <div class="tags"><span class="tg ${CLASE_ETAPA[p.etapa]}">${ETAPAS_MEDICION[p.etapa]}</span>${instaladaPorContratista(i) ? '<span class="tg azul">Campos y Servicios</span>' : ''}${tagsResultado(p.resultado)}</div></div>
-      <div class="exp-punto-acc">${instaladaPorContratista(i) ? `<button class="b b-p" onclick="abrirAnalisisReclamo('${i.id}', { parcial: false })"><i class="ic ic-grafica"></i> Analizar TXT${p.nombre === 'DS' ? ' del DS' : ''}</button>` : i.retirado ? `<button class="b ${p.resultado ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}')"><i class="ic ic-grafica"></i> ${p.resultado ? 'Ver análisis' : 'Analizar TXT'}</button>` : `<button class="b ${i.analisisParcial ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo('${i.id}', { parcial: true })"><i class="ic ic-grafica"></i> ${i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`}
-        <button class="b b-l" onclick="goToInstall('${i.id}')">Ver</button>${p.sinNombre ? `<button class="b b-p" onclick="abrirPuntoReclamo('${e.id}', ${m.n}, '${i.id}')">Ponerle nombre</button>` : `<button class="b b-l" onclick="desvincularPuntoReclamo('${i.id}')">Quitar</button>`}</div></div>`;
+      <div class="exp-punto-acc">${instaladaPorContratista(i) ? `<button class="b b-p" onclick="abrirAnalisisReclamo(${jsArg(i.id)}, { parcial: false })"><i class="ic ic-grafica"></i> Analizar TXT${p.nombre === 'DS' ? ' del DS' : ''}</button>` : i.retirado ? `<button class="b ${p.resultado ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo(${jsArg(i.id)})"><i class="ic ic-grafica"></i> ${p.resultado ? 'Ver análisis' : 'Analizar TXT'}</button>` : `<button class="b ${i.analisisParcial ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo(${jsArg(i.id)}, { parcial: true })"><i class="ic ic-grafica"></i> ${i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`}
+        <button class="b b-l" onclick="goToInstall(${jsArg(i.id)})">Ver</button>${p.sinNombre ? `<button class="b b-p" onclick="abrirPuntoReclamo(${jsArg(e.id)}, ${m.n}, ${jsArg(i.id)})">Ponerle nombre</button>` : `<button class="b b-l" onclick="desvincularPuntoReclamo(${jsArg(i.id)})">Quitar</button>`}</div></div>`;
     if (p.sinNombre) html += `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> Se registró con el mismo código mientras el analizador principal estaba en campo: es otro punto de esta medición. Ponle nombre (medidor, trafo, tablero…).</div>`;
   });
   const sinDS = e.area === 'CPT BT' && !m.puntos.some(x => x.inst?.reclamo?.punto === 'DS');
-  return html + `<div class="barra-acciones"><button class="b b-g" onclick="abrirPuntoReclamo('${e.id}', ${m.n})"><i class="ic ic-plus"></i> Agregar punto (medidor, trafo, tablero…)</button>
-    <button class="b b-l" onclick="abrirMedicionFuera('${e.id}', ${m.n}, '${sinDS ? 'ds' : 'otro'}')"><i class="ic ic-subir"></i> Punto medido fuera de la app</button></div></div>`;
+  return html + `<div class="barra-acciones"><button class="b b-g" onclick="abrirPuntoReclamo(${jsArg(e.id)}, ${m.n})"><i class="ic ic-plus"></i> Agregar punto (medidor, trafo, tablero…)</button>
+    <button class="b b-l" onclick="abrirMedicionFuera(${jsArg(e.id)}, ${m.n}, ${jsArg(sinDS ? 'ds' : 'otro')})"><i class="ic ic-subir"></i> Punto medido fuera de la app</button></div></div>`;
 }
 
 // Medición hecha fuera de la app: punto, serie, TXT y fechas (del TXT); no usa equipo del inventario
@@ -227,11 +227,11 @@ export function renderPuntoReclamo() {
   html += `<div class="field"><label>Nombre del punto</label><input id="punto-nombre" list="punto-nombres" value="${esc(p.nombre)}" oninput="setNombrePunto(this.value)" placeholder="Medidor, trafo, tablero principal…">
     <datalist id="punto-nombres">${['Medidor', 'Trafo', 'Tablero principal', 'Tablero secundario'].map(x => `<option value="${x}">`).join('')}</datalist></div>`;
   // Instalación con el mismo código que la principal: solo falta su nombre
-  if (inst) return html + `<button class="btn btn-primary" onclick="vincularPuntoReclamo('${inst.id}')">Guardar nombre</button></div></div>`;
+  if (inst) return html + `<button class="btn btn-primary" onclick="vincularPuntoReclamo(${jsArg(inst.id)})">Guardar nombre</button></div></div>`;
   html += `<button class="btn btn-primary" onclick="registrarPuntoReclamo()"><i class="ic ic-plus"></i> Registrar instalación nueva</button>`;
   html += '<div class="section-title" style="margin-top:14px">O vincular una instalación que ya está registrada</div>';
   html += candidatas.length ? '<div class="filas">' + candidatas.map(r => `<div class="fila"><div class="fila-main"><div class="fila-titulo">${esc(r.caso)}</div><div class="fila-sub">${esc(r.serie || '')} · ${fmtDate(r.fechaInstalacion)} · ${esc(r.lugar || '')}</div></div>
-      <button class="btn-accion" onclick="vincularPuntoReclamo('${r.id}')">Vincular</button></div>`).join('') + '</div>'
+      <button class="btn-accion" onclick="vincularPuntoReclamo(${jsArg(r.id)})">Vincular</button></div>`).join('') + '</div>'
     : '<div class="page-sub">No hay instalaciones sin código desde que se recibió el reclamo.</div>';
   return html + '</div></div>';
 }
@@ -249,14 +249,14 @@ function vistaSeguimiento(e, hoy) {
   html += `<div class="ft-bloque"><div class="ft-head"><div class="ft-head-ic"><i class="ic ic-sirena"></i></div><div class="ft-head-tx">
       <div class="ft-head-t">${f.cerrado ? 'FT cerrado por remedición normalizada' : 'Fuera de tolerancia'} · ${esc(f.medicion.codigo)}</div>
       <div class="ft-head-s">Mismo tratamiento que un caso regulatorio: avisar a DELSUR y normalizar con una remedición antes de ${DIAS_SOLUCION_FT} días desde la instalación.</div></div></div>
-    <div class="ft-item" onclick="abrirFT('reclamo', '${e.id}')">
+    <div class="ft-item" onclick="abrirFT('reclamo', ${jsArg(e.id)})">
       <div class="ft-pct">${pct(f.medicion.resultado?.tension?.febNoPer)}<small>FebNoPer</small></div>
       <div class="ft-info"><b>${esc(f.medicion.codigo)}</b><div class="n">Instalación ${fmtDate(f.inicio)} · plazo ${fmtDate(f.limite)}</div>
         <div class="tags">${f.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Normalizado</span>' : f.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Avisado ${fmtDate(f.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
           ${f.limite && !f.cerrado ? `<span class="tg ${f.vencido ? 'rojo' : 'gris'}"><i class="ic ic-reloj"></i> ${f.vencido ? 'Plazo vencido' : `Día ${f.dias} de ${DIAS_SOLUCION_FT}`}</span>` : ''}
           ${f.remedicionInstalada ? `<span class="tg gris">Remedición ${esc(f.remedicionInstalada.codigo)} ${f.remedicionInstalada.retirado ? 'retirada' : 'en campo'}</span>` : ''}</div>
         ${f.limite && !f.cerrado ? `<div class="ft-dias"><i class="${f.vencido || p >= 80 ? 'mal' : ''}" style="width:${p}%"></i></div>` : ''}</div>
-      <button class="b b-g" onclick="event.stopPropagation(); abrirFT('reclamo', '${e.id}')">Seguimiento</button></div></div>`;
+      <button class="b b-g" onclick="event.stopPropagation(); abrirFT('reclamo', ${jsArg(e.id)})">Seguimiento</button></div></div>`;
   return html;
 }
 
@@ -268,7 +268,7 @@ export function renderNuevoReclamo() {
   html += `<div class="field"><label>Pega aquí el asunto y la tabla del correo de DELSUR</label>
     <textarea id="nr-correo" rows="6" placeholder="RE182026201 _ RV: WO-… , CT… , Se requiere el estudio de voltaje , …&#10;ID Usuario:  …&#10;Nombre del Usuario:  …" onchange="leerCorreoNuevoReclamo(this.value)">${esc(n.texto)}</textarea>
     <small class="page-sub">Los campos se llenan solos al salir del cuadro. Revisa que estén bien antes de guardar.</small></div>`;
-  html += `<div class="form-analisis">${CAMPOS_RECLAMO.map(k => `<div class="field"><label>${ETIQUETA[k]}</label><input id="nr-${k}" value="${esc(n.datos[k])}" oninput="setCampoNuevoReclamo('${k}', this.value)"></div>`).join('')}
+  html += `<div class="form-analisis">${CAMPOS_RECLAMO.map(k => `<div class="field"><label>${ETIQUETA[k]}</label><input id="nr-${k}" value="${esc(n.datos[k])}" oninput="setCampoNuevoReclamo(${jsArg(k)}, this.value)"></div>`).join('')}
     <div class="field"><label>Fecha en que se recibió</label><input type="date" id="nr-recibido" value="${esc(n.recibido)}" oninput="setCampoNuevoReclamo('recibido', this.value)"></div>
     <div class="field"><label>Área</label><select id="nr-area" onchange="setCampoNuevoReclamo('area', this.value)">${['CPT MT', 'CPT BT'].map(a => `<option ${n.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div>`;
   html += '<button class="btn btn-primary" onclick="guardarNuevoReclamo()">Crear expediente</button><button class="btn btn-secondary" onclick="cerrarNuevoReclamo()">Cancelar</button>';
@@ -283,19 +283,19 @@ export function renderDespachoReclamos() {
   const libres = equiposLibres();
   // Buscador: se escribe parte de la serie o la viñeta y sugiere los equipos disponibles
   const sugerencias = `<datalist id="desp-equipos">${libres.map(q => `<option value="${esc(q.serie)}">${esc([q.vineta, q.modelo].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>`;
-  const buscador = (id, campo, actual) => `<input type="search" list="desp-equipos" autocomplete="off" placeholder="Buscar serie o viñeta…" value="${esc(actual)}" onchange="setDespachoReclamo('${id}', '${campo}', this.value)">`;
+  const buscador = (id, campo, actual) => `<input type="search" list="desp-equipos" autocomplete="off" placeholder="Buscar serie o viñeta…" value="${esc(actual)}" onchange="setDespachoReclamo(${jsArg(id)}, ${jsArg(campo)}, this.value)">`;
   const n = Object.keys(d.sel).filter(id => lista.some(x => x.e.id === id)).length;
   let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha">';
   html += `<div class="modal-head"><div><div class="modal-titulo">Despacho de reclamos BT a Campos y Servicios</div><div class="page-sub">Cada reclamo lleva dos equipos: usuario (código RE, el principal) y DS. Al poner la instalación se propone el retiro al ${DIAS_RETIRO_RECLAMO}.º día.</div></div><button class="modal-cerrar" onclick="cerrarDespachoReclamos()" title="Cerrar">✕</button></div>`;
   if (!lista.length) return html + '<div class="page-sub">No hay reclamos de BT sin instalar.</div></div></div>';
   html += lista.map(({ e, m }) => {
     const s = d.sel[e.id];
-    let t = `<div class="desp-rec ${s ? 'sel' : ''}"><label class="desp-rec-head"><input type="checkbox" ${s ? 'checked' : ''} onchange="marcarDespachoReclamo('${e.id}')">
+    let t = `<div class="desp-rec ${s ? 'sel' : ''}"><label class="desp-rec-head"><input type="checkbox" ${s ? 'checked' : ''} onchange="marcarDespachoReclamo(${jsArg(e.id)})">
       <span><b class="mono">${esc(m.codigo)}</b><small>${esc([e.nombre, e.direccion, e.ct || e.corte].filter(Boolean).join(' · '))}</small></span></label>`;
     if (s) {
       t += `<div class="form-analisis desp-rec-campos">
-        <div class="field"><label>¿Cuándo se instala?</label><input type="date" value="${esc(s.fecha)}" onchange="setDespachoReclamo('${e.id}', 'fecha', this.value)"></div>
-        <div class="field"><label>¿Cuándo se retira?</label><input type="date" value="${esc(s.retiro)}" min="${esc(s.fecha)}" onchange="setDespachoReclamo('${e.id}', 'retiro', this.value)">${s.fecha && s.retiro === sumarDias(s.fecha, DIAS_RETIRO_RECLAMO) ? `<small class="page-sub">${DIAS_RETIRO_RECLAMO}.º día</small>` : ''}</div>
+        <div class="field"><label>¿Cuándo se instala?</label><input type="date" value="${esc(s.fecha)}" onchange="setDespachoReclamo(${jsArg(e.id)}, 'fecha', this.value)"></div>
+        <div class="field"><label>¿Cuándo se retira?</label><input type="date" value="${esc(s.retiro)}" min="${esc(s.fecha)}" onchange="setDespachoReclamo(${jsArg(e.id)}, 'retiro', this.value)">${s.fecha && s.retiro === sumarDias(s.fecha, DIAS_RETIRO_RECLAMO) ? `<small class="page-sub">${DIAS_RETIRO_RECLAMO}.º día</small>` : ''}</div>
         <div class="field"><label>Equipo usuario</label>${buscador(e.id, 'usuario', s.usuario)}</div>
         <div class="field"><label>Equipo DS${codigoDS(e) ? ` · <span class="mono">${esc(codigoDS(e))}</span>` : ''}</label>${buscador(e.id, 'ds', s.ds)}</div></div>`;
       if (!codigoDS(e)) t += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El reclamo no tiene el código del DS ("Centro MT/BT o corte" en Datos): el equipo del DS irá con el código RE.</div>';

@@ -10,7 +10,7 @@ import { claveExpediente, instaladaPorContratista } from '../domain/expedientes.
 import { normalizarInspeccion } from '../domain/inspeccion.js';
 import { compararPosiciones, factorTap, tapRecomendado, PLACAS_TAP, placaDe, POSICIONES, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { COLOR_FASE } from './graficas.js';
 import { heroSeccion, htmlPistas } from './componentes.js';
 import { pistasMedicion } from '../domain/pistas.js';
@@ -576,7 +576,7 @@ function bloqueCombinadas(a, d, fases, ventana, piso) {
   });
   const sel = a.comboSel || [];
   const grupos = [...new Set(catalogo.map(c => c.grupo))];
-  html += '<div class="combo-elegir">' + grupos.map(gr => `<div class="combo-grupo"><small>${esc(gr)}</small><div>${catalogo.filter(c => c.grupo === gr).map(c => `<button class="pildora ${sel.includes(c.clave) ? 'active' : ''}" onclick="toggleSerieComboReclamo('${c.clave}')">${esc(c.nombre)}</button>`).join('')}</div></div>`).join('') + '</div>';
+  html += '<div class="combo-elegir">' + grupos.map(gr => `<div class="combo-grupo"><small>${esc(gr)}</small><div>${catalogo.filter(c => c.grupo === gr).map(c => `<button class="pildora ${sel.includes(c.clave) ? 'active' : ''}" onclick="toggleSerieComboReclamo(${jsArg(c.clave)})">${esc(c.nombre)}</button>`).join('')}</div></div>`).join('') + '</div>';
   html += `<div class="barra-acciones"><button class="b b-p" onclick="agregarComboReclamo()" ${sel.length ? '' : 'disabled'}><i class="ic ic-plus"></i> Agregar gráfica combinada${sel.length ? ` (${sel.length} ${sel.length === 1 ? 'serie' : 'series'})` : ''}</button>
     ${sel.length ? '<button class="b b-l" onclick="limpiarComboReclamo()">Limpiar selección</button>' : ''}<span class="page-sub">Las combinadas también salen en el Excel de tensión.</span></div>`;
   return html + '</div>';
@@ -694,7 +694,7 @@ function seccion(a, clave, titulo, resumen, contenido, abiertaPorDefecto) {
   a.secciones ??= {};
   a.secciones[clave] ??= !!abiertaPorDefecto;
   const abierta = a.secciones[clave];
-  return `<details class="an-seccion" data-sec="${clave}" ${abierta ? 'open' : ''} ontoggle="toggleSeccionReclamo('${clave}', this.open)"><summary><b>${titulo}</b><span>${resumen}</span></summary><div class="an-seccion-cuerpo">${contenido}</div></details>`;
+  return `<details class="an-seccion" data-sec="${clave}" ${abierta ? 'open' : ''} ontoggle="toggleSeccionReclamo(${jsArg(clave)}, this.open)"><summary><b>${titulo}</b><span>${resumen}</span></summary><div class="an-seccion-cuerpo">${contenido}</div></details>`;
 }
 
 // Arriba, siempre visible: el DT/FT que cuenta (el del primario si la medición se valida en el primario)
@@ -729,7 +729,7 @@ function cuerpoAnalisis(a, { guardar }) {
   html += preguntaCarga(a, c);
   if (hay) {
     const vista = PESTANAS.some(([k]) => k === a.vista) ? a.vista : 'resumen';
-    html += `<div class="an-pestanas" role="tablist">${PESTANAS.map(([k, l]) => `<button role="tab" class="${vista === k ? 'active' : ''}" onclick="setVistaReclamo('${k}')">${l}</button>`).join('')}</div>`;
+    html += `<div class="an-pestanas" role="tablist">${PESTANAS.map(([k, l]) => `<button role="tab" class="${vista === k ? 'active' : ''}" onclick="setVistaReclamo(${jsArg(k)})">${l}</button>`).join('')}</div>`;
     html += '<div class="graf-tooltip" id="graf-tooltip" hidden></div>';
     html += { resumen: tabResumen, tension: tabTension, corriente: tabCorriente, pst: tabPST, armonicos: seccionArmonicos, mas: tabMas }[vista](a, c);
     html += `<div class="barra-acciones analisis-acciones">
