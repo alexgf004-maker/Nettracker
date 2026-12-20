@@ -16,7 +16,12 @@ const ruta = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/ft` : `campan
 const ftActual = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id]?.ft : state.campanas?.[clave]?.casos?.[id]?.ft);
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
-export function setControlFiltro(f) { state.controlFiltro = f; render(); }
+export function setControlFiltro(f) { state.controlFiltro = f; state.controlBuscar = ''; render(); }
+export function setControlBuscar(v) { state.controlBuscar = v; render(); }
+// Tabla de la compu: tocar el título de una columna ordena por ella; otra vez, al revés
+export function ordenarControlPor(col) { const o = state.controlOrden || { col: 'plazo', dir: 1 }; state.controlOrden = { col, dir: o.col === col ? -o.dir : 1 }; render(); }
+// Al pasar de celular a compu (o al revés) cambia entre lista y tabla
+window.matchMedia?.('(min-width: 1024px)').addEventListener?.('change', () => { if (state.tab === 'control') render(); });
 export function abrirControlReclamo(id) { state.controlReclamo = id; state.ftNota = ''; render(); }
 export function cerrarControlReclamo() { state.controlReclamo = null; render(); }
 export function abrirFT(clave, id) { state.ftEdit = { clave, id }; state.ftNota = ''; state.remLectura = null; render(); }
