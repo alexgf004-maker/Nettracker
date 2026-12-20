@@ -7,8 +7,9 @@
 // - Firmantes: casi nunca cambian; se configuran una vez (config/memoBT) y se pueden editar.
 // - La tabla "Ejecutado por / voltajes antes y después / posición del TAP" va siempre (en blanco: se llena en campo).
 import { ANEXOS_FOTO, bloqueFotos } from './fotos-memo.js';
-import { desbalance, repotenciacion, repotenciarPropuesto, tamanosEstudio, trasladoCarga } from './estudio-bt.js';
+import { baseDesbalance, desbalance, repotenciacion, repotenciarPropuesto, tamanosEstudio, trasladoCarga } from './estudio-bt.js';
 import { placaDe, resumenProyectado, tapPorVecino } from './tap.js';
+import { arranques } from './pistas.js';
 import { MESES } from './trabajo.js';
 
 export const ASUNTOS_MEMO = {
@@ -211,8 +212,10 @@ export function recomendacionesSugeridas(ctx) {
     const rep = repotenciacion(t.analisis, { objetivo: (num(est.objetivo) || 80) / 100, tamanos: tamanosEstudio(est) });
     R.push({ clave: 'repotenciar', texto: `Se recomienda repotenciar la unidad ${nt} a capacidad de ${rep?.sugerido ? corto(rep.sugerido) : C} KVA` });
   }
-  const du = u?.analisis && desbalance(u.analisis.I);
+  const du = u?.analisis && desbalance(u.analisis.I, { base: 'prom' });
   if (du && du.trasladar >= 0.5) R.push({ clave: 'usuario_balanceo', marcada: false, texto: `Se recomienda al usuario ${nc(caso.nc)} realizar un balanceo de carga en su red interna con personal acreditado por SIGET` });
+  const au = u?.analisis?.lectura && arranques(u.analisis.lectura, { fases: u.analisis.fases, nominal: 120, tol: u.analisis.tol });
+  if (au) R.push({ clave: 'usuario_arranques', marcada: false, texto: `Se recomienda al usuario ${nc(caso.nc)} revisar su carga interna con arranques fuertes (motores, bombas o compresores) con personal acreditado por SIGET` });
   return R;
 }
 
@@ -287,11 +290,18 @@ export function anexosMemo(ctx) {
       let si = `Se presenta el perfil de corriente promedio en ${nombre}. Se registró una corriente promedio de ${n2(a.I[f0].prom)} A y una corriente máxima de ${n2(a.I[f0].max)} A en la fase ${LETRA_FASE[f0]}.`;
       resto.forEach(f => { si += ` En la fase ${LETRA_FASE[f]} se registró una corriente promedio de ${n2(a.I[f].prom)} A y una corriente máxima de ${n2(a.I[f].max)} A.`; });
       if (esT && a.iNominal) si += a.fasesSobreNominal.length ? ` Se supera la corriente nominal (${n2(a.iNominal)} A) en la fase ${a.fasesSobreNominal.map(f => LETRA_FASE[f]).join(' y ')}.` : ` No se supera la corriente nominal, ${n2(a.iNominal)} A.`;
-      const d = desbalance(a.I);
-      if (d && d.difMax >= 1) {
-        si += ` Existe desbalance de carga, aproximadamente ${Math.round(d.difMax)} A.`;
+      const d = desbalance(a.I, { base: baseDesbalance(esU ? 'usuario' : pt.rol) });
+      if (d && d.dif >= 1) {
+        si += ` Existe desbalance de carga${d.base === 'prom' ? ' entre las corrientes promedio' : ''}, aproximadamente ${Math.round(d.dif)} A.`;
         if (esT && marcadas.has(`balanceo_${pt.pid}`)) si += ` Por esto se propone trasladar ${Math.round(d.trasladar)} A de la fase ${LETRA_FASE[d.faseAlta]} a la fase ${LETRA_FASE[d.faseBaja]}, con lo que las fases quedarían equilibradas.`;
         if (esU && marcadas.has('usuario_balanceo')) si += ' Por esto se recomienda al usuario balancear las cargas de su red interna.';
+      }
+      // Arranques: la máxima muchas veces el promedio (pedido del equipo)
+      const ar = a.lectura && arranques(a.lectura, { fases: a.fases, nominal: 120, tol: a.tol });
+      if (ar) {
+        const x = ar[0];
+        si += ` La corriente máxima de la fase ${LETRA_FASE[x.fase]} es unas ${Math.round(x.veces)} veces su promedio, lo que indica picos cortos de corriente, como el arranque de un motor${x.caidas ? `; ${x.coinciden} de los ${x.caidas} intervalos con la tensión mínima bajo el límite coinciden con esos picos` : ''}.`;
+        if (esU && marcadas.has('usuario_arranques')) si += ' Por esto se recomienda al usuario revisar su carga interna.';
       }
       p(si);
       if (incluye(pt, 'corrienteProm')) G('corriente', `Perfil de corriente promedio en ${nombre}`);

@@ -64,16 +64,22 @@ export function analizarPunto(d, punto = {}) {
 }
 
 // Desbalance en amperios: diferencia entre la corriente máxima (y la promedio) de las fases. Sugerencia de balanceo:
-// trasladar la mitad de la diferencia de la fase más cargada a la menos cargada (confirmado)
-export function desbalance(I) {
-  const fases = Object.entries(I || {}).filter(([, x]) => x.max !== null && x.max !== undefined);
+// trasladar la mitad de la diferencia de la fase más cargada a la menos cargada (confirmado).
+// base 'max' (transformador, como en los memos) o 'prom' (usuario, confirmado por el equipo: las máximas del usuario son
+// arranques de un instante y daban un desbalance que no existe). dif: la diferencia en la base elegida.
+export function desbalance(I, { base = 'max' } = {}) {
+  const k = base === 'prom' ? 'prom' : 'max';
+  const fases = Object.entries(I || {}).filter(([, x]) => x[k] !== null && x[k] !== undefined);
   if (fases.length < 2) return null;
-  const porMax = [...fases].sort((a, b) => b[1].max - a[1].max);
-  const [alta, xa] = porMax[0]; const [baja, xb] = porMax[porMax.length - 1];
+  const orden = [...fases].sort((a, b) => b[1][k] - a[1][k]);
+  const [alta, xa] = orden[0]; const [baja, xb] = orden[orden.length - 1];
   const proms = fases.map(([, x]) => x.prom).filter(x => x !== null && x !== undefined);
-  const difMax = xa.max - xb.max;
-  return { faseAlta: alta, faseBaja: baja, difMax, difProm: proms.length > 1 ? Math.max(...proms) - Math.min(...proms) : null, trasladar: difMax / 2 };
+  const maxs = fases.map(([, x]) => x.max).filter(x => x !== null && x !== undefined);
+  const dif = xa[k] - xb[k];
+  return { base: k, faseAlta: alta, faseBaja: baja, dif, difMax: maxs.length > 1 ? Math.max(...maxs) - Math.min(...maxs) : null, difProm: proms.length > 1 ? Math.max(...proms) - Math.min(...proms) : null, trasladar: dif / 2 };
 }
+// La base del desbalance según el rol del punto
+export const baseDesbalance = rol => (rol === 'usuario' ? 'prom' : 'max');
 
 // Dónde está la caída (texto sugerido, editable). trafo y usuario: resultados de analizarPunto
 export const DIAGNOSTICOS = {

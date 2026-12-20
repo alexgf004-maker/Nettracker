@@ -3,7 +3,7 @@
 import { codigoPropuesto, contextoMemo, datosEstudio, diagnosticoDeEntrada, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
 import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
 import { ASUNTOS_MEMO, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, incluye, incluyeSimulacion, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
-import { avisosEstudio, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
+import { avisosEstudio, baseDesbalance, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
 import { ANEXOS_FOTO, FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
@@ -91,9 +91,9 @@ function tarjetaPunto(p, e) {
   html += `<div class="est-datos"><span>Condición: <b>${cond}</b></span><span>Demanda prom / máx: <b>${a.demanda ? `${fmt(a.demanda.prom, 2)} / ${fmt(a.demanda.max, 2)} kVA` : 'sin STOTAL'}</b></span>
     <span>Cargabilidad: <b class="${a.cargabilidad > 1 ? 'txt-rojo' : ''}">${a.cargabilidad === null ? '—' : pct(a.cargabilidad)}</b></span>
     <span>Corriente nominal: <b>${a.iNominal ? `${fmt(a.iNominal, 2)} A` : 'falta el kVA'}</b>${a.fasesSobreNominal.length ? ` <span class="tg rojo">fase ${a.fasesSobreNominal.join(', ')} la supera</span>` : ''}</span></div>`;
-  const des = desbalance(a.I);
-  if (des && des.difMax > 0) {
-    html += `<div class="page-sub est-desb">Desbalance: ${fmt(des.difMax, 1)} A entre la fase ${des.faseAlta} y la ${des.faseBaja}${des.difProm !== null ? ` (promedio ${fmt(des.difProm, 1)} A)` : ''}. Sugerencia: trasladar ${fmt(des.trasladar, 1)} A de la fase ${des.faseAlta} a la ${des.faseBaja}. ${p.rol === 'usuario' ? 'Es desbalance interno: lo corrige el usuario con personal acreditado por SIGET.' : 'Es balanceo de la red BT.'}</div>`;
+  const des = desbalance(a.I, { base: baseDesbalance(p.rol) });
+  if (des && des.dif > 0) {
+    html += `<div class="page-sub est-desb">Desbalance${des.base === 'prom' ? ' (corrientes promedio)' : ''}: ${fmt(des.dif, 1)} A entre la fase ${des.faseAlta} y la ${des.faseBaja}${des.base === 'prom' ? (des.difMax !== null ? ` (con las máximas ${fmt(des.difMax, 1)} A)` : '') : des.difProm !== null ? ` (promedio ${fmt(des.difProm, 1)} A)` : ''}. Sugerencia: trasladar ${fmt(des.trasladar, 1)} A de la fase ${des.faseAlta} a la ${des.faseBaja}. ${p.rol === 'usuario' ? 'Es desbalance interno: lo corrige el usuario con personal acreditado por SIGET.' : 'Es balanceo de la red BT.'}</div>`;
   }
   html += htmlPistas(pistasMedicion(a.lectura, { fases: a.fases, nominal: NOMINAL_BT, tol: a.tol, rol: p.rol }));
   const t0 = a.lectura.t;

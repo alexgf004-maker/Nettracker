@@ -28,7 +28,35 @@ export const UMBRALES_PISTAS = {
   minFuera: 6,          // registros fuera mínimos para buscar el horario de las caídas
   pst: 1,               // Pst P95 (acuerdo 38-E-2015 anexo D)
   pstCorriente: 0.5,    // correlación del flicker con la variación de la corriente del punto
+  arranque: 5,          // veces: corriente máxima de la fase contra su promedio (en una casa suele ser de 2 a 4)
+  pico: 4,              // veces la mediana de la corriente promedio: el intervalo tiene un pico (arranque)
+  coinciden: 0.5,       // fracción de las caídas (U mín bajo el límite) que coinciden con picos para decir que los causa
 };
+
+// Picos cortos de corriente (arranques de motor, bomba, compresor): la máxima de la fase muchas veces su promedio. Por
+// fase: veces = máx de la columna Max / promedio; los intervalos con pico y cuántas caídas de la tensión mínima de esa
+// fase (columna Min bajo el límite) caen en ellos. Pedido del equipo al ver un usuario con 37.9 A de máxima y 1.9 A de
+// promedio. s: lectura (leerTension); null si ninguna fase pasa el umbral.
+export function arranques(s, { fases, nominal = 120, tol = 0.07, umbrales = UMBRALES_PISTAS } = {}) {
+  if (!s?.I) return null;
+  const inf = nominal * (1 - tol); const inv = nominal * umbrales.invalido;
+  const out = [];
+  for (const p of (fases || Object.keys(s.I)).map(String)) {
+    const x = s.I[p]; if (!x?.v?.length || !x.max?.length) continue;
+    const v = x.v.filter(y => y !== null && y !== undefined);
+    const prom = v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+    const mx = x.max.filter(y => y !== null && y !== undefined);
+    const max = mx.length ? Math.max(...mx) : null;
+    if (!(prom > 0) || max === null || max / prom < umbrales.arranque) continue;
+    const base = Math.max(percentil(v, 0.5) || 0, 0.5);
+    const picos = new Set(x.max.map((y, i) => (y !== null && y >= umbrales.pico * base ? i : -1)).filter(i => i >= 0));
+    const Umin = s.U?.[p]?.min || [];
+    const caidas = Umin.map((y, i) => (y !== null && y !== undefined && y >= inv && y < inf ? i : -1)).filter(i => i >= 0);
+    const coinciden = caidas.filter(i => picos.has(i)).length;
+    out.push({ fase: p, prom, max, veces: max / prom, picos: picos.size, n: x.max.length, caidas: caidas.length, coinciden, causa: caidas.length > 0 && coinciden / caidas.length >= umbrales.coinciden });
+  }
+  return out.length ? out.sort((a, b) => b.veces - a.veces) : null;
+}
 
 const f = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v) ? '—' : Number(v).toFixed(d));
 const pct = (v, d = 0) => `${f(v * 100, d)} %`;
@@ -175,6 +203,16 @@ export function pistasMedicion(s, { fases, nominal = 120, tol = 0.07, rol = 'usu
         ? { clave: 'unaFase', titulo: 'Carga del usuario casi toda en una fase', texto: `El ${pct(iMax / total)} de la corriente va por la fase ${pMax} (promedio ${f(iMax)} A de ${f(total)} A)${enEsa ? ', y la caída está en esa misma fase' : ''}.`, revisar: 'Desbalance en la red interna del usuario: recomendar el balanceo de sus cargas con personal acreditado por SIGET.' }
         : { clave: 'unaFase', titulo: 'Carga concentrada en una fase', texto: `La fase ${pMax} lleva el ${pct(iMax / total)} de la corriente (promedio ${f(iMax)} A de ${f(total)} A).`, revisar: 'Repartir las acometidas entre las fases para balancear la carga.' });
     }
+  }
+
+  // Picos cortos de corriente (arranques)
+  const arr = arranques(s, { fases: fs, nominal, tol, umbrales: u });
+  if (arr) {
+    const x = arr[0];
+    const coin = x.caidas ? ` De los ${x.caidas} intervalos con la tensión mínima de la fase ${x.fase} bajo el límite (${f(inf)} V), ${x.coinciden} coinciden con esos picos${x.causa ? ': las caídas van con los arranques' : ''}.` : '';
+    pistas.push({ clave: 'arranques', titulo: rol === 'usuario' ? 'Picos cortos de corriente del usuario (arranques)' : 'Picos cortos de corriente (arranques)',
+      texto: `La corriente máxima de la fase ${x.fase} (${f(x.max, 2)} A) es ${f(x.veces, 0)} veces su promedio (${f(x.prom, 2)} A); hay picos en el ${pct(x.picos / x.n)} de los intervalos.${arr.length > 1 ? ` También en la fase ${enumerar(arr.slice(1).map(y => `${y.fase} (${f(y.veces, 0)} veces)`))}.` : ''}${coin}`,
+      revisar: rol === 'usuario' ? 'Carga que arranca con mucha corriente unos segundos (motor, bomba de agua, compresor, soldadora). Preguntar al usuario qué equipos tiene; si las caídas van con los picos, parte de la caída la causa su propia carga y conviene revisar su instalación interna.' : 'Buscar en la red cargas con arranques fuertes (bombeos, talleres, soldadoras).' });
   }
 
   // Caídas en horario laboral
