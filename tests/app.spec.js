@@ -4275,6 +4275,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.locator('.ctl-reportes summary').click(); // Despachar está en el menú ⋯
     await page.getByRole('button', { name: 'Despachar a Campos y Servicios' }).click();
     const modal = page.locator('.modal');
     // Solo los de BT sin instalar (el de MT no aparece)
@@ -4332,6 +4333,7 @@ test.describe('Análisis de reclamos', () => {
     expect(hechas.some(([op, r]) => op === 'remove' && r.startsWith('historialCargas/'))).toBe(true);
     // Se genera de nuevo
     await nav(page, 'Reclamos');
+    await page.locator('.ctl-reportes summary').click(); // Despachar está en el menú ⋯
     await page.getByRole('button', { name: 'Despachar a Campos y Servicios' }).click();
     await modal.locator('.desp-rec input[type=checkbox]').check();
     await fechas.nth(0).fill('2026-09-24');
@@ -6275,6 +6277,41 @@ test.describe('Expedientes de reclamo', () => {
     await expect(dentro.locator('.exp-res.dt')).toHaveText('DT 1.85 %');
     await expect(dentro.locator('.exp-res.dt .exp-res-barra i')).toHaveAttribute('style', /left:\s*18\.5%/);
     await expect(page.locator('.exp-card', { hasText: 'USUARIO ERROR' }).locator('.exp-res')).toHaveText('Error de nivel de tensión');
+  });
+
+  test('pantalla de reclamos: conteos de plazos, línea de fechas, orden por urgencia y buscador (DS)', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos = {
+      'RE-92026801': { codigo: 'RE192026801', area: 'CPT BT', nombre: 'USUARIO VENCIDO', recibido: '2026-09-01', corte: 'DS300001' },
+      'RE-92026802': { codigo: 'RE192026802', area: 'CPT BT', nombre: 'USUARIO EN CAMPO', recibido: '2026-09-08' },
+      'RE-92026803': { codigo: 'RE192026803', area: 'CPT BT', nombre: 'USUARIO ATRASADO', recibido: '2026-09-05' } };
+    const inst = (caso, ini, ret) => ({ serie: 'SN-' + caso, caso, lugar: 'Usuario', fechaInstalacion: ini, fechaRetiro: ret || '2026-10-30', areaInstalacion: 'CPT BT', fechaRegistro: ini, ...(ret ? { retirado: true, fechaRetiroReal: ret } : {}) });
+    // Hoy 23/9: el 801 se retiró el 10/9 (informe al 18/9, vencido); el 802 se instaló el 20/9 (retiro 28/9); el 803 el 10/9 y sigue (retiro 18/9, atrasado)
+    datos.analizadores = { a1: inst('RE192026801', '2026-09-02', '2026-09-10'), a2: inst('RE192026802', '2026-09-20'), a3: inst('RE192026803', '2026-09-10') };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    await expect(page.locator('.hero-kpi')).toHaveText(['1Informe vencido', '0Vence en 3 días', '1Retiro atrasado', '3Abiertos']);
+    const tarjetas = page.locator('.rec-card');
+    await expect(tarjetas.locator('.rec-l1 b')).toHaveText(['RE192026801', 'RE192026803', 'RE192026802']);
+    await expect(tarjetas.nth(0).locator('.rec-bd')).toHaveText('Informe venció hace 5 días');
+    await expect(tarjetas.nth(1).locator('.rec-bd')).toHaveText('Retiro 18/9 (atrasado)');
+    await expect(tarjetas.nth(2).locator('.rec-bd')).toHaveText('Retiro 28/9');
+    // Línea: recibido, instalación, retiro y límite del informe; lo que ya pasó en verde y lo estimado punteado
+    const l = tarjetas.nth(0).locator('.rec-linea');
+    await expect(l.locator('.rec-hito small')).toHaveText(['rec 1/9', 'inst 2/9', 'ret 10/9', 'límite 18/9']);
+    await expect(l.locator('.rec-hito.hecho')).toHaveCount(3);
+    await expect(tarjetas.nth(2).locator('.rec-hito.tent')).toHaveCount(2);
+    await expect(tarjetas.nth(0).locator('.rec-hoy')).toHaveAttribute('style', /left:\s*100%/);
+    // Filtro desde el conteo y buscador por el DS (corte)
+    await page.locator('.hero-kpi', { hasText: 'Retiro atrasado' }).click();
+    await expect(tarjetas).toHaveCount(1);
+    await page.locator('#rec-buscar').pressSequentially('ds300001');
+    await expect(page.locator('#rec-buscar')).toBeFocused();
+    await expect(tarjetas).toHaveCount(1);
+    await expect(tarjetas.first()).toContainText('USUARIO VENCIDO');
+    await expect(page.locator('.ctl-resultados')).toContainText('1 reclamo con "ds300001"');
   });
 
   test('varios puntos en la misma medición: el principal lleva el código y los demás se vinculan', async ({ page }) => {

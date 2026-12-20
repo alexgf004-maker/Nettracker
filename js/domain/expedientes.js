@@ -122,7 +122,8 @@ export function medicionesExpediente(exp, registros, hoy) {
 // Resultado de cada medición para la lista (sin entrar al expediente): DT o FT con su FebNoPer (fracción), error de
 // nivel de tensión o sin analizar (instalada pero sin análisis). Las que no se han instalado no salen.
 export function resultadosMediciones(mediciones) {
-  return mediciones.filter(m => m.inst || m.externa).map(m => {
+  // "Sin analizar" solo cuando ya se retiró (mientras está en campo no hay nada que analizar)
+  return mediciones.filter(m => m.externa || (m.inst && (m.resultado?.tension || m.inst.retirado))).map(m => {
     const t = m.resultado?.tension;
     if (!t?.estado) return { n: m.n, estado: 'pend', feb: null };
     if (/^ERROR/.test(t.estado)) return { n: m.n, estado: 'error', feb: null };
@@ -324,4 +325,63 @@ export function procesoExpediente(e) {
     cierre: !!e.estudio?.cierre?.codigo, // memo de cierre descargado
   };
   return { ...p, etapas: lineaProceso(p.clave, hecho, { esFT: !!ft }) };
+}
+
+// ── Pantalla de Reclamos (tarjetas con línea de plazos) ──
+const f10 = f => (f ? String(f).slice(0, 10) : null);
+
+// Fechas de la medición actual: recibido, instalación, retiro (real o sugerido) y límite del informe (8 días después
+// del retiro; si aún no se retira, contado desde el retiro sugerido). hecho: ya pasó; tentativo: aún no es la fecha real.
+export function lineaPlazosExpediente(e, hoy) {
+  const a = e.resumen.actual; const inst = a?.inst || null;
+  const rec = f10(e.recibido);
+  const ini = f10(inst?.fechaInstalacion) || f10(a?.externa?.inicio);
+  const retReal = inst?.retirado ? f10(inst.fechaRetiroReal || inst.fechaRetiro) : null;
+  const ret = retReal || f10(a?.retiroSugerido);
+  const lim = a?.informeLimite || (ret ? fechaInformeReclamo(ret) : null);
+  const informe = a?.informe ? f10(a.informe.fecha) : null;
+  const hitos = [
+    rec && { k: 'rec', fecha: rec, hecho: true },
+    ini && { k: 'inst', fecha: ini, hecho: true },
+    ret && { k: 'ret', fecha: ret, hecho: !!retReal, tentativo: !retReal },
+    lim && { k: 'lim', fecha: informe || lim, hecho: !!informe, tentativo: !informe && !retReal },
+  ].filter(Boolean);
+  const fechas = [...hitos.map(h => h.fecha), hoy].sort();
+  const desde = fechas[0]; const hasta = fechas[fechas.length - 1];
+  const span = Math.max(1, diasEntre(desde, hasta));
+  const pos = f => Math.round((diasEntre(desde, f) / span) * 1000) / 10;
+  return { hitos: hitos.map(h => ({ ...h, pos: pos(h.fecha) })), hoy: pos(hoy) };
+}
+
+// Retiro atrasado: el equipo sigue en campo después del retiro sugerido (8.º día)
+export const retiroAtrasado = (e, hoy) => { const a = e.resumen.actual; return a?.etapa === 'en_campo' && !!a.retiroSugerido && hoy > a.retiroSugerido; };
+const limiteInforme = e => e.resumen.informePendiente[0]?.informeLimite || null;
+
+// Conteos de arriba (de los abiertos)
+export function indicadoresReclamos(lista, hoy) {
+  const ab = lista.filter(e => e.resumen.estado !== 'cerrado');
+  const lim = e => limiteInforme(e);
+  return {
+    vencido: ab.filter(e => lim(e) && lim(e) < hoy).length,
+    pronto: ab.filter(e => lim(e) && lim(e) >= hoy && diasEntre(hoy, lim(e)) <= 3).length,
+    retiro: ab.filter(e => retiroAtrasado(e, hoy)).length,
+    ft: ab.filter(e => e.resumen.estado === 'ft').length,
+    abiertos: ab.length, cerrados: lista.length - ab.length,
+  };
+}
+
+// Lo más urgente primero: la fecha que viene (límite del informe o retiro sugerido); sin fecha, al final
+export function ordenReclamos(lista) {
+  // con la misma fecha, primero el informe (es lo que se penaliza) y luego el retiro
+  const clave = e => (limiteInforme(e) ? limiteInforme(e) + '0' : '') || (e.resumen.actual?.etapa === 'en_campo' && e.resumen.actual.retiroSugerido ? e.resumen.actual.retiroSugerido + '1' : '') || '9999';
+  return [...lista].sort((a, b) => clave(a).localeCompare(clave(b)) || (b.recibido || '').localeCompare(a.recibido || ''));
+}
+
+// Texto para el buscador: datos del expediente (código, nombre, NC, medidor, dirección, corte/DS…), el transformador
+// del estudio y los puntos medidos (código y lugar de cada instalación de sus mediciones)
+export function textoBusquedaExpediente(e) {
+  const partes = Object.values(e).filter(v => typeof v === 'string' || typeof v === 'number');
+  partes.push(e.estudio?.trafoCaso, e.estudio?.memo?.codigo);
+  (e.resumen?.mediciones || []).forEach(m => { partes.push(m.codigo, m.inst?.caso, m.inst?.lugar); (m.puntos || []).forEach(p => partes.push(p.nombre, p.inst?.caso, p.inst?.lugar)); });
+  return partes.filter(v => v !== null && v !== undefined && v !== '').join(' · ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }

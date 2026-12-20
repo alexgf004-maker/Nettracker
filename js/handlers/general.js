@@ -131,6 +131,9 @@ window.guardarSeguimientoDesde = fecha => {
   render();
 };
 window.setAreaFiltro = f => { state.areaFiltro = f; render(); };
+// Reclamos: filtro de arriba (conteos y chips) y buscador
+window.setRecFiltro = f => { state.recFiltro = f; state.recBuscar = ''; render(); };
+window.setRecBuscar = v => { state.recBuscar = v; render(); };
 window.abrirCampanaTrabajo = clave => { state.campanaVista = 'precampana'; state.multFiltro = 'todos'; state.resultadosFiltro = 'todos'; state.resultadosTipo = 'CR'; state.casosFiltro = 'todos'; state.casosBusqueda = ''; state.tab = 'campanas'; state.view = 'lista'; state.campanaClave = clave; state.showMas = false; render(); };
 Object.assign(window, { marcarCampanaEntregada, desmarcarCampanaEntregada, marcarInformeEntregado, desmarcarInformeEntregado, setEntregaLimite, marcarRequerimientoEntregado, desmarcarRequerimientoEntregado });
 window.cerrarSesion = cerrarSesion;

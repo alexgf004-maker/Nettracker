@@ -1,12 +1,12 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // Lista como tarjetas (igual que campañas) y el expediente con pestañas Datos / Mediciones / Seguimiento.
 import { userArea } from '../config.js';
-import { resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, procesoExpediente, reclamosParaDespacho } from '../domain/expedientes.js';
+import { indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, procesoExpediente, reclamosParaDespacho } from '../domain/expedientes.js';
 import { equiposLibres } from './fechas.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { inspeccionVacia } from '../domain/inspeccion.js';
 import { vistaInspeccion } from './inspeccion.js';
-import { hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
+import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { areaHero, heroSeccion, htmlLineaProceso } from './componentes.js';
@@ -33,7 +33,7 @@ function chipEstado(e, hoy) {
 // Barra del FebNoPer de cada medición contra el límite de 5 % (la marca del medio); escala de 0 a 10 %
 function barrasResultado(r) {
   const res = resultadosMediciones(r.mediciones);
-  const varias = r.mediciones.filter(m => m.inst || m.externa).length > 1;
+  const varias = res.length > 1;
   return res.map(x => {
     const pre = varias ? `M${x.n} ` : '';
     if (x.estado === 'pend') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}Sin analizar</small></div>`;
@@ -50,35 +50,73 @@ export function renderReclamos() {
   const sel = state.expedienteId && todos.find(e => e.id === state.expedienteId);
   if (sel) return renderExpediente(sel, hoy);
 
-  const abiertos = todos.filter(e => e.resumen.estado !== 'cerrado');
-  const cerrados = todos.filter(e => e.resumen.estado === 'cerrado');
-  const informe = todos.filter(e => e.resumen.informePendiente.length).length;
-  const ft = todos.filter(e => e.resumen.estado === 'ft').length;
-  let html = '<div class="content">';
-  html += heroSeccion({
-    eyebrow: 'Trabajo', titulo: 'Reclamos', sub: 'Un expediente por reclamo, desde el correo de DELSUR hasta el informe (8 días después del retiro).',
-    kpis: [{ v: abiertos.length, l: 'Abiertos' }, { v: informe, l: 'Informe pendiente' }, { v: ft, l: 'Fuera de tolerancia', alerta: ft > 0 }, { v: cerrados.length, l: 'Cerrados' }],
-    acciones: `<button class="hero-btn blanco" onclick="abrirNuevoReclamo()"><i class="ic ic-plus"></i> Nuevo reclamo</button>${reclamosParaDespacho(todos).length ? '<button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button>' : ''}${areaHero(state.areaFiltro !== 'todas', userArea())}`,
-  });
+  const ind = indicadoresReclamos(todos, hoy);
+  const f = state.recFiltro || 'abiertos';
+  const q = (state.recBuscar || '').trim();
+  const despacho = reclamosParaDespacho(todos).length;
+  const kpi = (k, n, t, alerta) => `<button class="hero-kpi ${alerta ? 'alerta' : ''} ${f === k && !q ? 'elegido' : ''}" onclick="setRecFiltro(${jsArg(k)})"><b>${n}</b><span>${t}</span></button>`;
+  let html = '<div class="content rec">';
+  html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Reclamos</h1></div>
+    <div class="rec-acc"><button class="hero-btn blanco" onclick="abrirNuevoReclamo()" aria-label="Nuevo reclamo"><i class="ic ic-plus"></i> Nuevo</button>
+    ${despacho ? `<details class="ctl-reportes"><summary title="Más opciones" aria-label="Más opciones">⋯</summary><div class="ctl-reportes-menu"><button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button></div></details>` : ''}</div></div>
+    <div class="hero-kpis">${kpi('vencido', ind.vencido, 'Informe vencido', ind.vencido)}${kpi('pronto', ind.pronto, 'Vence en 3 días')}${kpi('retiro', ind.retiro, 'Retiro atrasado', ind.retiro)}${kpi('abiertos', ind.abiertos, 'Abiertos')}</div>
+    <div class="rec-area">${areaHero(state.areaFiltro !== 'todas', userArea())}</div></div>`;
   if (!todos.length) {
     return html + '<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">Todavía no hay reclamos. Cuando llegue el correo de DELSUR, toca "Nuevo reclamo" y pega el asunto y la tabla.</div></div></div>';
   }
-  const tarjeta = e => {
-    const r = e.resumen; const actual = PASOS_RECLAMO.findIndex(([k]) => !r.pasos.find(p => p.k === k).ok);
-    return `<div class="camp-card exp-card" onclick="abrirExpediente(${jsArg(e.id)})">
-      <div class="camp-card-top ${r.estado === 'cerrado' ? 'entregada' : ''} ${r.estado === 'ft' ? 'ft' : ''}"><div><div class="hero-eyebrow">${esc(e.area || '')}${e.recibido ? ' · recibido ' + fmtDate(e.recibido) : ''}</div>
-        <div class="hero-titulo mono" style="font-size:18px">${esc(r.actual?.codigo || e.codigo)}</div></div>${chipEstado(e, hoy)}</div>
-      <div class="camp-card-cuerpo">
-        <div class="exp-nombre">${esc(e.nombre) || 'Sin nombre'}</div><div class="exp-sub">${esc(e.motivo || '')}${e.motivo && e.direccion ? ' · ' : ''}${esc(e.direccion || '')}</div>
-        <div class="camp-pasos">${r.pasos.map((p, i) => `<i class="${p.ok ? 'ok' : i === actual ? 'en' : ''}" title="${p.label}"></i>`).join('')}</div>
-        <div class="camp-pasos-l"><span>${actual < 0 ? 'Todo listo' : 'Paso actual: ' + PASOS_RECLAMO[actual][1]}</span><span>${r.mediciones.filter(m => m.inst).length} de ${r.mediciones.length} ${r.mediciones.length === 1 ? 'medición' : 'mediciones'}</span></div>
-        ${barrasResultado(r)}
-        ${r.avisos.length ? `<div class="tags" style="margin-top:8px"><span class="tg ambar"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</span></div>` : ''}
-      </div></div>`;
+  const chip = (k, t) => `<button class="${f === k ? 'active' : ''}" onclick="setRecFiltro(${jsArg(k)})">${t}</button>`;
+  html += `<div class="ctl-barra"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="rec-buscar" type="text" autocomplete="off" placeholder="Buscar código, nombre, NC, medidor, DS…" value="${esc(state.recBuscar || '')}" oninput="setRecBuscar(this.value)" aria-label="Buscar reclamo">${q ? '<button class="ctl-limpiar" onclick="setRecBuscar(\'\')" title="Limpiar">✕</button>' : ''}</div>`;
+  const pasa = e => {
+    const cerrado = e.resumen.estado === 'cerrado'; const lim = e.resumen.informePendiente[0]?.informeLimite;
+    if (f === 'cerrados') return cerrado;
+    if (cerrado) return false;
+    if (f === 'vencido') return !!lim && lim < hoy;
+    if (f === 'pronto') return !!lim && lim >= hoy && diasEntre(hoy, lim) <= 3;
+    if (f === 'retiro') return retiroAtrasado(e, hoy);
+    if (f === 'ft') return e.resumen.estado === 'ft';
+    return true;
   };
-  if (abiertos.length) html += `<div class="list">${abiertos.map(tarjeta).join('')}</div>`;
-  if (cerrados.length) html += `<details class="exp-cerrados"${abiertos.length ? '' : ' open'}><summary class="section-title">Cerrados (${cerrados.length})</summary><div class="list">${cerrados.map(tarjeta).join('')}</div></details>`;
+  const lista = q ? ordenReclamos(todos.filter(e => coincideTexto(textoBusquedaExpediente(e), q))).sort((x, y) => (x.resumen.estado === 'cerrado') - (y.resumen.estado === 'cerrado')) : ordenReclamos(todos.filter(pasa));
+  html += q ? `<div class="ctl-resultados">${lista.length} reclamo${lista.length === 1 ? '' : 's'} con "${esc(q)}" (abiertos y cerrados)</div>`
+    : `<div class="memo-chips ctl-filtros">${chip('abiertos', `Abiertos <b>${ind.abiertos}</b>`)}${chip('ft', `Fuera de tolerancia <b>${ind.ft}</b>`)}${chip('cerrados', `Cerrados <b>${ind.cerrados}</b>`)}</div>`;
+  html += '</div>';
+  if (!lista.length) return html + `<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">${q ? 'Ningún reclamo coincide con la búsqueda.' : 'No hay reclamos en este filtro.'}</div></div></div>`;
+  html += `<div class="rec-lista">${lista.map(e => tarjetaReclamo(e, hoy)).join('')}</div>`;
   return html + '</div>';
+}
+
+// Búsqueda: todas las palabras, sin tildes ni mayúsculas
+const coincideTexto = (texto, q) => q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean).every(p => texto.includes(p));
+const ETIQ_HITO = { rec: 'rec', inst: 'inst', ret: 'ret', lim: 'límite' };
+
+// Estado del reclamo en la esquina de la tarjeta
+function insigniaReclamo(e, hoy) {
+  const r = e.resumen;
+  if (r.estado === 'ft') return '<span class="rec-bd ft"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>';
+  if (r.estado === 'cerrado') return '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>';
+  const inf = r.informePendiente[0];
+  if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.informeLimite, hoy)]}">Informe ${textoPlazo(inf.informeLimite, hoy)}</span>`;
+  const a = r.actual;
+  if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;
+  return r.siguiente ? `<span class="rec-bd gris">Sigue: ${esc(r.siguiente.label.toLowerCase())}</span>` : '';
+}
+const fmtCorta = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
+
+function tarjetaReclamo(e, hoy) {
+  const r = e.resumen; const l = lineaPlazosExpediente(e, hoy);
+  const med = r.mediciones.filter(m => m.inst || m.externa).length;
+  // Etiquetas de fechas muy juntas: una arriba y otra abajo para que no se encimen
+  const arriba = []; l.hitos.forEach((h, i) => { arriba[i] = i > 0 && !arriba[i - 1] && h.pos - l.hitos[i - 1].pos < 22; });
+  const linea = `<div class="rec-linea"><i class="rec-eje"></i><i class="rec-hecho" style="width:${Math.max(0, ...l.hitos.filter(h => h.hecho).map(h => h.pos))}%"></i>
+    ${l.hitos.map((h, i) => `<span class="rec-hito ${h.k} ${h.hecho ? 'hecho' : ''} ${h.tentativo ? 'tent' : ''} ${arriba[i] ? 'arriba' : ''}" style="left:${h.pos}%" title="${h.tentativo ? 'Estimado' : ''}"><small>${ETIQ_HITO[h.k]} ${fmtCorta(h.fecha)}</small></span>`).join('')}
+    ${r.estado === 'cerrado' ? '' : `<i class="rec-hoy" style="left:${l.hoy}%" title="Hoy"></i>`}</div>`;
+  return `<div class="exp-card rec-card ${r.estado}" onclick="abrirExpediente(${jsArg(e.id)})">
+    <div class="rec-l1"><b class="mono">${esc(r.actual?.codigo || e.codigo)}</b><span class="rec-area-chip">${esc((e.area || '').replace('CPT ', ''))}</span>${insigniaReclamo(e, hoy)}</div>
+    <div class="rec-nom">${esc(e.nombre) || 'Sin nombre'}</div>
+    ${linea}
+    ${barrasResultado(r)}
+    <div class="rec-pie"><span>${med} de ${r.mediciones.length} ${r.mediciones.length === 1 ? 'medición' : 'mediciones'}${e.recibido ? '' : ' · sin fecha de recibido'}</span>${r.avisos.length ? `<span class="tg ambar"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</span>` : ''}</div>
+  </div>`;
 }
 
 function renderExpediente(e, hoy) {
