@@ -256,7 +256,7 @@ export function graficasMemo(anexos, puntos) {
     if (b.t !== 'grafica' || !b.g) return;
     const def = defMemo(b.g, puntos.find(x => x.pid === b.g.pid)?.analisis);
     if (!def) return;
-    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 18, altoCm: 6.6 }; // más bajas para que no salten de página (pedido del equipo) n++;
+    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 17, altoCm: 9 }; n++; // el tamaño de siempre (el equipo las vio aplastadas más bajas)
   });
   return n;
 }
