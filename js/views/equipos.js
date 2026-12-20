@@ -1,4 +1,5 @@
 // Equipos: lista por estado, memos de préstamo/devolución (nuevo y guardados) y asignación del área dueña
+import { renderLiberacion } from './liberacion.js';
 import { isAdmin } from '../config.js';
 import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, estadoEquipo, motivoNoMovimiento, enSedeVieja, pendientesDevolverCampos, planOrdenar } from '../domain/inventario.js';
 import { state } from '../state.js';
@@ -47,8 +48,9 @@ export function renderListaEquipos() {
   if (pendCampos.length) html += `<div class="aviso aviso-azul inv-aviso"><i class="ic ic-info"></i><span>${pendCampos.length} ${pendCampos.length === 1 ? 'equipo ya no está instalado pero sigue como prestado' : 'equipos ya no están instalados pero siguen como prestados'} a Campos y Servicios: ${pendCampos.map(e => esc(e.serie)).join(', ')}.</span>
     <button class="b b-g" onclick="regularizarDevolucionesCampos()">Registrar devolución</button></div>`;
 
-  html += `<div class="segmento segmento-ancho inv-vistas"><button class="${state.invVista !== 'memos' ? 'active' : ''}" onclick="setInvVista('equipos')">Equipos</button><button class="${state.invVista === 'memos' ? 'active' : ''}" onclick="setInvVista('memos')">Memos (${state.memosEquipos.length})</button></div>`;
+  html += `<div class="segmento segmento-ancho inv-vistas"><button class="${!['memos', 'liberacion'].includes(state.invVista) ? 'active' : ''}" onclick="setInvVista('equipos')">Equipos</button><button class="${state.invVista === 'memos' ? 'active' : ''}" onclick="setInvVista('memos')">Memos (${state.memosEquipos.length})</button><button class="${state.invVista === 'liberacion' ? 'active' : ''}" onclick="setInvVista('liberacion')">Liberación</button></div>`;
   if (state.invVista === 'memos') return html + renderMemosEquipos() + '</div>';
+  if (state.invVista === 'liberacion') return html + renderLiberacion() + '</div>';
 
   const filtro = state.inventarioFiltro || 'TODOS';
   const FILTROS = [['TODOS', 'Todos', todos.length], ['disponible', 'Disponibles', cuenta('disponible')], ['prestado', 'Prestados', cuenta('prestado')], ['instalado', 'En campo', cuenta('campo')], ['mant', 'Mant. / fuera', cuenta('mantenimiento') + cuenta('fuera')]];

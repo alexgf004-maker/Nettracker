@@ -502,6 +502,39 @@ test.describe('Instalaciones', () => {
 });
 
 test.describe('Inventario', () => {
+  test('liberación: disponibles por día según el retiro programado, por área, y diagrama de los equipos en campo', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    const eq = (serie, area, extra = {}) => ({ serie, modelo: 'PQ-1', area, sede: 'Plantel Central', condicion: 'bueno', ...extra });
+    datos.equipos = { b1: eq('BT-01', 'CPT BT'), b2: eq('BT-02', 'CPT BT'), b3: eq('BT-03', 'CPT BT'), b4: eq('BT-04', 'CPT BT'), b5: eq('BT-05', 'CPT BT', { condicion: 'fuera' }), m1: eq('MT-01', 'CPT MT'), m2: eq('MT-02', 'CPT MT') };
+    const inst = (equipoId, serie, caso, ini, ret) => ({ serie, caso, lugar: 'Colonia Prueba', fechaInstalacion: ini, fechaRetiro: ret, areaInstalacion: 'CPT BT', equipoId, fechaRegistro: ini });
+    // Hoy es 23/9: BT-01 se retira el 26 (en 3 días), BT-02 mañana, BT-03 ya pasó su fecha (20/9), MT-01 el 30
+    datos.analizadores = { i1: inst('b1', 'BT-01', 'CR192026301', '2026-09-15', '2026-09-26'), i2: inst('b2', 'BT-02', 'CR192026302', '2026-09-16', '2026-09-24'),
+      i3: inst('b3', 'BT-03', 'CR192026303', '2026-09-10', '2026-09-20'), i4: inst('m1', 'MT-01', 'CR1O2026304', '2026-09-20', '2026-09-30') };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Equipos');
+    await page.locator('.inv-vistas button', { hasText: 'Liberación' }).click();
+    const kpis = page.locator('.lib-kpis div');
+    // Todas: disponibles BT-04 y MT-02 (BT-05 está fuera de servicio)
+    await expect(kpis).toHaveText(['2Disponibles hoy', '4En campo', '2Se liberan en 7 días', '1Retiro atrasado']);
+    const dias = page.locator('.lib-dia b');
+    await expect(dias).toHaveCount(14);
+    expect(await dias.allTextContents()).toEqual(['2', '3', '3', '4', '4', '4', '4', '5', '5', '5', '5', '5', '5', '5']);
+    // Solo CPT BT
+    await page.locator('.lib-area button', { hasText: 'CPT BT' }).click();
+    await expect(kpis).toHaveText(['1Disponibles hoy', '3En campo', '2Se liberan en 7 días', '1Retiro atrasado']);
+    expect(await dias.allTextContents()).toEqual(['1', '2', '2', '3', '3', '3', '3', '3', '3', '3', '3', '3', '3', '3']);
+    // Diagrama: atrasado primero, el de mañana en naranja
+    const filas = page.locator('.lib-fila');
+    expect(await filas.evaluateAll(f => f.map(x => `${x.dataset.serie}:${x.dataset.estado}`))).toEqual(['BT-03:atrasado', 'BT-02:pronto', 'BT-01:midiendo']);
+    await expect(filas.first()).toContainText('atrasado 3 d');
+    await expect(filas.first()).toHaveAttribute('title', /retiro 20\/9/);
+    await expect(filas.nth(2)).toContainText('retiro 26/9');
+    // Tocar un equipo abre su instalación
+    await filas.nth(2).click();
+    await expect(page.locator('#app')).toContainText('CR192026301');
+  });
+
   test.beforeEach(async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
