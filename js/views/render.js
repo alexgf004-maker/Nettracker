@@ -27,7 +27,7 @@ import { renderDespachoReclamos, renderMedicionFuera, renderNuevoReclamo, render
 import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
-import { renderControl } from './control.js';
+import { renderControl, renderControlReclamo } from './control.js';
 
 export const TAB_VIEWS = {
   dashboard: renderDashboard,
@@ -110,6 +110,7 @@ export function render() {
   if (state.analisisTXT) html += renderAnalisisModal();
   if (state.recorteTXT) html += renderRecorteModal(); // encima de la vista previa del análisis
   if (state.ftEdit) html += renderFTModal();
+  if (state.controlReclamo) html += renderControlReclamo();
   if (state.correoFT) html += renderCorreoFT();
   if (state.planillasContr) html += renderPlanillasContratista();
   if (state.showConfigCartas) html += renderConfigCartas();

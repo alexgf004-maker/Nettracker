@@ -193,6 +193,7 @@ export function ftReclamos(reclamos, registros, hoy) {
       caso: { nombre: e.nombre, resultado: { febNoPer: typeof feb === 'number' ? Math.round(feb * 10000) / 100 : '' } },
       instId: f.medicion.inst?.id || null,
       ft: f.ft, inicio: f.inicio, limite: f.limite, dias: f.dias, vencido: f.vencido, remedicionInstalada: f.remedicionInstalada, cerrado: f.cerrado,
+      retiro: f.medicion.inst?.fechaRetiroReal || null, // para subir la medición (5 días) y la inspección (9 días)
     };
   });
 }
