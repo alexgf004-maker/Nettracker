@@ -189,7 +189,7 @@ export function ftReclamos(reclamos, registros, hoy) {
     const f = e.resumen.ft;
     const feb = f.medicion.resultado?.tension?.febNoPer;
     return {
-      tipo: 'reclamo', clave: 'reclamo', id: e.id, area: e.area, codigo: f.medicion.codigo,
+      tipo: 'reclamo', clave: 'reclamo', id: e.id, area: e.area, codigo: f.medicion.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '',
       caso: { nombre: e.nombre, resultado: { febNoPer: typeof feb === 'number' ? Math.round(feb * 10000) / 100 : '' } },
       instId: f.medicion.inst?.id || null,
       ft: f.ft, inicio: f.inicio, limite: f.limite, dias: f.dias, vencido: f.vencido, remedicionInstalada: f.remedicionInstalada, cerrado: f.cerrado,

@@ -2690,6 +2690,43 @@ test.describe('Precampaña', () => {
     await expect(fila.locator('.ctl-avance')).toContainText('Inspección coordinada para mañana');
   });
 
+  test('MCI: desde el MCI anterior, los casos de la app con su estado, fechas y avances nuevos; los demás igual y sin el 46363', async ({ page }) => {
+    const XLSX = require('xlsx-js-style'); const fs = require('fs'); const path = require('path'); const os = require('os');
+    const datos = conCampana();
+    datos.campanas['2026-10_CPT-MT'].area = 'CPT BT';
+    const c1 = datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201;
+    c1.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };
+    c1.ft = { notas: [{ fecha: '2026-09-20', por: 'Persona B', texto: 'Construcción confirma para la otra semana' }],
+      solucion: { trabajo: 'mayor', ri: 'RI00099999', hitos: { pttoSolicitado: { fecha: '2026-09-10', por: 'A' }, pttoRecibido: { fecha: '2026-09-15', por: 'A' }, pttoAprobado: { fecha: '2026-09-16', por: 'A' }, ejecSolicitada: { fecha: '2026-09-18', por: 'A' } } } };
+    datos.analizadores = { ...datos.analizadores, c1: { serie: 'SN-1', caso: 'CR1O2026201', lugar: 'X', fechaInstalacion: '2026-08-01', fechaRetiro: '2026-08-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', retirado: true, fechaRetiroReal: '2026-08-09', fechaRegistro: '2026-08-01' } };
+    // MCI anterior inventado: el caso de la app (con su comentario viejo) y uno que no está en la app (sin fecha de inicio)
+    const enc = ['COD SIGET', 'DÍAS TRANSCURRIDOS', 'DIAS CON QUE FINALIZA/CIERRE', 'COD CPT ', 'TIPO DE CASO', 'ESTADO', 'CLIENTE', 'DIRECCION', 'COMENTARIO DEL ESTADO', 'FECHA EN QUE SE SOLICITO ELABORACION DE PRESUPUESTO', 'FECHA EN QUE SE RECIBIO PRESUPUESTO', 'FECHA EN QUE SE SOLICITO LA PROGRAMACION DE MANIOBRA (INNOVA)', 'PPTO/RI', 'CODIGO FPE', 'FECHA EN QUE INICIA EL CASO', 'INICIO REMEDICIÓN / FINALIZACIÓN NO PROCEDENTE', ' MONTO COMPENSACION A 90 DÍAS '];
+    const wbIn = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wbIn, XLSX.utils.aoa_to_sheet([enc, ['CR1O2026201', 40, '', 'CPT I-001-2026', 'CAMPAÑA RT', 'ELABORACIÓN DE PTTO', 'USUARIO 111', 'CALLE 1', 'PTTO solicitado 10/9.', 'PENDIENTE', 'PENDIENTE', 'PENDIENTE', 'PENDIENTE', '_', new Date('2026-08-01T12:00:00'), 'PENDIENTE', 0], ['ER-0001-26', 46363, -46213, 'ESPERA', '', 'ELABORACIÓN DE INFORME', 'CASO EXTERNO', '', 'Caso DGEHM', 'PENDIENTE', 'PENDIENTE', 'PENDIENTE', 'PENDIENTE', '_', '', 'PENDIENTE', 0]]), 'DATA AL 11-09-2026');
+    XLSX.utils.book_append_sheet(wbIn, XLSX.utils.aoa_to_sheet([['Etiquetas de fila']]), 'RESUMEN AL 11-09-2026');
+    const archivo = path.join(os.tmpdir(), `mci-prueba-${Date.now()}.xlsx`); XLSX.writeFile(wbIn, archivo);
+    app = await abrirApp(page, { datos, excel: true });
+    await cerrarAlerta(page);
+    await nav(page, 'Control de casos');
+    const descarga = page.waitForEvent('download');
+    await page.locator('.control input[type=file]').setInputFiles(archivo);
+    const d = await descarga;
+    expect(d.suggestedFilename()).toBe('MCI_BT_DATA_AL_23-09-2026.xlsx');
+    const wb = XLSX.read(fs.readFileSync(await d.path()), { type: 'buffer', cellDates: true });
+    expect(wb.SheetNames).toEqual(['DATA AL 23-09-2026', 'RESUMEN AL 23-09-2026']);
+    const filas = XLSX.utils.sheet_to_json(wb.Sheets['DATA AL 23-09-2026'], { header: 1, defval: '', raw: false, dateNF: 'dd/mm/yyyy' });
+    expect(filas[0]).toEqual(enc);
+    const [cr, er] = [filas[1], filas[2]];
+    // El caso de la app: días desde la instalación, estado por sus pasos, avances nuevos antes del comentario viejo, fechas y RI
+    expect([cr[0], cr[1], cr[5], cr[12]]).toEqual(['CR1O2026201', '53', 'GESTIÓN EJECUCIÓN', 'RI00099999']);
+    expect(cr[8]).toBe('Construcción confirma para la otra semana. Ejecución solicitada 18/9. PTTO aprobado por DELSUR 16/9. PTTO recibido 15/9. PTTO solicitado 10/9.');
+    expect([cr[9], cr[10], cr[11]]).toEqual(['10/09/2026', '15/09/2026', '18/09/2026']);
+    // El que no está en la app queda igual, sin los días de la fórmula con la fecha vacía
+    expect([er[0], er[1], er[2], er[5], er[8]]).toEqual(['ER-0001-26', '', '', 'ELABORACIÓN DE INFORME', 'Caso DGEHM']);
+    const resumen = XLSX.utils.sheet_to_json(wb.Sheets['RESUMEN AL 23-09-2026'], { header: 1 });
+    expect(resumen).toEqual([['Etiquetas de fila', 'Cuenta de COD SIGET'], ['ELABORACIÓN DE INFORME', 1], ['GESTIÓN EJECUCIÓN', 1], ['Total general', 2]]);
+  });
+
   test('despacho de remediciones: casos FT de campaña y reclamo, y casos que no estaban en la app', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores,

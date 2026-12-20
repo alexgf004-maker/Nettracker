@@ -1,7 +1,7 @@
 // Control de casos (pedido del equipo al asumir la jefatura): todos los casos FT con su estado, último avance, días
 // contra 90, plazos internos y responsable, lo más cerca de penalizarse primero. La ficha de cada caso es la de
 // Seguimiento FT (ahí se marcan los pasos de la solución y se escribe la bitácora).
-import { bitacoraControl, estadoControl, filasControl, HITOS_RECLAMO, plazosControl, reclamosControl, resumenControl } from '../domain/control.js';
+import { bitacoraControl, ESTADOS_CONTROL, estadoAutomatico, estadoControl, filasControl, HITOS_RECLAMO, plazosControl, reclamosControl, resumenControl } from '../domain/control.js';
 import { listaExpedientes } from '../domain/expedientes.js';
 import { USUARIOS } from '../config.js';
 import { areaVista } from './trabajo.js';
@@ -37,7 +37,8 @@ export function renderControl() {
       <button class="hero-kpi" onclick="setControlFiltro('amarillo')"><b>${r.amarillo}</b><span>En amarillo</span></button>
       <button class="hero-kpi" onclick="setControlFiltro('abiertos')"><b>${r.verde}</b><span>En plazo</span></button>
       <button class="hero-kpi ${r.sinAvance ? 'alerta' : ''}" onclick="setControlFiltro('trabados')"><b>${r.sinAvance}</b><span>Sin avance en 7 días</span></button>
-    </div></div>`;
+    </div>
+    <div class="hero-acciones page-hero-acciones"><label class="hero-btn blanco"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label></div></div>`;
   html += `<div class="memo-chips ctl-filtros">${chip('abiertos', `Abiertos <b>${r.abiertas}</b>`)}${chip('mios', 'Míos')}${responsables.filter(n => n !== yo).map(n => chip('p:' + n, esc(n.split(' ')[0]))).join('')}${chip('sinAsignar', 'Sin asignar')}${chip('campanas', 'Campañas')}${chip('reclamos', 'Reclamos')}${chip('cerrados', 'Cerrados')}</div>`;
   if (!lista.length) return html + '<div class="empty"><i class="empty-icon ic ic-ft"></i><div class="empty-text">No hay casos en este filtro.</div></div></div>';
   html += '<div class="ctl-lista">';
@@ -77,6 +78,7 @@ export function renderControlReclamo() {
   html += `<div class="panel-fila"><span>Informe</span><b>${x.informe ? `Enviado el ${dm(x.informe.fecha)}` : 'Pendiente (se marca en el expediente)'}</b></div>`;
   pz.avisos.forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`; });
   html += `<div class="field"><label>Responsable</label><select onchange="setSolucionFT('reclamo', '${esc(x.id)}', 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div>`;
+  html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT('reclamo', '${esc(x.id)}', 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
   html += HITOS_RECLAMO.map(hh => filaHito(x, 'reclamo', x.id, hh)).join('');
   html += '<div class="section-title" style="margin-top:12px">Bitácora</div><div class="filas">';
   bitacoraControl(x).forEach(n => { html += `<div class="fila"><div class="fila-main"><div class="fila-sub">${dm(n.fecha)} · ${esc(n.por)}</div><div>${esc(n.texto)}</div></div></div>`; });
