@@ -277,6 +277,8 @@ Object.assign(window, { abrirFirmasMemo, cerrarFirmasMemo, firmarMemo, quitarFir
   setNombreFirma: v => { if (state.firmaInsp?.memo) state.firmaInsp.memo.nombre = v; },
   toggleListaMemo, abrirMemoNuevo, cerrarMemoNuevo, setMemoNuevo, toggleEquipoMemo, seleccionarTodosMemo, confirmarMemoNuevo, reimprimirMemoEquipos, abrirOrdenar, toggleOrdenarMT, setOrdenarBusqueda, guardarOrdenar, regularizarDevolucionesCampos, pasarAPlantelCentral });
 window.setInvVista = v => { state.invVista = v; render(); };
+// Desde Liberación: abrir la instalación del equipo en campo
+window.abrirInstalacionLib = id => { window.switchTab('instalaciones'); window.openDetail(id); };
 window.volverEquipos = () => { state.view = 'lista'; state.editEqId = null; render(); };
 window.setInvArea = a => { state.invArea = a; render(); };
 // Desde la ficha: el mismo flujo con el equipo ya elegido
