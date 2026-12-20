@@ -17,6 +17,8 @@ const ftActual = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id]?.ft 
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
 export function setControlFiltro(f) { state.controlFiltro = f; render(); }
+export function abrirControlReclamo(id) { state.controlReclamo = id; state.ftNota = ''; render(); }
+export function cerrarControlReclamo() { state.controlReclamo = null; render(); }
 export function abrirFT(clave, id) { state.ftEdit = { clave, id }; state.ftNota = ''; state.remLectura = null; render(); }
 export function cerrarFT() { state.ftEdit = null; state.remLectura = null; render(); }
 

@@ -2624,7 +2624,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await nav(page, 'Control de casos');
     await app.ejecutar(() => setAreaFiltro('todas'));
-    const filas = page.locator('.ctl-fila');
+    const filas = page.locator('.ctl-fila[data-codigo^="CR"]'); // (el reclamo de los datos de prueba también sale, como reclamo en curso)
     await expect(filas).toHaveCount(2);
     // El vencido primero, con la compensación por los días pasados; sin pasos: estado Inspección
     await expect(filas.nth(0)).toHaveAttribute('data-codigo', 'CR1O2026202');
@@ -2636,7 +2636,7 @@ test.describe('Precampaña', () => {
     await expect(filas.nth(1).locator('.ctl-estado')).toHaveText('Gestión de ejecución');
     await expect(filas.nth(1).locator('.ctl-avance')).toContainText('Construcción pidió reprogramar');
     await expect(filas.nth(1).locator('.ctl-resp')).toHaveText('SV');
-    await expect(page.locator('.hero-kpi').nth(0)).toContainText('1');
+    await expect(page.locator('.hero-kpi').nth(0)).toContainText('2'); // el CR vencido y el reclamo de los datos de prueba (con plazos vencidos desde su retiro)
     // La ficha: avisos y la solución; confirmar la ejecución después del día 82 lo marca en rojo
     await filas.nth(1).click();
     const modal = page.locator('.modal');
@@ -2658,6 +2658,36 @@ test.describe('Precampaña', () => {
         c: c.estadoControl(x({ correoDT: { fecha: '2026-09-20' } })), carga: [c.limiteCarga('2026-10-18'), c.limiteCarga('2026-12-28')] };
     });
     expect(r).toEqual({ a: 'Elaboración de PTTO', b: 'Aprobación de presupuesto', c: 'Finalizado', carga: ['2026-11-10', '2027-01-10'] });
+  });
+
+  test('control de casos: reclamos en curso con sus plazos desde el retiro (subida 5, inspección 9, informe 8) y su ficha', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos = { ...datos.reclamos,
+      'RE-92026771': { codigo: 'RE192026771', area: 'CPT BT', nombre: 'USUARIO RETIRADO', recibido: '2026-09-01' },
+      'RE-92026772': { codigo: 'RE192026772', area: 'CPT BT', nombre: 'USUARIO MIDIENDO', recibido: '2026-09-18' } };
+    const inst = (caso, ini, ret) => ({ serie: 'SN-' + caso, caso, lugar: 'Usuario', fechaInstalacion: ini, fechaRetiro: ret || '2026-09-27', areaInstalacion: 'CPT BT', fechaRegistro: ini, ...(ret ? { retirado: true, fechaRetiroReal: ret } : {}) });
+    datos.analizadores = { ...datos.analizadores, a1: inst('RE192026771', '2026-09-07', '2026-09-15'), a2: inst('RE192026772', '2026-09-19') };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Control de casos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    const fila = page.locator('.ctl-fila[data-codigo="RE192026771"]');
+    await expect(fila.locator('.ctl-estado')).toHaveText('Elaboración de informe');
+    await expect(fila).toContainText('Retirado el 15/9');
+    await expect(fila).toContainText('Subir la medición al sistema: venció el 20/9 (5 días desde el retiro)');
+    await expect(page.locator('.ctl-fila[data-codigo="RE192026772"] .ctl-estado')).toHaveText('Midiendo');
+    await fila.click();
+    const modal = page.locator('.modal');
+    await expect(modal.locator('.aviso-amarillo', { hasText: 'Inspección a más tardar el 24/9' })).toBeVisible();
+    await expect(modal.locator('.aviso-amarillo', { hasText: 'Informe a entregar a más tardar el 23/9' })).toBeVisible();
+    await modal.locator('.hito', { hasText: 'Medición subida al sistema' }).getByRole('button', { name: 'Marcar' }).click();
+    await expect(modal.locator('.aviso-rojo')).toHaveCount(0);
+    expect((await app.escrituras()).find(([op, r]) => op === 'set' && r === 'reclamos/RE-92026771/ft/solucion/hitos/subida')[2]).toEqual({ fecha: '2026-09-23', por: 'David García' });
+    await modal.locator('#ft-nota').fill('Inspección coordinada para mañana');
+    await modal.getByRole('button', { name: 'Agregar' }).click();
+    await expect(modal.locator('.filas .fila').first()).toContainText('Inspección coordinada para mañana');
+    await modal.locator('.modal-cerrar').click();
+    await expect(fila.locator('.ctl-avance')).toContainText('Inspección coordinada para mañana');
   });
 
   test('despacho de remediciones: casos FT de campaña y reclamo, y casos que no estaban en la app', async ({ page }) => {

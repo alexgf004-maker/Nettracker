@@ -200,7 +200,7 @@ export function renderFTModal() {
 }
 
 // Un paso de la solución: marcado (con su fecha editable y quién) o el botón para marcarlo
-function filaHito(x, clave, id, hh) {
+export function filaHito(x, clave, id, hh) {
   const v = x.ft?.solucion?.hitos?.[hh.k];
   const ids = `ctl-${hh.k}`;
   if (v) {

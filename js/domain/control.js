@@ -10,7 +10,7 @@
 // Se guarda en el seguimiento FT del caso: ft.solucion = { trabajo: 'menor'|'mayor', responsable, ri, fpe,
 //   hitos: { clave: { fecha, por, programada? } } }; la bitácora es ft.notas y la compensación ft.compensacionDiaria.
 import { DIAS_SOLUCION_FT } from './ft.js';
-import { diasEntre, sumarDias } from './trabajo.js';
+import { DIAS_INFORME_RECLAMO, diasEntre, sumarDias } from './trabajo.js';
 
 // Estados (los del MCI y el cuadro de CPT DELSUR, escritos de una sola forma, en el orden del proceso)
 export const ESTADOS_CONTROL = ['A instalar', 'Midiendo', 'Inspección', 'Elaboración de informe', 'Aprobación de informe DELSUR', 'Elaboración de PTTO',
@@ -25,6 +25,8 @@ export const PLAZOS_CONTROL = {
   confirmarDias: 10,    // Construcción sin fecha confirmada: aviso a los 10 días de la solicitud
   sinAvanceDias: 7,     // caso sin ningún movimiento en 7 días: "trabado"
   diaCarga: 10,         // carga al sistema de DELSUR: el día 10 del mes siguiente al retiro
+  subidaReclamo: 5,     // reclamo: la medición subida al sistema a más tardar 5 días después del retiro
+  inspeccionReclamo: 9, // reclamo: la inspección a más tardar 9 días después del retiro
 };
 
 // Pasos de la solución en orden. mayor: solo con trabajo mayor; avance: el texto que deja en la bitácora
@@ -44,7 +46,14 @@ export const HITOS_CIERRE = [
   { k: 'remCargada', label: 'Remedición cargada al sistema CPT DELSUR (con su resumen de punto medido)', avance: 'Remedición cargada al sistema CPT' },
   { k: 'correoDT', label: 'Correo de cierre (DT) enviado', avance: 'Correo de cierre enviado: DT' },
 ];
-const TODOS_HITOS = [...HITOS_SOLUCION, ...HITOS_CIERRE];
+// Reclamo que no salió FT (no procedente): subir la medición, inspección, informe (se marca en el expediente) y su
+// aprobación por DELSUR. Si el flicker o los armónicos salen mal a veces hay que hacer algo: se avisa, no se cierra solo
+export const HITOS_RECLAMO = [
+  { k: 'subida', label: 'Medición subida al sistema (con su resumen de punto medido)', avance: 'Medición subida al sistema' },
+  { k: 'inspeccion', label: 'Inspección realizada', avance: 'Inspección realizada' },
+  { k: 'informeAprobado', label: 'Informe aprobado por CPT DELSUR', avance: 'Informe aprobado por CPT DELSUR' },
+];
+const TODOS_HITOS = [...HITOS_RECLAMO.filter(h => h.k !== 'inspeccion'), ...HITOS_SOLUCION, ...HITOS_CIERRE];
 
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const hitosDe = x => x.ft?.solucion?.hitos || {};
@@ -53,6 +62,13 @@ export const hitosAplican = trabajo => HITOS_SOLUCION.filter(h => !h.mayor || tr
 // Estado del caso según lo marcado (y lo que la app ya sabe: remedición instalada o normalizada)
 export function estadoControl(x) {
   const h = hitosDe(x); const sol = x.ft?.solucion || {};
+  if (x.tipo === 'reclamoDT') {
+    if (h.informeAprobado) return 'Finalizado';
+    if (x.informe) return 'Aprobación de informe DELSUR';
+    if (!x.inst || x.etapa === 'programada' || x.etapa === 'sin_instalar') return 'A instalar';
+    if (x.etapa === 'en_campo' || x.etapa === 'descarga_pendiente' || !x.retiro) return 'Midiendo';
+    return 'Elaboración de informe';
+  }
   const rem = x.ft?.remedicion || {};
   if (h.correoDT) return 'Finalizado';
   if (x.cerrado || rem.normalizado === true) return 'Remedición DT';
@@ -71,6 +87,7 @@ export function estadoControl(x) {
 export function bitacoraControl(x) {
   const h = hitosDe(x);
   const pasos = TODOS_HITOS.filter(p => h[p.k]?.fecha).map(p => ({ fecha: h[p.k].fecha, por: h[p.k].por || '', texto: `${p.avance}${p.programada && h[p.k].programada ? ` ${dm(h[p.k].programada)}` : ` ${dm(h[p.k].fecha)}`}`, paso: p.k }));
+  if (x.tipo === 'reclamoDT' && x.informe?.fecha) pasos.push({ fecha: x.informe.fecha, por: x.informe.por || '', texto: `Informe enviado ${dm(x.informe.fecha)}`, paso: 'informe' });
   const notas = (x.ft?.notas || []).map((n, i) => ({ fecha: n.fecha, por: n.por || '', texto: n.texto, nota: i }));
   // A igual fecha la nota escrita va primero (es lo que el equipo quiso decir ese día)
   return [...pasos, ...notas].filter(a => a.fecha).sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.nota !== undefined ? -1 : 1) - (b.nota !== undefined ? -1 : 1));
@@ -88,6 +105,31 @@ export function limiteCarga(retiro) {
 export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const h = hitosDe(x); const sol = x.ft?.solucion || {};
   const avisos = []; const rojo = texto => avisos.push({ nivel: 'rojo', texto }); const amarillo = texto => avisos.push({ nivel: 'amarillo', texto });
+  // Desde el retiro de la medición del reclamo: subirla al sistema (5 días) e inspeccionar (9 días); FT o no
+  const desdeRetiro = (k, dias, texto) => {
+    if (!x.retiro || h[k] || (k === 'subida' && x.ft?.sistema)) return;
+    const d = diasEntre(x.retiro, hoy); const lim = sumarDias(x.retiro, dias);
+    if (d > dias) rojo(`${texto}: venció el ${dm(lim)} (${dias} días desde el retiro)`);
+    else if (dias - d <= 1) amarillo(`${texto} a más tardar el ${dm(lim)}`);
+  };
+  const esReclamo = x.tipo === 'reclamo' || x.tipo === 'reclamoDT';
+  if (x.tipo === 'reclamoDT') {
+    const fin = estadoControl(x) === 'Finalizado';
+    if (!fin) {
+      desdeRetiro('subida', P.subidaReclamo, 'Subir la medición al sistema');
+      desdeRetiro('inspeccion', P.inspeccionReclamo, 'Inspección');
+      if (x.retiro && !x.informe) {
+        const lim = sumarDias(x.retiro, DIAS_INFORME_RECLAMO); const q = diasEntre(hoy, lim);
+        if (q < 0) rojo(`Informe vencido el ${dm(lim)} (${DIAS_INFORME_RECLAMO} días desde el retiro)`); else if (q <= 2) amarillo(`Informe a entregar a más tardar el ${dm(lim)}`);
+      }
+      if (x.retiroSugerido && !x.retiro && x.etapa === 'en_campo' && hoy > x.retiroSugerido) amarillo(`Retirar los equipos: tocaba el ${dm(x.retiroSugerido)}`);
+      if (x.avisosUsuario?.length) amarillo(`${x.avisosUsuario.join(', ')} fuera de límite: revisar si hace falta alguna acción`);
+    }
+    const ult = [bitacoraControl(x)[0]?.fecha, x.retiro, x.inst?.fechaInstalacion, x.recibido].filter(Boolean).sort().pop() || null;
+    const sinAvance = !fin && ult ? diasEntre(ult, hoy) >= P.sinAvanceDias : false;
+    return { avisos, semaforo: fin ? 'cerrado' : avisos.some(a => a.nivel === 'rojo') ? 'rojo' : avisos.length ? 'amarillo' : 'verde', limiteEjec: null, sinAvance, ultimoMovimiento: ult, cerrado: fin };
+  }
+  if (esReclamo) { desdeRetiro('subida', P.subidaReclamo, 'Subir la medición al sistema'); desdeRetiro('inspeccion', P.inspeccionReclamo, 'Inspección'); }
   const cerrado = estadoControl(x) === 'Finalizado' || x.cerrado;
   const limiteEjec = x.inicio ? sumarDias(x.inicio, P.diaEjecucion) : null;
   const comp = Number(x.ft?.compensacionDiaria) || null;
@@ -132,4 +174,19 @@ export function resumenControl(filas) {
   const abiertas = filas.filter(f => !f.cerrado);
   return { rojo: abiertas.filter(f => f.semaforo === 'rojo').length, amarillo: abiertas.filter(f => f.semaforo === 'amarillo').length,
     verde: abiertas.filter(f => f.semaforo === 'verde').length, sinAvance: abiertas.filter(f => f.sinAvance).length, abiertas: abiertas.length };
+}
+
+// Reclamos que no salieron FT (los FT ya están en Seguimiento FT), con la forma de las filas del control. Los que ya
+// tenían el informe entregado antes de usar el control no se arrastran: solo los entregados en los últimos 45 días
+// (o los que ya tienen algo marcado en el control)
+export function reclamosControl(expedientes, hoy) {
+  const reciente = e => { const f = e.resumen.actual?.informe?.fecha; return !f || !hoy || diasEntre(f, hoy) <= 45 || !!e.ft?.solucion; };
+  return expedientes.filter(e => !e.resumen.ft && reciente(e)).map(e => {
+    const m = e.resumen.actual || {}; const inst = m.inst || null;
+    return {
+      tipo: 'reclamoDT', clave: 'reclamo', id: e.id, area: e.area, codigo: m.codigo || e.codigo, caso: { nombre: e.nombre || '' }, ft: e.ft || {},
+      inst, etapa: m.etapa, retiro: inst?.retirado ? inst.fechaRetiroReal || null : null, retiroSugerido: m.retiroSugerido || null, informe: m.informe || null,
+      recibido: e.recibido || null, avisosUsuario: e.resumen.avisos || [], inicio: inst?.fechaInstalacion || null, limite: null, dias: null, vencido: false,
+    };
+  });
 }
