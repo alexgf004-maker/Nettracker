@@ -115,6 +115,7 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
       const cerrado = ft.remedicion?.normalizado === true;
       lista.push({
         clave, id, area: g.area, anio: g.anio, mes: g.mes, caso, codigo, ft, inicio, limite, inicioTXT: !!inicioTXT, externo: !!caso.externo,
+        retiro: inst?.fechaRetiroReal || inst?.fechaRetiro || null, // para la carga al sistema de DELSUR (día 10 del mes siguiente)
         dias: inicio ? diasEntre(inicio, (cerrado && ft.remedicion?.fecha) || hoy) : null,
         vencido: !!limite && !cerrado && hoy > limite,
         remedicionInstalada: remInst ? { codigo: remInst.caso, fecha: remInst.fechaInstalacion, retirado: !!remInst.retirado, fechaRetiro: remInst.fechaRetiroReal || null } : null,

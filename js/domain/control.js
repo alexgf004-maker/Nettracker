@@ -1,0 +1,135 @@
+// Control de casos (pedido del equipo al asumir la jefatura: "que ningún caso se penalice"). Funciones puras.
+// Los casos FT (de campaña y de reclamo) se alimentan de lo que el equipo va marcando en su seguimiento: cada paso de
+// la solución queda con fecha y quién, y de ahí salen el estado (lista del MCI), el último avance (para el cuadro de
+// CPT DELSUR y el MCI), los plazos y el semáforo.
+// Flujo de la solución (contado por el equipo): inspección → trabajo menor (cambio de TAP, de fase en el secundario,
+// de acometida…) o mayor (con muestras y presupuesto) → memo firmado por la revisión → enviado a CPT DELSUR →
+// aprobado → (mayor: presupuesto solicitado a INNOVA, recibido, aprobado por DELSUR) → ejecución solicitada a INNOVA
+// Construcción con fecha límite → fecha confirmada → ejecutado → remedición (la cierra si se normaliza) → remedición
+// cargada al sistema CPT DELSUR con su resumen de punto medido → correo de cierre (DT).
+// Se guarda en el seguimiento FT del caso: ft.solucion = { trabajo: 'menor'|'mayor', responsable, ri, fpe,
+//   hitos: { clave: { fecha, por, programada? } } }; la bitácora es ft.notas y la compensación ft.compensacionDiaria.
+import { DIAS_SOLUCION_FT } from './ft.js';
+import { diasEntre, sumarDias } from './trabajo.js';
+
+// Estados (los del MCI y el cuadro de CPT DELSUR, escritos de una sola forma, en el orden del proceso)
+export const ESTADOS_CONTROL = ['A instalar', 'Midiendo', 'Inspección', 'Elaboración de informe', 'Aprobación de informe DELSUR', 'Elaboración de PTTO',
+  'Aprobación de presupuesto', 'Gestión de ejecución', 'Avances de obra', 'Remidiendo', 'Remedición DT', 'Remedición FT (penalizado)', 'Espera', 'Finalizado'];
+
+// Plazos internos confirmados por el equipo
+export const PLAZOS_CONTROL = {
+  diaEjecucion: 82,     // el trabajo ejecutado a más tardar el día 82 (90 menos los 8 días de la remedición)
+  avisoDia: 72,         // amarillo desde el día 72 de 90 (como la barra de Seguimiento FT)
+  rojoQuedan: 7,        // rojo cuando quedan 7 días o menos
+  pttoDias: 7,          // el presupuesto no debería tardar más de una semana
+  confirmarDias: 10,    // Construcción sin fecha confirmada: aviso a los 10 días de la solicitud
+  sinAvanceDias: 7,     // caso sin ningún movimiento en 7 días: "trabado"
+  diaCarga: 10,         // carga al sistema de DELSUR: el día 10 del mes siguiente al retiro
+};
+
+// Pasos de la solución en orden. mayor: solo con trabajo mayor; avance: el texto que deja en la bitácora
+export const HITOS_SOLUCION = [
+  { k: 'inspeccion', label: 'Inspección realizada', avance: 'Inspección realizada' },
+  { k: 'memoFirmado', label: 'Memo firmado por la revisión', avance: 'Memo firmado' },
+  { k: 'memoEnviado', label: 'Memo enviado a CPT DELSUR', avance: 'Informe enviado a CPT DELSUR' },
+  { k: 'memoAprobado', label: 'Memo aprobado por CPT DELSUR', avance: 'Memo aprobado por CPT DELSUR' },
+  { k: 'pttoSolicitado', label: 'Presupuesto solicitado a INNOVA', avance: 'PTTO solicitado', mayor: true },
+  { k: 'pttoRecibido', label: 'Presupuesto recibido', avance: 'PTTO recibido', mayor: true },
+  { k: 'pttoAprobado', label: 'Presupuesto aprobado por DELSUR', avance: 'PTTO aprobado por DELSUR', mayor: true },
+  { k: 'ejecSolicitada', label: 'Ejecución solicitada a INNOVA Construcción', avance: 'Ejecución solicitada' },
+  { k: 'ejecConfirmada', label: 'Fecha de ejecución confirmada', avance: 'A ejecutar', programada: true },
+  { k: 'ejecutado', label: 'Trabajo ejecutado', avance: 'Ejecutado' },
+];
+export const HITOS_CIERRE = [
+  { k: 'remCargada', label: 'Remedición cargada al sistema CPT DELSUR (con su resumen de punto medido)', avance: 'Remedición cargada al sistema CPT' },
+  { k: 'correoDT', label: 'Correo de cierre (DT) enviado', avance: 'Correo de cierre enviado: DT' },
+];
+const TODOS_HITOS = [...HITOS_SOLUCION, ...HITOS_CIERRE];
+
+const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
+const hitosDe = x => x.ft?.solucion?.hitos || {};
+export const hitosAplican = trabajo => HITOS_SOLUCION.filter(h => !h.mayor || trabajo === 'mayor');
+
+// Estado del caso según lo marcado (y lo que la app ya sabe: remedición instalada o normalizada)
+export function estadoControl(x) {
+  const h = hitosDe(x); const sol = x.ft?.solucion || {};
+  const rem = x.ft?.remedicion || {};
+  if (h.correoDT) return 'Finalizado';
+  if (x.cerrado || rem.normalizado === true) return 'Remedición DT';
+  if (x.remedicionInstalada) return 'Remidiendo';
+  if (rem.normalizado === false) return 'Remedición FT (penalizado)';
+  if (h.ejecutado || h.ejecConfirmada || h.ejecSolicitada) return 'Gestión de ejecución';
+  if (sol.trabajo === 'mayor' && h.pttoRecibido && !h.pttoAprobado) return 'Aprobación de presupuesto';
+  if (sol.trabajo === 'mayor' && h.memoAprobado && !h.pttoAprobado) return 'Elaboración de PTTO';
+  if (h.memoAprobado || h.pttoAprobado) return 'Gestión de ejecución';
+  if (h.memoEnviado) return 'Aprobación de informe DELSUR';
+  if (h.inspeccion) return 'Elaboración de informe';
+  return 'Inspección';
+}
+
+// Bitácora completa: las notas escritas y los pasos marcados, lo más reciente primero
+export function bitacoraControl(x) {
+  const h = hitosDe(x);
+  const pasos = TODOS_HITOS.filter(p => h[p.k]?.fecha).map(p => ({ fecha: h[p.k].fecha, por: h[p.k].por || '', texto: `${p.avance}${p.programada && h[p.k].programada ? ` ${dm(h[p.k].programada)}` : ` ${dm(h[p.k].fecha)}`}`, paso: p.k }));
+  const notas = (x.ft?.notas || []).map((n, i) => ({ fecha: n.fecha, por: n.por || '', texto: n.texto, nota: i }));
+  // A igual fecha la nota escrita va primero (es lo que el equipo quiso decir ese día)
+  return [...pasos, ...notas].filter(a => a.fecha).sort((a, b) => b.fecha.localeCompare(a.fecha) || (a.nota !== undefined ? -1 : 1) - (b.nota !== undefined ? -1 : 1));
+}
+
+// Fecha límite de carga al sistema de DELSUR: el día 10 del mes siguiente al retiro de la medición inicial
+export function limiteCarga(retiro) {
+  if (!retiro) return null;
+  const [a, m] = retiro.split('-').map(Number);
+  const sa = m === 12 ? a + 1 : a; const sm = m === 12 ? 1 : m + 1;
+  return `${sa}-${String(sm).padStart(2, '0')}-${String(PLAZOS_CONTROL.diaCarga).padStart(2, '0')}`;
+}
+
+// Plazos y avisos del caso: [{ nivel: 'rojo'|'amarillo', texto }] y el semáforo
+export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
+  const h = hitosDe(x); const sol = x.ft?.solucion || {};
+  const avisos = []; const rojo = texto => avisos.push({ nivel: 'rojo', texto }); const amarillo = texto => avisos.push({ nivel: 'amarillo', texto });
+  const cerrado = estadoControl(x) === 'Finalizado' || x.cerrado;
+  const limiteEjec = x.inicio ? sumarDias(x.inicio, P.diaEjecucion) : null;
+  const comp = Number(x.ft?.compensacionDiaria) || null;
+  if (!cerrado && x.inicio) {
+    const quedan = diasEntre(hoy, x.limite);
+    if (x.vencido) rojo(`Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de $${(comp * -quedan).toFixed(2)} ($${comp.toFixed(2)} por día)` : ''}`);
+    else if (quedan <= P.rojoQuedan) rojo(`Vence el ${dm(x.limite)}: quedan ${quedan} ${quedan === 1 ? 'día' : 'días'}`);
+    else if (x.dias >= P.avisoDia) amarillo(`Día ${x.dias} de ${DIAS_SOLUCION_FT}: vence el ${dm(x.limite)}`);
+    if (!h.ejecutado && !x.remedicionInstalada && limiteEjec) {
+      if (hoy > limiteEjec) rojo(`Pasó el día ${P.diaEjecucion} sin ejecutar el trabajo: ya no cabe la remedición antes del día ${DIAS_SOLUCION_FT}`);
+      else if (h.ejecConfirmada?.programada && h.ejecConfirmada.programada > limiteEjec) rojo(`La ejecución está programada el ${dm(h.ejecConfirmada.programada)}, después del día ${P.diaEjecucion} (${dm(limiteEjec)})`);
+    }
+    if (sol.trabajo === 'mayor' && h.pttoSolicitado && !h.pttoRecibido) {
+      const d = diasEntre(h.pttoSolicitado.fecha, hoy);
+      if (d > P.pttoDias) amarillo(`Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`);
+    }
+    if (h.ejecSolicitada && !h.ejecConfirmada && !h.ejecutado) {
+      const d = diasEntre(h.ejecSolicitada.fecha, hoy);
+      if (d >= P.confirmarDias) amarillo(`Construcción sin fecha confirmada hace ${d} días`);
+    }
+    const lc = x.tipo !== 'reclamo' ? limiteCarga(x.retiro) : null;
+    if (lc && !h.inspeccion && hoy <= lc && diasEntre(hoy, lc) <= 7) amarillo(`Inspección pendiente antes de la carga al sistema de DELSUR (${dm(lc)})`);
+  }
+  // Sin movimiento: ningún paso, nota ni remedición en los últimos días
+  const ult = [bitacoraControl(x)[0]?.fecha, x.remedicionInstalada?.fecha, x.inicio].filter(Boolean).sort().pop() || null;
+  const sinAvance = !cerrado && ult ? diasEntre(ult, hoy) >= P.sinAvanceDias : false;
+  const semaforo = cerrado ? 'cerrado' : !x.inicio ? 'gris' : avisos.some(a => a.nivel === 'rojo') ? 'rojo' : avisos.length ? 'amarillo' : 'verde';
+  return { avisos, semaforo, limiteEjec, sinAvance, ultimoMovimiento: ult, cerrado };
+}
+
+// Filas del control: un caso por fila con su estado, último avance, plazos y responsable; lo más urgente primero
+const ORDEN_SEMAFORO = { rojo: 0, amarillo: 1, verde: 2, gris: 3, cerrado: 4 };
+export function filasControl(lista, hoy) {
+  return lista.map(x => {
+    const p = plazosControl(x, hoy); const bit = bitacoraControl(x);
+    return { x, estado: estadoControl(x), ultimo: bit[0] || null, responsable: x.ft?.solucion?.responsable || '', ...p };
+  }).sort((a, b) => ORDEN_SEMAFORO[a.semaforo] - ORDEN_SEMAFORO[b.semaforo] || (a.x.limite || '9').localeCompare(b.x.limite || '9'));
+}
+
+// Conteos de arriba
+export function resumenControl(filas) {
+  const abiertas = filas.filter(f => !f.cerrado);
+  return { rojo: abiertas.filter(f => f.semaforo === 'rojo').length, amarillo: abiertas.filter(f => f.semaforo === 'amarillo').length,
+    verde: abiertas.filter(f => f.semaforo === 'verde').length, sinAvance: abiertas.filter(f => f.sinAvance).length, abiertas: abiertas.length };
+}

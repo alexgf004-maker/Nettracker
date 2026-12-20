@@ -16,6 +16,7 @@ const ruta = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/ft` : `campan
 const ftActual = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id]?.ft : state.campanas?.[clave]?.casos?.[id]?.ft);
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
+export function setControlFiltro(f) { state.controlFiltro = f; render(); }
 export function abrirFT(clave, id) { state.ftEdit = { clave, id }; state.ftNota = ''; state.remLectura = null; render(); }
 export function cerrarFT() { state.ftEdit = null; state.remLectura = null; render(); }
 
@@ -34,6 +35,23 @@ export function marcarPasoFT(clave, id, paso) {
 export function quitarPasoFT(clave, id, paso) {
   if (!confirm('¿Quitar este paso como hecho?')) return;
   remove(ref(db, ruta(clave, id) + '/' + paso));
+}
+// Pasos de la solución (Control de casos): con fecha (hoy si no se elige otra) y quién; ejecConfirmada lleva la fecha
+// programada de la ejecución
+export function marcarHitoFT(clave, id, hito, fecha = null, extra = {}) {
+  if (hito === 'ejecConfirmada' && !extra.programada) return showToast('Elige la fecha programada de la ejecución');
+  set(ref(db, `${ruta(clave, id)}/solucion/hitos/${hito}`), { ...firma(), ...(fecha ? { fecha } : {}), ...extra }).then(() => showToast('Paso registrado'));
+}
+export function fechaHitoFT(clave, id, hito, campo, valor) {
+  if (!valor) return;
+  update(ref(db, `${ruta(clave, id)}/solucion/hitos/${hito}`), { [campo]: valor });
+}
+export function quitarHitoFT(clave, id, hito) {
+  if (!confirm('¿Quitar este paso como hecho?')) return;
+  remove(ref(db, `${ruta(clave, id)}/solucion/hitos/${hito}`));
+}
+export function setSolucionFT(clave, id, campo, valor) {
+  update(ref(db, `${ruta(clave, id)}/solucion`), { [campo]: String(valor ?? '').trim() || null });
 }
 export function setRutaFT(clave, id, valor) { update(ref(db, ruta(clave, id)), { ruta: valor || null }); }
 export function setCompensacionFT(clave, id, valor) {
