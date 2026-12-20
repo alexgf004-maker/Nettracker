@@ -195,3 +195,40 @@ export function reclamosControl(expedientes, hoy) {
     };
   });
 }
+
+// ── Buscador del Control de casos ──
+// Texto sin tildes ni mayúsculas, para comparar
+export const normBusqueda = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const sinEspacios = c => String(c || '').replace(/\s+/g, '').toUpperCase();
+const textos = o => (o && typeof o === 'object' ? Object.values(o).filter(v => typeof v === 'string' || typeof v === 'number') : []);
+
+// Todo lo que se puede buscar de un caso: código, memo, cliente, NC, medidor, dirección, alimentador (datos del caso),
+// el transformador (DS) del estudio y los puntos medidos (instalaciones del caso o del expediente: código y lugar)
+export function textoBusquedaControl(x, { reclamos = {}, records = [] } = {}) {
+  const partes = [x.codigo, x.codigoCaso, x.direccion, x.memo, x.area, ...textos(x.caso)];
+  const exp = x.clave === 'reclamo' ? reclamos[x.id] : null;
+  if (exp) partes.push(...textos(exp));
+  for (const est of [x.ft?.estudio, exp?.estudio]) if (est) partes.push(est.trafoCaso, est.memo?.codigo);
+  if (x.inst) partes.push(x.inst.caso, x.inst.lugar);
+  const cod = sinEspacios(x.codigo);
+  records.forEach(r => {
+    if ((exp && r.reclamo?.id === x.id) || (cod && sinEspacios(r.caso) === cod)) partes.push(r.caso, r.lugar, r.reclamo?.punto);
+  });
+  return normBusqueda(partes.filter(v => v !== null && v !== undefined && v !== '').join(' · '));
+}
+
+// ¿El texto del caso tiene todas las palabras buscadas?
+export function coincideBusqueda(texto, buscado) {
+  const palabras = normBusqueda(buscado).split(/\s+/).filter(Boolean);
+  return palabras.every(p => texto.includes(p));
+}
+
+// Orden de la tabla (compu): por columna; 'plazo' es el orden normal (lo más urgente primero)
+const VALOR_ORDEN = {
+  caso: f => f.x.codigo || '', tipo: f => f.x.tipo || '', cliente: f => normBusqueda(f.x.caso?.nombre), dias: f => f.x.dias ?? -1,
+  estado: f => f.estado || '', avance: f => f.ultimo?.fecha || '', resp: f => f.responsable || '~',
+};
+export function ordenarControl(filas, { col = 'plazo', dir = 1 } = {}) {
+  const v = VALOR_ORDEN[col]; if (!v) return dir === 1 ? filas : [...filas].reverse();
+  return [...filas].sort((a, b) => { const p = v(a); const q = v(b); return (typeof p === 'number' ? p - q : String(p).localeCompare(String(q))) * dir; });
+}

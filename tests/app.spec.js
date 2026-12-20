@@ -2710,6 +2710,55 @@ test.describe('Precampaña', () => {
     expect(r).toEqual({ a: 'Elaboración de PTTO', b: 'Aprobación de presupuesto', c: 'Finalizado', carga: ['2026-11-10', '2027-01-10'] });
   });
 
+  test('control de casos: buscador (nombre sin tildes, NC, medidor, DS del estudio) y tabla en la compu ordenable', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(conCampana()));
+    const inst = (id, caso, ini, fin) => ({ serie: 'SN-' + id, caso, lugar: 'X', fechaInstalacion: ini, fechaRetiro: fin, areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: fin, fechaRegistro: ini });
+    datos.analizadores = { ...datos.analizadores, c1: inst('c1', 'CR1O2026201', '2026-07-10', '2026-07-18'), c2: inst('c2', 'CR1O2026202', '2026-06-20', '2026-06-28') };
+    const c1 = datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201; const c2 = datos.campanas['2026-10_CPT-MT'].casos.CR1O2026202;
+    c1.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 };
+    c2.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 6.1 };
+    c1.medidor = 'MED-7788';
+    c1.ft = { estudio: { trafoCaso: 'TR-4521' } };
+    c2.nombre = 'José Peña Ávalos';
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Control de casos');
+    await app.ejecutar(() => setAreaFiltro('todas'));
+    const filas = page.locator('.ctl-fila');
+    const buscar = async t => { await page.locator('#ctl-buscar').fill(t); };
+    await page.locator('#ctl-buscar').pressSequentially('jose pena'); // letra por letra: el cursor sigue en el buscador
+    await expect(page.locator('#ctl-buscar')).toBeFocused();
+    await expect(page.locator('#ctl-buscar')).toHaveValue('jose pena');
+    await expect(filas).toHaveCount(1);
+    await expect(filas.first()).toHaveAttribute('data-codigo', 'CR1O2026202');
+    await expect(page.locator('.ctl-resultados')).toContainText('1 caso con "jose pena"');
+    await buscar('tr-4521'); // el transformador (DS) del estudio
+    await expect(filas).toHaveCount(1);
+    await expect(filas.first()).toHaveAttribute('data-codigo', 'CR1O2026201');
+    await buscar('MED-7788');
+    await expect(filas.first()).toHaveAttribute('data-codigo', 'CR1O2026201');
+    await buscar('222'); // NC
+    await expect(filas.first()).toHaveAttribute('data-codigo', 'CR1O2026202');
+    await buscar('no existe');
+    await expect(page.locator('.empty-text')).toContainText('Ningún caso coincide');
+    await page.locator('.ctl-limpiar').click();
+    await expect(page.locator('.ctl-filtros')).toBeVisible();
+    // Celular: agrupados por color
+    await expect(page.locator('.ctl-grupo').first()).toContainText('En rojo');
+    // Compu: tabla con columnas; tocar "Días" ordena de menos a más y otra vez al revés
+    await page.setViewportSize({ width: 1400, height: 900 });
+    const tabla = page.locator('table.ctl-tabla');
+    await expect(tabla).toBeVisible();
+    await expect(tabla.locator('thead th')).toHaveText(['', 'Caso', 'Tipo', 'Cliente', 'Días', 'Próximo plazo ▾', 'Estado', 'Último avance', 'Resp.']);
+    const cods = () => tabla.locator('tr.ctl-fila[data-codigo^="CR"]').evaluateAll(t => t.map(x => x.dataset.codigo));
+    await tabla.locator('th', { hasText: 'Días' }).click();
+    expect(await cods()).toEqual(['CR1O2026201', 'CR1O2026202']);
+    await tabla.locator('th', { hasText: 'Días' }).click();
+    expect(await cods()).toEqual(['CR1O2026202', 'CR1O2026201']);
+    await tabla.locator('tr.ctl-fila[data-codigo="CR1O2026201"]').click();
+    await expect(page.locator('.modal-overlay')).toBeVisible();
+  });
+
   test('control de casos: reclamos en curso con sus plazos desde el retiro (subida 5, inspección 9, informe 8) y su ficha', async ({ page }) => {
     const datos = JSON.parse(JSON.stringify(fixture));
     datos.reclamos = { ...datos.reclamos,
