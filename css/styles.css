@@ -2516,3 +2516,51 @@ header { background: #0f1f3d; background-image: none; }
   .nav-btn:hover .nav-label { display: block; position: absolute; left: 60px; top: 50%; transform: translateY(-50%); background: #0f172a; color: #fff; font-size: 12.5px; font-weight: 700;
     padding: 6px 10px; border-radius: 8px; white-space: nowrap; z-index: 200; box-shadow: 0 6px 16px -6px rgba(0,0,0,.4); pointer-events: none; }
 }
+
+/* ─── Login todo azul marino (rediseño elegido por el equipo) ─── */
+body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
+.pantalla-entrada.oscuro { background: #0f1f3d; color: #fff; justify-content: flex-start; padding-top: 56px; }
+.oscuro .entrada-logo { background: var(--amarillo); }
+.oscuro .entrada-titulo { color: #fff; }
+.oscuro .entrada-sub { color: #94a3b8; }
+.perfiles-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 12px; width: 100%; max-width: 420px; }
+.oscuro .perfil { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; padding: 6px 2px; cursor: pointer; font-family: var(--font); color: #e2e8f0; border-radius: 14px; }
+.oscuro .perfil:hover, .oscuro .perfil:focus-visible { background: rgba(255,255,255,.06); }
+.oscuro .perfil .perfil-avatar { width: 70px; height: 70px; border-radius: 20px; font-size: 21px; font-weight: 800; margin-bottom: 4px; }
+.oscuro .perfil-avatar.mt { background: #dbeafe; color: #1e40af; } .oscuro .perfil-avatar.bt { background: #fef3c7; color: #92400e; }
+.oscuro .perfil-nombre { font-size: 13px; font-weight: 700; text-align: center; line-height: 1.2; }
+.oscuro .perfil-apellido { display: block; font-weight: 600; color: #cbd5e1; font-size: 12px; }
+.oscuro .perfil-area { font-size: 10.5px; color: #94a3b8; font-weight: 600; }
+.oscuro .perfil-avatar.grande { width: 78px; height: 78px; border-radius: 22px; font-size: 24px; }
+.oscuro .pin-tarjeta { background: none; border: none; box-shadow: none; padding: 0; }
+.oscuro .pin-puntos i { border-color: var(--amarillo); }
+.oscuro .pin-puntos i.lleno { background: var(--amarillo); }
+.oscuro .pin-error { color: #fda4af; }
+.oscuro .pin-teclado { grid-template-columns: repeat(3, 68px); gap: 14px 26px; }
+.oscuro .pin-tecla { width: 68px; height: 68px; border-radius: 50%; border: none; background: rgba(255,255,255,.09); color: #fff; font-size: 24px; }
+.oscuro .pin-tecla:active { background: rgba(251,191,36,.35); }
+.oscuro .entrada-secundario { background: none; border: none; color: #cbd5e1; }
+
+/* Inicio: bienvenida con anillo de pendientes */
+.bienvenida { background: #16294f; color: #fff; border-radius: var(--radius); padding: 16px; display: flex; gap: 16px; align-items: center; box-shadow: 0 10px 24px -14px rgba(15,31,61,.55); }
+.bienv-anillo { position: relative; width: 104px; height: 104px; flex: none; }
+.bienv-anillo svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.bienv-anillo b { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; line-height: 1; }
+.bienv-anillo small { font-size: 10px; font-weight: 600; color: #cbd5e1; margin-top: 3px; }
+.bienv-tx { min-width: 0; flex: 1; }
+.bienv-tx .hero-titulo { margin: 2px 0 8px; }
+.bienv-leyenda { display: grid; gap: 4px; font-size: 12.5px; }
+.bienv-leyenda i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+.bienv-sub { font-size: 11.5px; color: #94a3b8; margin-top: 8px; }
+.bienv-barra { display: flex; justify-content: flex-end; margin: 10px 0 8px; }
+.bienv-barra .segmento { background: var(--border2); border: 1px solid var(--border); }
+.bienv-barra .segmento button.active { background: #0f1f3d; color: #fff; }
+.bienv-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.bienv-kpi { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 9px 10px; text-align: left; font-family: var(--font); cursor: pointer; color: var(--text2); }
+.bienv-kpi b { display: block; font-size: 21px; color: var(--text); font-weight: 800; }
+.bienv-kpi span { font-size: 11px; line-height: 1.2; display: block; }
+.bienv-kpi.alerta b { color: #dc2626; } .bienv-kpi.alerta { border-color: #fecaca; }
+.bienv-kpi:hover { border-color: var(--primary); }
+@media (max-width: 520px) { .bienv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.oscuro .perfil .perfil-nombre { color: #fff; }
+.bienv-barra .segmento button { color: var(--text2); }
