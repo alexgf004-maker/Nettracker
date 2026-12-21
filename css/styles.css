@@ -2564,3 +2564,16 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 @media (max-width: 520px) { .bienv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .oscuro .perfil .perfil-nombre { color: #fff; }
 .bienv-barra .segmento button { color: var(--text2); }
+
+/* Resultados de la campaña en el celular: botones de arriba en dos columnas sin encimarse y casos FT apilados */
+.meta-num .meta-demas { display: block; font-size: 10.5px; font-weight: 700; color: var(--text3); text-align: right; }
+@media (max-width: 700px) {
+  .barra-acciones.res-fija { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .barra-acciones.res-fija .b { overflow: hidden; text-overflow: ellipsis; }
+  .ft-item { flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
+  .ft-item .ft-info { flex: 1 1 calc(100% - 96px); }
+  .ft-item > .ic-chevron-right { display: none; }
+  .ft-item > .b { margin-left: 76px; }
+  .ft-dir { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ft-dir .ic { display: none; }
+}
