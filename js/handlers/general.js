@@ -110,7 +110,7 @@ window.goBack = () => {
 
 window.switchTab = t => {
   state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null;
-  state.showMas = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = '';
+  state.showMas = false; state.showCrear = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = '';
   if (t === 'instalaciones') state.filterStatus = 'TODOS';
   if (t === 'validaciones') { state.valView = 'lista'; state.valCampanaId = null; state.valUsuarioIdx = null; }
   state.showGlobalSearch = false; state.globalSearch = '';
@@ -123,7 +123,8 @@ window.verRetiros = () => { state.showAlertaRetiros = false; state.tab = 'instal
 window.entrarComo = entrarComo;
 
 // ── MENÚ Y TRABAJO ──
-window.toggleMas = () => { state.showMas = !state.showMas; render(); };
+window.toggleMas = () => { state.showMas = !state.showMas; state.showCrear = false; render(); };
+window.toggleCrear = () => { state.showCrear = !state.showCrear; state.showMas = false; render(); };
 window.toggleEditarDesde = () => { state.editandoDesde = !state.editandoDesde; render(); };
 window.guardarSeguimientoDesde = fecha => {
   state.editandoDesde = false;

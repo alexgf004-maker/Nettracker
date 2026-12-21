@@ -13,7 +13,7 @@ export const SECCIONES = [
   { titulo: 'Herramientas', items: [['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['levantamiento', 'Levantamiento', 'map-pin'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['validaciones', 'Validación de TAP', 'validacion'], ['carga', 'Despachos', 'despachos'], ['mapa', 'Mapa', 'mapa']] },
 ];
 // En celular solo caben estas; el resto va en "Más"
-export const PRINCIPALES = ['dashboard', 'campanas', 'reclamos', 'inventario'];
+export const PRINCIPALES = ['dashboard', 'campanas', 'reclamos'];
 
 const LOGO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="2" width="18" height="20" rx="2" stroke="white" stroke-width="1.8" fill="none"/><path d="M8 7h8M8 10h5" stroke="white" stroke-width="1.5" stroke-linecap="round"/><path d="M12 14l-2 4h4l-2 4" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
@@ -61,7 +61,7 @@ export function renderHeader() {
 
 function navBtn([tab, label, icono], extra = '') {
   const activo = state.tab === tab;
-  return `<button class="nav-btn ${extra} ${activo ? 'active' : ''}" title="${label}" onclick="switchTab(${jsArg(tab)})">
+  return `<button class="nav-btn ${extra} ${activo ? 'active' : ''}" data-tab="${tab}" title="${label}" onclick="switchTab(${jsArg(tab)})">
       <i class="nav-icon ic ic-${icono}"></i><span class="nav-label">${label}</span>
     </button>`;
 }
@@ -73,12 +73,26 @@ export function renderBottomNav() {
     if (s.titulo) html += `<div class="nav-seccion">${s.titulo}</div>`;
     s.items.forEach(item => { html += navBtn(item, PRINCIPALES.includes(item[0]) ? '' : 'nav-extra'); });
   });
+  // Celular: botón + al centro de la barra flotante (crear algo nuevo desde cualquier pantalla)
+  html += '<button class="nav-crear" onclick="toggleCrear()" title="Crear" aria-label="Crear"><i class="ic ic-plus"></i></button>';
   html += `<button class="nav-btn nav-mas ${enMas ? 'active' : ''}" onclick="toggleMas()">
       <i class="nav-icon ic ic-menu"></i><span class="nav-label">Más</span>
     </button>`;
   html += '</nav>';
   if (state.showMas) html += renderMas();
+  if (state.showCrear) html += renderCrear();
   return html;
+}
+
+// Hoja del botón +: lo que se crea seguido
+function renderCrear() {
+  const op = (onclick, icono, texto, sub) => `<button class="crear-item" onclick="toggleCrear(); ${onclick}"><i class="ic ic-${icono}"></i><span><b>${texto}</b><small>${sub}</small></span></button>`;
+  return `<div class="mas-overlay" onclick="toggleCrear()"><div class="mas-hoja crear-hoja" onclick="event.stopPropagation()"><div class="mas-titulo">Crear</div>
+    ${op('newInstallFromDash()', 'instalaciones', 'Nueva instalación', 'Registrar un equipo en campo')}
+    ${op("switchTab('reclamos'); abrirNuevoReclamo()", 'reclamos', 'Nuevo reclamo', 'Desde el correo de DELSUR')}
+    ${op("switchTab('campanas'); abrirImportListados()", 'subir', 'Importar listados', 'Los que manda el ente')}
+    ${op("switchTab('carga')", 'despachos', 'Despacho', 'Equipos a Campos y Servicios')}
+  </div></div>`;
 }
 
 // Hoja "Más" del celular: el resto de secciones

@@ -2476,3 +2476,43 @@ header { background: #0f1f3d; background-image: none; }
 .cal-listos { margin-top: 12px; }
 .cal-leyenda { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--text2); margin-top: 12px; }
 .cal-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+/* ─── Barra de navegación (rediseño elegido por el equipo) ─── */
+/* Celular: cápsula flotante azul marino con botón + al centro */
+.nav-crear { display: none; }
+@media (max-width: 1023px) {
+  .bottom-nav { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: none; width: auto; max-width: 456px; margin: 0 auto;
+    background: #0f1f3d; border: none; border-radius: 22px; padding: 6px; align-items: center; box-shadow: 0 12px 30px -10px rgba(15,31,61,.6); }
+  .bottom-nav > * { order: 5; }
+  .bottom-nav [data-tab="dashboard"] { order: 1; } .bottom-nav [data-tab="campanas"] { order: 2; } .bottom-nav .nav-crear { order: 3; }
+  .bottom-nav [data-tab="reclamos"] { order: 4; } .bottom-nav .nav-mas { order: 6; }
+  .nav-btn { padding: 6px 2px 5px; border-radius: 14px; gap: 2px; }
+  .nav-icon, .nav-label { color: #94a3b8; }
+  .nav-btn.active { background: var(--amarillo); }
+  .nav-btn.active .nav-icon, .nav-btn.active .nav-label { color: #0f1f3d; }
+  .nav-btn.active::after { display: none; }
+  .nav-crear { display: flex; flex: none; width: 54px; height: 54px; margin: -30px 6px 0; border-radius: 50%; border: 4px solid var(--bg); background: var(--amarillo); color: #0f1f3d;
+    align-items: center; justify-content: center; font-size: 24px; cursor: pointer; box-shadow: 0 8px 18px -6px rgba(251,191,36,.8); }
+  .content { padding-bottom: 120px; }
+  .mas-hoja { padding-bottom: 110px; }
+}
+.crear-hoja { display: grid; gap: 6px; }
+.crear-item { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--white); font-family: var(--font); color: var(--text); text-align: left; cursor: pointer; }
+.crear-item .ic { font-size: 20px; color: var(--primary); }
+.crear-item b { display: block; font-size: 14px; } .crear-item small { font-size: 12px; color: var(--text2); }
+
+/* Compu: menú lateral angosto, solo íconos (el nombre sale al pasar el mouse) */
+@media (min-width: 1024px) {
+  :root { --sidebar: 72px; }
+  .bottom-nav { background: #0f1f3d; border-right: none; padding: 12px 10px; align-items: center; gap: 4px; overflow: visible; }
+  .nav-seccion { font-size: 0; padding: 0; height: 1px; width: 36px; background: rgba(255,255,255,.12); margin: 6px 0; }
+  .nav-btn { width: 50px; height: 46px; flex: none; justify-content: center; padding: 0; position: relative; }
+  .nav-icon { color: #94a3b8; font-size: 21px; }
+  .nav-btn:hover { background: rgba(255,255,255,.08); }
+  .nav-btn.active { background: var(--amarillo); }
+  .nav-btn.active .nav-icon { color: #0f1f3d; }
+  .nav-btn.active::after { display: none; }
+  .nav-label { display: none; }
+  .nav-btn:hover .nav-label { display: block; position: absolute; left: 60px; top: 50%; transform: translateY(-50%); background: #0f172a; color: #fff; font-size: 12.5px; font-weight: 700;
+    padding: 6px 10px; border-radius: 8px; white-space: nowrap; z-index: 200; box-shadow: 0 6px 16px -6px rgba(0,0,0,.4); pointer-events: none; }
+}
