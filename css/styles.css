@@ -2629,3 +2629,21 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 .ftc-sigue > span { flex: 1; min-width: 0; }
 .ftc-sigue .tg { margin-left: auto; flex: none; }
 .ftc.cerrado { opacity: .85; }
+
+/* Seguimiento FT: tarjeta de arriba chica (números y barra de plazos de los abiertos) */
+.ftk { background: #16294f; color: #fff; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
+.ftk-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ftk-top h1 { font-size: 18px; font-weight: 800; margin: 0; flex: 1; color: #fff; }
+.ftk-nums { display: flex; gap: 18px; margin-top: 8px; }
+.ftk .hero-kpi { background: none; border: none; padding: 0; box-shadow: none; min-width: 0; animation: none; }
+.ftk .hero-kpi b { display: block; font-size: 21px; font-weight: 800; line-height: 1.1; color: #fff; }
+.ftk .hero-kpi span { font-size: 11px; color: rgba(255,255,255,.72); font-weight: 600; }
+.ftk .hero-kpi.alerta b { color: #fca5a5; }
+.ftk-barra { display: flex; height: 6px; border-radius: 4px; overflow: hidden; margin-top: 10px; background: rgba(255,255,255,.12); }
+.ftk-barra .az { background: #60a5fa; } .ftk-barra .am { background: #fbbf24; } .ftk-barra .rj { background: #ef4444; } .ftk-barra .gr { background: #94a3b8; }
+.ftk-acc { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.ftk-acc .b { width: auto; flex: 1 1 auto; min-width: 0; padding: 8px 10px; font-size: 12.5px; white-space: nowrap; }
+.ftk .segmento { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.2); }
+.ftk .segmento button { color: rgba(255,255,255,.75); padding: 5px 10px; }
+.ftk .segmento button.active { background: var(--amarillo); color: #0f1f3d; }
+@media (min-width: 700px) { .ftk-acc .b { flex: 0 0 auto; } }
