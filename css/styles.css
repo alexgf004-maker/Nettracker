@@ -2675,3 +2675,10 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 .rec-card .exp-res.dt b { background: #dcfce7; color: #166534; }
 .rec-card .rec-pie { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; color: var(--text2); font-size: 12px; }
 .rec-aviso { width: 100%; background: #fffbeb; color: #92400e; border-radius: 8px; padding: 5px 8px; font-size: 11.5px; font-weight: 600; display: flex; gap: 6px; align-items: flex-start; }
+
+/* Segmentos (pestañas en botones): nunca más anchos que su tarjeta; en celular angosto, más compactos y, si aun así no
+   caben, se deslizan de lado en vez de salirse */
+.segmento { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.segmento::-webkit-scrollbar { display: none; }
+@media (max-width: 420px) { .segmento button, .hero .segmento button { padding: 6px 7px; } }
+@media (max-width: 380px) { .segmento button > i[class*="ic-"] { display: none; } }
