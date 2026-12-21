@@ -101,8 +101,12 @@ export function renderResultados(c) {
   const corte = obligatorios ? corteSubida(filas, obligatorios) : null;
   if (obligatorios) {
     const ok = n.crValidas >= obligatorios;
-    html += `<div class="meta ${ok ? 'ok' : ''}"><div class="meta-tx">CR obligatorios con medición válida<small>${corte.codigo ? `<b class="txt-corte">Se sube al sistema hasta ${esc(corte.codigo)}</b> · ` : `Faltan ${corte.faltan} CR válidas para saber hasta cuál se sube`}${n.sinMedir ? ` · ${n.sinMedir} no se medirán` : ''}</small></div>
-      <div class="meta-barra"><i style="width:${Math.min(100, Math.round(n.crValidas * 100 / obligatorios))}%"></i></div><div class="meta-num">${n.crValidas}<small> / ${obligatorios}</small></div></div>`;
+    // Lo de abajo del título: hasta cuál se sube (o cuántas faltan) y cuántas no se medirán, separados por un solo punto
+    const detalle = [corte.codigo ? `<b class="txt-corte">Se sube al sistema hasta ${esc(corte.codigo)}</b>` : `Faltan ${corte.faltan} CR válidas para saber hasta cuál se sube`, n.sinMedir ? `${n.sinMedir} no se medirán` : ''].filter(Boolean).join(' · ');
+    // Con más válidas que las obligatorias: se cuentan las obligatorias y aparte las de más (no se suben)
+    const demas = Math.max(0, n.crValidas - obligatorios);
+    html += `<div class="meta ${ok ? 'ok' : ''}"><div class="meta-tx">CR obligatorios con medición válida<small>${detalle}</small></div>
+      <div class="meta-barra"><i style="width:${Math.min(100, Math.round(n.crValidas * 100 / obligatorios))}%"></i></div><div class="meta-num">${Math.min(n.crValidas, obligatorios)}<small> / ${obligatorios}</small>${demas ? `<small class="meta-demas">+${demas} de más</small>` : ''}</div></div>`;
   }
   html += `<div class="barra-acciones">
     <button class="b b-g" onclick="exportarCuadroResumen(${jsArg(c.clave)})"><i class="ic ic-excel"></i> Exportar cuadro resumen</button>
