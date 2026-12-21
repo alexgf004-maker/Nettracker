@@ -2606,3 +2606,26 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 .cc.entregada .cc-sigue { background: #ecfdf5; color: #166534; }
 @media (max-width: 380px) { .cc-paso { width: 52px; font-size: 9px; } }
 @media (min-width: 1024px) { .cal-grid { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); } .cc-paso { width: 78px; } }
+
+/* Seguimiento FT: tarjeta con las cuatro tareas del caso (rediseño elegido por el equipo) */
+.ftc { display: grid; align-content: start; gap: 10px; padding: 13px 14px; border: none; border-radius: 16px; box-shadow: 0 1px 3px rgba(15,31,61,.08); cursor: pointer; }
+.ftc-l1 { display: flex; align-items: flex-start; gap: 10px; }
+.ftc .ft-pct { min-width: 62px; flex: none; }
+.ftc-tx { flex: 1; min-width: 0; }
+.ftc-tx b { font-size: 14.5px; font-weight: 800; }
+.ftc-tx .n { font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ftc-fecha { font-size: 11px; color: var(--text3); margin-top: 2px; }
+.ftc-dia { text-align: right; line-height: 1; flex: none; }
+.ftc-dia b { display: block; font-size: 24px; font-weight: 800; color: var(--text); }
+.ftc-dia small { font-size: 10.5px; color: var(--text2); font-weight: 600; }
+.ftc-dia.ambar b { color: #d97706; } .ftc-dia.rojo b, .ftc-dia.rojo small { color: #dc2626; }
+.ftc-dia.ok { color: #15803d; display: flex; align-items: center; gap: 5px; } .ftc-dia.ok small { color: #15803d; font-weight: 800; font-size: 12.5px; }
+.ftc-tareas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ftc-t { border-radius: 10px; padding: 7px 4px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.15; }
+.ftc-t .ic { font-size: 15px; }
+.ftc-t.ok { background: #dcfce7; color: #166534; } .ftc-t.no { background: #fee2e2; color: #b91c1c; } .ftc-t.pe { background: var(--bg); color: var(--text2); }
+.ftc-vencido { background: #fee2e2; color: #b91c1c; border-radius: 10px; padding: 7px 10px; font-size: 11.5px; font-weight: 700; }
+.ftc-sigue { background: #eff4ff; color: #1e3a8a; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ftc-sigue > span { flex: 1; min-width: 0; }
+.ftc-sigue .tg { margin-left: auto; flex: none; }
+.ftc.cerrado { opacity: .85; }
