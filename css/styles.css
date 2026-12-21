@@ -2373,29 +2373,21 @@ td.mono > .b-chico { margin-top: 4px; }
 .rec-area .segmento { display: inline-flex; }
 .rec-lista { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); margin-top: 6px; }
 @media (min-width: 1024px) { .rec-lista { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .content.rec { max-width: none; } }
-.rec-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px 10px; cursor: pointer; display: grid; gap: 4px; min-width: 0; }
+.rec-card { background: var(--white); border: 1px solid #d8e0eb; border-radius: 16px; padding: 14px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; overflow: hidden; box-shadow: 0 2px 8px rgba(15,31,61,.06); align-self: start; }
 .rec-card:hover { border-color: var(--primary); }
-.rec-card.ft { border-left: 4px solid #7f1d1d; }
+.rec-card.ft { border-color: #fecaca; }
 .rec-card.cerrado { opacity: .8; }
 .rec-l1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .rec-l1 b { font-size: 15px; font-weight: 800; }
+.rec-l1 { align-items: flex-start; }
 .rec-area-chip { font-size: 10px; font-weight: 800; color: var(--primary); background: var(--primary-light, #e8eefc); border-radius: 5px; padding: 1px 5px; }
 .rec-bd { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 800; border-radius: 20px; padding: 2px 9px; white-space: nowrap; }
-.rec-bd.rojo { background: #dc2626; color: #fff; } .rec-bd.ambar { background: #f59e0b; color: #fff; } .rec-bd.azul { background: #e0f2fe; color: #0369a1; }
-.rec-bd.gris { background: var(--bg); color: var(--text2); } .rec-bd.ft { background: #7f1d1d; color: #fff; } .rec-bd.ok { background: #dcfce7; color: #166534; }
+.rec-bd.rojo { background: #fee2e2; color: #b91c1c; } .rec-bd.ambar { background: #fef3c7; color: #92400e; } .rec-bd.azul { background: #e0f2fe; color: #0369a1; }
+.rec-bd.gris { background: var(--bg); color: var(--text2); } .rec-bd.ft { background: #fee2e2; color: #b91c1c; } .rec-bd.ok { background: #dcfce7; color: #166534; }
 .rec-nom { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rec-linea { position: relative; height: 34px; margin: 14px 22px 2px; }
-.rec-eje, .rec-hecho { position: absolute; left: 0; top: 8px; height: 6px; border-radius: 3px; }
-.rec-eje { right: 0; background: var(--border); } .rec-hecho { background: #10b981; }
-.rec-hito { position: absolute; top: 4px; width: 14px; height: 14px; border-radius: 50%; background: var(--white); border: 3px solid #94a3b8; transform: translateX(-50%); }
-.rec-hito.hecho { border-color: #10b981; }
-.rec-hito.tent { border-style: dashed; }
-.rec-hito.lim { border-radius: 3px; border-color: #dc2626; }
-.rec-hito.lim.hecho { border-color: #10b981; }
-.rec-hito small { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 9.5px; color: var(--text2); white-space: nowrap; }
-.rec-hito.arriba small { top: auto; bottom: 14px; }
-.rec-hoy { position: absolute; top: 2px; height: 18px; width: 2px; background: #dc2626; z-index: 1; }
-.rec-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--text3); }
+.rec-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--text3); min-width: 0; }
+.rec-l1 > b { min-width: 0; overflow-wrap: anywhere; }
+.rec-bd { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .rec-card .exp-res { margin: 0; }
 
 /* Inicio "Haz primero" (pedido del equipo): lo vencido numerado arriba, luego para hoy, próximos días y por hacer */
@@ -2655,3 +2647,31 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 .ftk .segmento button { color: rgba(255,255,255,.75); padding: 5px 10px; }
 .ftk .segmento button.active { background: var(--amarillo); color: #0f1f3d; }
 @media (min-width: 700px) { .ftk-acc .b { flex: 0 0 auto; } }
+
+/* Reclamos: tarjeta con línea de pasos (rediseño elegido por el equipo) */
+.rec-pasos { display: flex; align-items: flex-start; margin: 12px 0 2px; }
+.rec-p { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; position: relative; font-size: 10.5px; color: var(--text2); gap: 3px; min-width: 0; }
+.rec-p::before { content: ''; position: absolute; top: 9px; left: -50%; right: 50%; height: 2px; background: #e2e8f0; }
+.rec-p:first-child::before { display: none; }
+.rec-p.ok::before { background: #1d4ed8; }
+.rec-c { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #cbd5e1; background: #fff; position: relative; z-index: 1; display: grid; place-items: center; flex: none; }
+.rec-c .ic { font-size: 11px; color: #fff; }
+.rec-p.ok .rec-c { background: #1d4ed8; border-color: #1d4ed8; }
+.rec-p.act .rec-c { border-color: #1d4ed8; box-shadow: 0 0 0 3px #dbeafe; }
+.rec-p.act .rec-pt { color: #1d4ed8; font-weight: 700; }
+.rec-pt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-p small { font-size: 10px; color: var(--text3); white-space: nowrap; }
+.rec-p small.tent { font-style: italic; }
+.rec-plazo { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11.5px; color: var(--text2); white-space: nowrap; }
+.rec-barra { flex: 1; min-width: 30px; height: 5px; border-radius: 3px; background: #e2e8f0; overflow: hidden; }
+.rec-barra i { display: block; height: 100%; background: #3b82f6; }
+.rec-barra i.rj { background: #dc2626; } .rec-barra i.am { background: #f59e0b; }
+.rec-res { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.rec-res:empty { display: none; }
+.rec-card .exp-res { display: inline-flex; margin: 0; }
+.rec-card .exp-res .exp-res-barra { display: none; }
+.rec-card .exp-res b, .rec-card .exp-res small { min-width: 0; text-align: left; font-size: 11.5px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: #f1f5f9; color: var(--text2); }
+.rec-card .exp-res.ft b { background: #fee2e2; color: #b91c1c; }
+.rec-card .exp-res.dt b { background: #dcfce7; color: #166534; }
+.rec-card .rec-pie { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; color: var(--text2); font-size: 12px; }
+.rec-aviso { width: 100%; background: #fffbeb; color: #92400e; border-radius: 8px; padding: 5px 8px; font-size: 11.5px; font-weight: 600; display: flex; gap: 6px; align-items: flex-start; }

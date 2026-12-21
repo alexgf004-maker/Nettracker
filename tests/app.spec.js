@@ -6337,12 +6337,15 @@ test.describe('Expedientes de reclamo', () => {
     await expect(tarjetas.nth(0).locator('.rec-bd')).toHaveText('Informe venció hace 5 días');
     await expect(tarjetas.nth(1).locator('.rec-bd')).toHaveText('Retiro 18/9 (atrasado)');
     await expect(tarjetas.nth(2).locator('.rec-bd')).toHaveText('Retiro 28/9');
-    // Línea: recibido, instalación, retiro y límite del informe; lo que ya pasó en verde y lo estimado punteado
-    const l = tarjetas.nth(0).locator('.rec-linea');
-    await expect(l.locator('.rec-hito small')).toHaveText(['rec 1/9', 'inst 2/9', 'ret 10/9', 'límite 18/9']);
-    await expect(l.locator('.rec-hito.hecho')).toHaveCount(3);
-    await expect(tarjetas.nth(2).locator('.rec-hito.tent')).toHaveCount(2);
-    await expect(tarjetas.nth(0).locator('.rec-hoy')).toHaveAttribute('style', /left:\s*100%/);
+    // Línea de pasos con su fecha: recibido, instalación, retiro y límite del informe; lo hecho marcado y lo estimado en cursiva
+    const l = tarjetas.nth(0).locator('.rec-pasos');
+    await expect(l.locator('.rec-p small')).toHaveText(['1/9', '2/9', '10/9', '—', 'límite 18/9']);
+    await expect(l.locator('.rec-p.ok')).toHaveCount(3);
+    await expect(l.locator('.rec-p.act .rec-pt')).toHaveText('Analizado');
+    await expect(tarjetas.nth(2).locator('.rec-p small.tent')).toHaveCount(2);
+    // Barra de días desde que se recibió hasta el límite del informe (vencido: llena y en rojo)
+    await expect(tarjetas.nth(0).locator('.rec-plazo')).toContainText('5 días de atraso');
+    await expect(tarjetas.nth(0).locator('.rec-barra i.rj')).toHaveAttribute('style', /width:\s*100%/);
     // Filtro desde el conteo y buscador por el DS (corte)
     await page.locator('.hero-kpi', { hasText: 'Retiro atrasado' }).click();
     await expect(tarjetas).toHaveCount(1);
