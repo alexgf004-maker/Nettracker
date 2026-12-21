@@ -7942,9 +7942,9 @@ test.describe('Levantamiento en campo', () => {
     const [x1, y1] = await centro('P1');
     await page.mouse.move(x1, y1); await page.mouse.down(); await page.mouse.move(x1, y1 + 60, { steps: 8 }); await page.mouse.up();
     await expect(page.locator('.alert-banner', { hasText: 'P1 movido' })).toHaveCount(1);
-    const despues = await pos('P1');
-    expect(despues.lat).toBeLessThan(antes.lat);
-    expect(despues.movido).toBe(true);
+    // El aviso sale al soltar; el dato guardado llega un instante después
+    await expect.poll(async () => (await pos('P1')).lat).toBeLessThan(antes.lat);
+    expect((await pos('P1')).movido).toBe(true);
     await page.locator('.alert-banner', { hasText: 'P1 movido' }).getByRole('button', { name: 'Deshacer' }).click();
     await expect(page.locator('.alert-banner', { hasText: 'P1 movido' })).toHaveCount(0);
     expect((await pos('P1')).lat).toBeCloseTo(antes.lat, 7);
