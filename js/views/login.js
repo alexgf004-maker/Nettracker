@@ -48,20 +48,37 @@ function renderPin(el) {
   </div>`;
 }
 
-// Elegir perfil (rediseño elegido por el equipo: todo azul marino, perfiles como cuadros grandes de iniciales)
+// Dibujo de arriba de la entrada: postes y líneas de la red sobre azul marino, con sol de día y luna de noche (decorativo)
+function ilustracionRed(noche) {
+  const poste = (x, y, s) => `<g transform="translate(${x},${y}) scale(${s})" stroke="#3b5b94" stroke-width="3" fill="none"><path d="M0 0v120M-22 12h44M-16 30h32"/><circle cx="-22" cy="12" r="3" fill="#fbbf24" stroke="none"/><circle cx="22" cy="12" r="3" fill="#fbbf24" stroke="none"/></g>`;
+  const astro = noche
+    ? '<circle cx="330" cy="40" r="18" fill="#fde68a"/><circle cx="339" cy="34" r="16" fill="#13254a"/>'
+    : '<circle cx="330" cy="40" r="18" fill="#fbbf24" opacity=".9"/>';
+  return `<svg class="entrada-red" viewBox="0 0 400 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <path d="M-10 92 Q 60 120 120 104 T 250 96 T 410 110" stroke="#2c4a80" stroke-width="2" fill="none"/>
+    <path d="M-10 70 Q 60 98 120 82 T 250 74 T 410 88" stroke="#2c4a80" stroke-width="2" fill="none"/>
+    ${poste(120, 70, 1)}${poste(250, 62, 1.1)}${poste(372, 80, 0.9)}${astro}</svg>`;
+}
+
+// Elegir perfil (rediseño elegido por el equipo, "ilustración"): arriba el dibujo de la red con el saludo según la hora;
+// abajo una hoja clara con los perfiles en tarjetas que se deslizan de lado (en la compu caben todas)
 export function renderLogin(el) {
   if (state.login) return renderPin(el);
-  el.innerHTML = `<div class="pantalla-entrada oscuro">
-    <div class="entrada-marca">
-      <div class="entrada-logo">${LOGO_OSCURO}</div>
-      <div class="entrada-titulo">¿Quién eres?</div>
-      <div class="entrada-sub">CPT INNOVA · Calidad del Producto Técnico</div>
+  const h = new Date().getHours();
+  const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  el.innerHTML = `<div class="pantalla-entrada ilustrada">
+    <div class="entrada-ilu">${ilustracionRed(h >= 19 || h < 5)}
+      <div class="entrada-saludo"><div class="entrada-logo">${LOGO_OSCURO}</div><div class="entrada-titulo">${saludo}</div><div class="entrada-sub">CPT INNOVA · Calidad del Producto Técnico</div></div>
     </div>
-    <div class="perfiles-grid">
-      ${USUARIOS.map(u => { const [nom, ...resto] = u.nombre.split(' '); return `<button class="perfil" onclick="entrarComo(${jsArg(u.nombre)})">
-        <span class="perfil-avatar ${colorArea(u.area)}">${iniciales(u.nombre)}</span>
-        <span class="perfil-nombre">${nom} <span class="perfil-apellido">${resto.join(' ')}</span></span><span class="perfil-area">${u.area}</span>
-      </button>`; }).join('')}
+    <div class="entrada-hoja">
+      <div class="entrada-pregunta">¿Quién eres?</div>
+      <div class="entrada-ayuda">Desliza para ver a todos</div>
+      <div class="perfiles-carrusel">
+        ${USUARIOS.map(u => { const [nom, ...resto] = u.nombre.split(' '); return `<button class="perfil" onclick="entrarComo(${jsArg(u.nombre)})">
+          <span class="perfil-avatar ${colorArea(u.area)}">${iniciales(u.nombre)}</span>
+          <span class="perfil-nombre">${nom} <span class="perfil-apellido">${resto.join(' ')}</span></span><span class="perfil-area">${u.area}</span>
+        </button>`; }).join('')}
+      </div>
     </div>
   </div>`;
 }
