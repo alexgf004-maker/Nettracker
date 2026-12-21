@@ -1201,9 +1201,10 @@ test.describe('Vista de PC', () => {
     // El menú queda a la izquierda, en vertical
     const nav = await page.locator('nav.bottom-nav').boundingBox();
     expect(nav.x).toBe(0);
-    // En PC se ven todas las secciones, sin "Más"
-    await expect(page.locator('.nav-seccion', { hasText: 'Herramientas' })).toBeVisible();
-    await expect(page.locator('nav.bottom-nav button', { hasText: 'Mapa' })).toBeVisible();
+    // En PC se ven todas las secciones como íconos (el nombre sale al pasar el mouse), sin "Más" ni el botón +
+    expect(nav.width).toBeLessThan(90);
+    await expect(page.locator('nav.bottom-nav button[title="Mapa"]')).toBeVisible();
+    await expect(page.locator('nav.bottom-nav .nav-crear')).toBeHidden();
     await expect(page.locator('nav.bottom-nav button', { hasText: 'Más' })).toBeHidden();
     expect(nav.height).toBeGreaterThan(nav.width);
     // Las tarjetas del inventario se reparten en columnas
@@ -1221,9 +1222,17 @@ test.describe('Vista de PC', () => {
     await page.setViewportSize({ width: 400, height: 800 });
     app = await abrirApp(page);
     await cerrarAlerta(page);
+    // Barra flotante (separada de los bordes) con Inicio, Campañas, el botón +, Reclamos y Más
     const nav = await page.locator('nav.bottom-nav').boundingBox();
-    expect(nav.y + nav.height).toBeCloseTo(800, 0);
-    expect(nav.width).toBe(400);
+    expect(nav.y + nav.height).toBeGreaterThan(770);
+    expect(nav.x).toBeGreaterThan(0);
+    expect(nav.width).toBeLessThan(400);
+    const visibles = await page.locator('nav.bottom-nav > button:visible').evaluateAll(b => b.sort((p, q) => p.getBoundingClientRect().x - q.getBoundingClientRect().x).map(x => x.title || x.textContent.trim()));
+    expect(visibles).toEqual(['Inicio', 'Campañas', 'Crear', 'Reclamos', 'Más']);
+    await page.locator('.nav-crear').click();
+    await expect(page.locator('.crear-hoja')).toContainText('Nueva instalación');
+    await page.locator('.crear-item', { hasText: 'Nuevo reclamo' }).click();
+    await expect(page.locator('#nr-correo')).toBeVisible();
   });
 });
 

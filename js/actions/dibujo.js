@@ -179,7 +179,9 @@ export function instalarAltoDib() {
     raiz.setProperty('--dib-top', `${hd?.getBoundingClientRect().bottom || 0}px`);
     // En el celular la barra de menú va abajo; en la compu es el menú lateral
     const lateral = nav && nav.getBoundingClientRect().height > window.innerHeight * 0.5;
-    raiz.setProperty('--dib-bottom', `${nav && !lateral ? nav.offsetHeight : 0}px`);
+    // (la barra del celular flota un poco arriba del borde y el botón + sobresale: se reserva desde lo más alto)
+    const arriba = nav ? Math.min(nav.getBoundingClientRect().top, ...[...nav.querySelectorAll('.nav-crear')].map(b => b.getBoundingClientRect().top || Infinity)) : 0; // el botón + sobresale
+    raiz.setProperty('--dib-bottom', `${nav && !lateral ? Math.max(0, Math.round(window.innerHeight - arriba)) : 0}px`);
     raiz.setProperty('--dib-left', `${lateral ? nav.getBoundingClientRect().right : 0}px`);
   });
 }

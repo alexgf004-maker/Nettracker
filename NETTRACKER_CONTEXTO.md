@@ -69,11 +69,15 @@ js/
 
 ### Vista de PC
 Pantallas de 1024px o más (todo en `css/styles.css`, bloque `@media (min-width: 1024px)`):
-- La barra inferior se convierte en menú lateral izquierdo con todas las secciones (en celular solo caben Inicio, Campañas, Reclamos y Equipos; el resto va en la hoja "Más")
+- La barra de navegación es un menú lateral angosto azul marino de solo íconos (72px, `--sidebar`); el nombre sale al pasar el mouse y la sección activa va en amarillo. Las secciones (Trabajo, Recursos, Herramientas) se separan con una línea.
 - El contenido se centra (máx. 1180px) y las listas (`.list`, `.eq-lista`) pasan a varias columnas
 - Los modales (`.modal-overlay`) se muestran como ventana centrada en vez de hoja inferior
 - Detalles y formularios se limitan a 860px; `render()` pone `data-view` en `#app` para eso
-- En celular no cambia nada
+
+### Barra del celular
+- Cápsula flotante azul marino separada de los bordes con Inicio, Campañas, el botón **+** al centro, Reclamos y Más (Equipos y lo demás van en "Más"; `PRINCIPALES` en `views/layout.js`). La sección activa va en amarillo.
+- El botón + (`.nav-crear`, `toggleCrear`) abre la hoja "Crear": nueva instalación, nuevo reclamo, importar listados y despacho.
+- Dibujar y Levantamiento reservan abajo el espacio desde lo más alto de la barra (el botón + sobresale), en `instalarAltoDib` (`actions/dibujo.js`).
 
 ### Probar en local
 Los ES modules **no funcionan abriendo el archivo con doble clic** (`file://`). Hay que servir la carpeta:
