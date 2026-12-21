@@ -1,7 +1,7 @@
 // Pestaña Inicio: lo que hay que hacer (calculado de los datos), resumen del trabajo y de los equipos
 import { isAdmin, userArea } from '../config.js';
 import { GRUPOS, calcularPendientes } from '../domain/pendientes.js';
-import { agruparCampanas, areaDeInstalacion, diasEntre, hoyLocal, registrosDeTipo } from '../domain/trabajo.js';
+import { agruparCampanas, areaDeInstalacion, DIAS_AVISO, diasEntre, hoyLocal, registrosDeTipo, urgencia } from '../domain/trabajo.js';
 import { informesPorEntregar, listaExpedientes, todosFT } from '../domain/expedientes.js';
 import { DIAS_SOLUCION_FT, pasosFT } from '../domain/ft.js';
 import { DIAS_INFORME_RECLAMO } from '../domain/trabajo.js';
@@ -31,9 +31,19 @@ export function renderDashboard() {
   const campAbiertas = agruparCampanas(state.records, hoy, state.campanas).filter(c => (!area || c.area === area) && !state.campanas?.[c.clave]?.entrega).length;
   const ftAbiertos = todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !x.cerrado && (!area || x.area === area)).length;
 
+  // Todo lo que hay que hacer en una sola lista por urgencia: casos FT (su siguiente paso), informes de reclamos y
+  // los demás pendientes (retiros, descargas, campañas, requerimientos…)
+  const ft = todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !x.cerrado && (!area || x.area === area));
+  const informes = informesPorEntregar(state.reclamos, state.records, hoy).filter(x => (!area || x.area === area) && (!state.seguimientoDesde || x.retiro >= state.seguimientoDesde));
+  const items = itemsInicio(hoy, ft, informes, pend.filter(p => p.clase !== 'ft' && p.clase !== 'informe'));
+  const vencidos = items.filter(i => i.grupo === 'vencido').length;
+  const total = items.length;
+  const sub = vencidos ? `Lo primero: ${vencidos} ${vencidos === 1 ? 'cosa vencida' : 'cosas vencidas'}${resumen ? ' · ' + total + ' pendientes en total' : ''}.`
+    : total ? `Tienes ${total} ${total === 1 ? 'pendiente' : 'pendientes'}${resumen ? ': ' + resumen : ''}.` : 'Todo al día.';
+
   let html = '<div class="content inicio">';
   html += heroSeccion({
-    eyebrow: fechaLarga, titulo: `Hola, ${nombre}`, sub: pend.length ? `Tienes ${pend.length} ${pend.length === 1 ? 'pendiente' : 'pendientes'}${resumen ? ': ' + resumen : ''}.` : 'Todo al día.',
+    eyebrow: fechaLarga, titulo: `Hola, ${nombre}`, sub,
     derecha: areaHero(),
     kpis: [
       { v: enCampo, l: 'Mediciones en campo', onclick: "switchTab('instalaciones')" },
@@ -43,13 +53,7 @@ export function renderDashboard() {
     ],
   });
   html += '<div class="inicio-layout">';
-  // Primero los casos FT (se penalizan); los demás pendientes (retiros, descargas…) van después
-  const ft = todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !x.cerrado && (!area || x.area === area));
-  if (ft.length) html += `<div class="ini-ft">${renderCasosFT(hoy, ft)}</div>`;
-  // Después, el conteo de los 8 días para entregar informes (reclamos y remediciones FT)
-  const informes = informesPorEntregar(state.reclamos, state.records, hoy).filter(x => (!area || x.area === area) && (!state.seguimientoDesde || x.retiro >= state.seguimientoDesde));
-  if (informes.length) html += `<div class="ini-informes">${renderInformes(informes)}</div>`;
-  html += `<div class="ini-pend">${renderPendientes(hoy, pend.filter(p => p.clase !== 'ft' && p.clase !== 'informe'))}</div>`;
+  html += `<div class="ini-prioridades">${renderPrioridades(hoy, items)}</div>`;
   html += `<div class="ini-trabajo">${renderResumenTrabajo(hoy, area, ftAbiertos)}</div>`;
   html += `<div class="ini-equipos">${renderEquipos()}</div>`;
   html += `<div class="ini-acciones">${renderAcciones()}</div>`;
@@ -59,67 +63,57 @@ export function renderDashboard() {
   return html + '</div>';
 }
 
-function renderPendientes(hoy, lista) {
-  const desde = state.seguimientoDesde;
-  let html = `<div class="bloque pend-estilo-tiempo"><div class="bloque-head"><div class="bloque-titulo">Pendientes${lista.length ? ` <span class="cuenta">${lista.length}</span>` : ''}</div></div>`;
-  if (!lista.length) {
-    html += '<div class="todo-al-dia"><i class="ic ic-check"></i> Todo al día. No hay nada vencido ni por vencer en los próximos 3 días.</div>';
-  } else {
-    GRUPOS.forEach(([clave, titulo]) => {
-      const items = lista.filter(p => p.urgencia === clave);
-      if (!items.length) return;
-      html += `<div class="grupo grupo-${CLASE_GRUPO[clave]}"><div class="grupo-titulo"><i class="grupo-punto"></i>${titulo} <span>${items.length}</span></div><div class="pend-lista">`;
-      items.forEach(p => {
-        const tgClase = { vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', sin_fecha: 'gris' }[clave];
-        const [, mm, dd] = (p.fecha || '').split('-');
-        const MES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
-        html += `<div class="pendiente pend-${CLASE_GRUPO[clave]}" onclick="${accionPendiente(p)}">
-          <span class="pend-dia">${dd ? `<b>${Number(dd)}</b><span>${MES[Number(mm) - 1]}</span>` : '<b>—</b><span>sin fecha</span>'}</span>
-          <span class="pend-ic"><i class="ic ic-${ICONO_PENDIENTE[p.clase]}"></i></span>
-          <div class="pendiente-texto"><div class="pendiente-titulo">${esc(p.titulo)}</div>${p.detalle ? `<div class="pendiente-detalle">${esc(p.detalle)}</div>` : ''}</div>
-          ${p.fecha && clave !== 'sin_fecha' ? `<div class="pendiente-fecha"><span class="tg ${tgClase}">${textoPlazo(p.fecha, hoy)}</span><small>${fmtDate(p.fecha)}</small></div>` : ''}
-          ${clave === 'sin_fecha' && p.clase === 'informe' && p.fecha ? `<div class="pendiente-fecha"><small>${fmtDate(p.fecha)}</small></div>` : ''}
-          <i class="ic ic-chevron-right pend-go"></i>
-        </div>`;
-      });
-      html += '</div></div>';
-    });
-  }
-  html += renderDesde(hoy, desde);
-  return html + '</div>';
-}
+// "Haz primero" (pedido del equipo): lo vencido arriba y numerado, luego para hoy, próximos días y por hacer.
+// Cada elemento: { grupo, fecha, clase, html } (html = contenido del renglón; el número o el ícono se ponen al dibujar)
+const ETIQUETA_BOTON = { ft: 'Abrir', informe: 'Abrir', reclamo: 'Abrir', retiro: 'Retirar', descarga: 'Descargar', campana: 'Abrir', requerimiento: 'Ver' };
+const GRUPOS_INICIO = [['vencido', 'Haz primero'], ['hoy', 'Para hoy'], ['proximo', 'Próximos días'], ['sin_fecha', 'Por hacer']];
 
-// Casos FT abiertos con su siguiente paso en grande, el avance de los pasos y el plazo de 90 días
-function renderCasosFT(hoy, lista) {
-  let html = `<div class="bloque ft-inicio"><div class="bloque-head"><div class="bloque-titulo"><i class="ic ic-ft"></i> Casos FT <span class="cuenta">${lista.length}</span></div><button class="b b-l" onclick="switchTab('ft')">Seguimiento FT</button></div>`;
-  lista.forEach(x => {
+function itemsInicio(hoy, ft, informes, pend) {
+  const items = [];
+  // Casos FT: un renglón por caso con su siguiente paso
+  ft.forEach(x => {
     const pasos = pasosFT(x, hoy); const sig = pasos.find(p => !p.hecho) || null;
     const hechos = pasos.filter(p => p.hecho).length;
     const urgente = !x.ft.aviso || sig?.urgente || x.vencido;
-    html += `<button class="ft-caso ${urgente ? 'urgente' : ''}" onclick="switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})">
-      <div class="ft-caso-top"><b>${esc(x.codigo)}</b><span>${esc(x.caso.nombre || '')}</span>
-        ${x.limite ? `<span class="tg ${x.vencido ? 'rojo' : 'ambar'}">${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`} · ${fmtDate(x.limite)}</span>` : ''}</div>
-      ${sig ? `<div class="ft-sig"><span class="ft-sig-eti">Siguiente paso</span><b>${esc(sig.texto)}</b>${sig.detalle ? `<small>${esc(sig.detalle)}</small>` : ''}</div>` : ''}
-      <div class="ft-pasos" title="${hechos} de ${pasos.length} pasos">${pasos.map(p => `<i class="${p.hecho ? 'ok' : p === sig ? 'act' : ''}" title="${esc(p.label)}"></i>`).join('')}<span>${hechos} de ${pasos.length}</span></div>
-    </button>`;
+    const u = x.limite ? urgencia(x.limite, hoy) : 'ok';
+    const grupo = x.vencido ? 'vencido' : urgente || u === 'hoy' ? 'hoy' : u === 'proximo' ? 'proximo' : 'sin_fecha';
+    items.push({ grupo, fecha: x.limite || hoy, clase: `ft-caso ${urgente ? 'urgente' : ''}`, tipo: 'ft',
+      onclick: `switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})`,
+      cuerpo: `<span class="ft-sig"><b>${esc(sig ? sig.texto : 'Revisar el caso')}</b><small>${esc(x.codigo)}${x.caso.nombre ? ' · ' + esc(x.caso.nombre) : ''}${sig?.detalle ? ' · ' + esc(sig.detalle) : ''}</small></span>
+        <span class="ft-pasos" title="${hechos} de ${pasos.length} pasos">${pasos.map(p => `<i class="${p.hecho ? 'ok' : p === sig ? 'act' : ''}" title="${esc(p.label)}"></i>`).join('')}<span>${hechos} de ${pasos.length}</span></span>`,
+      plazo: x.limite ? `<span class="tg ${x.vencido ? 'rojo' : u === 'ok' ? 'azul' : 'ambar'}">${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`}</span>` : '' });
   });
-  return html + '</div>';
+  // Informes de reclamos: 8 días desde el retiro
+  informes.forEach(x => {
+    const grupo = x.vencido ? 'vencido' : x.quedan === 0 ? 'hoy' : x.quedan <= DIAS_AVISO ? 'proximo' : 'sin_fecha';
+    items.push({ grupo, fecha: x.limite || hoy, clase: 'inf-caso', tipo: 'informe', onclick: `switchTab('reclamos'); abrirExpediente(${jsArg(x.id)})`,
+      cuerpo: `<b>Entregar informe ${esc(x.codigo)} <span class="tg ${x.ft ? 'rojo' : 'azul'}">${x.ft ? 'Reclamo FT' : 'Reclamo'}</span></b><small>${esc(x.nombre)}${x.nombre ? ' · ' : ''}retirado el ${fmtDate(x.retiro)}</small>`,
+      plazo: `<span class="tg ${x.vencido || x.quedan === 0 ? 'rojo' : x.quedan <= 2 ? 'ambar' : 'azul'}">${esc(x.texto)}</span>` });
+  });
+  // Los demás pendientes
+  pend.forEach(p => {
+    items.push({ grupo: p.urgencia, fecha: p.fecha || '9999', clase: 'pendiente', tipo: p.clase, onclick: accionPendiente(p),
+      cuerpo: `<b>${esc(p.titulo)}</b>${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}`,
+      plazo: p.fecha && p.urgencia !== 'sin_fecha' ? `<span class="tg ${{ vencido: 'rojo', hoy: 'ambar', proximo: 'azul' }[p.urgencia]}" title="${fmtDate(p.fecha)}">${textoPlazo(p.fecha, hoy)}</span>` : '' });
+  });
+  return items.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
 }
 
-// Informes por entregar: conteo de 8 días calendario desde el retiro de cada medición
-function renderInformes(lista) {
-  let html = `<div class="bloque inf-inicio"><div class="bloque-head"><div class="bloque-titulo"><i class="ic ic-reloj"></i> Informes de reclamos por entregar <span class="cuenta">${lista.length}</span></div><span class="inf-nota">${DIAS_INFORME_RECLAMO} días desde el retiro</span></div>`;
-  lista.forEach(x => {
-    const clase = x.vencido || x.quedan === 0 ? 'rojo' : x.quedan <= 2 ? 'ambar' : 'verde';
-    const accion = `switchTab('reclamos'); abrirExpediente('${x.id}')`;
-    html += `<button class="inf-caso ${clase}" onclick="${accion}">
-      <span class="inf-num"><b>${x.vencido ? '!' : x.quedan}</b><small>${x.vencido ? 'vencido' : x.quedan === 1 ? 'día' : 'días'}</small></span>
-      <span class="inf-main"><span class="inf-top"><b>${esc(x.codigo)}</b><span class="tg ${x.ft ? 'rojo' : 'azul'}">${x.ft ? 'Reclamo FT' : 'Reclamo'}</span></span>
-        <small>${esc(x.nombre)}${x.nombre ? ' · ' : ''}retirado el ${fmtDate(x.retiro)}</small><span class="inf-texto">${esc(x.texto)}</span>
-        <span class="inf-barra">${Array.from({ length: DIAS_INFORME_RECLAMO }, (_, i) => `<i class="${i < x.dia ? 'ok' : ''}"></i>`).join('')}</span></span>
-    </button>`;
+function renderPrioridades(hoy, items) {
+  let html = '';
+  if (!items.length) html += '<div class="bloque"><div class="todo-al-dia"><i class="ic ic-check"></i> Todo al día. No hay nada vencido ni por vencer en los próximos 3 días.</div></div>';
+  GRUPOS_INICIO.forEach(([clave, titulo]) => {
+    const lista = items.filter(i => i.grupo === clave);
+    if (!lista.length) return;
+    html += `<div class="bloque grupo ini-grupo ${clave}"><div class="bloque-head"><div class="grupo-titulo">${titulo}</div><span class="cuenta">${lista.length}</span></div>`;
+    lista.forEach((i, n) => {
+      const marca = clave === 'vencido' ? `<span class="ini-num">${n + 1}</span>` : `<span class="ini-tipo ${i.tipo}"><i class="ic ic-${ICONO_PENDIENTE[i.tipo] || 'reloj'}"></i></span>`;
+      html += `<div class="ini-item ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}">${marca}<span class="ini-tx">${i.cuerpo}</span>${i.plazo}<span class="ini-btn">${ETIQUETA_BOTON[i.tipo] || 'Abrir'}</span></div>`;
+    });
+    html += '</div>';
   });
-  return html + '</div>';
+  html += renderDesde(hoy, state.seguimientoDesde);
+  return html;
 }
 
 // Desde qué fecha se cuentan los pendientes (lo anterior no se arrastra)
@@ -152,7 +146,7 @@ function renderResumenTrabajo(hoy, area, ftAbiertos) {
   const reqs = registrosDeTipo(state.records, 'requerimiento').filter(delArea);
   const fila = (tab, icono, titulo, num, sub, alerta = false) => `<button class="ini-fila ${alerta ? 'alerta' : ''}" onclick="switchTab(${jsArg(tab)})">
       <span class="ini-fila-ic"><i class="ic ic-${icono}"></i></span><span class="ini-fila-tx"><b>${titulo}</b><small>${sub}</small></span><span class="ini-fila-n">${num}</span><i class="ic ic-chevron-right ini-fila-go"></i></button>`;
-  let html = '<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Trabajo</div></div><div class="ini-filas">';
+  let html = '<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Seguimiento</div></div><div class="ini-filas">';
   html += fila('campanas', 'campanas', 'Campañas', campAbiertas.length, campAbiertas.length === 1 ? 'sin entregar' : 'sin entregar');
   html += fila('reclamos', 'reclamos', 'Reclamos', recAbiertos.length,
     `${recAbiertos.filter(e => e.resumen.actual?.etapa === 'en_campo').length} en campo · ${reclamos.filter(e => e.resumen.informePendiente.length).length} con informe pendiente`);
