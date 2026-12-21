@@ -1,5 +1,5 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, mesFT, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, pasosFT, mesFT, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
 import { graficaLinea } from './analisis-reclamo.js';
 import { COLOR_FASE } from './graficas.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
@@ -67,24 +67,31 @@ export function renderFT() {
   if (vista === 'mapa') return html + mapaFT(abiertos) + seccionNoSuben(noSuben) + '</div>';
   // Fotos del memo que siguen guardadas en un caso (se quitan al cerrar para liberar espacio)
   const nFotos = x => Object.keys(((x.clave === 'reclamo' ? state.reclamos?.[x.id]?.estudio : x.ft?.estudio)?.fotos?.items) || {}).length;
+  // Tarjeta de cada caso (rediseño elegido por el equipo): FebNoPer, día del plazo en grande, las cuatro tareas del caso
+  // (aviso a DELSUR, subida al sistema, Resumen punto medido y remedición) en verde o rojo, y lo que sigue
   const tarjeta = x => {
-    const pct = x.dias === null ? 0 : Math.min(100, Math.round(x.dias * 100 / DIAS_SOLUCION_FT));
     const feb = x.caso.resultado?.febNoPer;
-    return `<div class="card ft-card ${x.cerrado ? 'cerrado' : ''}" onclick="abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})"><div class="ft-item" style="border:none">
-      <div class="ft-pct">${feb === undefined || feb === '' ? '—' : esc(feb) + '%'}<small>FebNoPer</small></div>
-      <div class="ft-info"><div class="card-top" style="margin:0"><div><b>${esc(x.codigo)}</b><div class="n">${esc(x.caso.nombre)} · ${x.tipo === 'reclamo' ? 'Reclamo' : nombreCampana(x)} · ${esc(x.area)}</div></div>
-          ${x.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Cerrado</span>' : x.limite ? tagPlazo(x.limite, hoy) : '<span class="falta">Sin fecha de instalación</span>'}</div>
-        ${x.dias !== null && !x.cerrado ? `<div class="ft-dias"><i class="${x.vencido || pct >= 80 ? 'mal' : ''}" style="width:${pct}%"></i></div>
-          <div class="barra-leyenda" style="margin:4px 0 0"><span>Día ${x.dias} de ${DIAS_SOLUCION_FT}</span><span>${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)} · plazo ${fmtDate(x.limite)}</span></div>` : ''}
-        <div class="tags">
-          ${x.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Aviso enviado ${fmtDate(x.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
-          ${x.cerrado ? '' : `${x.ft.sistema ? '' : '<span class="tg rojo"><i class="ic ic-subir"></i> Falta subir al sistema</span>'}${x.ft.resumen ? '' : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta enviar Resumen punto medido</span>'}`}
-          ${x.ft.ruta ? `<span class="tg azul">${esc(x.ft.ruta)}</span>` : ''}
-          ${x.remedicionInstalada ? `<span class="tg gris">Remedición ${esc(x.remedicionInstalada.codigo)} ${x.remedicionInstalada.retirado ? 'retirada' : 'en campo'}</span>` : ''}
-          ${x.vencido ? '<span class="tg rojo">Más de 90 días: se penalizan los 90 días y la compensación sigue</span>' : ''}
-          ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado(${jsArg(x.clave)}, ${jsArg(x.id)})">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
-        </div></div>
-      <i class="ic ic-chevron-right" style="color:var(--text3)"></i></div></div>`;
+    const sig = x.cerrado ? null : pasosFT(x, hoy).find(p => !p.hecho) || null;
+    const dia = x.cerrado ? '<div class="ftc-dia ok"><i class="ic ic-check"></i><small>Cerrado</small></div>'
+      : x.dias === null ? '<div class="ftc-dia"><small class="falta">Sin fecha de instalación</small></div>'
+      : `<div class="ftc-dia ${x.vencido ? 'rojo' : x.dias >= PLAZOS_CONTROL.avisoDia ? 'ambar' : ''}"><b>${x.dias}</b><small>${x.vencido ? 'días · vencido' : `de ${DIAS_SOLUCION_FT} días`}</small></div>`;
+    const caja = (ok, corto, largo, pend = false) => `<div class="ftc-t ${ok ? 'ok' : pend ? 'pe' : 'no'}"><i class="ic ic-${ok ? 'check' : pend ? 'reloj' : 'alerta'}"></i><span>${corto}</span><span class="sr">${largo}</span></div>`;
+    const rem = x.remedicionInstalada;
+    return `<div class="card ft-card ftc ${x.cerrado ? 'cerrado' : ''}" onclick="abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})">
+      <div class="ftc-l1"><div class="ft-pct">${feb === undefined || feb === '' ? '—' : esc(feb) + '%'}<small>FebNoPer</small></div>
+        <div class="ftc-tx"><b>${esc(x.codigo)}</b><div class="n">${esc(x.caso.nombre)} · ${x.tipo === 'reclamo' ? 'Reclamo' : nombreCampana(x)} · ${esc(x.area)}</div>
+          ${x.inicio ? `<div class="ftc-fecha">${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)}${x.limite ? ` · plazo ${fmtDate(x.limite)}` : ''}</div>` : ''}</div>
+        ${dia}</div>
+      <div class="ftc-tareas">
+        ${caja(!!x.ft.aviso, x.ft.aviso ? `Avisado ${fmtDate(x.ft.aviso.fecha).slice(0, 5)}` : 'Aviso DELSUR', x.ft.aviso ? '' : 'Falta avisar a DELSUR')}
+        ${caja(!!x.ft.sistema || x.cerrado, 'Sistema', x.ft.sistema || x.cerrado ? '' : 'Falta subir al sistema')}
+        ${caja(!!x.ft.resumen || x.cerrado, 'Resumen', x.ft.resumen || x.cerrado ? '' : 'Falta enviar Resumen punto medido')}
+        ${caja(x.cerrado, x.cerrado ? 'Normalizado' : rem ? (rem.retirado ? 'Remedición retirada' : 'Remedición en campo') : 'Remedición', rem ? `Remedición ${esc(rem.codigo)} ${rem.retirado ? 'retirada' : 'en campo'}` : '', !x.cerrado)}
+      </div>
+      ${x.vencido ? '<div class="ftc-vencido">Más de 90 días: se penalizan los 90 días y la compensación sigue</div>' : ''}
+      ${sig || x.ft.ruta ? `<div class="ftc-sigue">${sig ? `<span>Sigue: <b>${esc(sig.texto)}</b></span>` : ''}${x.ft.ruta ? `<span class="tg azul">${esc(x.ft.ruta)}</span>` : ''}</div>` : ''}
+      ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado(${jsArg(x.clave)}, ${jsArg(x.id)})">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
+    </div>`;
   };
   // Con "Todos" y casos de varios meses, los abiertos van agrupados por mes (del más reciente al más antiguo)
   const porMes = !mes && new Set(abiertos.map(mesFT)).size > 1;
