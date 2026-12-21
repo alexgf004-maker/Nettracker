@@ -622,6 +622,8 @@ Mapa para el contratista: en Casos, "Mapa para My Maps" descarga un KML (`kmlMap
 Pendiente: verificar los cálculos con un Excel de multiplicadores ya lleno e importar el histórico de multiplicadores que tiene el equipo.
 
 ## Área: Inicio (dashboard)
+**Bienvenida** (rediseño elegido por el equipo): tarjeta azul marino con un anillo de los pendientes repartidos por urgencia (vencidas en rojo, para hoy en amarillo, próximos días en azul, por hacer en gris; `bienvenida()` en `views/dashboard.js`), la fecha, el saludo y la leyenda con cuántos hay de cada uno. Debajo, el selector MT | BT | Ambas y los cuatro números (mediciones en campo, retiros de la semana, campañas sin entregar, casos FT) en cuadros blancos que llevan a su pantalla.
+
 **Diseño "Haz primero"** (rediseño elegido por el equipo): una sola lista de lo que hay que hacer (`itemsInicio` y `renderPrioridades` en `views/dashboard.js`) en cuatro bloques: **Haz primero** (lo vencido, numerado y con borde rojo), **Para hoy**, **Próximos días** y **Por hacer**. Entran juntos los casos FT (un renglón por caso con su siguiente paso, `.ft-caso`: vencido → Haz primero; aviso pendiente o paso urgente → Para hoy; plazo a 3 días → Próximos días; si no, Por hacer), los informes de reclamos (`.inf-caso`, por los días que quedan) y los demás pendientes (`.pendiente`). Cada renglón: número o ícono del tipo, qué hacer, el caso, el plazo y un botón (Abrir, Retirar, Descargar, Ver; en el celular se toca el renglón). El encabezado dice "Lo primero: N cosas vencidas". En la compu: la lista a la izquierda y Seguimiento (antes "Trabajo"), Equipos y Acciones rápidas a la derecha; Actividad abajo. (Lo que sigue describe el contenido de los casos FT y los informes, que ahora van dentro de esa lista.)
 
 **Casos FT primero**: si hay casos FT abiertos, el Inicio abre con el bloque "Casos FT" (antes de Pendientes): cada caso con su **siguiente paso** en grande (`siguientePasoFT`/`pasosFT` en `domain/ft.js`: aviso a DELSUR → subir al sistema → Resumen punto medido → ruta → fotos de los trabajos a MEMOS (urgente si la remedición ya está instalada) → remedición normalizada; sin informe), el avance "n de 6" y el plazo de 90 días. Esos pasos ya no se repiten en Pendientes. El aviso al abrir la app (una vez por sesión) muestra primero los casos FT del área con su paso y después los retiros próximos.
@@ -822,6 +824,8 @@ Permite:
 ---
 
 ## Perfiles
+**Login** (rediseño elegido por el equipo): pantalla completa azul marino (`.pantalla-entrada.oscuro`). Elegir perfil: "¿Quién eres?" con el logo en un cuadro amarillo y los perfiles en cuadrícula de tres, cada uno con un cuadro grande de iniciales (azul claro CPT MT, amarillo claro CPT BT), nombre, apellido y área. PIN: el cuadro de iniciales, el nombre, seis puntos amarillos y teclas redondas.
+
 Entrada con PIN de 6 dígitos (`js/actions/auth.js`) usando **Firebase Authentication**:
 - Cada perfil es una cuenta de correo y contraseña: `<perfil>@usuarios.nettracker.app` (correo interno, nadie lo usa) y el PIN como contraseña (Firebase pide 6 caracteres como mínimo).
 - La primera vez cada quien crea su PIN (dos veces) con `createUserWithEmailAndPassword`; en `cuentas/{perfil}` queda solo `{ creado }` para saber si pedir el PIN o crearlo. El PIN nunca se guarda en la base.

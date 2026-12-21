@@ -20,9 +20,6 @@ export function renderDashboard() {
   const nombre = state.sesionUsuario?.nombre?.split(' ')[0] || '';
   const fechaLarga = new Date().toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
   const pend = calcularPendientes({ registros: state.records, campanasGuardadas: state.campanas || {}, reclamos: state.reclamos || {}, hoy, area, desde: state.seguimientoDesde });
-  const cuenta = u => pend.filter(p => p.urgencia === u).length;
-  const resumen = [[cuenta('vencido'), 'vencido', 'vencidos'], [cuenta('hoy'), 'para hoy', 'para hoy'], [cuenta('proximo'), 'próximo', 'próximos']]
-    .filter(([n]) => n).map(([n, uno, varios]) => `${n} ${n === 1 ? uno : varios}`).join(' · ');
 
   // Estado del trabajo (no repite los pendientes)
   const delArea = r => !area || areaDeInstalacion(r) === area;
@@ -36,22 +33,14 @@ export function renderDashboard() {
   const ft = todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !x.cerrado && (!area || x.area === area));
   const informes = informesPorEntregar(state.reclamos, state.records, hoy).filter(x => (!area || x.area === area) && (!state.seguimientoDesde || x.retiro >= state.seguimientoDesde));
   const items = itemsInicio(hoy, ft, informes, pend.filter(p => p.clase !== 'ft' && p.clase !== 'informe'));
-  const vencidos = items.filter(i => i.grupo === 'vencido').length;
-  const total = items.length;
-  const sub = vencidos ? `Lo primero: ${vencidos} ${vencidos === 1 ? 'cosa vencida' : 'cosas vencidas'}${resumen ? ' · ' + total + ' pendientes en total' : ''}.`
-    : total ? `Tienes ${total} ${total === 1 ? 'pendiente' : 'pendientes'}${resumen ? ': ' + resumen : ''}.` : 'Todo al día.';
 
   let html = '<div class="content inicio">';
-  html += heroSeccion({
-    eyebrow: fechaLarga, titulo: `Hola, ${nombre}`, sub,
-    derecha: areaHero(),
-    kpis: [
-      { v: enCampo, l: 'Mediciones en campo', onclick: "switchTab('instalaciones')" },
-      { v: retirosSemana, l: 'Retiros esta semana', onclick: "switchTab('instalaciones')" },
-      { v: campAbiertas, l: 'Campañas sin entregar', onclick: "switchTab('campanas')" },
-      { v: ftAbiertos, l: 'Casos FT abiertos', alerta: ftAbiertos > 0, onclick: "switchTab('ft')" },
-    ],
-  });
+  html += bienvenida(fechaLarga, nombre, items, [
+    { v: enCampo, l: 'Mediciones en campo', onclick: "switchTab('instalaciones')" },
+    { v: retirosSemana, l: 'Retiros esta semana', onclick: "switchTab('instalaciones')" },
+    { v: campAbiertas, l: 'Campañas sin entregar', onclick: "switchTab('campanas')" },
+    { v: ftAbiertos, l: 'Casos FT abiertos', alerta: ftAbiertos > 0, onclick: "switchTab('ft')" },
+  ]);
   html += '<div class="inicio-layout">';
   html += `<div class="ini-prioridades">${renderPrioridades(hoy, items)}</div>`;
   html += `<div class="ini-trabajo">${renderResumenTrabajo(hoy, area, ftAbiertos)}</div>`;
@@ -61,6 +50,28 @@ export function renderDashboard() {
   html += '</div>';
   if (state.showReporteModal) html += renderReporteModal();
   return html + '</div>';
+}
+
+// Bienvenida (rediseño elegido por el equipo): anillo con los pendientes repartidos por urgencia junto al saludo,
+// y debajo el selector de área y los cuatro números del trabajo
+const COLOR_ANILLO = [['vencido', '#e11d48', 'vencidas', 'vencida'], ['hoy', '#fbbf24', 'para hoy', 'para hoy'], ['proximo', '#60a5fa', 'próximos días', 'próximos días'], ['sin_fecha', '#94a3b8', 'por hacer', 'por hacer']];
+function bienvenida(fecha, nombre, items, kpis) {
+  const total = items.length;
+  let ini = 0;
+  const arcos = COLOR_ANILLO.map(([k, color]) => {
+    const n = items.filter(i => i.grupo === k).length; if (!n) return '';
+    const largo = (n / total) * 100; const arco = `<circle cx="18" cy="18" r="15.9155" fill="none" stroke="${color}" stroke-width="3.6" stroke-dasharray="${largo} ${100 - largo}" stroke-dashoffset="${-ini}"/>`;
+    ini += largo; return arco;
+  }).join('');
+  const leyenda = COLOR_ANILLO.map(([k, color, varios, uno]) => { const n = items.filter(i => i.grupo === k).length; return n ? `<span><i style="background:${color}"></i>${n} ${n === 1 ? uno : varios}</span>` : ''; }).join('');
+  return `<div class="bienvenida">
+    <div class="bienv-anillo" role="img" aria-label="${total} pendientes"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9155" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="3.6"/>${arcos}</svg>
+      <b>${total}<small>${total === 1 ? 'pendiente' : 'pendientes'}</small></b></div>
+    <div class="bienv-tx"><div class="hero-eyebrow">${esc(fecha)}</div><h1 class="hero-titulo">Hola, ${esc(nombre)}</h1>
+      <div class="bienv-leyenda">${leyenda || '<span>Todo al día</span>'}</div></div>
+  </div>
+  <div class="bienv-barra">${areaHero()}</div>
+  <div class="bienv-kpis">${kpis.map(k => `<button class="bienv-kpi ${k.alerta ? 'alerta' : ''}" onclick="${k.onclick}"><b>${k.v}</b><span>${k.l}</span></button>`).join('')}</div>`;
 }
 
 // "Haz primero" (pedido del equipo): lo vencido arriba y numerado, luego para hoy, próximos días y por hacer.

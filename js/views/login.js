@@ -10,6 +10,11 @@ const LOGO = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none">
   <path d="M12 14l-2 4h4l-2 4" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>`;
 
+// Logo sobre el cuadro amarillo del login
+const LOGO_OSCURO = LOGO.replace(/stroke="white"/g, 'stroke="#0f1f3d"').replace('stroke="#7dd3fc"', 'stroke="#0f1f3d"');
+// Color del cuadro de iniciales según el área
+const colorArea = area => (area === 'CPT BT' ? 'bt' : 'mt');
+
 export const iniciales = nombre => String(nombre || '').split(' ').map(w => w[0]).slice(0, 2).join('');
 
 export function renderMantenimiento(el) {
@@ -29,11 +34,12 @@ function renderPin(el) {
   const sub = l.paso === 'crear' ? `Elige ${LARGO_PIN} números que solo tú sepas. Te los pedirá cada vez que entres en un dispositivo nuevo.` : l.paso === 'confirmar' ? 'Escríbelo otra vez.' : '';
   const valor = l.paso === 'confirmar' ? l.pin2 : l.pin;
   const bloqueado = l.bloqueadoHasta && Date.now() < l.bloqueadoHasta;
-  const tecla = d => `<button class="pin-tecla" onclick="teclaPin(${jsArg(d)})" ${l.cargando || bloqueado ? 'disabled' : ''}>${d === 'borrar' ? '<i class="ic ic-chevron-left"></i>' : d}</button>`;
-  el.innerHTML = `<div class="pantalla-entrada">
-    <div class="entrada-marca"><div class="perfil-avatar grande">${iniciales(l.nombre)}</div>
+  const tecla = d => `<button class="pin-tecla" onclick="teclaPin(${jsArg(d)})" ${l.cargando || bloqueado ? 'disabled' : ''} ${d === 'borrar' ? 'aria-label="Borrar"' : ''}>${d === 'borrar' ? '<i class="ic ic-chevron-left"></i>' : d}</button>`;
+  const u = USUARIOS.find(x => x.nombre === l.nombre);
+  el.innerHTML = `<div class="pantalla-entrada oscuro">
+    <div class="entrada-marca"><div class="perfil-avatar grande ${colorArea(u?.area)}">${iniciales(l.nombre)}</div>
       <div class="entrada-titulo">${l.nombre}</div><div class="entrada-sub">${titulo}${sub ? '<br>' + sub : ''}</div></div>
-    <div class="entrada-tarjeta pin-tarjeta">
+    <div class="pin-tarjeta">
       <div class="pin-puntos">${Array.from({ length: LARGO_PIN }, (_, i) => `<i class="${i < valor.length ? 'lleno' : ''}"></i>`).join('')}</div>
       <div class="pin-error" role="alert">${l.error || ''}</div>
       <div class="pin-teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'borrar'].map(d => (d ? tecla(d) : '<span></span>')).join('')}</div>
@@ -42,21 +48,20 @@ function renderPin(el) {
   </div>`;
 }
 
+// Elegir perfil (rediseño elegido por el equipo: todo azul marino, perfiles como cuadros grandes de iniciales)
 export function renderLogin(el) {
   if (state.login) return renderPin(el);
-  el.innerHTML = `<div class="pantalla-entrada">
+  el.innerHTML = `<div class="pantalla-entrada oscuro">
     <div class="entrada-marca">
-      <div class="entrada-logo">${LOGO}</div>
-      <div class="entrada-titulo">CPT INNOVA</div>
-      <div class="entrada-sub">Calidad del Producto Técnico</div>
+      <div class="entrada-logo">${LOGO_OSCURO}</div>
+      <div class="entrada-titulo">¿Quién eres?</div>
+      <div class="entrada-sub">CPT INNOVA · Calidad del Producto Técnico</div>
     </div>
-    <div class="entrada-tarjeta">
-      <div class="entrada-pregunta">¿Quién eres?</div>
-      ${USUARIOS.map(u => `<button class="perfil" onclick="entrarComo(${jsArg(u.nombre)})">
-        <span class="perfil-avatar">${iniciales(u.nombre)}</span>
-        <span class="perfil-datos"><span class="perfil-nombre">${u.nombre}</span><span class="perfil-area">${u.area}</span></span>
-        <i class="ic ic-chevron-right"></i>
-      </button>`).join('')}
+    <div class="perfiles-grid">
+      ${USUARIOS.map(u => { const [nom, ...resto] = u.nombre.split(' '); return `<button class="perfil" onclick="entrarComo(${jsArg(u.nombre)})">
+        <span class="perfil-avatar ${colorArea(u.area)}">${iniciales(u.nombre)}</span>
+        <span class="perfil-nombre">${nom} <span class="perfil-apellido">${resto.join(' ')}</span></span><span class="perfil-area">${u.area}</span>
+      </button>`; }).join('')}
     </div>
   </div>`;
 }
