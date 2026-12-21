@@ -61,7 +61,8 @@ function ilustracionRed(noche) {
 }
 
 // Elegir perfil (rediseño elegido por el equipo, "ilustración"): arriba el dibujo de la red con el saludo según la hora;
-// abajo una hoja clara con los perfiles en tarjetas que se deslizan de lado (en la compu caben todas)
+// abajo una hoja clara con los perfiles en tarjetas que se deslizan de lado. En la compu, pantalla dividida: el dibujo a
+// la izquierda y los perfiles de tres en tres a la derecha
 export function renderLogin(el) {
   if (state.login) return renderPin(el);
   const h = new Date().getHours();
@@ -72,7 +73,7 @@ export function renderLogin(el) {
     </div>
     <div class="entrada-hoja">
       <div class="entrada-pregunta">¿Quién eres?</div>
-      <div class="entrada-ayuda">Desliza para ver a todos</div>
+      <div class="entrada-ayuda"><span class="solo-celular">Desliza para ver a todos</span><span class="solo-compu">Elige tu nombre para entrar.</span></div>
       <div class="perfiles-carrusel">
         ${USUARIOS.map(u => { const [nom, ...resto] = u.nombre.split(' '); return `<button class="perfil" onclick="entrarComo(${jsArg(u.nombre)})">
           <span class="perfil-avatar ${colorArea(u.area)}">${iniciales(u.nombre)}</span>

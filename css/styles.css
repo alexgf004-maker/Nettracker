@@ -2685,7 +2685,7 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 
 /* Entrada (rediseño elegido por el equipo, "ilustración"): dibujo de la red con el saludo arriba y una hoja clara con
    los perfiles en tarjetas que se deslizan de lado */
-body:has(.pantalla-entrada.ilustrada) { background: #f4f6fa; }
+body:has(.pantalla-entrada.ilustrada) { background: #f4f6fa; max-width: none; }
 .pantalla-entrada.ilustrada { padding: 0; gap: 0; justify-content: flex-start; align-items: stretch; background: #f4f6fa; }
 .entrada-ilu { position: relative; height: 330px; overflow: hidden; background: linear-gradient(180deg, #0f1f3d, #1a3363); flex: none; }
 .entrada-red { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 440px); height: 100%; }
@@ -2705,11 +2705,24 @@ body:has(.pantalla-entrada.ilustrada) { background: #f4f6fa; }
 .ilustrada .perfil-nombre { font-size: 13px; font-weight: 700; line-height: 1.2; }
 .ilustrada .perfil-apellido { display: block; }
 .ilustrada .perfil-area { font-size: 10.5px; color: var(--text2); font-weight: 600; }
+/* Entrada en la compu (rediseño elegido por el equipo, "pantalla dividida"): a la izquierda el dibujo de la red en
+   grande con el saludo abajo; a la derecha "¿Quién eres?" con los perfiles de tres en tres */
 @media (min-width: 700px) {
-  .entrada-saludo { text-align: center; }
-  .entrada-saludo .entrada-logo { margin: 0 auto 14px; }
-  .entrada-saludo .entrada-titulo, .entrada-saludo .entrada-sub, .entrada-hoja .entrada-pregunta { text-align: center; }
-  .entrada-hoja { max-width: 760px; width: 100%; margin-left: auto; margin-right: auto; }
-  .perfiles-carrusel { flex-wrap: wrap; overflow: visible; justify-content: center; }
-  .entrada-ayuda { display: none; }
+  .pantalla-entrada.ilustrada { width: 100%; max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100vh; }
+  .entrada-ilu { height: auto; min-height: 100vh; }
+  .entrada-red { top: 6vh; bottom: auto; left: 0; transform: none; width: 100%; height: auto; aspect-ratio: 400 / 330; }
+  .entrada-saludo { left: clamp(28px, 4.5vw, 64px); right: 28px; bottom: 72px; }
+  .entrada-saludo .entrada-logo { width: 52px; height: 52px; border-radius: 14px; margin-bottom: 22px; }
+  .entrada-saludo .entrada-titulo { font-size: 44px; }
+  .entrada-saludo .entrada-sub { font-size: 15px; margin-top: 6px; }
+  .entrada-hoja { margin: 0; border-radius: 0; display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(32px, 5vw, 80px); }
+  .entrada-hoja .entrada-pregunta { font-size: 26px; padding: 0; }
+  .entrada-ayuda { display: block; padding: 4px 0 0; font-size: 14px; }
+  .perfiles-carrusel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; overflow: visible; padding: 26px 0 0; max-width: 620px; }
+  .ilustrada .perfil { width: auto; padding: 18px 10px; border: 1px solid #e5eaf2; }
+  .ilustrada .perfil-avatar { width: 60px; height: 60px; border-radius: 18px; font-size: 20px; }
+  .ilustrada .perfil-nombre { font-size: 14.5px; }
 }
+@media (min-width: 1100px) { .perfiles-carrusel { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.entrada-ayuda .solo-compu { display: none; }
+@media (min-width: 700px) { .entrada-ayuda .solo-celular { display: none; } .entrada-ayuda .solo-compu { display: inline; } }
