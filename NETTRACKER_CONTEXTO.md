@@ -256,8 +256,8 @@ Componentes en `css/styles.css` (sección "REDISEÑO DE CAMPAÑAS"); usarlos en 
 - Fechas como `.boleto`. Precampaña como línea de tiempo `.tl`.
 - El modo oscuro de la app no se aplica hoy (las variables de `[data-theme="dark"]` quedan antes de `:root` y pierden); está pendiente.
 
-## Pantalla de Campañas (calendario por mes de entrega)
-- Rediseño elegido por el equipo: las campañas se agrupan por mes (`.cal-mes`) con su fecha de entrega (día 10 del mes siguiente); en cada mes una tarjeta por área (`.cal-card`, borde rojo si la entrega venció o es hoy, verde si ya se entregó) con el plazo, la barra de etapas (programadas, en campo, descarga pendiente, retiradas), casos, válidas, FT y el paso actual. Primero los meses con algo sin entregar (el más antiguo arriba); los ya entregados van plegados en "Meses entregados". En la compu, varios meses por fila.
+## Pantalla de Campañas (por mes de entrega, tarjeta con números y pasos)
+- Rediseño elegido por el equipo: las campañas se agrupan por mes (`.cal-mes`) con su fecha de entrega (día 10 del mes siguiente). Cada campaña es una tarjeta (`.cc`) con el área, los días para entregar en grande (o los días de atraso en rojo, o "Entregada"), cuatro números (casos, medidos = retiradas + descarga pendiente, válidas, FT), la línea de pasos de la campaña (MT: Precampaña, Multiplicadores, Fechas, Resultados, Entrega; BT: Listado, Fechas, Resultados, Entrega; hechos en verde, el actual en azul) y abajo el paso actual con lo que sigue (`sigueCampana`: casos con datos faltantes, pasos de precampaña, multiplicadores pendientes, casos sin fecha, mediciones por analizar o por revisar, cargar en CPT DELSUR antes de la fecha). Primero los meses con algo sin entregar (el más antiguo arriba); los ya entregados van plegados en "Meses entregados". En la compu, dos tarjetas por fila.
 
 ## Precampaña (etapa 2, primera parte)
 En **Campañas → Importar listados del ente** se suben los cuatro Excel del ente (MT, BT, DA y FK). Los datos empiezan debajo de "Número SIGET"; la dirección viene en tres columnas (colonia, calle, número).

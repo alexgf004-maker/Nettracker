@@ -310,8 +310,8 @@ test.describe('Trabajo', () => {
 
   test('campañas agrupadas por mes; marcar la entrega quita el aviso', async ({ page }) => {
     await nav(page, 'Campañas');
-    await expect(page.locator('.camp-card', { hasText: 'Septiembre 2026' })).toContainText('faltan 17 días');
-    await expect(page.locator('.camp-card', { hasText: 'Agosto 2026' })).toContainText('venció hace 13 días');
+    await expect(page.locator('.camp-card', { hasText: 'Septiembre 2026' }).locator('.cc-cuenta')).toHaveText(/^17\s*días para entregar$/);
+    await expect(page.locator('.camp-card', { hasText: 'Agosto 2026' }).locator('.cc-cuenta')).toHaveText(/^13\s*días de atraso$/);
     await page.locator('.camp-card', { hasText: 'Agosto 2026' }).click();
     await expect(app$(page)).toContainText('DA182026201');
     await expect(app$(page)).toContainText('1 con descarga pendiente');
