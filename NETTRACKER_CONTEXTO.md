@@ -69,7 +69,7 @@ js/
 
 ### Vista de PC
 Pantallas de 1024px o más (todo en `css/styles.css`, bloque `@media (min-width: 1024px)`):
-- La barra de navegación es un menú lateral angosto azul marino de solo íconos (72px, `--sidebar`); el nombre sale al pasar el mouse y la sección activa va en amarillo. Las secciones (Trabajo, Recursos, Herramientas) se separan con una línea.
+- La barra de navegación es un menú lateral angosto azul marino de solo íconos (72px, `--sidebar`); el nombre sale al pasar el mouse y la sección activa va en amarillo. Las secciones (Trabajo, Recursos, Herramientas) se separan con una línea. En pantallas de poca altura (laptop con la escala de Windows al 125 %, problema reportado por el equipo) los botones se encogen de 46 a 30 px de alto para que quepan todos; por debajo de 560 px de alto el menú se desliza.
 - El contenido se centra (máx. 1180px) y las listas (`.list`, `.eq-lista`) pasan a varias columnas
 - Los modales (`.modal-overlay`) se muestran como ventana centrada en vez de hoja inferior
 - Detalles y formularios se limitan a 860px; `render()` pone `data-view` en `#app` para eso
