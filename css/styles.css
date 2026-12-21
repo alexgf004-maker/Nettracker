@@ -2397,3 +2397,41 @@ td.mono > .b-chico { margin-top: 4px; }
 .rec-hoy { position: absolute; top: 2px; height: 18px; width: 2px; background: #dc2626; z-index: 1; }
 .rec-pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--text3); }
 .rec-card .exp-res { margin: 0; }
+
+/* Inicio "Haz primero" (pedido del equipo): lo vencido numerado arriba, luego para hoy, próximos días y por hacer */
+.inicio-layout { grid-template-areas: "prio" "trabajo" "equipos" "acciones" "actividad"; }
+.ini-prioridades { grid-area: prio; display: grid; gap: 10px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) {
+  .inicio-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-areas: "prio trabajo" "prio equipos" "prio acciones" "actividad actividad"; align-items: start; }
+  .inicio .ini-trabajo .ini-filas { display: flex; flex-direction: column; gap: 0; }
+  .inicio .ini-trabajo .ini-filas .ini-fila { flex-direction: row; align-items: center; padding: 10px 4px; }
+}
+.ini-grupo { margin-bottom: 0; }
+.ini-grupo .bloque-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.ini-grupo .grupo-titulo { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); }
+.ini-grupo.vencido { border: 2px solid #fecaca; }
+.ini-grupo.vencido .grupo-titulo { color: #dc2626; }
+.ini-grupo.hoy .grupo-titulo { color: #b45309; }
+.ini-item { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--border); cursor: pointer; min-width: 0; text-align: left; }
+.ini-grupo .ini-item:first-of-type { border-top: none; }
+.ini-item:hover { background: rgba(14,116,144,.04); }
+.ini-num { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.ini-tipo { flex: none; width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 15px; background: var(--bg); color: var(--text2); }
+.ini-tipo.ft { background: #fee2e2; color: #b91c1c; } .ini-tipo.informe, .ini-tipo.reclamo { background: #e0f2fe; color: #0369a1; }
+.ini-tipo.retiro { background: #fef3c7; color: #b45309; } .ini-tipo.descarga { background: #ede9fe; color: #6d28d9; } .ini-tipo.campana { background: #dcfce7; color: #15803d; }
+.ini-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ini-tx > b, .ini-tx .ft-sig b { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.ini-tx > b .tg { margin-left: 4px; vertical-align: 1px; }
+.ini-tx small { font-size: 11.5px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.ini-item .ft-sig { display: flex; flex-direction: column; gap: 2px; background: none; padding: 0; margin: 0; min-width: 0; }
+.ini-item .ft-pasos { display: flex; align-items: center; gap: 2px; margin: 3px 0 0; }
+.ini-item .ft-pasos i { width: 12px; height: 4px; border-radius: 2px; flex: none; }
+.ini-item .ft-pasos span { font-size: 10.5px; color: var(--text3); margin-left: 6px; }
+.ini-item > .tg { flex: none; }
+.ini-btn { flex: none; font-size: 11.5px; font-weight: 800; color: var(--primary); border: 1.5px solid var(--primary); border-radius: 9px; padding: 4px 9px; white-space: nowrap; }
+@media (max-width: 520px) { .ini-btn { display: none; } }
+/* Los renglones de Inicio no llevan el recuadro de las tarjetas anteriores (informes, casos FT, pendientes) */
+.ini-item.inf-caso, .ini-item.ft-caso, .ini-item.pendiente { border: none; border-top: 1px solid var(--border); border-radius: 0; background: none; box-shadow: none; margin: 0; padding: 9px 2px; width: auto; }
+.ini-grupo .ini-item:first-of-type { border-top: none; }
+.ini-item > .tg { white-space: normal; text-align: center; max-width: 130px; line-height: 1.25; }
+@media (min-width: 1024px) { .inicio .ini-acciones .acciones { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

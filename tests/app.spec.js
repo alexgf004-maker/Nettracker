@@ -211,7 +211,7 @@ test.describe('Navegación', () => {
   test('todas las pestañas cargan sin errores', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
-    await expect(app$(page)).toContainText('Pendientes');
+    await expect(app$(page)).toContainText('Haz primero');
     for (const [pestana, texto] of [['Campañas', 'Agosto 2026'], ['Reclamos', 'USUARIO DE PRUEBA'], ['Requerimientos', 'C-001'], ['Seguimiento FT', 'No hay casos fuera de tolerancia']]) {
       await nav(page, pestana);
       await expect(app$(page)).toContainText(texto);
@@ -244,7 +244,7 @@ test.describe('Inicio', () => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
     const grupo = titulo => page.locator('.grupo', { has: page.locator('.grupo-titulo', { hasText: titulo }) });
-    await expect(grupo('Vencido')).toContainText('Cargar la campaña Agosto 2026 en el sistema CPT DELSUR');
+    await expect(grupo('Haz primero')).toContainText('Cargar la campaña Agosto 2026 en el sistema CPT DELSUR');
     // El informe del reclamo va en su propio bloque, con el conteo de 8 días desde el retiro
     await expect(page.locator('.inf-caso', { hasText: 'RE192026456' })).toContainText('Reclamo');
     await expect(page.locator('.pendiente', { hasText: 'Entregar informe' })).toHaveCount(0);
@@ -253,7 +253,7 @@ test.describe('Inicio', () => {
     // SN-102 es de CPT BT: solo aparece al ver todas las áreas
     await expect(app$(page)).not.toContainText('Retirar SN-102');
     await page.getByRole('button', { name: 'Ambas' }).click();
-    await expect(grupo('Vencido')).toContainText('Retirar SN-102');
+    await expect(grupo('Haz primero')).toContainText('Retirar SN-102');
     await expect(app$(page)).toContainText('Validaciones de TAP (1 campañas)');
   });
 
@@ -289,7 +289,7 @@ test.describe('Inicio', () => {
     await page.locator('.pendiente', { hasText: 'Retirar SN-101' }).click();
     await expect(app$(page)).toContainText('Santa Tecla');
     await app.ejecutar(() => goBack());
-    await expect(app$(page)).toContainText('Pendientes');
+    await expect(app$(page)).toContainText('Haz primero');
     await page.locator('.pendiente', { hasText: 'Cargar la campaña' }).click();
     await expect(app$(page)).toContainText('Marcar como cargada en CPT DELSUR');
   });
@@ -3026,11 +3026,9 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     // En Inicio, hasta marcarlos
     // En Inicio, el caso FT va primero con el paso que sigue (el aviso ya está: toca subirlo al sistema)
-    const ftInicio = page.locator('.ini-ft .ft-caso', { hasText: 'CR1O2026201' });
+    const ftInicio = page.locator('.ini-prioridades .ft-caso', { hasText: 'CR1O2026201' });
     await expect(ftInicio.locator('.ft-sig')).toContainText('Subir el caso al sistema');
     await expect(ftInicio.locator('.ft-pasos')).toContainText('1 de 6');
-    const orden = await page.evaluate(() => [...document.querySelectorAll('.inicio-layout > div')].map(d => d.className));
-    expect(orden.indexOf('ini-ft')).toBeLessThan(orden.indexOf('ini-pend'));
     await nav(page, 'Seguimiento FT');
     const card = page.locator('.card', { hasText: 'CR1O2026201' });
     await expect(card).toContainText('Falta subir al sistema');
