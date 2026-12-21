@@ -1218,6 +1218,19 @@ test.describe('Vista de PC', () => {
     expect(modal.y).toBeGreaterThan(20);
   });
 
+  test('compu con poca altura: todos los botones del menú lateral caben en la pantalla', async ({ page }) => {
+    // Laptop con la escala de Windows al 125 %: el navegador deja ~650 px de alto (antes los últimos quedaban fuera)
+    await page.setViewportSize({ width: 1366, height: 650 });
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    const r = await page.evaluate(() => { const b = [...document.querySelectorAll('nav.bottom-nav .nav-btn')].filter(x => x.getBoundingClientRect().height > 0);
+      return { n: b.length, ultimo: b[b.length - 1].getBoundingClientRect().bottom, alto: innerHeight, minimo: Math.min(...b.map(x => x.getBoundingClientRect().height)) }; });
+    expect(r.n).toBeGreaterThan(10);
+    expect(r.ultimo).toBeLessThanOrEqual(r.alto);
+    expect(r.minimo).toBeGreaterThanOrEqual(30);
+    await expect(page.locator('nav.bottom-nav button[title="Mapa"]')).toBeInViewport({ ratio: 1 });
+  });
+
   test('en celular el menú sigue abajo', async ({ page }) => {
     await page.setViewportSize({ width: 400, height: 800 });
     app = await abrirApp(page);

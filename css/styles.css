@@ -2726,3 +2726,19 @@ body:has(.pantalla-entrada.ilustrada) { background: #f4f6fa; max-width: none; }
 @media (min-width: 1100px) { .perfiles-carrusel { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .entrada-ayuda .solo-compu { display: none; }
 @media (min-width: 700px) { .entrada-ayuda .solo-celular { display: none; } .entrada-ayuda .solo-compu { display: inline; } }
+
+/* Compu con poca altura (laptop, escala de Windows al 125 %): los botones del menú lateral se encogen hasta caber
+   todos; si la pantalla es tan baja que ni así caben, el menú se desliza */
+@media (min-width: 1024px) {
+  .bottom-nav { justify-content: flex-start; }
+  .bottom-nav .nav-btn { flex: 0 1 46px; height: auto; min-height: 30px; max-height: 46px; }
+  .bottom-nav .nav-seccion { flex: none; }
+}
+@media (min-width: 1024px) and (max-height: 700px) {
+  .bottom-nav { gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  .bottom-nav .nav-seccion { margin: 3px 0; }
+  .bottom-nav .nav-icon { font-size: 19px; }
+}
+@media (min-width: 1024px) and (max-height: 560px) {
+  .bottom-nav { overflow-y: auto; scrollbar-width: none; }
+}
