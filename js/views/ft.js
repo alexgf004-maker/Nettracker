@@ -71,29 +71,33 @@ export function renderFT() {
   if (vista === 'mapa') return html + mapaFT(abiertos) + seccionNoSuben(noSuben) + '</div>';
   // Fotos del memo que siguen guardadas en un caso (se quitan al cerrar para liberar espacio)
   const nFotos = x => Object.keys(((x.clave === 'reclamo' ? state.reclamos?.[x.id]?.estudio : x.ft?.estudio)?.fotos?.items) || {}).length;
-  // Tarjeta de cada caso (rediseño elegido por el equipo): FebNoPer, día del plazo en grande, las cuatro tareas del caso
-  // (aviso a DELSUR, subida al sistema, Resumen punto medido y remedición) en verde o rojo, y lo que sigue
+  // Tarjeta de cada caso (rediseño elegido por el equipo, "línea de pasos"): código y FebNoPer, etiqueta del plazo,
+  // los cuatro pasos del caso (aviso a DELSUR, sistema, Resumen punto medido y remedición) unidos por una línea con el
+  // paso actual marcado, barra de días hasta el 90 y lo que sigue
   const tarjeta = x => {
     const feb = x.caso.resultado?.febNoPer;
     const sig = x.cerrado ? null : pasosFT(x, hoy).find(p => !p.hecho) || null;
-    const dia = x.cerrado ? '<div class="ftc-dia ok"><i class="ic ic-check"></i><small>Cerrado</small></div>'
-      : x.dias === null ? '<div class="ftc-dia"><small class="falta">Sin fecha de instalación</small></div>'
-      : `<div class="ftc-dia ${x.vencido ? 'rojo' : x.dias >= PLAZOS_CONTROL.avisoDia ? 'ambar' : ''}"><b>${x.dias}</b><small>${x.vencido ? 'días · vencido' : `de ${DIAS_SOLUCION_FT} días`}</small></div>`;
-    const caja = (ok, corto, largo, pend = false) => `<div class="ftc-t ${ok ? 'ok' : pend ? 'pe' : 'no'}"><i class="ic ic-${ok ? 'check' : pend ? 'reloj' : 'alerta'}"></i><span>${corto}</span><span class="sr">${largo}</span></div>`;
+    const porVencer = !x.vencido && x.dias !== null && x.dias >= PLAZOS_CONTROL.avisoDia;
+    const estado = x.cerrado ? ['Cerrado', 've'] : x.vencido ? ['Vencido', 'rj'] : x.dias === null ? ['Sin fecha', 'gr'] : porVencer ? ['Por vencer', 'am'] : ['En plazo', 'az'];
     const rem = x.remedicionInstalada;
+    const pasos = [
+      ['Aviso', !!x.ft.aviso, x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : 'Falta avisar a DELSUR'],
+      ['Sistema', !!x.ft.sistema || x.cerrado, x.ft.sistema || x.cerrado ? '' : 'Falta subir al sistema'],
+      ['Resumen', !!x.ft.resumen || x.cerrado, x.ft.resumen || x.cerrado ? '' : 'Falta enviar Resumen punto medido'],
+      [x.cerrado ? 'Normalizado' : rem ? (rem.retirado ? 'Retirada' : 'En campo') : 'Remedición', !!x.cerrado, rem ? `Remedición ${esc(rem.codigo)} ${rem.retirado ? 'retirada' : 'en campo'}` : ''],
+    ];
+    const actual = pasos.findIndex(p => !p[1]);
+    const pct = x.dias === null ? 0 : Math.min(100, Math.round(x.dias * 100 / DIAS_SOLUCION_FT));
     return `<div class="card ft-card ftc ${x.cerrado ? 'cerrado' : ''}" onclick="abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})">
-      <div class="ftc-l1"><div class="ft-pct">${feb === undefined || feb === '' ? '—' : esc(feb) + '%'}<small>FebNoPer</small></div>
-        <div class="ftc-tx"><b>${esc(x.codigo)}</b><div class="n">${esc(x.caso.nombre)} · ${x.tipo === 'reclamo' ? 'Reclamo' : nombreCampana(x)} · ${esc(x.area)}</div>
-          ${x.inicio ? `<div class="ftc-fecha">${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)}${x.limite ? ` · plazo ${fmtDate(x.limite)}` : ''}</div>` : ''}</div>
-        ${dia}</div>
-      <div class="ftc-tareas">
-        ${caja(!!x.ft.aviso, x.ft.aviso ? `Avisado ${fmtDate(x.ft.aviso.fecha).slice(0, 5)}` : 'Aviso DELSUR', x.ft.aviso ? '' : 'Falta avisar a DELSUR')}
-        ${caja(!!x.ft.sistema || x.cerrado, 'Sistema', x.ft.sistema || x.cerrado ? '' : 'Falta subir al sistema')}
-        ${caja(!!x.ft.resumen || x.cerrado, 'Resumen', x.ft.resumen || x.cerrado ? '' : 'Falta enviar Resumen punto medido')}
-        ${caja(x.cerrado, x.cerrado ? 'Normalizado' : rem ? (rem.retirado ? 'Remedición retirada' : 'Remedición en campo') : 'Remedición', rem ? `Remedición ${esc(rem.codigo)} ${rem.retirado ? 'retirada' : 'en campo'}` : '', !x.cerrado)}
-      </div>
+      <div class="ftc-cab"><div class="ftc-tx"><b>${esc(x.codigo)}</b>${feb === undefined || feb === '' ? '' : ` <span class="ftc-feb" title="FebNoPer">${esc(feb)}%</span>`}
+        <div class="n">${esc(x.caso.nombre)} · ${x.tipo === 'reclamo' ? 'Reclamo' : nombreCampana(x)} · ${esc(x.area)}</div></div>
+        <span class="ftc-estado ${estado[1]}">${estado[0]}</span></div>
+      <div class="ftc-pasos">${pasos.map(([t, ok, largo], i) => `<div class="ftc-p ${ok ? 'ok' : i === actual ? 'act' : ''}"><span class="ftc-c">${ok ? '<i class="ic ic-check"></i>' : ''}</span><span>${t}</span>${largo ? `<span class="sr">${largo}</span>` : ''}</div>`).join('')}</div>
+      ${x.cerrado ? '' : x.dias === null ? '<div class="ftc-plazo"><span class="falta">Sin fecha de instalación</span></div>'
+        : `<div class="ftc-plazo"><span>Día ${x.dias}</span><div class="ftc-barra"><i class="${estado[1]}" style="width:${pct}%"></i></div><span>${DIAS_SOLUCION_FT}</span></div>`}
+      ${x.inicio ? `<div class="ftc-fecha">${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)}${x.limite ? ` · plazo ${fmtDate(x.limite)}` : ''}</div>` : ''}
       ${x.vencido ? '<div class="ftc-vencido">Más de 90 días: se penalizan los 90 días y la compensación sigue</div>' : ''}
-      ${sig || x.ft.ruta ? `<div class="ftc-sigue">${sig ? `<span>Sigue: <b>${esc(sig.texto)}</b></span>` : ''}${x.ft.ruta ? `<span class="tg azul">${esc(x.ft.ruta)}</span>` : ''}</div>` : ''}
+      ${sig || x.ft.ruta ? `<div class="ftc-sigue">${sig ? `Sigue: <b>${esc(sig.texto)}</b>` : ''}${x.ft.ruta ? `<span class="ftc-ruta">${sig ? ' · ' : ''}Ruta ${esc(x.ft.ruta)}</span>` : ''}</div>` : ''}
       ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado(${jsArg(x.clave)}, ${jsArg(x.id)})">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
     </div>`;
   };
