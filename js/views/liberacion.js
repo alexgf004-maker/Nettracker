@@ -9,7 +9,7 @@ const esc = s => escapeHtml(s ?? '');
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const DIA = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 const diaSemana = f => DIA[new Date(`${f}T12:00:00`).getDay()];
-const COLOR = { midiendo: '#0e7490', pronto: '#d97706', atrasado: '#dc2626', sinFecha: '#94a3b8' };
+const COLOR = { midiendo: '#1d4ed8', pronto: '#d97706', atrasado: '#dc2626', sinFecha: '#94a3b8' };
 const ANTES = 5; const DESPUES = 16; // ventana del diagrama: 5 días atrás y 16 adelante
 
 export function renderLiberacion() {
@@ -23,7 +23,7 @@ export function renderLiberacion() {
   const max = Math.max(1, ...r.porDia.map(d => d.disponibles));
   html += `<div class="lib-card"><div class="lib-t">Disponibles por día (próximas 2 semanas)</div><div class="lib-dias">` + r.porDia.map((d, i) => `<div class="lib-dia ${i === 0 ? 'hoy' : ''}" title="${dm(d.fecha)}: ${d.disponibles} disponibles${d.liberan ? `, se liberan ${d.liberan}` : ''}">
       <b>${d.disponibles}</b><div class="lib-col" style="height:${(d.disponibles - d.liberan) / max * 100}%"></div>${d.liberan ? `<div class="lib-col libera" style="height:${d.liberan / max * 100}%"></div>` : ''}<span>${diaSemana(d.fecha)}${Number(d.fecha.slice(8, 10))}</span></div>`).join('') + `</div>
-    <div class="lib-leyenda"><span><i style="background:#99d5e0"></i>Ya disponibles</span><span><i style="background:#0e7490"></i>Se liberan ese día</span><span>Sin contar los que se instalen ni los atrasados</span></div></div>`;
+    <div class="lib-leyenda"><span><i style="background:#bfdbfe"></i>Ya disponibles</span><span><i style="background:#1d4ed8"></i>Se liberan ese día</span><span>Sin contar los que se instalen ni los atrasados</span></div></div>`;
   // Diagrama
   html += '<div class="lib-card"><div class="lib-t"><span>Equipos en campo</span><span class="lib-t2">Tocar uno abre la instalación</span></div>';
   if (!r.grupos.length) return html + '<div class="empty-text">No hay equipos en campo.</div></div></div>';

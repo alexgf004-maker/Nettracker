@@ -106,27 +106,33 @@ export function renderCampanas() {
     <div class="hero-sub">Casos CR, DA y DF por mes. La entrega en el sistema CPT DELSUR vence el día 10 del mes siguiente.</div></div></div>
     <div class="hero-acciones page-hero-acciones"><button class="hero-btn blanco" onclick="abrirImportListados()"><i class="ic ic-subir"></i> Importar listados del ente</button>${areaHero()}</div></div>`;
   if (!campanas.length) return html + vacio('campanas', 'Todavía no hay campañas. Importa los listados que manda el ente para empezar la precampaña.') + '</div>';
-  html += '<div class="list">';
-  campanas.forEach(c => {
-    const a = avanceCampana(c);
-    const r = c.resumen;
+  // Calendario por mes de entrega (pedido del equipo): cada mes con sus campañas MT y BT y la fecha de entrega (día 10
+  // del mes siguiente). Primero los meses con algo sin entregar (el más antiguo arriba); los ya entregados, plegados.
+  const meses = new Map();
+  campanas.forEach(c => { const k = `${c.anio}-${String(c.mes).padStart(2, '0')}`; if (!meses.has(k)) meses.set(k, { k, nombre: c.nombre, fechaEntrega: c.fechaEntrega, lista: [] }); meses.get(k).lista.push(c); });
+  const entregada = c => !!avanceCampana(c).entrega;
+  const todos = [...meses.values()].map(m => ({ ...m, lista: m.lista.sort((x, y) => x.area.localeCompare(y.area)), pendiente: m.lista.some(c => !entregada(c)) }));
+  const pendientes = todos.filter(m => m.pendiente).sort((x, y) => x.k.localeCompare(y.k));
+  const listos = todos.filter(m => !m.pendiente).sort((x, y) => y.k.localeCompare(x.k));
+  const tarjeta = c => {
+    const a = avanceCampana(c); const r = c.resumen;
     const actual = a.pasos.findIndex(([, , ok]) => !ok);
     const total = c.casos.length || r.total;
-    html += `<div class="camp-card" onclick="abrirCampanaTrabajo(${jsArg(c.clave)})">
-      <div class="camp-card-top ${a.entrega ? 'entregada' : ''}"><div><div class="hero-eyebrow">${esc(c.area)}</div><div class="hero-titulo" style="font-size:19px">${c.nombre}</div></div>
-        ${a.entrega ? '<span class="hero-chip"><i class="ic ic-check"></i> Entregada</span>' : `<span class="hero-chip ${CLASE_CHIP_PLAZO[urgencia(c.fechaEntrega, hoy)]}">${textoPlazo(c.fechaEntrega, hoy)}</span>`}</div>
-      <div class="camp-card-cuerpo">
-        ${c.casos.length ? `<div class="camp-pasos">${a.pasos.map(([, , ok], i) => `<i class="${ok ? 'ok' : i === actual ? 'en' : ''}" title="${a.pasos[i][1]}"></i>`).join('')}</div>
-        <div class="camp-pasos-l"><span>${actual < 0 ? 'Todo listo' : 'Paso actual: ' + a.pasos[actual][1]}</span><span>Entrega ${fmtDate(c.fechaEntrega)}</span></div>` : `<div class="camp-pasos-l" style="margin-top:4px"><span>${r.total} ${r.total === 1 ? 'medición registrada' : 'mediciones registradas'}</span><span>Entrega ${fmtDate(c.fechaEntrega)}</span></div>`}
-        <div class="camp-datos">
-          <div class="camp-dato"><b>${total}</b> <span>${total === 1 ? 'caso' : 'casos'}</span></div>
-          ${a.bt ? `<div class="camp-dato"><b>${a.conFecha}</b> <span>programados</span></div>` : `<div class="camp-dato"><b>${a.listos}</b> <span>listos</span></div>`}
-          <div class="camp-dato"><b>${a.res.valida}</b> <span>válidas</span></div>
-          <div class="camp-dato ${a.ft.length ? 'rojo' : ''}"><b>${a.ft.length}</b> <span>FT</span></div>
-        </div>
-      </div></div>`;
-  });
-  return html + '</div></div>';
+    const u = urgencia(c.fechaEntrega, hoy);
+    const chip = a.entrega ? '<span class="cal-bd ok"><i class="ic ic-check"></i> Entregada</span>' : `<span class="cal-bd ${CLASE_CHIP_PLAZO[u] || 'azul'}">${textoPlazo(c.fechaEntrega, hoy)}</span>`;
+    const partes = [['programada', '#94a3b8'], ['en_campo', '#3b82f6'], ['descarga_pendiente', '#f59e0b'], ['retirada', '#10b981']].filter(([k]) => r[k]);
+    return `<div class="camp-card cal-card ${a.entrega ? 'ok' : u === 'vencido' || u === 'hoy' ? 'rojo' : ''}" onclick="abrirCampanaTrabajo(${jsArg(c.clave)})">
+      <div class="cal-l1"><b>${esc(c.area)}</b><span class="sr">${esc(c.nombre)}</span>${chip}</div>
+      <div class="cal-barra">${partes.length ? partes.map(([k, col]) => `<i style="flex:${r[k]};background:${col}" title="${r[k]} ${ETAPAS[k].toLowerCase()}"></i>`).join('') : '<i style="flex:1"></i>'}</div>
+      <div class="cal-datos"><span><b>${total}</b> ${total === 1 ? 'caso' : 'casos'}</span><span><b>${a.res.valida}</b> válidas</span><span class="${a.ft.length ? 'ft' : ''}"><b>${a.ft.length}</b> FT</span></div>
+      <div class="cal-paso">${c.casos.length ? (actual < 0 ? 'Todo listo' : 'Paso actual: ' + a.pasos[actual][1]) : `${r.total} ${r.total === 1 ? 'medición registrada' : 'mediciones registradas'}`}</div>
+    </div>`;
+  };
+  const mes = m => `<div class="cal-mes ${m.pendiente ? '' : 'listo'}"><div class="cal-mes-t"><span>${esc(m.nombre)}</span><span>Entrega ${fmtDate(m.fechaEntrega)}</span></div>${m.lista.map(tarjeta).join('')}</div>`;
+  html += `<div class="cal-grid">${pendientes.map(mes).join('')}</div>`;
+  if (listos.length) html += `<details class="cal-listos"${pendientes.length ? '' : ' open'}><summary class="section-title">Meses entregados (${listos.length})</summary><div class="cal-grid">${listos.map(mes).join('')}</div></details>`;
+  html += `<div class="cal-leyenda"><span><i style="background:#94a3b8"></i>Programadas</span><span><i style="background:#3b82f6"></i>En campo</span><span><i style="background:#f59e0b"></i>Descarga pendiente</span><span><i style="background:#10b981"></i>Retiradas</span></div>`;
+  return html + '</div>';
 }
 
 function barraEtapas(r) {
