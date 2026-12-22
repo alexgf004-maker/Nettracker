@@ -1,5 +1,5 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, ftDeRemedicion, pasosFT, mesFT, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, pasosFT, mesFT, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
 import { graficaLinea } from './analisis-reclamo.js';
 import { COLOR_FASE } from './graficas.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
@@ -39,7 +39,9 @@ export function renderFT() {
   const noSuben = casosFT(state.campanas, state.records, hoy, { noSuben: true }).filter(x => !areaVista() || x.area === areaVista());
   const abiertos = lista.filter(x => !x.cerrado);
   const cerrados = lista.filter(x => x.cerrado);
-  const sinAviso = abiertosTodos.filter(x => !x.ft.aviso).length;
+  // En BT no se avisa a DELSUR: con solo BT a la vista el número es el de los que faltan subir al sistema
+  const soloBT = areaVista() === 'CPT BT';
+  const sinAviso = abiertosTodos.filter(x => (soloBT ? !x.ft.sistema : faltaAviso(x))).length;
   const vencidos = abiertosTodos.filter(x => x.vencido).length;
   const porDespachar = remedicionesPorDespachar(todos, state.records).length;
   let html = '<div class="content">';
@@ -51,7 +53,7 @@ export function renderFT() {
     <div class="ftk-nums">
       <div class="hero-kpi"><b>${abiertosTodos.length}</b><span>Abiertos</span></div>
       <div class="hero-kpi ${vencidos ? 'alerta' : ''}"><b>${vencidos}</b><span>Vencidos</span></div>
-      <div class="hero-kpi ${sinAviso ? 'alerta' : ''}"><b>${sinAviso}</b><span>Sin avisar</span></div>
+      <div class="hero-kpi ${sinAviso ? 'alerta' : ''}"><b>${sinAviso}</b><span>${soloBT ? 'Sin subir' : 'Sin avisar'}</span></div>
       <div class="hero-kpi"><b>${todos.length - abiertosTodos.length}</b><span>Cerrados</span></div>
     </div>
     ${abiertosTodos.length ? `<div class="ftk-barra" aria-label="Plazos de los abiertos: ${tramo.plazo} en plazo, ${tramo.porVencer} por vencer, ${tramo.vencido} vencidos, ${tramo.sinFecha} sin fecha">${seg(tramo.plazo, 'az', 'En plazo')}${seg(tramo.porVencer, 'am', 'Por vencer (desde el día ' + PLAZOS_CONTROL.avisoDia + ')')}${seg(tramo.vencido, 'rj', 'Vencido')}${seg(tramo.sinFecha, 'gr', 'Sin fecha')}</div>` : ''}
@@ -72,7 +74,7 @@ export function renderFT() {
   // Fotos del memo que siguen guardadas en un caso (se quitan al cerrar para liberar espacio)
   const nFotos = x => Object.keys(((x.clave === 'reclamo' ? state.reclamos?.[x.id]?.estudio : x.ft?.estudio)?.fotos?.items) || {}).length;
   // Tarjeta de cada caso (rediseño elegido por el equipo, "línea de pasos"): código y FebNoPer, etiqueta del plazo,
-  // los cuatro pasos del caso (aviso a DELSUR, sistema, Resumen punto medido y remedición) unidos por una línea con el
+  // los pasos del caso (aviso a DELSUR solo en MT, sistema, Resumen punto medido y remedición) unidos por una línea con el
   // paso actual marcado, barra de días hasta el 90 y lo que sigue
   const tarjeta = x => {
     const feb = x.caso.resultado?.febNoPer;
@@ -81,7 +83,7 @@ export function renderFT() {
     const estado = x.cerrado ? ['Cerrado', 've'] : x.vencido ? ['Vencido', 'rj'] : x.dias === null ? ['Sin fecha', 'gr'] : porVencer ? ['Por vencer', 'am'] : ['En plazo', 'az'];
     const rem = x.remedicionInstalada;
     const pasos = [
-      ['Aviso', !!x.ft.aviso, x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : 'Falta avisar a DELSUR'],
+      ...(llevaAviso(x) ? [['Aviso', !!x.ft.aviso, x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : 'Falta avisar a DELSUR']] : []),
       ['Sistema', !!x.ft.sistema || x.cerrado, x.ft.sistema || x.cerrado ? '' : 'Falta subir al sistema'],
       ['Resumen', !!x.ft.resumen || x.cerrado, x.ft.resumen || x.cerrado ? '' : 'Falta enviar Resumen punto medido'],
       [x.cerrado ? 'Normalizado' : rem ? (rem.retirado ? 'Retirada' : 'En campo') : 'Remedición', !!x.cerrado, rem ? `Remedición ${esc(rem.codigo)} ${rem.retirado ? 'retirada' : 'en campo'}` : ''],
@@ -168,23 +170,27 @@ export function renderFTModal() {
   html += `<div class="panel-fila"><span>Estado</span><b>${esc(estadoControl(x))}</b></div>`;
   if (pz.limiteEjec && !pz.cerrado) html += `<div class="panel-fila"><span>Ejecutar a más tardar (día ${PLAZOS_CONTROL.diaEjecucion})</span><b>${fmtDate(pz.limiteEjec)}</b></div>`;
   pz.avisos.forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`; });
-  html += '<div class="section-title" style="margin-top:12px">1. Aviso a DELSUR</div>';
-  html += `<button class="btn ${ft.aviso ? 'btn-secondary' : 'btn-primary'}" onclick="abrirCorreoFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-correo"></i> Preparar correo a DELSUR</button>`;
-  html += ft.aviso
-    ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> Enviado el ${fmtDate(ft.aviso.fecha)} por ${esc(ft.aviso.por)} <button class="btn-link" onclick="quitarAvisoFT(${jsArg(clave)}, ${jsArg(id)})">Deshacer</button></div>`
-    : `<button class="btn btn-secondary" onclick="marcarAvisoFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-check"></i> Marcar aviso enviado por correo</button>`;
+  // En BT no se avisa a DELSUR por correo (confirmado): los pasos empiezan en subir el caso al sistema
+  let n = 0; const titulo = t => `<div class="section-title" style="margin-top:12px">${++n}. ${t}</div>`;
+  if (llevaAviso(x)) {
+    html += titulo('Aviso a DELSUR');
+    html += `<button class="btn ${ft.aviso ? 'btn-secondary' : 'btn-primary'}" onclick="abrirCorreoFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-correo"></i> Preparar correo a DELSUR</button>`;
+    html += ft.aviso
+      ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> Enviado el ${fmtDate(ft.aviso.fecha)} por ${esc(ft.aviso.por)} <button class="btn-link" onclick="quitarAvisoFT(${jsArg(clave)}, ${jsArg(id)})">Deshacer</button></div>`
+      : `<button class="btn btn-secondary" onclick="marcarAvisoFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-check"></i> Marcar aviso enviado por correo</button>`;
+  }
 
   // Pasos que se marcan con fecha y quién (salen en Inicio hasta marcarlos)
   const paso = (k, hecho, boton, icono) => ft[k]
     ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> ${hecho} el ${fmtDate(ft[k].fecha)} por ${esc(ft[k].por)} <button class="btn-link" onclick="quitarPasoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(k)})">Deshacer</button></div>`
     : `<button class="btn btn-primary" onclick="marcarPasoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(k)})"><i class="ic ic-${icono}"></i> ${boton}</button>`;
-  html += '<div class="section-title" style="margin-top:12px">2. Subir el caso al sistema</div>';
+  html += titulo('Subir el caso al sistema');
   html += paso('sistema', 'Subido', 'Marcar caso subido al sistema', 'subir');
-  html += '<div class="section-title" style="margin-top:12px">3. Resumen punto medido</div>';
+  html += titulo('Resumen punto medido');
   if (!ft.resumen) html += '<div class="aviso aviso-amarillo ft-recordatorio"><i class="ic ic-correo"></i> Envía por correo el <b>Resumen punto medido</b>: la gráfica que genera el sistema al subir el caso.</div>';
   html += paso('resumen', 'Enviado', 'Marcar Resumen punto medido enviado', 'correo');
 
-  html += '<div class="section-title" style="margin-top:12px">4. Ruta de solución</div>';
+  html += titulo('Ruta de solución');
   html += `<div class="field"><select onchange="setRutaFT(${jsArg(clave)}, ${jsArg(id)}, this.value)"><option value="">Sin definir</option>${RUTAS_FT.map(r => `<option ${ft.ruta === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`;
   html += `<div class="field"><label>Compensación diaria informada (el cálculo de montos está pendiente de definir)</label><input inputmode="decimal" value="${esc(ft.compensacionDiaria ?? '')}" onchange="setCompensacionFT(${jsArg(clave)}, ${jsArg(id)}, this.value)"></div>`;
 
@@ -193,7 +199,7 @@ export function renderFTModal() {
   (ft.notas || []).forEach(n => { html += `<div class="fila"><div class="fila-main"><div class="fila-sub">${fmtDate(n.fecha)} · ${esc(n.por)}</div><div>${esc(n.texto)}</div></div></div>`; });
   html += `</div><div class="row"><input id="ft-nota" value="${esc(state.ftNota)}" oninput="setFTNota(this.value)" placeholder="Ej.: mediciones aledañas, memo de soluciones, presupuesto enviado…"><button class="btn-accion" onclick="agregarNotaFT(${jsArg(clave)}, ${jsArg(id)})">Agregar</button></div>`;
 
-  html += '<div class="section-title" style="margin-top:12px">5. Remedición (cierra el caso)</div>';
+  html += titulo('Remedición (cierra el caso)');
   html += avisoFotos(ft.fotos);
   html += paso('fotos', 'Fotos subidas a MEMOS', 'Marcar fotos subidas a MEMOS', 'subir');
   if (x.remedicionInstalada) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Instalación encontrada: ${esc(x.remedicionInstalada.codigo)} desde el ${fmtDate(x.remedicionInstalada.fecha)}${x.remedicionInstalada.retirado ? ' (retirada)' : ''}</div>`;
@@ -208,7 +214,7 @@ export function renderFTModal() {
     <button class="${rem.normalizado === true ? 'active' : ''}${marca(true)}" onclick="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'normalizado', true)">Sí, se normalizó</button>
     <button class="${rem.normalizado === false ? 'active' : ''}${marca(false)}" onclick="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'normalizado', false)">No</button></div></div>`;
   html += x.cerrado ? '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Caso cerrado por remedición normalizada</div>' : '';
-  html += '<div class="section-title" style="margin-top:12px">6. Cierre</div>';
+  html += titulo('Cierre');
   html += HITOS_CIERRE.map(hh => filaHito(x, clave, id, hh)).join('');
   html += '<button class="btn btn-secondary" style="margin-top:8px" onclick="cerrarFT()">Cerrar</button>';
   return html + '</div></div>';

@@ -2796,6 +2796,46 @@ test.describe('Precampaña', () => {
     await expect(page.getByRole('button', { name: /fotos del memo/ })).toHaveCount(0);
   });
 
+  test('casos FT de BT: no se avisa a DELSUR por correo (solo MT), en campaña y en reclamo', async ({ page }) => {
+    const datos = conCampanaBT();
+    Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 } });
+    datos.reclamos = { ...datos.reclamos, 'RE-82026301': { codigo: 'RE182026301', area: 'CPT BT', nombre: 'USUARIO RECLAMO', recibido: '2026-08-03', ftExterno: { inicio: '2026-08-03', febNoPer: 12 } } };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
+    await cerrarAlerta(page);
+    // Inicio: el primer paso es subirlo al sistema
+    const caso = page.locator('.ft-caso', { hasText: 'CR1O2026001' });
+    await expect(caso).toContainText('Subir el caso al sistema');
+    await expect(caso).toContainText('0 de 5');
+    await expect(page.locator('.ft-caso', { hasText: 'RE182026301' })).toContainText('Subir el caso al sistema');
+    await expect(page.locator('#app')).not.toContainText('Avisar a DELSUR');
+    // Seguimiento FT: tres pasos y el número de arriba son los que faltan subir
+    await nav(page, 'Seguimiento FT');
+    await expect(page.locator('.ftk-nums')).toContainText('Sin subir');
+    await expect(page.locator('.ftk-nums')).not.toContainText('Sin avisar');
+    await expect(page.locator('.ftc', { hasText: 'CR1O2026001' }).locator('.ftc-p')).toHaveCount(3);
+    // La ventana del caso, de campaña y de reclamo, sin el aviso ni su correo
+    for (const [clave, id] of [['2026-10_CPT-BT', 'CR1O2026001'], ['reclamo', 'RE-82026301']]) {
+      await page.evaluate(([c, i]) => abrirFT(c, i), [clave, id]);
+      const modal = page.locator('.modal');
+      await expect(modal).toContainText('1. Subir el caso al sistema');
+      await expect(modal).toContainText('5. Cierre');
+      await expect(modal).not.toContainText('Aviso a DELSUR');
+      await expect(modal.getByRole('button', { name: 'Preparar correo a DELSUR' })).toHaveCount(0);
+      await app.ejecutar(() => cerrarFT());
+    }
+    // Resultados de la campaña
+    await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
+    await expect(page.locator('.ft-bloque')).toContainText('CR1O2026001');
+    await expect(page.locator('.ft-bloque')).not.toContainText(/avisa/i);
+    await expect(page.locator('#app')).not.toContainText('sin avisar');
+    // Pendientes y datos del mapa: en MT sí, en BT no
+    const r = await page.evaluate(async () => {
+      const f = await import('/js/domain/ft.js'); const x = area => ({ area, codigo: 'CR1O2026001', caso: {}, ft: {} });
+      return ['CPT MT', 'CPT BT'].map(a => [f.faltaAviso(x(a)), f.pasosFT(x(a))[0].k, f.datosPuntoFT(x(a)).some(([k]) => k === 'AVISO A DELSUR')]);
+    });
+    expect(r).toEqual([[true, 'aviso', true], [false, 'sistema', false]]);
+  });
+
   test('correo "Reporte de caso Fuera de tolerancia DGEHM": párrafo, resumen de medición, gráfica, borrador del análisis y propuesta', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores,

@@ -71,7 +71,7 @@ export function avanceCampana(c) {
   const filas = casos.length ? filasResultados(c) : [];
   const res = resumenResultados(filas);
   const ft = filas.filter(f => f.resultado.medicion === 'valida' && f.resultado.tolerancia === 'fuera');
-  const ftSinAviso = ft.filter(f => !f.caso.ft?.aviso && !esPerturbacion(f.caso)).length; // las perturbaciones FT solo se informan
+  const ftSinAviso = bt ? 0 : ft.filter(f => !f.caso.ft?.aviso && !esPerturbacion(f.caso)).length; // en BT no se avisa; las perturbaciones FT solo se informan
   const pasos = [
     ...(bt ? [['casos', 'Listado', casos.length > 0 && !casos.some(x => faltantes(x).length)]] : [
       ['precampana', 'Precampaña', pre.hechos === pre.total],
