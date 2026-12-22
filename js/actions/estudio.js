@@ -49,7 +49,7 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
   if (state.estudio) state.estudio.cargando = false;
   render();
   // Desde "Informe no procedente" del expediente o "Memo" del caso FT: ir a su bloque
-  if (datos.ir) setTimeout(() => document.querySelector({ informe: '.est-informe', memo: '.est-memo' }[datos.ir])?.scrollIntoView({ block: 'start' }), 50);
+  if (datos.ir) setTimeout(() => document.querySelector({ informe: '.est-informe', memo: '.est-memo', cierre: '.est-cierre' }[datos.ir])?.scrollIntoView({ block: 'start' }), 50);
 }
 // Mediciones del reclamo ya analizadas que todavía no están en el estudio (ni se quitaron a propósito): se agregan solas
 function puntosNuevosDelReclamo(e, est) {

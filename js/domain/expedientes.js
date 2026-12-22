@@ -11,7 +11,7 @@
 // - Armónicos o flicker fuera de límite: solo se avisa; le compete al usuario corregirlo.
 import { instalacionesMismoCaso } from './resultados.js';
 import { casosFT, DIAS_SOLUCION_FT } from './ft.js';
-import { DIAS_INFORME_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, lineaProceso, normalizarCodigo, procesoDe, sumarDias } from './trabajo.js';
+import { DIAS_INFORME_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
 
 export const MAX_MEDICIONES = 6;
 // Campos del reclamo (los del correo de DELSUR)
@@ -308,23 +308,6 @@ export function parUsuarioDS(rec, registros) {
   const ds = esDS ? rec : registros.filter(r => r.reclamo?.punto === PUNTO_DS && r.reclamo.id === id && Number(r.reclamo.n) === n)
     .sort((a, b) => (b.fechaInstalacion || '').localeCompare(a.fechaInstalacion || ''))[0];
   return usuario && ds ? { usuario, ds } : null;
-}
-
-// Línea del proceso de un expediente (MT-RE o BT-RE) con lo que ya se sabe de él (resumen de listaExpedientes)
-export function procesoExpediente(e) {
-  const p = procesoDe({ codigo: e.codigo, area: e.area });
-  const r = e.resumen; const paso = k => !!r.pasos.find(x => x.k === k)?.ok;
-  const actual = r.actual; const ft = r.ft;
-  // Despacho de BT: el usuario y el DS instalados (aunque se hayan registrado a mano, confirmado)
-  const conDS = !!actual?.inst && actual.puntos.some(x => x.inst.reclamo?.punto === PUNTO_DS);
-  const hecho = {
-    expediente: true, instalacion: paso('instalado'), despacho: conDS, retiro: paso('retirado'), analisis: paso('analizado'),
-    informe: paso('informe'), seguimiento: !!ft && (ft.cerrado || !!ft.remedicionInstalada), remedicion: !!ft?.cerrado,
-    estudio: !!e.estudio?.diagnostico, // estudio con diagnóstico escrito
-    memo: !!e.estudio?.memo?.codigo, // memo CPT I descargado (con su código)
-    cierre: !!e.estudio?.cierre?.codigo, // memo de cierre descargado
-  };
-  return { ...p, etapas: lineaProceso(p.clave, hecho, { esFT: !!ft }) };
 }
 
 // ── Pantalla de Reclamos (tarjetas con línea de plazos) ──

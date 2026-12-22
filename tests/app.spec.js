@@ -25,6 +25,11 @@ test.afterEach(async () => {
   expect(app.errores, 'errores de JavaScript en la página').toEqual([]);
 });
 
+// Inspección del reclamo: abre las secciones que estén cerradas
+async function abrirSecciones(page) {
+  for (const k of await page.locator('.insp-sec:not(.on)').evaluateAll(l => l.map(x => x.dataset.sec))) await page.locator(`.insp-sec[data-sec="${k}"] .insp-sec-t`).click();
+}
+
 test.describe('Perfiles', () => {
   const marcar = async (page, pin) => { for (const d of pin) await page.locator('.pin-tecla', { hasText: new RegExp(`^${d}$`) }).click(); };
 
@@ -332,9 +337,10 @@ test.describe('Trabajo', () => {
   test('reclamos: informe a 8 días del retiro y marcarlo entregado', async ({ page }) => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
-    await expect(page.locator('.exp-medicion')).toContainText('Límite (8 días del retiro)');
-    await expect(page.locator('.exp-medicion')).toContainText('24/09/2026');
-    await page.getByRole('button', { name: 'Informe entregado' }).click();
+    await expect(page.locator('.cft-plazo')).toContainText('El informe vence mañana');
+    await expect(page.locator('.cft-plazo')).toContainText('24/09/2026');
+    await expect(page.locator('.exp-medicion .cft-p[data-paso="informe"]')).toContainText('Vence mañana');
+    await page.getByRole('button', { name: 'Marcar informe entregado' }).click();
     expect(await app.escrituras()).toContainEqual(['update', 'analizadores/r9', { informeEntregado: { fecha: '2026-09-23', por: 'David García' } }]);
     await page.getByRole('button', { name: 'Quitar marca de informe' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'analizadores/r9', { informeEntregado: null }]);
@@ -4626,7 +4632,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
-    await page.locator('.exp-medicion').getByRole('button', { name: 'Analizar TXT' }).click();
+    await page.locator('.cft-sigue').getByRole('button', { name: 'Analizar TXT' }).click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([
       { name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) },
       { name: 'RE1920264560.txt', mimeType: 'text/plain', buffer: Buffer.from(txtArmonicos()) }]);
@@ -4671,12 +4677,12 @@ test.describe('Análisis de reclamos', () => {
     await page.locator('.back-btn').click();
     // El expediente muestra el resultado; con FebNoPer > 5 % pasa a fuera de tolerancia
     const med = page.locator('.exp-medicion');
-    await expect(med).toContainText('FebNoPer 6.94 % · fuera de tolerancia');
-    await expect(med).toContainText('Armónicos: tensión no cumple · corriente cumple');
-    await expect(page.locator('.hero')).toContainText('Fuera de tolerancia');
-    await page.getByRole('tab', { name: /Seguimiento/ }).click();
-    await expect(app$(page)).toContainText('Armónicos de tensión fuera de límite. Le compete al usuario');
-    await expect(page.locator('.ft-item')).toContainText('Falta avisar a DELSUR');
+    await expect(med).toContainText('FebNoPer 6.94 %, fuera de tolerancia');
+    await expect(med).toContainText('Armónicos de tensión no cumplen');
+    await expect(med).toContainText('Armónicos de corriente cumplen');
+    await expect(page.locator('.exped-chip')).toHaveText('FT');
+    await expect(app$(page)).toContainText('Armónicos de tensión fuera de límite. Le toca corregirlo al usuario');
+    await expect(med).toContainText('Falta avisar a DELSUR');
     await nav(page, 'Seguimiento FT');
     await expect(page.locator('.ft-card')).toContainText('USUARIO DE PRUEBA · Reclamo');
     // Al reabrir se cargan los TXT guardados (comprimidos) y los datos de la medición
@@ -4771,18 +4777,18 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
     const med = page.locator('.exp-medicion');
-    await expect(med.locator('.tg.azul', { hasText: 'Campos y Servicios' })).toHaveCount(2);
-    await expect(med.locator('.exp-punto')).toContainText('DS');
-    // Línea del proceso BT · Reclamo: despacho hecho (usuario + DS) y la actual es el retiro
-    await expect(page.locator('.proceso-linea')).toContainText('Proceso: BT · Reclamo');
-    await expect(page.locator('.proceso-linea .pe.hecho', { hasText: 'Despacho (usuario + DS)' })).toHaveCount(1);
-    await expect(page.locator('.proceso-linea .pe.actual')).toContainText('Retiro');
-    await expect(page.locator('.proceso-linea .pe.proximamente', { hasText: 'Memo de cierre' })).toHaveCount(0); // no aplica (no es FT)
-    await expect(page.locator('.proceso-linea .pe.pendiente', { hasText: /^Memo$/ })).toHaveCount(1); // el memo ya existe (Fase 5)
-    await expect(med.getByRole('button', { name: 'Analizar TXT (parcial)' })).toHaveCount(0);
+    await expect(med.locator('.pil', { hasText: 'Campos y Servicios' })).toHaveCount(1);
+    await expect(page.locator('.exp-punto')).toContainText('DS'); await expect(page.locator('.exp-punto')).toContainText('Campos y Servicios');
+    // Recorrido BT: despacho hecho (usuario + DS) y sigue el TXT, que pone las fechas reales
+    await expect(med.locator('.cft-p.ok[data-paso="despachado"]')).toContainText('Usuario y DS, a Campos y Servicios');
+    await expect(med.locator('.cft-p.act')).toHaveAttribute('data-paso', 'analizado');
+    await expect(med.locator('.cft-p[data-paso="cierre"]')).toHaveCount(0); // no aplica (no es FT)
+    await expect(med.locator('.cft-p.fal[data-paso="memo"]')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Analizar TXT (parcial)' })).toHaveCount(0);
     // Una sola planilla con los dos: arriba el usuario (CT) y en el recuadro DS el equipo del DS (corte del reclamo)
     await page.evaluate(() => { window.__docs = []; const o = URL.createObjectURL; URL.createObjectURL = b => { b.text?.().then(t => window.__docs.push(t)); return o(b); }; });
-    await med.locator('.exp-punto').getByRole('button', { name: 'Ver', exact: true }).click();
+    await page.locator('.exp-punto-main').click();
+    await page.locator('.exp-punto').getByRole('button', { name: 'Ver instalación' }).click();
     await page.getByRole('button', { name: /Planilla de instalación/ }).click();
     await expect.poll(() => page.evaluate(() => window.__docs.length)).toBe(1);
     const planilla = await page.evaluate(() => window.__docs[0]);
@@ -4801,7 +4807,7 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026777' }).click();
     // El TXT del usuario propone las fechas reales y al guardar queda retirada
-    await med.getByRole('button', { name: 'Analizar TXT del usuario' }).click();
+    await page.locator('.cft-sigue').getByRole('button', { name: 'Analizar TXT del usuario' }).click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026777.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
     await verVista(page, 'Datos');
     await expect(page.locator('#ar-fecha-inst')).toHaveValue('2026-09-01');
@@ -4967,7 +4973,7 @@ test.describe('Análisis de reclamos', () => {
     expect(est).toMatchObject({ tamanos: '10, 15, 25, 37.5, 50', repotenciar: true, tap: { red: '13.2kv', actual: '3' } });
     expect(Object.keys(db.archivosEstudio.reclamo['RE-92026777'])).toHaveLength(2);
     await page.locator('.est-modal .modal-cerrar').first().click();
-    await expect(page.locator('.proceso-linea .pe.hecho', { hasText: 'Estudio' })).toHaveCount(1);
+    await expect(page.locator('.exp-medicion .cft-p[data-paso="estudio"]', { hasText: 'punto' })).toHaveCount(1);
     // Al volver a abrir, los TXT se leen de la base
     await page.getByRole('button', { name: /^Estudio.*\(2 puntos\)/ }).click();
     await expect(page.locator('.est-punto').nth(1)).toContainText('112.76 %');
@@ -5017,7 +5023,6 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Reclamos');
     await app.ejecutar(() => setAreaFiltro('todas'));
     await page.locator('.exp-card', { hasText: 'RE192026888' }).click();
-    await page.getByRole('tab', { name: /Mediciones/ }).click();
     await page.getByRole('button', { name: 'Agregar medición hecha fuera de la app' }).click();
     const modal = page.locator('.med-fuera');
     await expect(page.locator('#mf-punto')).toHaveValue('usuario');
@@ -5045,7 +5050,7 @@ test.describe('Análisis de reclamos', () => {
     expect(ds).toMatchObject({ caso: 'DS30003', serie: 'SIN SERIE', reclamo: { id: 'RE-92026888', n: 1, punto: 'DS' }, fueraDeApp: true });
     await expect.poll(() => page.evaluate(async () => { const { state } = await import('/js/state.js'); return state.analisisReclamo?.tension?.nombre || null; })).toBe('ds');
     await app.ejecutar(() => cerrarAnalisisReclamo());
-    await expect(page.locator('.exp-medicion').first()).toContainText('Punto principal · SN-900');
+    await expect(page.locator('.exp-medicion').first()).toContainText('Equipo SN-900');
     await expect(page.locator('.exp-punto', { hasText: 'DS' })).toHaveCount(1);
   });
 
@@ -5304,7 +5309,7 @@ test.describe('Análisis de reclamos', () => {
     expect(texto).not.toContain('[insertar gráfica: Perfil de tensión promedio');
     // La línea del proceso marca el memo
     await page.locator('.est-modal .modal-cerrar').first().click();
-    await expect(page.locator('.proceso-linea .pe.hecho', { hasText: /^Memo$/ })).toHaveCount(1);
+    await expect(page.locator('.exp-medicion .cft-p.ok[data-paso="memo"]')).toHaveCount(1);
   });
 
   test('memo CPT I: la simulación del cambio de TAP va como gráfica de Word (medida y simulada)', async ({ page }) => {
@@ -5809,7 +5814,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
-    await page.locator('.exp-medicion').getByRole('button', { name: 'Analizar TXT' }).click();
+    await page.locator('.cft-sigue').getByRole('button', { name: 'Analizar TXT' }).click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
     await verVista(page, 'Datos');
     const modal = page.locator('.graf-modal');
@@ -5852,7 +5857,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
-    await page.locator('.exp-medicion').getByRole('button', { name: /Analizar TXT|Ver análisis/ }).first().click();
+    await page.locator('.cft-sigue').getByRole('button', { name: /Analizar TXT|Ver análisis/ }).first().click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
     await verVista(page, 'Datos');
     await page.locator('#ar-primario').scrollIntoViewIfNeeded();
@@ -5939,7 +5944,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
-    await page.locator('.exp-medicion').getByRole('button', { name: 'Analizar TXT' }).click();
+    await page.locator('.cft-sigue').getByRole('button', { name: 'Analizar TXT' }).click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
     await expect(page.locator('.an-ver')).toBeVisible();
     // Responde que no a la pregunta y anota lo que dice
@@ -6305,7 +6310,6 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'USUARIO DE PRUEBA' }).click();
-    await page.getByRole('tab', { name: /Mediciones/ }).click();
     const rem = page.locator('.exp-medicion', { hasText: 'RE292026456' });
     await rem.getByRole('button', { name: 'Analizar TXT (parcial)' }).click();
     await expect(page.locator('.aviso-parcial')).toContainText('El equipo sigue en campo');
@@ -6331,8 +6335,7 @@ test.describe('Análisis de reclamos', () => {
     await app.ejecutar(() => cerrarAnalisisReclamo());
     await expect(rem).toContainText('(preliminar)');
     await expect(rem.getByRole('button', { name: 'Ver análisis parcial' })).toBeVisible();
-    await page.getByRole('tab', { name: /Seguimiento/ }).click();
-    await expect(page.locator('.ft-item', { hasText: 'RE292026456' })).toHaveCount(0);
+    await expect(page.locator('.exped-chip', { hasText: 'FT' })).toHaveCount(0);
     expect(errores).toEqual([]);
   });
 
@@ -6410,8 +6413,9 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
     await page.getByRole('tab', { name: /Inspección/ }).click();
+    await abrirSecciones(page);
     await expect(page.locator('.insp-op.sel')).toHaveText(['Trifásica', 'Banco de 3 transformadores']);
-    await expect(page.locator('.bloque', { hasText: 'Subestación del usuario' })).toContainText('300 kVA en total');
+    await expect(page.locator('.insp-sec[data-sec="subestacion"]')).toContainText('300 kVA en total');
     await expect(page.locator('#insp-subestacion-conexionPri')).toHaveValue('Estrella');
     await expect(page.locator('#insp-subestacion-conexionSec')).toHaveValue('Delta');
     await expect(page.locator('input[id$="-protOtras"]')).toHaveValue('DPS en cada fase');
@@ -6429,6 +6433,7 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
     await page.getByRole('tab', { name: /Inspección/ }).click();
+    await abrirSecciones(page);
     await page.locator('.insp-firma').first().getByRole('button', { name: 'Firmar en pantalla' }).click();
     const c = await page.locator('#firma-canvas').boundingBox();
     expect(c.height).toBeGreaterThan(c.width * 2); // acostado: lo ancho del recuadro va a lo largo de la pantalla
@@ -6450,12 +6455,14 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
     await page.getByRole('tab', { name: /Inspección/ }).click();
-    await expect(page.getByRole('tab', { name: /Inspección/ })).toContainText('Sin llenar');
+    await expect(page.locator('.insp-sec .pil', { hasText: 'Vacío' })).toHaveCount(7);
+    await expect(page.locator('.insp-cabecera')).toHaveCount(0); // las secciones salen cerradas
+    await abrirSecciones(page);
     // Encabezado con los datos del expediente
     const cab = page.locator('.insp-cabecera');
     await expect(cab).toContainText('900100'); await expect(cab).toContainText('USUARIO DE PRUEBA'); await expect(cab).toContainText('DS100001 / CT10001'); await expect(cab).toContainText('MED-1');
     // Equipo de medición: de la instalación del reclamo
-    await expect(page.locator('.bloque', { hasText: 'Equipo de medición' })).toContainText('RE192026456');
+    await expect(page.locator('.insp-sec[data-sec="reclamo"]')).toContainText('RE192026456');
     await expect(page.locator('.insp-equipos')).toContainText('Punto principal');
     await expect(page.locator('.insp-equipos')).toContainText('PQ-2 · SN-202');
     const campo = async (sel, v) => { await page.locator(sel).fill(v); await page.locator(sel).press('Tab'); };
@@ -6465,7 +6472,7 @@ test.describe('Análisis de reclamos', () => {
     await page.getByRole('button', { name: 'Bifásica' }).click();
     await expect(page.locator('#insp-subestacion-kvas-3')).toHaveCount(0);
     await campo('#insp-subestacion-kvas-1', '50'); await campo('#insp-subestacion-kvas-2', '25');
-    await expect(page.locator('.bloque', { hasText: 'Subestación del usuario' })).toContainText('75 kVA en total');
+    await expect(page.locator('.insp-sec[data-sec="subestacion"]')).toContainText('75 kVA en total');
     expect(await page.locator('#insp-subestacion-conexionSec option').allTextContents()).toEqual(['—', 'Delta abierta', 'Estrella de 2 hilos', 'Otra']);
     // Monofásica: un solo transformador y secundario monofásico fijo
     await page.getByRole('button', { name: 'Monofásica' }).click();
@@ -6475,12 +6482,13 @@ test.describe('Análisis de reclamos', () => {
     await page.getByRole('button', { name: 'Trifásica' }).click();
     await page.getByRole('button', { name: 'Banco de 3 transformadores' }).click();
     for (const k of [1, 2, 3]) await campo(`#insp-subestacion-kvas-${k}`, '100');
-    await expect(page.locator('.bloque', { hasText: 'Subestación del usuario' })).toContainText('300 kVA en total');
+    await expect(page.locator('.insp-sec[data-sec="subestacion"]')).toContainText('300 kVA en total');
     await page.locator('#insp-subestacion-conexionPri').selectOption('Estrella');
     await page.locator('#insp-subestacion-conexionSec').selectOption('Delta');
     await page.locator('#insp-subestacion-montaje').selectOption('Poste');
     await campo('#insp-medidor-rtc', '600/5');
     await page.locator('#insp-general-trafosSecos').check();
+    await abrirSecciones(page); // aparece la sección de transformadores secos
     await page.getByRole('button', { name: 'Agregar transformador seco' }).click();
     await campo('.insp-item input[id$="-vSec"]', '240/120');
     await page.getByRole('button', { name: 'Agregar tablero' }).click();
@@ -6520,7 +6528,9 @@ test.describe('Análisis de reclamos', () => {
     expect(tam[0]).toBeLessThanOrEqual(600); expect(tam[1]).toBeLessThanOrEqual(240);
     expect(tam[0] / tam[1]).toBeGreaterThan(2.5); // el trazo de prueba es ancho y bajo
     await expect(page.locator('.insp-firma').nth(2)).toContainText('Sin firma en pantalla');
-    await expect(page.getByRole('tab', { name: /Inspección/ })).toContainText('Visita 01/09/2026');
+    await expect(page.locator('.insp-sec[data-sec="visita"] .insp-sec-t')).toContainText('01/09/2026, AL999-23KV');
+    await expect(page.locator('.insp-sec[data-sec="visita"] .pil')).toHaveText('Faltan 3');
+    await expect(page.locator('.insp-sec[data-sec="firmas"] .pil')).toHaveText('Falta 1');
     // PDF del formulario
     const html = await page.evaluate(async () => {
       const { buildFormularioInspeccion } = await import('/js/pdf/inspeccion.js');
@@ -6698,14 +6708,6 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.lineaFT).toEqual(['hecho', 'hecho', 'hecho', 'hecho', 'hecho', 'actual']);
     expect([r.da, r.req]).toEqual([0, 0]); // DA, DF y requerimientos sin línea por ahora
     expect(r.btcr).toEqual(['listado', 'fechas', 'resultados', 'seguimiento', 'estudio', 'memo', 'remedicion', 'cierre']);
-    // En el expediente (MT): la línea de su proceso debajo de los pasos
-    await cerrarAlerta(page);
-    await nav(page, 'Reclamos');
-    await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
-    const linea = page.locator('.proceso-linea');
-    await expect(linea).toContainText('Proceso: MT · Reclamo');
-    await expect(page.locator('.exp-pasos')).toHaveCount(1); // la de siempre sigue
-    await expect(linea.locator('.pe.actual')).toHaveCount(1);
   });
 
   test('lee el asunto y la tabla del correo de DELSUR', async ({ page }) => {
@@ -6729,6 +6731,54 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.correo).toBe('RE1O2026999');
   });
 
+  test('recorrido del reclamo: qué sigue, plazo y pasos en cada estado (MT y BT, abierto, FT y cerrado)', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const { listaExpedientes } = await import('/js/domain/expedientes.js'); const { recorridoExpediente } = await import('/js/domain/recorrido.js');
+      const hoy = '2026-09-23'; const res = feb => ({ fecha: '2026-09-17', resultado: { tension: { febNoPer: feb, estado: feb > 0.05 ? 'FUERA DE TOLERANCIA' : 'DENTRO DE TOLERANCIA' } } });
+      const inst = (mas = {}) => ({ id: 'i', serie: 'SN-1', caso: 'RE192026900', fechaInstalacion: '2026-09-08', fechaRetiro: '2026-09-16', areaInstalacion: 'CPT MT', ...mas });
+      const ret = { retirado: true, fechaRetiroReal: '2026-09-16' };
+      const ver = (exp, regs) => {
+        const e = listaExpedientes({ 'RE-92026900': { codigo: 'RE192026900', area: 'CPT MT', recibido: '2026-08-30', lat: 13.6, lng: -89.2, ...exp } }, regs, hoy)[0];
+        const x = recorridoExpediente(e, regs, hoy);
+        return { sigue: x.sigue && [x.sigue.k, x.sigue.titulo], plazo: x.plazo.titulo, pasos: x.mediciones.map(m => m.pasos.map(p => `${p.k}:${p.estado}`).join(' ')) };
+      };
+      const bt = { area: 'CPT BT' }; const cs = { areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', fechaRegistro: '2026-09-07' };
+      const ds = { ...inst({ ...cs, ...ret }), id: 'd', caso: 'DS1', reclamo: { id: 'RE-92026900', n: 1, punto: 'DS' }, analisisReclamo: res(0.01) };
+      const entregado = { informeEntregado: { fecha: '2026-09-20', por: 'X' } };
+      return {
+        nuevo: ver({ lat: null, lng: null }, []), campo: ver({}, [inst({ fechaInstalacion: '2026-09-12' })]), retirado: ver({}, [inst(ret)]),
+        informe: ver({}, [inst({ ...ret, analisisReclamo: res(0.01) })]), cerrado: ver({}, [inst({ ...ret, analisisReclamo: res(0.01), ...entregado })]),
+        sinUbicar: ver({ lat: null, lng: null }, [inst({ ...ret, analisisReclamo: res(0.01), ...entregado })]),
+        ft: ver({}, [inst({ ...ret, analisisReclamo: res(0.09), ...entregado })]),
+        ftAvisado: ver({ ft: { aviso: { fecha: '2026-09-18' } } }, [inst({ ...ret, analisisReclamo: res(0.09), ...entregado })]),
+        btNuevo: ver(bt, []), btEstudio: ver(bt, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]),
+        btMemo: ver({ ...bt, estudio: { diagnostico: 'x', puntos: { a: {} } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.01) }), ds]),
+        btCierre: ver({ ...bt, estudio: { diagnostico: 'x', memo: { codigo: 'M-1' } }, ft: { remedicion: { normalizado: true, fecha: '2026-09-21' } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09), ...entregado }), ds]),
+      };
+    });
+    expect(r.nuevo).toEqual({ sigue: ['ubicado', 'Ubicar al usuario e instalar'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:act instalado:fal retirado:fal analizado:fal informe:fal'] });
+    expect(r.campo.sigue).toEqual(['retirado', 'Retirar el equipo']); expect(r.campo.plazo).toBe('Retiro atrasado 3 días');
+    expect(r.retirado.sigue).toEqual(['analizado', 'Analizar la medición']); expect(r.retirado.plazo).toBe('El informe vence mañana');
+    expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'El informe vence mañana', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok informe:act'] });
+    expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok informe:ok'] });
+    expect(r.sinUbicar.sigue).toEqual(['ubicado', 'Ubicar al usuario']);
+    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal'] });
+    expect(r.ftAvisado.sigue).toEqual(['solucion', 'Subir el caso al sistema']);
+    expect(r.btNuevo).toEqual({ sigue: ['despachado', 'Despachar los equipos'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:ok despachado:act instalado:fal retirado:fal analizado:fal estudio:fal memo:fal informe:fal'] });
+    expect(r.btEstudio.sigue).toEqual(['estudio', 'Hacer el estudio']);
+    expect(r.btEstudio.pasos[0]).toBe('recibido:ok ubicado:ok despachado:ok instalado:ok retirado:ok analizado:mal estudio:act memo:fal informe:fal solucion:fal remedicion:fal normalizado:fal cierre:fal'); // en BT no va el aviso
+    expect(r.btMemo.sigue).toEqual(['memo', 'Hacer el memo CPT I']); // el memo se emite aunque salga DT
+    expect(r.btCierre.sigue).toEqual(['cierre', 'Hacer el memo de cierre']);
+    // En la compu: pasos, lo que sigue y, a la derecha, accesos, usuario e inspección
+    await cerrarAlerta(page); await page.setViewportSize({ width: 1440, height: 900 });
+    await nav(page, 'Reclamos'); await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
+    await expect(page.locator('.cft-dos .cft-hechas .exp-medicion')).toHaveCount(1); await expect(page.locator('.cft-faltan .cft-sigue')).toContainText('Analizar la medición');
+    await page.locator('.cft-der').getByRole('button', { name: 'Abrir la inspección' }).click();
+    await expect(page.locator('.cft-izq .insp-sec')).toHaveCount(8); await expect(page.locator('.cft-der')).toContainText('900100');
+    await page.getByRole('tab', { name: 'Recorrido' }).click(); await expect(page.locator('.cft-dos')).toHaveCount(1);
+  });
+
   test('nuevo reclamo desde el correo: crea el expediente y lleva a registrar la instalación', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
@@ -6743,14 +6793,14 @@ test.describe('Expedientes de reclamo', () => {
     await page.getByRole('button', { name: 'Crear expediente' }).click();
     const creado = (await app.escrituras()).find(([op, ruta]) => op === 'set' && ruta === 'reclamos/RE-82026999');
     expect(creado[2]).toMatchObject({ codigo: 'RE182026999', nc: '900999', medidor: '999999-XT', area: 'CPT MT', recibido: '2026-09-23', creado: { fecha: '2026-09-23', por: 'David García' } });
-    await expect(page.locator('.hero')).toContainText('RE182026999');
+    await expect(page.locator('.cft-tit')).toContainText('RE182026999');
     await expect(page.locator('#exp-direccion')).toHaveValue('CALLE INVENTADA 5, SAN SALVADOR');
     // Pendiente en el Inicio hasta instalar
     await nav(page, 'Inicio');
     await expect(app$(page)).toContainText('Ubicar e instalar el reclamo RE182026999');
     // Registrar la instalación: formulario con el código y el retiro al 8.º día
     await page.locator('.pendiente', { hasText: 'RE182026999' }).click();
-    await page.getByRole('tab', { name: /Mediciones/ }).click();
+    await expect(page.locator('.cft-sigue')).toContainText('Ubicar al usuario e instalar');
     await page.getByRole('button', { name: 'Registrar instalación' }).click();
     await expect(page.locator('input[oninput*="\'caso\'"]')).toHaveValue('RE182026999');
     await expect(page.locator('input[oninput*="\'fechaRetiro\'"]')).toHaveValue('2026-10-01');
@@ -6765,13 +6815,11 @@ test.describe('Expedientes de reclamo', () => {
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'USUARIO DE PRUEBA' }).click();
-    await page.getByRole('tab', { name: /Mediciones/ }).click();
     await expect(page.locator('.exp-medicion')).toHaveCount(2);
-    await expect(page.locator('.exp-medicion').nth(1)).toContainText('Remedición 1 · RE292026456');
+    await expect(page.locator('.exp-medicion').nth(1)).toContainText('Remedición 1RE292026456');
     await expect(page.locator('.exp-medicion').first()).toContainText('Flicker no cumple');
-    await page.getByRole('tab', { name: /Seguimiento/ }).click();
-    await expect(page.locator('.ft-item')).toContainText('Remedición RE292026456 en campo');
-    await page.locator('.ft-item').getByRole('button', { name: 'Seguimiento' }).click();
+    await expect(page.locator('.exp-medicion').first().locator('.cft-p[data-paso="remedicion"]')).toContainText('RE292026456 en campo');
+    await page.getByRole('button', { name: 'Abrir el caso FT' }).click();
     await page.getByRole('button', { name: 'Marcar aviso enviado por correo' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'reclamos/RE-92026456/ft/aviso', { fecha: '2026-09-23', por: 'David García' }]);
   });
@@ -6884,24 +6932,24 @@ test.describe('Expedientes de reclamo', () => {
     await expect(app$(page)).toContainText('tableroprincipal');
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'USUARIO DE PRUEBA' }).click();
-    await page.getByRole('button', { name: /Agregar punto/ }).click();
+    await page.getByRole('button', { name: 'Agregar punto' }).click();
     await page.locator('#punto-nombre').fill('Tablero principal');
     await page.locator('.modal .fila', { hasText: 'tableroprincipal' }).getByRole('button', { name: 'Vincular' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'analizadores/tab', { reclamo: { id: 'RE-92026456', n: 1, punto: 'Tablero principal' } }]);
     const punto = page.locator('.exp-punto', { hasText: 'Tablero principal' });
+    await punto.locator('.exp-punto-main').click();
     await expect(punto).toContainText('Flicker no cumple');
     await expect(punto.getByRole('button', { name: 'Ver análisis' })).toBeVisible();
     // El aviso al usuario incluye el punto; el FT solo lo decide el principal (no hay FT)
-    await page.getByRole('tab', { name: /Seguimiento/ }).click();
-    await expect(app$(page)).toContainText('Flicker (Tablero principal)');
-    await expect(page.locator('.ft-item')).toHaveCount(0);
+    await expect(page.locator('.exped-aviso')).toContainText('Flicker (Tablero principal)');
+    await expect(page.locator('.exped-chip', { hasText: 'FT' })).toHaveCount(0);
     // Ya no es un requerimiento
     await nav(page, 'Requerimientos');
     await expect(app$(page)).not.toContainText('tableroprincipal');
     // Registrar un punto nuevo: formulario con el nombre como caso y vuelta al expediente al guardar
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'USUARIO DE PRUEBA' }).click();
-    await page.getByRole('button', { name: /Agregar punto/ }).click();
+    await page.getByRole('button', { name: 'Agregar punto' }).click();
     await page.locator('#punto-nombre').fill('Trafo');
     await page.getByRole('button', { name: 'Registrar instalación nueva' }).click();
     await expect(page.locator('input[oninput*="\'caso\'"]')).toHaveValue('trafo');
@@ -6927,8 +6975,8 @@ test.describe('Expedientes de reclamo', () => {
     expect(dom).toEqual(['b', [], 'b', ['c']]);
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'USUARIO DE PRUEBA' }).click();
-    await page.getByRole('tab', { name: /Mediciones/ }).click();
     const punto = page.locator('.exp-punto', { hasText: 'SN-203 (mismo código)' });
+    await punto.locator('.exp-punto-main').click();
     await expect(punto).toContainText('Flicker no cumple');
     await expect(page.locator('.exp-puntos .aviso')).toContainText('Se registró con el mismo código');
     await punto.getByRole('button', { name: 'Ponerle nombre' }).click();

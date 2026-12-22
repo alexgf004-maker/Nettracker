@@ -113,6 +113,40 @@ export function inspeccionVacia(insp) {
   return !Object.entries(insp).some(([k, v]) => k !== 'firmas' && lleno(v));
 }
 
+// Secciones del formulario con lo que falta en cada una (se abren y cierran en la pantalla). Nada es obligatorio: lo que
+// falta sale en blanco en el PDF. Las observaciones y lo que solo aplica a veces no cuentan.
+// → [{ k, titulo, detalle, faltan: [], vacia }]
+export function seccionesInspeccion(insp = {}, exp = {}) {
+  const lleno = v => v !== undefined && v !== null && String(v).trim() !== '';
+  const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`; const junta = (...t) => t.filter(lleno).join(', ');
+  const sec = (k, titulo, campos, detalle, vacio) => {
+    const faltan = campos.filter(([, v]) => !lleno(v)).map(([n]) => n);
+    return { k, titulo, detalle: detalle || vacio, faltan, vacia: !detalle && faltan.length === campos.length };
+  };
+  const out = [];
+  const f = insp.fecha ? String(insp.fecha).split('-').reverse().join('/') : '';
+  out.push(sec('visita', 'Visita', [['fecha', insp.fecha], ['hora de inicio', insp.horaInicio], ['hora de finalización', insp.horaFin], ['circuito', insp.circuito], ['subestación de distribución', insp.subestacionDist]],
+    junta(f, [insp.horaInicio, insp.horaFin].filter(lleno).join(' a '), insp.circuito), 'Sin fecha'));
+  const s = insp.subestacion || {}; const tipo = TIPOS_SUBESTACION[s.tipo]; const total = kvaTotal(s);
+  out.push(sec('subestacion', 'Subestación del usuario', !tipo ? [['tipo', '']] : [...(s.tipo === 'tri' ? [['construcción', s.construccion]] : []), ...kvasTrafos(s).map((v, i) => [`kVA del transformador ${i + 1}`, v]), ['montaje', s.montaje],
+    ['conexión del primario', conexion(s, 'conexionPri')], ...(s.tipo === 'mono' ? [] : [['conexión del secundario', conexion(s, 'conexionSec')]]), ['tensión primaria', s.vPri], ['tensión secundaria', s.vSec], ['TAP', s.tap]],
+  tipo ? junta(tipo, total ? `${total} kVA en total` : '', lleno(s.tap) ? `TAP ${s.tap}` : '') : '', 'Sin tipo'));
+  const md = insp.medidor || {}; const algo = ['modelo', 'serie', 'rtc', 'rtp', 'notas'].some(c => lleno(md[c]));
+  out.push(sec('medidor', 'Medidor de facturación', [['modelo', md.modelo], ['serie', md.serie || exp.medidor], ['RTC', md.rtc]], algo ? junta(md.modelo, md.serie || exp.medidor, md.rtc ? `RTC ${md.rtc}` : '') || 'Con observaciones' : '', exp.medidor ? `Serie ${exp.medidor}` : 'Sin datos'));
+  if (!algo) out[out.length - 1].vacia = true;
+  const carga = [...marcados(insp.cargas, CARGAS).map(k => CARGAS[k]), insp.cargasOtras].filter(lleno); const general = marcados(insp.general, INSTALACION_GENERAL).map(k => INSTALACION_GENERAL[k]);
+  out.push(sec('instalacion', 'Instalación y cargas', [['cargas principales', carga.join('')], ['horario de operación', insp.horario]], junta(...general, ...carga, insp.horario), 'Sin marcar'));
+  const secos = lista(insp.trafosSecos);
+  if (insp.general?.trafosSecos || secos.length) out.push(sec('secos', 'Transformadores secos', secos.length ? secos.flatMap((t, i) => [[`kVA del ${i + 1}`, t.kva], [`voltajes del ${i + 1}`, t.vPri && t.vSec]]) : [['agregar el transformador', '']], secos.length ? plural(secos.length, 'transformador', 'transformadores') : '', 'Ninguno'));
+  const tb = lista(insp.tableros);
+  out.push(sec('tableros', 'Tableros', tb.length ? tb.flatMap((t, i) => [[`nombre del ${i + 1}`, t.nombre], [`resistencia a tierra del ${i + 1}`, t.tierra]]) : [], tb.length ? junta(...tb.map(t => t.nombre || 'Sin nombre')) : '', 'Ninguno'));
+  const eq = lista(insp.equipos);
+  out.push(sec('equipos', 'Equipo dañado', eq.flatMap((t, i) => [[`nombre del ${i + 1}`, t.equipo], [`rango de placa del ${i + 1}`, t.vmin && t.vmax]]), eq.length ? junta(...eq.map(t => t.equipo || 'Sin nombre')) : '', 'Ninguno'));
+  const fi = insp.firmas || {}; const con = Object.keys(ROLES_FIRMA).filter(k => fi[k]?.img).length;
+  out.push(sec('firmas', 'Observaciones y firmas', [['firma del inspector', fi.inspector1?.img], ['firma del usuario', fi.acompanante?.img]], junta(con ? plural(con, 'firma', 'firmas') : '', lleno(insp.observaciones) ? 'Con observaciones' : ''), 'Sin firmas'));
+  return out;
+}
+
 // Firmas que faltan (nombre sin firma en pantalla): se firman a mano en el impreso
 export const firmasEnBlanco = insp => Object.keys(ROLES_FIRMA).filter(r => insp?.firmas?.[r]?.nombre && !insp.firmas[r].img);
 
