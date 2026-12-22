@@ -110,7 +110,9 @@ window.setRetiroEnergiaVal = (k, v) => { if(k==='una') state.retiroForm.energiaU
 window.openDescargaModal = openDescargaModal;
 window.closeDescargaModal = closeDescargaModal;
 window.doDescarga = handleDescarga;
-Object.assign(window, { abrirPlanilla, autocompletarPlanilla, setPlanillaCampo, abrirDescargaFecha, abrirDescargaInstalaciones, cerrarDescargaBloque, toggleDescargaBloque, todosDescargaBloque, falloDescargaBloque, datoDescargaBloque, guardarDescargaBloque });
+Object.assign(window, { abrirPlanilla, autocompletarPlanilla, setPlanillaCampo, abrirDescargaFecha, abrirDescargaInstalaciones, cerrarDescargaBloque, toggleDescargaBloque, todosDescargaBloque, falloDescargaBloque, guardarDescargaBloque });
+window.setDescargaBloqueTecnico = t => datoDescargaBloque('tecnico', t);
+window.setDescargaBloqueNotas = v => datoDescargaBloque('notas', v);
 window.setDescargaTecnico = t => { state.descargaForm.tecnico = t; render(); };
 window.setDescargaNotas = v => { state.descargaForm.notas = v; };
 window.setDescargaMedicion = v => { state.descargaForm.medicionOk = v; if (!v) {} else { state.descargaForm.fallasMedicion = []; state.descargaForm.descripcionFalla = ''; } render(); };
