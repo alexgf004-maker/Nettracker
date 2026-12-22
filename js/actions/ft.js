@@ -8,6 +8,10 @@ import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 import { analizarRemedicion, fechaDeInicioTXT, kmlFT, mesFT, puntosFT } from '../domain/ft.js';
 import { listaFTVista, mesFTElegido } from '../views/ft.js';
+import { bitacoraControl } from '../domain/control.js';
+import { todosFT } from '../domain/expedientes.js';
+import { abrirEstudio } from './estudio.js';
+import { abrirExpediente, setExpedienteVista } from './expedientes.js';
 import { bajarTexto } from './resultados.js';
 import { fotosGuardadasCaso, quitarFotosCaso } from './fotos-memo.js';
 
@@ -21,23 +25,73 @@ export function setControlBuscar(v) { state.controlBuscar = v; render(); }
 // Tabla de la compu: tocar el título de una columna ordena por ella; otra vez, al revés
 export function ordenarControlPor(col) { const o = state.controlOrden || { col: 'plazo', dir: 1 }; state.controlOrden = { col, dir: o.col === col ? -o.dir : 1 }; render(); }
 // Al pasar de celular a compu (o al revés) cambia entre lista y tabla
-window.matchMedia?.('(min-width: 1024px)').addEventListener?.('change', () => { if (state.tab === 'control') render(); });
+window.matchMedia?.('(min-width: 1024px)').addEventListener?.('change', () => { if (state.tab === 'control' || state.ftEdit) render(); });
+window.matchMedia?.('(min-width: 1380px)').addEventListener?.('change', () => { if (state.ftEdit) render(); });
 export function abrirControlReclamo(id) { state.controlReclamo = id; state.ftNota = ''; render(); }
 export function cerrarControlReclamo() { state.controlReclamo = null; render(); }
-export function abrirFT(clave, id) { state.ftEdit = { clave, id }; state.ftNota = ''; state.remLectura = null; render(); }
-export function cerrarFT() { state.ftEdit = null; state.remLectura = null; render(); }
+// Pantalla de un caso FT: reemplaza a la que la abrió (tab) y al volver queda donde estaba
+let alturaAntes = 0;
+export function abrirFT(clave, id) {
+  if (!state.ftEdit) alturaAntes = window.scrollY;
+  state.ftEdit = { clave, id, tab: state.tab, vista: 'traza', paso: null, solucion: false, registrar: false, fechas: {}, todas: false };
+  state.ftNota = ''; state.remLectura = null; render(); window.scrollTo(0, 0);
+}
+export function cerrarFT() { state.ftEdit = null; state.remLectura = null; render(); window.scrollTo(0, alturaAntes); }
+const enCaso = cambios => { if (!state.ftEdit) return; Object.assign(state.ftEdit, cambios); render(); };
+export const verCasoFT = vista => enCaso({ vista });
+export const verPasoFT = k => enCaso({ paso: state.ftEdit?.paso === k ? null : k });
+export const verBitacoraFT = () => enCaso({ todas: true });
+export const abrirSinRegistrarFT = () => enCaso({ registrar: !state.ftEdit?.registrar });
+// Editar la solución: en el celular está en Datos
+export function editarSolucionFT(si) {
+  enCaso({ solucion: !!si, vista: 'datos' });
+  if (si) document.querySelector('.cft-solucion')?.scrollIntoView({ block: 'center' });
+}
+export const avisoFT = texto => showToast(texto);
+// Fechas de los pasos que se hicieron y no se registraron: se guardan todas juntas
+export function setFechaSinRegistrarFT(k, v) {
+  if (v && v > hoyLocal()) { showToast('La fecha no puede ser después de hoy'); v = ''; }
+  enCaso({ fechas: { ...state.ftEdit?.fechas, [k]: v || undefined } });
+}
+export function guardarSinRegistrarFT(clave, id) {
+  const fechas = Object.entries(state.ftEdit?.fechas || {}).filter(([, f]) => f); if (!fechas.length) return;
+  const por = state.sesionUsuario?.nombre || '';
+  update(ref(db, `${ruta(clave, id)}/solucion/hitos`), Object.fromEntries(fechas.map(([k, fecha]) => [k, { fecha, por }]))).then(() => showToast(fechas.length === 1 ? 'Paso registrado' : `${fechas.length} pasos registrados`));
+  enCaso({ fechas: {}, registrar: false });
+}
+// Estudio de varios puntos (solo BT); ir: 'memo' lo abre en el memo
+export function estudioCasoFT(clave, id, ir = '') {
+  const x = todosFT(state.campanas, state.reclamos, state.records, hoyLocal()).find(y => y.clave === clave && y.id === id); if (!x) return;
+  const e = x.tipo === 'reclamo' ? state.reclamos?.[id] || {} : x.caso;
+  abrirEstudio(x.tipo === 'reclamo' ? 'reclamo' : 'campana', clave, id, { codigo: x.codigo, trafoCaso: e.ct || e.corte || '', ir });
+}
+export function expedienteCasoFT(id, vista) { window.switchTab('reclamos'); abrirExpediente(id); setExpedienteVista(vista); }
+// Avance como sale en el cuadro de CPT DELSUR
+export async function copiarAvanceFT(clave, id) {
+  const x = todosFT(state.campanas, state.reclamos, state.records, hoyLocal()).find(y => y.clave === clave && y.id === id);
+  const t = x && bitacoraControl(x)[0]?.texto; if (!t) return;
+  try { await navigator.clipboard.writeText(t); showToast('Avance copiado'); } catch { showToast('No se pudo copiar'); }
+}
+// Número del memo en MT (en BT lo pone el estudio con su correlativo); es el "COD CPT" del MCI
+export function setMemoFT(clave, id, valor) {
+  update(ref(db, `${clave === 'reclamo' ? `reclamos/${id}` : ruta(clave, id)}/estudio/memo`), { codigo: String(valor || '').trim() || null });
+}
 
-export function marcarAvisoFT(clave, id) {
-  set(ref(db, ruta(clave, id) + '/aviso'), firma()).then(() => showToast('Aviso a DELSUR registrado'));
+// fecha: la elegida al tocar el paso; si no, hoy
+export function marcarAvisoFT(clave, id, fecha = null) {
+  set(ref(db, ruta(clave, id) + '/aviso'), { ...firma(), ...(fecha ? { fecha } : {}) }).then(() => showToast('Aviso a DELSUR registrado'));
 }
 export function quitarAvisoFT(clave, id) {
   if (!confirm('¿Quitar el registro del aviso?')) return;
   remove(ref(db, ruta(clave, id) + '/aviso'));
 }
 // Pasos que se marcan con fecha y quién: sistema, resumen (Resumen punto medido) y fotos (fotos de los trabajos en MEMOS)
-export function marcarPasoFT(clave, id, paso) {
+export function marcarPasoFT(clave, id, paso, fecha = null) {
   const msg = { sistema: 'Caso subido al sistema', resumen: 'Resumen punto medido enviado', fotos: 'Fotos subidas a MEMOS' }[paso] || 'Paso registrado';
-  set(ref(db, ruta(clave, id) + '/' + paso), firma()).then(() => showToast(msg));
+  set(ref(db, ruta(clave, id) + '/' + paso), { ...firma(), ...(fecha ? { fecha } : {}) }).then(() => showToast(msg));
+}
+export function fechaPasoFT(clave, id, paso, fecha) {
+  if (fecha) update(ref(db, ruta(clave, id) + '/' + paso), { fecha });
 }
 export function quitarPasoFT(clave, id, paso) {
   if (!confirm('¿Quitar este paso como hecho?')) return;

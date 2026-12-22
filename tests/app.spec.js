@@ -18,6 +18,8 @@ async function nav(page, texto) {
 }
 
 // Levantamiento: pestañas de la hoja de abajo (Marcar, Punto, Vanos, Más)
+// Caso FT: abre un paso de la línea de vida (para marcarlo, corregir su fecha o deshacerlo)
+const verPaso = (caso, k) => caso.locator(`[data-paso="${k}"] button.cft-pt`).click();
 const pestana = (page, t) => page.locator('.lev-tab', { hasText: t }).first().click();
 
 // Cada prueba termina verificando que no hubo errores de JavaScript
@@ -2765,18 +2767,23 @@ test.describe('Precampaña', () => {
     await expect(caso).toContainText('Día 84 de 90');
     await expect(page.locator('.pendiente', { hasText: 'Avisar a DELSUR' })).toHaveCount(0); // no se repite en Pendientes
     await caso.click();
-    const modal = page.locator('.modal');
-    await expect(modal).toContainText('29/09/2026 · día 84');
-    await expect(modal).toContainText('Instalación encontrada: CR2O2026201');
+    const modal = page.locator('.cft');
+    await expect(modal).toContainText('Día 84de 90, vence el 29/09/2026');
     await modal.getByRole('button', { name: 'Marcar aviso enviado por correo' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/aviso', { fecha: '2026-09-23', por: 'David García' }]);
-    await modal.locator('select[onchange^="setRutaFT"]').selectOption('Transferencia de alimentador');
+    await verPaso(modal, 'ruta');
+    await modal.locator('#cft-ruta').selectOption('Transferencia de alimentador');
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft', { ruta: 'Transferencia de alimentador' }]);
+    await modal.getByRole('tab', { name: 'Bitácora' }).click();
     await page.locator('#ft-nota').fill('Se transfirió al AL092');
     await modal.getByRole('button', { name: 'Agregar' }).click();
     expect((await app.escrituras()).at(-1)[2].notas).toEqual([{ fecha: '2026-09-23', por: 'David García', texto: 'Se transfirió al AL092' }]);
     await expect(modal).toContainText('Se transfirió al AL092');
     // "No" no cierra; "Sí" cierra
+    await modal.getByRole('tab', { name: 'Trazabilidad' }).click();
+    await expect(modal.locator('[data-paso="nota-0"]')).toContainText('Se transfirió al AL092'); // la nota va en la línea
+    await verPaso(modal, 'normalizado');
+    await expect(modal).toContainText('Instalación encontrada: CR2O2026201');
     await modal.getByRole('button', { name: 'No', exact: true }).click();
     await expect(modal).not.toContainText('Caso cerrado');
     // Al cerrar se pregunta si se quitan las fotos del memo; la primera vez se responde que no
@@ -2794,6 +2801,71 @@ test.describe('Precampaña', () => {
     await expect.poll(async () => (await app.escrituras()).filter(([op, r]) => op === 'remove' && /fotos/.test(r)).map(([, r]) => r)).toEqual(['fotosEstudio/2026-10_CPT-MT/CR1O2026201', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/estudio/fotos']);
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/estudio', { fotosQuitadas: { fecha: '2026-09-23', por: 'David García', n: 2 } }]);
     await expect(page.getByRole('button', { name: /fotos del memo/ })).toHaveCount(0);
+  });
+
+  test('caso FT, línea de vida: lo que sigue, pasos sin registrar, corregir y deshacer, datos, reportes y volver', async ({ page }) => {
+    const datos = conCampana();
+    const f = (fecha, por = 'David García') => ({ fecha, por });
+    const inst = (caso, ini, fin) => ({ serie: 'SN-9', caso, lugar: 'X', fechaInstalacion: ini, fechaRetiro: fin, areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT', retirado: true, fechaRetiroReal: fin, fechaRegistro: ini });
+    datos.analizadores = { ...datos.analizadores, v1: inst('CR1O2026201', '2026-06-18', '2026-06-26'), v2: { ...inst('CR2O2026201', '2026-09-16', '2026-09-24'), retirado: false, fechaRetiroReal: null } };
+    Object.assign(datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201, { lat: 13.6, lng: -89.2, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 12.4, fecha: '2026-06-27', graficas: true, analisis: { registros: 1008, registrosValidos: 1006, registrosFT: 125, inicio: '18/06/2026 10:00:00', fin: '26/06/2026 10:00:00' } },
+      ft: { aviso: f('2026-06-27'), sistema: f('2026-06-28'), resumen: f('2026-06-28'), ruta: 'Estudio y propuesta de obras', fotos: f('2026-09-15'), notas: [{ ...f('2026-07-02'), texto: 'Mediciones aledañas bien' }] } });
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Seguimiento FT');
+    await page.locator('.ftc', { hasText: 'CR1O2026201' }).click();
+    const caso = page.locator('.cft');
+    // Ya se está remidiendo: lo que sigue es la remedición, no la inspección, que solo quedó sin registrar
+    await expect(caso.locator('.cft-sigue')).toContainText('Remedición en campo');
+    await expect(caso).toContainText('Día 97');
+    await expect(caso.locator('.cft-av.rojo')).toHaveCount(1);
+    await expect(caso.locator('.cft-av.rojo')).toContainText('Vencido hace 7 días');
+    await expect(caso.locator('[data-paso="inspeccion"]')).toContainText('Sin registrar');
+    // Pasos en orden, con su día y la nota intercalada por fecha
+    expect(await caso.locator('.cft-p').evaluateAll(ps => ps.map(p => p.dataset.paso))).toEqual(['instalada', 'retirada', 'resultado', 'aviso', 'sistema', 'resumen', 'nota-0', 'ruta', 'inspeccion', 'memoFirmado', 'memoEnviado', 'memoAprobado', 'ejecSolicitada', 'ejecConfirmada', 'ejecutado', 'fotos', 'remedicion', 'normalizado', 'remCargada', 'correoDT']);
+    await expect(caso.locator('[data-paso="aviso"]')).toContainText('día 9');
+    // Poner las fechas que faltan de una vez; no acepta fechas futuras
+    await caso.getByRole('button', { name: /Pasos sin registrar/ }).click();
+    await expect(caso.locator('.cft-sin-l label')).toHaveCount(6);
+    await page.locator('#cft-sin-inspeccion').fill('2026-10-01');
+    await page.locator('#cft-sin-inspeccion').dispatchEvent('change');
+    await expect(caso.getByRole('button', { name: 'Pon cuándo se hicieron' })).toBeDisabled();
+    for (const [k, v] of [['inspeccion', '2026-07-05'], ['ejecutado', '2026-09-14']]) { await page.locator('#cft-sin-' + k).fill(v); await page.locator('#cft-sin-' + k).dispatchEvent('change'); }
+    await caso.getByRole('button', { name: 'Guardar 2 fechas' }).click();
+    expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/solucion/hitos', { inspeccion: f('2026-07-05'), ejecutado: f('2026-09-14') }]);
+    await expect(caso.locator('.cft-sin .pil')).toHaveText('4');
+    await expect(caso.locator('[data-paso="ejecutado"]')).toContainText('día 88');
+    // Tocar un paso: corregir su fecha (también los que antes no se podían) y deshacerlo
+    await verPaso(caso, 'sistema');
+    await page.locator('#cft-f-sistema').fill('2026-06-30');
+    await page.locator('#cft-f-sistema').dispatchEvent('change');
+    expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/sistema', { fecha: '2026-06-30' }]);
+    await verPaso(caso, 'ejecutado');
+    await caso.getByRole('button', { name: 'Deshacer' }).click();
+    expect((await app.escrituras()).at(-1).slice(0, 2)).toEqual(['remove', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/solucion/hitos/ejecutado']);
+    // Datos: análisis de la medición, usuario, solución (el memo se escribe en MT) y cómo sale en los reportes
+    await expect(caso.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', 'https://maps.google.com/?q=13.6%2C-89.2');
+    await caso.getByRole('button', { name: 'Memo: número en la solución' }).click();
+    await expect(caso.locator('.cft-medicion')).toContainText('1,006 de 1,008');
+    await page.locator('#cft-memo').fill('MT-2026-031');
+    await page.locator('#cft-memo').dispatchEvent('change');
+    expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/estudio/memo', { codigo: 'MT-2026-031' }]);
+    await caso.getByRole('button', { name: 'Listo' }).click();
+    await expect(caso.locator('.cft-solucion')).toContainText('MemoMT-2026-031');
+    await expect(caso.locator('.cft-reportes')).toContainText('Estado en el MCIREMIDIENDO');
+    await expect(caso.locator('.cft-reportes')).toContainText('Inicio de remedición16/09/2026');
+    // Bitácora: pasos y notas; el botón de volver regresa a la lista, y cambiar de pestaña cierra el caso
+    await caso.getByRole('tab', { name: 'Bitácora' }).click();
+    await expect(caso.locator('.cft-nt')).toHaveCount(2);
+    await page.getByTitle('Volver').click();
+    await expect(page.locator('.ftc', { hasText: 'CR1O2026201' })).toBeVisible();
+    await app.ejecutar(() => { abrirFT('2026-10_CPT-MT', 'CR1O2026201'); switchTab('control'); });
+    await expect(page.locator('.cft')).toHaveCount(0);
+    // En la compu todo está a la vista, sin pestañas
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await app.ejecutar(() => abrirFT('2026-10_CPT-MT', 'CR1O2026201'));
+    await expect(caso.locator('.cft-tabs')).toHaveCount(0);
+    for (const c of ['.cft-hechas', '.cft-faltan .cft-sigue', '.cft-medicion', '.cft-bitacora', '.cft-solucion', '.cft-reportes']) await expect(caso.locator(c)).toBeVisible();
   });
 
   test('casos FT de BT: no se avisa a DELSUR por correo (solo MT), en campaña y en reclamo', async ({ page }) => {
@@ -2816,11 +2888,12 @@ test.describe('Precampaña', () => {
     // La ventana del caso, de campaña y de reclamo, sin el aviso ni su correo
     for (const [clave, id] of [['2026-10_CPT-BT', 'CR1O2026001'], ['reclamo', 'RE-82026301']]) {
       await page.evaluate(([c, i]) => abrirFT(c, i), [clave, id]);
-      const modal = page.locator('.modal');
-      await expect(modal).toContainText('1. Subir el caso al sistema');
-      await expect(modal).toContainText('5. Cierre');
+      const modal = page.locator('.cft');
+      await expect(modal).toContainText('Sigue ahoraSubir el caso al sistema');
+      await expect(modal).toContainText('Registro en el sistema');
       await expect(modal).not.toContainText('Aviso a DELSUR');
       await expect(modal.getByRole('button', { name: 'Preparar correo a DELSUR' })).toHaveCount(0);
+      await expect(modal.getByRole('button', { name: /^Estudio/ })).toBeVisible();
       await app.ejecutar(() => cerrarFT());
     }
     // Resultados de la campaña
@@ -3016,17 +3089,21 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.hero-kpi').nth(0)).toContainText('2'); // el CR vencido y el reclamo de los datos de prueba (con plazos vencidos desde su retiro)
     // La ficha: avisos y la solución; confirmar la ejecución después del día 82 lo marca en rojo
     await filas.nth(1).click();
-    const modal = page.locator('.modal');
-    await expect(modal).toContainText('Ejecutar a más tardar (día 82)');
-    await expect(modal.locator('.aviso-amarillo', { hasText: 'Construcción sin fecha confirmada hace 18 días' })).toBeVisible();
-    await expect(modal.locator('.hito.hecho')).toHaveCount(5);
-    await modal.locator('#ctl-ejecConfirmada-prog').fill('2026-10-05');
-    await modal.locator('.hito', { hasText: 'Fecha de ejecución confirmada' }).getByRole('button', { name: 'Marcar' }).click();
-    await expect(modal.locator('.aviso-rojo', { hasText: 'La ejecución está programada el 5/10, después del día 82 (30/9)' })).toBeVisible();
+    const modal = page.locator('.cft');
+    await expect(modal).toContainText('ejecutar antes del 30/9');
+    await expect(modal.locator('.cft-av.amarillo', { hasText: 'Construcción sin fecha confirmada hace 18 días' })).toBeVisible();
+    for (const k of ['inspeccion', 'memoFirmado', 'memoEnviado', 'memoAprobado', 'ejecSolicitada']) await expect(modal.locator(`[data-paso="${k}"]`)).toHaveClass(/ ok /);
+    await verPaso(modal, 'ejecConfirmada');
+    await modal.locator('#cft-f-ejecConfirmada-prog').fill('2026-10-05');
+    await modal.locator('[data-paso="ejecConfirmada"]').getByRole('button', { name: 'Marcar' }).click();
+    await expect(modal.locator('.cft-av.rojo', { hasText: 'La ejecución está programada el 5/10, después del día 82 (30/9)' })).toBeVisible();
     expect((await app.escrituras()).find(([op, r]) => op === 'set' && r.endsWith('/solucion/hitos/ejecConfirmada'))[2]).toEqual({ fecha: '2026-09-23', por: 'David García', programada: '2026-10-05' });
     // Trabajo mayor: aparecen los pasos del presupuesto
-    await modal.getByRole('button', { name: 'Mayor (con presupuesto)' }).click();
-    await expect(modal.locator('.hito', { hasText: 'Presupuesto solicitado a INNOVA' })).toBeVisible();
+    await modal.getByRole('tab', { name: 'Datos' }).click();
+    await modal.locator('.cft-solucion').getByRole('button', { name: 'Editar' }).click();
+    await modal.getByRole('button', { name: 'Mayor, con presupuesto' }).click();
+    await modal.getByRole('tab', { name: 'Trazabilidad' }).click();
+    await expect(modal.locator('[data-paso="pttoSolicitado"]')).toContainText('Sin registrar'); // la ejecución ya se solicitó
     // Dominio: estado del flujo mayor y la carga al sistema (día 10 del mes siguiente al retiro)
     const r = await page.evaluate(async () => {
       const c = await import('/js/domain/control.js');
@@ -3083,7 +3160,7 @@ test.describe('Precampaña', () => {
     await tabla.locator('th', { hasText: 'Días' }).click();
     expect(await cods()).toEqual(['CR1O2026202', 'CR1O2026201']);
     await tabla.locator('tr.ctl-fila[data-codigo="CR1O2026201"]').click();
-    await expect(page.locator('.modal-overlay')).toBeVisible();
+    await expect(page.locator('.cft')).toBeVisible();
   });
 
   test('control de casos: reclamos en curso con sus plazos desde el retiro (subida 5, inspección 9, informe 8) y su ficha', async ({ page }) => {
@@ -3328,15 +3405,14 @@ test.describe('Precampaña', () => {
     await expect(card).toContainText('Falta subir al sistema');
     await expect(card).toContainText('Falta enviar Resumen punto medido');
     await card.click();
-    const modal = page.locator('.modal');
-    await expect(modal).toContainText('la gráfica que genera el sistema');
-    await expect(modal.locator('.aviso-fotos')).toContainText('toma fotografías de los trabajos realizados');
-    await expect(modal.locator('.aviso-fotos')).toContainText('MEMOS');
+    const modal = page.locator('.cft');
     await modal.getByRole('button', { name: 'Marcar caso subido al sistema' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/sistema', { fecha: '2026-09-23', por: 'David García' }]);
+    await expect(modal.locator('.cft-sigue')).toContainText('la gráfica que genera el sistema');
     await modal.getByRole('button', { name: 'Marcar Resumen punto medido enviado' }).click();
     expect((await app.escrituras()).at(-1)[1]).toBe('campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/resumen');
-    await expect(modal).toContainText('Enviado el 23/09/2026 por David García');
+    await expect(modal.locator('[data-paso="resumen"]')).toContainText('23/9');
+    await expect(modal.locator('[data-paso="resumen"]')).toContainText('David García');
     await app.ejecutar(() => cerrarFT());
     await expect(card).not.toContainText('Falta subir al sistema');
     // Al registrar la remedición (CR2…), el recordatorio de las fotos aparece mientras se escribe el código
@@ -3349,9 +3425,10 @@ test.describe('Precampaña', () => {
     await expect(page.locator('#aviso-remedicion .aviso-fotos')).toContainText('MEMOS');
     // Marcadas las fotos en el seguimiento, ya no insiste
     await app.ejecutar(() => { abrirFT('2026-10_CPT-MT', 'CR1O2026201'); });
-    await page.locator('.modal').getByRole('button', { name: 'Marcar fotos subidas a MEMOS' }).click();
-    await expect(page.locator('.modal .aviso-fotos')).toHaveCount(0);
-    await expect(page.locator('.modal')).toContainText('Fotos subidas a MEMOS el 23/09/2026');
+    await verPaso(modal, 'fotos');
+    await modal.locator('[data-paso="fotos"]').getByRole('button', { name: 'Marcar', exact: true }).click();
+    expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/fotos', { fecha: '2026-09-23', por: 'David García' }]);
+    await expect(modal.locator('[data-paso="fotos"]')).toContainText('23/9');
   });
 
   test('Inicio y aviso al abrir: los casos FT van primero, con las fotos de los trabajos cuando ya hay remedición', async ({ page }) => {
@@ -3416,7 +3493,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
     await cerrarAlerta(page);
     await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
-    await expect(page.locator('.modal .proceso-linea')).toContainText('Proceso: BT · Campaña');
+    await expect(page.locator('.cft')).toContainText('CPT BT');
     await page.getByRole('button', { name: /^Estudio/ }).click();
     await expect(page.locator('.est-modal')).toContainText('Estudio · CR1O2026001');
     await expect(page.locator('#est-trafo-caso')).toHaveValue('CT9');
@@ -3456,7 +3533,8 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
     await cerrarAlerta(page);
     await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
-    const modal = page.locator('.modal');
+    const modal = page.locator('.cft');
+    await verPaso(modal, 'normalizado');
     await expect(modal.locator('.rem-analisis')).toContainText('Sube el TXT de la remedición');
     // Remedición con 120 V y 20 registros a 110 V (2.98 % < 5 %): válida y DT → sugiere "Sí, se normalizó"
     await modal.locator('.rem-analisis input[type=file]').setInputFiles({ name: 'CR2O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txtRem(i => (i < 20 ? 110 : 120))) });
@@ -3481,8 +3559,9 @@ test.describe('Precampaña', () => {
     // Al volver a abrir, la gráfica se lee del TXT guardado
     await app.ejecutar(() => cerrarFT());
     await app.ejecutar(() => abrirFT('2026-10_CPT-BT', 'CR1O2026001'));
-    await page.locator('.modal').getByRole('button', { name: 'Ver gráfica de tensión' }).click();
-    await expect(page.locator('.modal .rem-analisis .graf-svg')).toHaveCount(1);
+    await verPaso(modal, 'normalizado');
+    await modal.getByRole('button', { name: 'Ver gráfica de tensión' }).click();
+    await expect(modal.locator('.rem-analisis .graf-svg')).toHaveCount(1);
     // Dominio: sugerencia
     const s = await page.evaluate(async () => { const f = await import('/js/domain/ft.js'); return [f.sugerenciaNormalizado({ medicion: 'valida', tolerancia: 'dentro' }), f.sugerenciaNormalizado({ medicion: 'valida', tolerancia: 'fuera' }), f.sugerenciaNormalizado({ medicion: 'fallida' }), f.sugerenciaNormalizado(null)]; });
     expect(s).toEqual([true, false, null, null]);
@@ -3535,10 +3614,10 @@ test.describe('Precampaña', () => {
     expect(texto).not.toContain('Ejecutado por:'); // sin tabla de ejecución
     expect(texto).not.toContain('Dichos trabajos deberán'); // sin fecha límite
     expect(texto).not.toContain('Notificar al finalizar');
-    // La línea del proceso marca el memo de cierre
+    // Al cerrar el estudio se vuelve al caso, con el memo de cierre en la solución
     await page.locator('.est-modal .modal-cerrar').first().click();
-    await app.ejecutar(() => abrirFT('2026-10_CPT-BT', 'CR1O2026001'));
-    await expect(page.locator('.modal .proceso-linea .pe.hecho', { hasText: 'Memo de cierre' })).toHaveCount(1);
+    await page.locator('.cft').getByRole('tab', { name: 'Datos' }).click();
+    await expect(page.locator('.cft-solucion')).toContainText('Memo de cierreCPT I-011-2026');
     // Dominio: remedición FT → aviso en rojo, sin bloquear
     const avisos = await page.evaluate(async () => {
       const m = await import('/js/domain/memo-cierre.js');

@@ -46,7 +46,7 @@ export const state = {
   resultadosFiltro: 'todos', // todos | valida | ft | fallida | revisar | pendiente
   multEdit: null, // { clave, id }
   multForm: {},
-  ftEdit: null, // { clave, id }
+  ftEdit: null, // { clave, id, tab, vista: traza|datos|bitacora, paso, solucion, registrar, fechas, todas } caso FT abierto
   ftNota: '',
   analisisTXT: null, // vista previa del análisis de los TXT { clave, filas, sinCaso }
   resultadoEdit: null, // { clave, id }

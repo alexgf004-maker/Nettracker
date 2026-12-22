@@ -1,0 +1,100 @@
+// Línea de vida de un caso FT (diseño elegido por el equipo): todos sus pasos en orden, desde la medición hasta el
+// correo de cierre, con fecha, quién y día del plazo; las notas de la bitácora van intercaladas por fecha. De aquí sale
+// también lo que sigue y los pasos que quedaron sin registrar aunque el caso ya avanzó. Funciones puras.
+import { bitacoraControl, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { llevaAviso } from './ft.js';
+import { diasEntre, sumarDias } from './trabajo.js';
+
+const EJECUCION = new Set(['ejecSolicitada', 'ejecConfirmada', 'ejecutado']);
+// Lo que dice el botón de cada paso de la solución y del cierre
+const BOTON = {
+  inspeccion: 'Marcar inspección realizada', memoFirmado: 'Marcar memo firmado', memoEnviado: 'Marcar memo enviado', memoAprobado: 'Marcar memo aprobado',
+  pttoSolicitado: 'Marcar presupuesto solicitado', pttoRecibido: 'Marcar presupuesto recibido', pttoAprobado: 'Marcar presupuesto aprobado',
+  ejecSolicitada: 'Marcar ejecución solicitada', ejecConfirmada: 'Guardar fecha de ejecución', ejecutado: 'Marcar trabajo ejecutado',
+  remCargada: 'Marcar remedición cargada', correoDT: 'Marcar correo de cierre enviado',
+  sistema: 'Marcar caso subido al sistema', resumen: 'Marcar Resumen punto medido enviado', fotos: 'Marcar fotos subidas a MEMOS', aviso: 'Marcar aviso enviado por correo',
+};
+const dias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
+const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
+const junta = (...t) => t.filter(Boolean).join(', ');
+// Código de la remedición: el mismo caso con el número de medición siguiente (CR1… → CR2…, RE1… → RE2…)
+const codigoSiguiente = c => { const m = /^([A-Z]{2})(\d)(.*)$/.exec(String(c || '').trim()); return m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : ''; };
+
+// x: caso de todosFT; inst: su instalación (o null); memo: código del memo; analizado: fecha en que se analizó
+export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } = {}) {
+  const ft = x.ft || {}; const sol = ft.solucion || {}; const h = sol.hitos || {}; const rem = ft.remedicion || {}; const ri = x.remedicionInstalada;
+  const dia = f => (f && x.inicio && f >= x.inicio ? diasEntre(x.inicio, f) : null);
+  const limite = f => (f ? { fecha: f, vencido: hoy > f } : null);
+  const lleva = desde => (desde ? `Lleva ${dias(diasEntre(desde, hoy))} esperando` : '');
+  const tardo = (de, a) => (de && a && a >= de ? `tardó ${dias(diasEntre(de, a))}` : '');
+
+  // Medición inicial
+  const medicion = [{ k: 'instalada', clase: 'fijo', titulo: x.externo ? 'Medición inicial (antes de la app)' : 'Medición inicial instalada', fecha: x.inicio, hecho: !!x.inicio,
+    detalle: x.inicioTXT ? 'Según el TXT, sin instalación registrada' : inst?.serie ? `Equipo ${inst.serie}` : '' }];
+  if (inst) medicion.push({ k: 'retirada', clase: 'fijo', titulo: 'Retirada', fecha: inst.retirado ? inst.fechaRetiroReal || inst.fechaRetiro : null, hecho: !!inst.retirado, detalle: inst.retirado ? inst.retiradoPor || inst.areaInstalacion || '' : 'Todavía en campo' });
+  const feb = x.caso?.resultado?.febNoPer;
+  medicion.push({ k: 'resultado', clase: 'fijo', titulo: `Fuera de tolerancia${feb === undefined || feb === '' || feb === null ? '' : `, ${feb} %`}`, fecha: analizado, hecho: true, mal: true, detalle: '' });
+
+  // Pasos con fecha y quién que se guardan en ft/{paso}
+  const paso = (k, titulo, falta, mas = {}) => ({ k, clase: 'paso', titulo, falta, boton: BOTON[k], fecha: ft[k]?.fecha || null, por: ft[k]?.por || '', hecho: !!ft[k], detalle: ft[k]?.por || '', ...mas });
+  const reclamo = x.tipo === 'reclamo';
+  const registro = [
+    ...(llevaAviso(x) ? [paso('aviso', 'Aviso a DELSUR', 'Avisar a DELSUR por correo')] : []),
+    paso('sistema', 'Caso subido al sistema', 'Subir el caso al sistema', reclamo && x.retiro ? { limite: limite(sumarDias(x.retiro, PLAZOS_CONTROL.subidaReclamo)) } : {}),
+    paso('resumen', 'Resumen punto medido enviado', 'Enviar por correo el Resumen punto medido'),
+  ];
+
+  // Pasos de la solución y del cierre (ft/solucion/hitos)
+  const f = k => h[k]?.fecha || null;
+  const detalleHito = { memoFirmado: () => (memo ? `memo ${memo}` : ''), memoAprobado: () => tardo(f('memoEnviado'), f('memoAprobado')), pttoSolicitado: () => (sol.ri ? `RI ${sol.ri}` : ''),
+    pttoRecibido: () => tardo(f('pttoSolicitado'), f('pttoRecibido')), ejecConfirmada: () => (h.ejecConfirmada?.programada ? `programada para el ${dm(h.ejecConfirmada.programada)}` : '') };
+  const espera = { memoAprobado: 'memoEnviado', pttoRecibido: 'pttoSolicitado', pttoAprobado: 'pttoRecibido', ejecConfirmada: 'ejecSolicitada' };
+  const limiteHito = { ejecutado: () => (x.inicio ? sumarDias(x.inicio, PLAZOS_CONTROL.diaEjecucion) : null), inspeccion: () => (reclamo && x.retiro ? sumarDias(x.retiro, PLAZOS_CONTROL.inspeccionReclamo) : null) };
+  const hito = hh => {
+    const v = h[hh.k]; const sin = !v && pasoSuperado(x, hh.k);
+    return { k: hh.k, clase: 'hito', titulo: hh.corto || hh.label, falta: hh.corto || hh.label, boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin,
+      detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? 'Sin registrar' : lleva(f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
+  };
+  const hitos = hitosAplican(sol.trabajo);
+  const solucion = [{ k: 'ruta', clase: 'ruta', titulo: 'Ruta de solución', falta: 'Definir la ruta de solución', fecha: null, hecho: !!ft.ruta, detalle: ft.ruta || '' }, ...hitos.filter(hh => !EJECUCION.has(hh.k)).map(hito)];
+  const ejecucion = hitos.filter(hh => EJECUCION.has(hh.k)).map(hito);
+
+  // Remedición y cierre
+  const codigoRem = ri?.codigo || rem.codigo || codigoSiguiente(x.codigo);
+  const a = rem.analisis; const conRem = !!ri || !!rem.fecha;
+  const cierre = [
+    paso('fotos', 'Fotos de los trabajos en MEMOS', ri ? 'Tomar fotos de los trabajos y subirlas a MEMOS' : 'Antes de remedir: fotos de los trabajos a MEMOS'),
+    { k: 'remedicion', clase: 'rem', titulo: `Remedición ${codigoRem}`.trim(), falta: 'Programar la remedición', fecha: ri?.fecha || rem.fecha || null, hecho: conRem, detalle: ri ? (ri.retirado ? 'Retirada' : 'En campo') : conRem ? '' : 'Se detecta al instalarla', limite: conRem ? null : limite(x.limite) },
+    { k: 'normalizado', clase: 'rem', titulo: rem.normalizado === true ? 'Se normalizó' : rem.normalizado === false ? 'No se normalizó' : '¿Se normalizó?', falta: ri?.retirado ? 'Revisar la remedición: ¿se normalizó?' : ri ? 'Remedición en campo' : 'Confirmar si se normalizó', fecha: null, hecho: rem.normalizado === true, mal: rem.normalizado === false,
+      detalle: junta(rem.registradoPor, a?.febNoPer !== undefined && a?.febNoPer !== null ? `FebNoPer ${a.febNoPer} %` : '') },
+    ...HITOS_CIERRE.map(hito),
+  ];
+
+  const etapas = [{ k: 'medicion', titulo: 'Medición', pasos: medicion }, { k: 'registro', titulo: llevaAviso(x) ? 'Aviso' : 'Registro en el sistema', pasos: registro },
+    { k: 'solucion', titulo: 'Solución', pasos: solucion }, { k: 'ejecucion', titulo: 'Ejecución', pasos: ejecucion }, { k: 'cierre', titulo: 'Remedición y cierre', pasos: cierre }];
+  const todos = etapas.flatMap(e => e.pasos);
+  todos.forEach(p => { p.dia = p.hecho ? dia(p.fecha) : null; if (p.hecho) p.limite = null; });
+
+  // Lo que sigue: el primer paso que falta y que el caso no haya dejado atrás; cerrado, solo quedan los del cierre
+  const cerrado = x.cerrado || rem.normalizado === true;
+  const sigue = (cerrado ? cierre.filter(p => p.clase === 'hito') : todos).find(p => !p.hecho && !p.sin && p.clase !== 'fijo' && !(h.correoDT && p.clase === 'hito')) || null;
+  if (sigue) sigue.actual = true;
+  // Pasos que ya se hicieron (el caso va más adelante) y no tienen fecha; la ejecución confirmada pide otra fecha y va aparte
+  const sinRegistrar = todos.filter(p => p.sin && p.k !== 'ejecConfirmada');
+
+  // Días que tomó cada etapa
+  etapas.forEach(e => {
+    const d = e.pasos.map(p => p.dia).filter(n => n !== null); const va = e.pasos.some(p => p.actual) && x.dias !== null && x.dias !== undefined;
+    const [min, max] = [Math.min(...d), Math.max(...d)];
+    e.dias = !d.length ? '' : va ? `día ${min}, va por el ${x.dias}` : min === max ? `día ${min}` : `día ${min} al ${max}`;
+  });
+
+  // Notas de la bitácora: después del último paso hecho en esa fecha o antes
+  bitacoraControl(x).filter(n => n.nota !== undefined).sort((p, q) => p.fecha.localeCompare(q.fecha) || p.nota - q.nota).forEach(n => {
+    let lugar = null;
+    etapas.forEach(e => e.pasos.forEach((p, i) => { if (p.fecha && p.hecho && p.fecha <= n.fecha) lugar = [e, i]; }));
+    const [e, i] = lugar || [etapas[0], -1];
+    e.pasos.splice(i + 1, 0, { k: `nota-${n.nota}`, clase: 'nota', titulo: n.texto, fecha: n.fecha, hecho: true, dia: dia(n.fecha), detalle: n.por ? `Nota de ${n.por}` : 'Nota' });
+  });
+  return { etapas, sigue, sinRegistrar, cerrado };
+}
