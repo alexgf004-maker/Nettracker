@@ -1,272 +1,136 @@
-// Pestaña Despachos (carga masiva, historial, accesorios)
+// Despachos a Campos y Servicios (rediseño elegido por el equipo, "lista por estado"): la lista con su detalle al lado
+// en la compu, nuevo despacho, revisión antes de despachar y entrega de accesorios
 import { AREAS, isAdmin } from '../config.js';
+import { cuentaFirmas } from '../actions/firmas-memo.js';
+import { agruparDespachos, estadoEnDespacho, motivoNoDeshacer, nombreDespacho, resumenDespacho, textoAccesorios } from '../domain/despachos.js';
+import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { fmtDate, jsArg } from '../utils.js';
-import { heroSeccion } from './componentes.js';
-import { botonFirmas } from './firma.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { areaHero } from './componentes.js';
+import { areaVista } from './trabajo.js';
+import { segmento } from './ventana.js';
+
+const esc = s => escapeHtml(s ?? '');
+const ic = i => `<i class="ic ic-${i}"></i>`;
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+const equipos = n => plural(n, 'equipo', 'equipos');
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const dm = f => (f ? `${Number(String(f).slice(8, 10))}/${Number(String(f).slice(5, 7))}` : '');
+const cuadro = f => (f ? `<span class="ag-dia">${MES[Number(f.slice(5, 7)) - 1] || ''}<b>${Number(f.slice(8, 10))}</b></span>` : '<span class="ag-dia"><b>—</b></span>');
+const ESTADOS = [['campo', 'cam', 'en campo'], ['descargar', 'man', 'falta descargar'], ['listo', 'dis', 'listos']];
+const barra = n => `<span class="des-barra" aria-hidden="true">${ESTADOS.map(([k, c]) => (n[k] ? `<i class="${c}" style="flex-grow:${n[k]}"></i>` : '')).join('')}</span>`;
+
+// ── Lista ──
+function etiqueta({ n, insts, grupo }, hoy) {
+  if (grupo === 'antes') return '';
+  if (!insts.length) return '<span class="pil gris">Sin instalaciones</span>';
+  if (n.campo) {
+    const dias = insts.map(r => String(r.fechaInstalacion || '').slice(0, 10));
+    return !n.descargar && !n.listo && dias.every(d => d > hoy) ? `<span class="pil pre">Se instala ${dm(dias.sort()[0])}</span>` : `<span class="pil cam">${n.campo} en campo</span>`;
+  }
+  return n.descargar ? `<span class="pil man">${n.descargar} por descargar</span>` : '<span class="pil dis">Listo</span>';
+}
+const fila = (d, hoy) => `<button class="ag-fila des-fila ${state.cargaSubView === 'despacho' && state.despachoDetalle === d.c.id ? 'sel' : ''}" onclick="gestionarRetiro(${jsArg(d.c.id)})">${cuadro(d.c.fecha)}
+    <span class="eq-item-main"><b>${esc(d.nombre)}</b><small>${esc(d.c.areaOrigen || 'CPT BT')}, ${equipos(d.c.total || d.insts.length)}</small>${d.insts.length ? barra(d.n) : ''}</span>${etiqueta(d, hoy)}</button>`;
+
+const filaMemo = (m, borrar) => `<div class="ag-fila des-memo">${cuadro(m.fecha)}<span class="eq-item-main"><b>${esc(textoAccesorios(m.items))}</b><small>${esc(borrar ? (m.items || []).map(i => i.detalle).filter(Boolean).join(', ') || `${m.de || ''} a ${m.para || ''}` : `${m.de || ''} a ${m.para || ''}`)}</small></span>
+    <button class="eqf-link" data-id="${esc(m.id)}" onclick="reimprimirMemoAcc(this)">Ver memo</button>${borrar && isAdmin() ? `<button class="des-borrar" data-id="${esc(m.id)}" onclick="eliminarMemoAcc(this)" aria-label="Eliminar el memo" title="Eliminar el memo">${ic('borrar')}</button>` : ''}</div>`;
+
+const CERRADOS = 5; // terminados que se ven sin pedir más
+function lista(hoy) {
+  const { total, grupos } = agruparDespachos(state.historialCargas, state.records, { campanas: state.campanas, hoy, area: areaVista(), busqueda: state.cargaBusqueda });
+  const TIT = { campo: ['En campo', n => plural(n, 'despacho', 'despachos')], descargar: ['Falta descargar', () => 'ya se retiraron'], terminado: ['Terminados', n => plural(n, 'despacho', 'despachos')], antes: ['De antes', () => 'ábrelos para ver sus equipos'] };
+  const grupo = g => {
+    const cerrado = ['terminado', 'antes'].includes(g.k); const ver = cerrado && !state.cargaBusqueda ? g.items.slice(0, CERRADOS + (state.cargaMas[g.k] || 0)) : g.items; const quedan = g.items.length - ver.length;
+    return `<section class="ag-grupo ${g.k}"><h3>${TIT[g.k][0]} <small>${TIT[g.k][1](g.items.length)}</small></h3><div class="ag-caja">${ver.map(d => fila(d, hoy)).join('')}</div>
+      ${quedan ? `<button class="eqf-mas" onclick="verMasDespachos('${g.k}')">Ver más (quedan ${quedan})</button>` : ''}</section>`;
+  };
+  const memos = state.cargaBusqueda ? [] : state.historialAccesorios; const vacio = !state.historialCargas.length ? 'Todavía no hay despachos. Haz el primero con Despachar.' : state.cargaBusqueda ? 'Ningún despacho coincide con la búsqueda.' : 'No hay despachos de esta área.';
+  return [`<div class="hero eqp-hero"><div class="eqp-hero-t"><h1>Despachos</h1>${areaHero()}</div>
+      <div class="eqp-flota" aria-hidden="true">${ESTADOS.map(([k, c]) => (total[k] ? `<i class="${c}" style="flex-grow:${total[k]}"></i>` : '')).join('')}</div>
+      <div class="des-nums">${ESTADOS.map(([k, c, t]) => `<div><b>${total[k]}</b><span><i class="${c}"></i>${t}</span></div>`).join('')}</div></div>`,
+  `<div class="inv-buscar"><label class="eqp-busca">${ic('buscar')}<input class="search-input" placeholder="Caso, equipo o usuario" aria-label="Buscar despacho" value="${esc(state.cargaBusqueda)}" oninput="setCargaBusqueda(this.value)" ${state.cargaBusqueda ? 'data-active="true"' : ''}></label>
+      <div class="eqp-reg"><button class="b b-p" onclick="setCargaSubView('subir')">${ic('plus')} Despachar</button></div></div>
+    <div class="des-grupos">${grupos.map(grupo).join('') || `<div class="empty"><div class="empty-text">${vacio}</div></div>`}
+      ${memos.length ? `<section class="ag-grupo accesorios"><h3>Accesorios entregados <small>${plural(memos.length, 'memo', 'memos')}</small></h3><div class="ag-caja">${memos.slice(0, 2).map(m => filaMemo(m)).join('')}</div>
+        ${memos.length > 2 ? '<button class="eqf-mas" onclick="setCargaSubView(\'accesorios\')">Ver todos</button>' : ''}</section>` : ''}</div>`];
+}
+
+// ── Detalle de un despacho ──
+function detalle(c, hoy) {
+  const insts = getInstDespacho(c); const n = resumenDespacho(insts); const id = jsArg(c.id); const f = cuentaFirmas('despacho', c); const no = motivoNoDeshacer(c, insts);
+  const orden = { campo: 0, descargar: 1, listo: 2 };
+  const equipo = r => {
+    const e = estadoEnDespacho(r); const inst = String(r.fechaInstalacion || '').slice(0, 10);
+    const cuando = r.retirado ? `Retirado ${dm(r.fechaRetiroReal || r.fechaRetiro)}` : `${inst > hoy ? `Se instala ${dm(inst)}, retiro` : 'Retiro'} ${dm(r.fechaRetiro) || 'sin fecha'}`;
+    const accion = e === 'campo' ? `<button class="ag-boton" onclick="openRetiroModal(${jsArg(r.id)})">Retirar</button>` : e === 'descargar' ? `<button class="ag-boton" onclick="openDescargaModal(${jsArg(r.id)})">Descargar</button>` : '<span class="pil dis">Listo</span>';
+    return `<div class="ag-fila"><button class="ag-abrir" onclick="goToInstall(${jsArg(r.id)})"><span class="eq-item-main des-eq"><b>${esc(r.lugar || 'Sin lugar anotado')}</b><small>${esc([r.caso, r.serie].filter(Boolean).join(' · '))}</small><small>${cuando}</small></span></button>${accion}</div>`;
+  };
+  const cuenta = [n.campo ? `${n.campo} en campo` : '', n.descargar ? `${n.descargar} por descargar` : '', n.listo ? plural(n.listo, 'listo', 'listos') : ''].filter(Boolean).join(', ');
+  const b = (icono, texto, nombre, onclick, si = true, clase = '') => `<button class="${clase}" aria-label="${nombre}" title="${nombre}" ${si ? `onclick="${onclick}"` : 'disabled'}>${ic(icono)}${texto}</button>`;
+  return `<aside class="eqf"><div class="eqf-cab"><div class="inst-tit"><h2>${esc(nombreDespacho(insts, state.campanas, hoy))}</h2>
+      <p>${esc(`${fmtDate(c.fecha)}${c.hora ? ` a las ${c.hora}` : ''}, ${equipos(c.total || insts.length)} de ${c.areaOrigen || 'CPT BT'}.${c.realizadoPor ? ` Registró ${c.realizadoPor}` : ''}`)}</p></div>
+      <button class="eqf-cerrar" onclick="goBack()" title="Cerrar el detalle" aria-label="Cerrar el detalle">${ic('x')}</button></div>
+    ${n.campo ? `<button class="inst-prim" onclick="retiroMasivo(${id})">${n.campo === 1 ? 'Retirar el que falta' : `Retirar los ${n.campo} que faltan`}</button>` : ''}
+    <div class="eqf-acc ${isAdmin() ? '' : 'tres'}">${b('archivo', 'Memo', 'Ver el memo', `verMemo(${id})`)}${b('editar', `Firmas ${f.hechas}/${f.total}`, 'Firmas del memo', `abrirFirmasMemo('despacho', ${id})`, true, 'btn-firmas')}${b('correo', 'Correo', 'Correo con los equipos asignados', `emailDespacho(${id})`)}
+      ${isAdmin() ? b('repetir', 'Deshacer', 'Deshacer despacho', `deshacerDespacho(${id})`, !no) : ''}</div>
+    ${isAdmin() && no ? `<div class="eqf-motivo">${no}.</div>` : ''}
+    <section class="ag-grupo"><h3>Equipos <small>${cuenta}</small></h3>${insts.length ? `<div class="ag-caja">${insts.slice().sort((x, y) => orden[estadoEnDespacho(x)] - orden[estadoEnDespacho(y)] || String(x.fechaRetiro || '').localeCompare(String(y.fechaRetiro || ''))).map(equipo).join('')}</div>` : '<p class="ret-aviso">No se encontraron sus instalaciones.</p>'}</section>
+    ${isAdmin() ? `<button class="eqf-eliminar" onclick="eliminarDespacho(${id})">Eliminar del historial</button>` : ''}</aside>`;
+}
+
+// ── Nuevo despacho ──
+const COLUMNAS = [['Número SIGET', 'Código del caso'], ['Equipo', 'Serie del analizador'], ['Nombre del Usuario', 'Lugar de instalación'], ['Fecha instalación', 'DD/MM/AAAA'], ['Fecha retiro', 'Si no viene, se elige al revisar'],
+  ['Transformador', 'Va a las notas'], ['Latitud y Longitud', 'Opcional, para el mapa'], ['Ubicación', 'Opcional, las dos en una columna']];
+function nuevo() {
+  const op = (icono, t, s, onclick) => `<button class="ag-fila des-op" onclick="${onclick}">${ic(icono)}<span class="eq-item-main"><b>${t}</b><small>${s}</small></span>${ic('chevron-right')}</button>`;
+  return `<div class="content des-hoja"><div class="des-cols"><div class="des-col">
+      <div class="inst-tit"><h2>Nuevo despacho</h2><p>De CPT a Campos y Servicios</p></div>
+      <div class="ret-campo"><span>¿De qué área salen los equipos?</span>${segmento(state.cargaAreaOrigen, AREAS.map(a => [a, `<span class="des-largo">${a}</span><span class="des-corto">${a === 'Campos y Servicios' ? 'C y S' : a.replace('CPT ', '')}</span>`]), 'setCargaOrigen')}</div>
+      <label class="des-excel">${ic('excel')}<b>Elegir el Excel</b><small>.xlsx o .xls, formato de MT o de BT</small><input type="file" accept=".xlsx,.xls" onchange="handleFileUpload(event)"></label></div>
+    <details class="des-columnas" ${matchMedia('(min-width: 1024px)').matches || state.cargaColumnas ? 'open' : ''}><summary onclick="event.preventDefault(); verColumnasCarga()">Qué columnas lleva el archivo</summary><div class="ag-caja"><dl>${COLUMNAS.map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl></div></details>
+    <section class="ag-grupo des-otros"><h3>O sin Excel</h3><div class="ag-caja">
+      ${op('campanas', 'Una Fecha de la campaña', 'Con los equipos ya asignados', "switchTab('campanas')")}
+      ${op('reclamos', 'Reclamos de BT', 'Usuario y DS', "switchTab('reclamos'); abrirDespachoReclamos()")}
+      ${op('repetir', 'Remediciones', 'Casos FT que se vuelven a medir', "switchTab('ft'); abrirDespachoRemediciones()")}
+      ${op('candado', 'Solo accesorios', 'Candados, cadenas y sellos', "setCargaSubView('accesorios')")}</div></section></div></div>`;
+}
+
+// ── Revisión antes de despachar ──
+function revision() {
+  const filas = state.cargaData; const listos = filas.filter(r => r.status !== 'error'); const sinFecha = filas.filter(r => r.status === 'error' && r.sinRetiro); const malos = filas.filter(r => r.status === 'error' && !r.sinRetiro);
+  const faltan = filas.filter(r => !r.fechaRetiro).length;
+  const f = (r, c) => `<div class="des-r"><b>${esc(r.lugar || 'Sin lugar')}</b><span class="des-rd"><span>${esc(r.caso || 'Sin caso')}</span><span class="s">${esc(r.serie || 'Sin serie')}</span><span class="v">${esc(r.vineta)}</span><span class="i"><em>Instala </em>${esc(r.fechaInst || 'sin fecha')}</span><span class="t"><em>retira </em>${esc(r.fechaRetiro || 'sin fecha')}</span></span><span class="pil ${c}">${esc(r.problema || 'Listo')}</span></div>`;
+  const grupo = (t, l, c, clase = '') => (l.length ? `<section class="ag-grupo ${clase}"><h3>${t} <small>${equipos(l.length)}</small></h3><div class="ag-caja des-tabla"><div class="des-r des-th"><b>Usuario</b><span class="des-rd"><span>Caso</span><span>Equipo</span><span>Viñeta</span><span>Instala</span><span>Retira</span></span><span></span></div>${l.map(r => f(r, c)).join('')}</div></section>` : '');
+  return `<div class="content des-hoja"><div class="des-cols rev"><div class="des-col">
+      <div class="inst-tit"><h2>Revisa antes de despachar</h2><p>${equipos(filas.length)} de ${esc(state.cargaAreaOrigen)} a Campos y Servicios</p></div>
+      ${grupo('No se despachan', malos, 'roj', 'tarde')}${grupo('Falta la fecha de retiro', sinFecha, 'man')}${grupo('Listos', listos, 'dis')}</div>
+    <div class="des-lado">${faltan ? `<div class="ag-caja des-fecha"><b>${equipos(faltan)} sin fecha de retiro</b><small>Se pone a todos los que no la tienen.</small><div><input type="date" id="carga-retiro" aria-label="Fecha de retiro"><button class="inst-prim sec" onclick="aplicarRetiroCarga(document.getElementById('carga-retiro').value)">Poner fecha</button></div></div>` : ''}
+      <div class="ag-caja des-suma"><div><b>Se despachan</b><strong>${listos.length}</strong></div><p>Se crean sus instalaciones, los equipos quedan prestados a Campos y Servicios y se abre el memo para firmar.</p></div></div>
+    <div class="des-pie"><button class="inst-prim sec" onclick="cancelarCarga()">Cancelar</button>${listos.length ? `<button class="inst-prim" onclick="confirmarCarga()">Despachar ${equipos(listos.length)}</button>` : ''}</div></div></div>`;
+}
+
+// ── Accesorios ──
+function accesorios() {
+  const f = state.accesoriosForm;
+  const inp = (k, attrs) => `<input id="acc-${k}" value="${esc(f[k])}" ${attrs} oninput="setAccesorio('${k}', this.value)">`;
+  const area = (k, l) => `<label class="ret-campo"><span>${l}</span><select id="acc-${k}" onchange="setAccesorio('${k}', this.value)">${AREAS.map(a => `<option ${f[k] === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
+  const linea = (k, icono, t, ej, extra = '') => `<div class="des-acc"><span class="eq-ico cam">${ic(icono)}</span><b>${t}</b>${inp(k, `class="des-cant" type="number" min="0" inputmode="numeric" placeholder="0" aria-label="Cantidad de ${t.toLowerCase()}"`)}
+    <div class="des-extra">${inp(`${k}Notas`, `placeholder="Nota, ej: ${ej}" aria-label="Nota de ${t.toLowerCase()}"`)}${extra}</div></div>`;
+  const memos = state.historialAccesorios;
+  return `<div class="content des-hoja"><div class="des-cols"><div class="des-col">
+      <div class="inst-tit"><h2>Entregar accesorios</h2><p>Genera el memo y queda guardado</p></div>
+      <div class="des-de">${area('de', 'De')}${area('para', 'Para')}</div>
+      <div class="ag-caja">${linea('candados', 'candado', 'Candados con llave', 'cuello largo')}${linea('cadenas', 'enlace', 'Cadenas', 'con argollas')}${linea('sellos', 'etiqueta', 'Sellos de seguridad', 'con distintivo rojo', `<div class="ret-dos"><label class="ret-campo"><span>Serie desde</span>${inp('serieDesde', 'inputmode="numeric" placeholder="134567"')}</label><label class="ret-campo"><span>Serie hasta</span>${inp('serieHasta', 'inputmode="numeric" placeholder="134606"')}</label></div>`)}</div>
+      <button class="inst-prim" onclick="generarMemoAccesorios()">Generar y guardar memo</button></div>
+    <section class="ag-grupo des-lado"><h3>Memos anteriores <small>${plural(memos.length, 'memo', 'memos')}</small></h3>${memos.length ? `<div class="ag-caja">${memos.map(m => filaMemo(m, true)).join('')}</div>` : '<p class="ret-aviso">Todavía no hay memos guardados.</p>'}</section></div></div>`;
+}
 
 export function renderCarga() {
-  let html = '';
-  html += '<div class="content">';
   const sub = state.cargaSubView;
-  const pest = (k, icono, label) => `<button class="${sub === k ? 'active' : ''}" onclick="setCargaSubView(${jsArg(k)})"><i class=ic-${icono}></i> ${label}</button>`;
-  html += heroSeccion({
-    eyebrow: 'Herramientas', titulo: sub === 'historial' ? 'Historial de despachos' : sub === 'accesorios' ? 'Memo de accesorios' : 'Despachos a C&S',
-    sub: sub === 'historial' ? 'Despachos enviados a Campos y Servicios.' : sub === 'accesorios' ? 'Genera un memo de entrega de accesorios.' : 'Importa instalaciones para Campos y Servicios desde un archivo Excel.',
-    acciones: `<div class="segmento">${pest('subir', 'bandeja', 'Subir archivo')}${pest('historial', 'clipboard', 'Historial' + (state.historialCargas.length ? ` (${state.historialCargas.length})` : ''))}${pest('accesorios', 'candado', 'Accesorios')}</div>`,
-  });
-
-  if (state.cargaSubView === 'historial') {
-    if (state.historialCargas.length === 0) {
-      html += '<div class="empty"><div class="empty-icon"><i class=ic-clipboard></i></div><div class="empty-text">Sin despachos registrados</div></div>';
-    } else {
-      state.historialCargas.forEach((c, i) => {
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px">';
-        html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">';
-        html += '<div style="font-size:13px;font-weight:700;color:var(--text)">' + fmtDate(c.fecha) + ' · ' + (c.hora||'') + '</div>';
-        html += '<span style="background:var(--primary-light);color:var(--primary);font-size:11px;font-weight:700;padding:2px 10px;border-radius:20px">' + c.total + ' eq.</span>';
-        html += '</div>';
-        html += '<div style="font-size:11px;color:var(--text3);margin-bottom:8px">' + (c.areaOrigen||'CPT BT') + ' → Campos y Serv.' + (c.realizadoPor ? ' · <i class=ic-usuario></i> ' + c.realizadoPor : '') + '</div>';
-        // Check retiro status
-        const instDespacho = c.instalacionIds ? state.records.filter(r => c.instalacionIds.includes(r.id)) : [];
-        const retirados = instDespacho.filter(r => r.retirado).length;
-        const pendientes = instDespacho.filter(r => !r.retirado).length;
-        const descPend = instDespacho.filter(r => r.retirado && r.descargaPendiente).length;
-
-        // Status badge
-        if (instDespacho.length > 0) {
-          html += '<div style="display:flex;gap:6px;margin-bottom:8px">';
-          html += '<div style="flex:1;background:var(--green-light);border-radius:8px;padding:6px;text-align:center"><div style="font-size:14px;font-weight:800;color:var(--green)">'+retirados+'</div><div style="font-size:9px;color:var(--green);font-weight:600">RETIRADOS</div></div>';
-          html += '<div style="flex:1;background:var(--yellow-light);border-radius:8px;padding:6px;text-align:center"><div style="font-size:14px;font-weight:800;color:var(--yellow)">'+pendientes+'</div><div style="font-size:9px;color:var(--yellow);font-weight:600">PENDIENTES</div></div>';
-          if (descPend > 0) html += '<div style="flex:1;background:var(--red-light);border-radius:8px;padding:6px;text-align:center"><div style="font-size:14px;font-weight:800;color:var(--red)">'+descPend+'</div><div style="font-size:9px;color:var(--red);font-weight:600">DESC. PEND.</div></div>';
-          html += '</div>';
-        }
-
-        html += '<div style="display:flex;gap:6px;margin-bottom:6px">';
-        html += '<button onclick="verMemo(\''+c.id+'\')" style="flex:1;padding:9px;border:1px solid var(--primary);border-radius:8px;background:var(--primary-light);color:var(--primary);font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer"><i class=ic-archivo></i> Ver memo</button>';
-        html += botonFirmas('despacho', c);
-        html += '<button onclick="emailDespacho(\''+c.id+'\')" style="flex-shrink:0;padding:9px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-light);color:var(--primary);font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer"><i class=ic-correo></i></button>';
-        html += '</div>';
-        html += '<button onclick="gestionarRetiro(\''+c.id+'\')" style="width:100%;padding:9px;border:1px solid var(--yellow);border-radius:8px;background:var(--yellow-light);color:var(--yellow);font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer;margin-bottom:6px"><i class=ic-equipos></i> Gestionar retiro</button>';
-        if (isAdmin() && c.instalacionIds?.length) html += '<button onclick="deshacerDespacho(\''+c.id+'\')" style="width:100%;padding:8px;border:1px solid var(--red);border-radius:8px;background:#fff;color:var(--red);font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer;margin-bottom:6px"><i class=ic-repetir></i> Deshacer despacho (para generarlo de nuevo)</button>';
-        html += isAdmin() ? '<button onclick="eliminarDespacho(\''+c.id+'\')" style="width:100%;padding:8px;border:1px solid var(--red);border-radius:8px;background:var(--red-light);color:var(--red);font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer"><i class=ic-borrar></i> Eliminar despacho</button>' : '';
-        html += '</div>';
-      });
-    }
-  } else if (state.cargaSubView === 'despacho' && state.despachoDetalle) {
-    const c = state.historialCargas.find(x => x.id === state.despachoDetalle);
-    if (!c) { state.cargaSubView = 'historial'; state.despachoDetalle = null; }
-    else {
-      const instDespacho = getInstDespacho(c);
-      const retirados = instDespacho.filter(r => r.retirado).length;
-      const pendientes = instDespacho.filter(r => !r.retirado).length;
-
-      html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">';
-      html += '<button onclick="setCargaSubView(\'historial\')" style="background:var(--primary-light);border:1px solid var(--primary);color:var(--primary);border-radius:8px;padding:6px 12px;font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer">← Volver</button>';
-      html += '<div style="font-size:15px;font-weight:800;color:var(--text)">Despacho ' + fmtDate(c.fecha) + '</div>';
-      html += '</div>';
-
-      // Summary chips
-      html += '<div style="display:flex;gap:8px;margin-bottom:14px">';
-      html += '<div style="flex:1;background:var(--border2);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--text)">' + c.total + '</div><div style="font-size:9px;color:var(--text3);font-weight:600">TOTAL</div></div>';
-      html += '<div style="flex:1;background:var(--green-light);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--green)">' + retirados + '</div><div style="font-size:9px;color:var(--green);font-weight:600">RETIRADOS</div></div>';
-      html += '<div style="flex:1;background:var(--yellow-light);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--yellow)">' + pendientes + '</div><div style="font-size:9px;color:var(--yellow);font-weight:600">PENDIENTES</div></div>';
-      html += '</div>';
-
-      // Retiro masivo button
-      if (pendientes > 0) {
-        html += '<button onclick="retiroMasivo(\''+c.id+'\')" style="width:100%;padding:11px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer;margin-bottom:12px"><i class=ic-check></i> Marcar todos como retirados (' + pendientes + ')</button>';
-      }
-
-      // List of installations
-      html += '<div style="display:flex;flex-direction:column;gap:8px">';
-      instDespacho.forEach(r => {
-        const descPend = r.retirado && r.descargaPendiente;
-        const descOk = r.retirado && !r.descargaPendiente && r.descargas && r.descargas.length > 0;
-        const color = r.retirado ? (descPend ? 'var(--yellow)' : 'var(--green)') : 'var(--border)';
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-left:4px solid '+color+';border-radius:10px;padding:12px 14px">';
-        html += '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">';
-        html += '<div style="font-family:var(--mono);font-size:13px;font-weight:700">' + (r.serie||'—') + '</div>';
-        if (r.retirado) {
-          if (descPend) html += '<span class="badge badge-yellow" style="font-size:10px"><i class=ic-alerta></i> Desc. pendiente</span>';
-          else if (descOk) html += '<span class="badge badge-green" style="font-size:10px"><i class=ic-check></i> Descargado</span>';
-          else html += '<span class="badge badge-green" style="font-size:10px"><i class=ic-check></i> Retirado</span>';
-        } else {
-          html += '<span class="badge badge-gray" style="font-size:10px"><i class=ic-repetir></i> En campo</span>';
-        }
-        html += '</div>';
-        html += '<div style="font-size:11px;color:var(--text3)">#' + (r.caso||'—') + ' · ' + (r.lugar||'—') + '</div>';
-        if (r.retirado) html += '<div style="font-size:11px;color:var(--text3);margin-top:2px">Retirado: ' + fmtDate(r.fechaRetiroReal) + '</div>';
-        html += '<div style="display:flex;gap:6px;margin-top:8px">';
-        if (!r.retirado) {
-          html += '<button onclick="openRetiroModal(\''+r.id+'\')" style="flex:1;padding:7px;border:1px solid var(--primary);border-radius:8px;background:var(--primary-light);color:var(--primary);font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer"><i class=ic-bandeja></i> Marcar retirado</button>';
-        }
-        if (r.retirado && descPend) {
-          html += '<button onclick="openDescargaModal(\''+r.id+'\')" style="flex:1;padding:7px;border:1px solid var(--yellow);border-radius:8px;background:var(--yellow-light);color:var(--yellow);font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer"><i class=ic-descargar></i> Registrar descarga</button>';
-        }
-        html += '</div></div>';
-      });
-      html += '</div>';
-    }
-  } else if (state.cargaSubView === 'accesorios') {
-    // Static form - reads values from DOM on submit, no oninput render
-
-    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">';
-    html += '<div><div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:6px">DE</div>';
-    html += '<select id="acc-de" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:13px;background:var(--white);color:var(--text)">';
-    [...AREAS].forEach(a => { html += '<option value="'+a+'"'+(a==='CPT MT'?' selected':'')+'>'+a+'</option>'; });
-    html += '</select></div>';
-    html += '<div><div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:6px">PARA</div>';
-    html += '<select id="acc-para" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:13px;background:var(--white);color:var(--text)">';
-    [...AREAS].forEach(a => { html += '<option value="'+a+'"'+(a==='Campos y Servicios'?' selected':'')+'>'+a+'</option>'; });
-    html += '</select></div>';
-    html += '</div>';
-
-    // Candados
-    html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px">';
-    html += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:10px"><i class=ic-candado></i> Candados con llave</div>';
-    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">';
-    html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Cantidad</div><input id="acc-candados" type="number" min="0" placeholder="0" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:14px;outline:none"></div>';
-    html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Notas (opcional)</div><input id="acc-candados-notas" type="text" placeholder="Ej: cuello largo" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:13px;outline:none"></div>';
-    html += '</div></div>';
-
-    // Cadenas
-    html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px">';
-    html += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:10px"><i class=ic-enlace></i> Cadenas</div>';
-    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">';
-    html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Cantidad</div><input id="acc-cadenas" type="number" min="0" placeholder="0" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:14px;outline:none"></div>';
-    html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Notas (opcional)</div><input id="acc-cadenas-notas" type="text" placeholder="Ej: con argollas" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:13px;outline:none"></div>';
-    html += '</div></div>';
-
-    // Sellos
-    html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:16px">';
-    html += '<div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:10px"><i class=ic-etiqueta></i> Sellos de seguridad</div>';
-    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px">';
-    html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Cantidad</div><input id="acc-sellos" type="number" min="0" placeholder="0" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:14px;outline:none"></div>';
-    html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Notas (opcional)</div><input id="acc-sellos-notas" type="text" placeholder="Ej: con distintivo rojo" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:13px;outline:none"></div>';
-    html += '</div>';
-    html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">';
-    html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Serie desde</div><input id="acc-serie-desde" type="text" placeholder="Ej: 134567" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-    html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Serie hasta</div><input id="acc-serie-hasta" type="text" placeholder="Ej: 136700" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-    html += '</div></div>';
-
-    html += '<button onclick="generarMemoAccesorios()" style="width:100%;padding:14px;border:none;border-radius:12px;background:var(--primary);color:#fff;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:20px"><i class=ic-archivo></i> Generar y guardar memo</button>';
-
-    // Historial de accesorios
-    if (state.historialAccesorios.length > 0) {
-      html += '<div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin-bottom:10px">Historial de memos (' + state.historialAccesorios.length + ')</div>';
-      state.historialAccesorios.forEach(m => {
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px">';
-        html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">';
-        html += '<div style="font-size:13px;font-weight:700;color:var(--text)">' + fmtDate(m.fecha) + ' · ' + (m.hora||'') + '</div>';
-        html += '<div style="font-size:11px;color:var(--text3)">' + (m.de||'') + ' → ' + (m.para||'') + '</div>';
-        html += '</div>';
-        html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">';
-        (m.items||[]).forEach(item => {
-          html += '<span style="background:var(--primary-light);color:var(--primary);font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px">' + item.qty + ' ' + item.label + (item.detalle?' · '+item.detalle:'') + '</span>';
-        });
-        html += '</div>';
-        html += '<div style="display:flex;gap:6px">';
-        html += '<button onclick="reimprimirMemoAcc(this.dataset.id)" data-id="' + m.id + '" style="flex:1;padding:8px;border:1px solid var(--primary);border-radius:8px;background:var(--primary-light);color:var(--primary);font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer"><i class=ic-archivo></i> Reimprimir</button>';
-        if (isAdmin()) html += '<button onclick="eliminarMemoAcc(this.dataset.id)" data-id="' + m.id + '" style="padding:8px 12px;border:1px solid var(--red);border-radius:8px;background:var(--red-light);color:var(--red);font-family:var(--font);font-size:12px;cursor:pointer"><i class=ic-borrar></i></button>';
-        html += '</div></div>';
-      });
-    }
-
-  } else {
-
-  if (state.cargaView === 'upload') {
-    // Upload area
-    html += '<div style="border:2px dashed var(--border);border-radius:var(--radius);padding:40px 20px;text-align:center;background:var(--white);margin-bottom:16px">';
-    html += '<div style="font-size:40px;margin-bottom:12px"><i class=ic-grafica></i></div>';
-    html += '<div style="font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px">Selecciona tu archivo Excel</div>';
-    html += '<div style="font-size:12px;color:var(--text3);margin-bottom:20px">.xlsx o .xls</div>';
-    html += '<label style="display:inline-block;background:var(--primary);color:#fff;padding:12px 24px;border-radius:10px;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer">Elegir archivo<input type="file" accept=".xlsx,.xls" onchange="handleFileUpload(event)" style="display:none"></label>';
-    html += '</div>';
-    html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px">';
-    html += '<div style="font-size:10px;font-weight:700;color:var(--primary);letter-spacing:1px;text-transform:uppercase;margin-bottom:10px">¿De qué área salen los equipos?</div>';
-    html += '<div style="display:flex;gap:8px">';
-    AREAS.forEach(a => {
-      const sel = state.cargaAreaOrigen === a;
-      html += "<div onclick=\"setCargaOrigen('"+a+"')\" style=\"flex:1;padding:10px 6px;border-radius:10px;border:2px solid "+(sel?'var(--primary)':'var(--border)')+";background:"+(sel?'var(--primary-light)':'#fff')+";text-align:center;cursor:pointer;font-size:11px;font-weight:700;color:"+(sel?'var(--primary)':'var(--text3)')+"\">"+a+"</div>";
-    });
-    html += '</div></div>';
-
-    // Column guide
-    html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:var(--radius);padding:16px">';
-    html += '<div style="font-size:10px;font-weight:700;color:var(--primary);letter-spacing:1px;text-transform:uppercase;margin-bottom:10px">Columnas requeridas</div>';
-    const cols = [
-      {name:'Número SIGET', desc:'Código del caso'},
-      {name:'Equipo', desc:'Serie del analizador'},
-      {name:'Nombre del Usuario', desc:'Lugar de instalación'},
-      {name:'Fecha instalación', desc:'DD/MM/YYYY'},
-      {name:'Fecha retiro', desc:'Si no viene, se elige al cargar'},
-      {name:'Transformador', desc:'Va a notas'},
-      {name:'Latitud', desc:'Opcional, para mapa'},
-      {name:'Longitud', desc:'Opcional, para mapa'},
-      {name:'Ubicación', desc:'Opcional, "lat lng" en una columna'},
-    ];
-    cols.forEach(c => {
-      html += '<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border2)">';
-      html += '<span style="font-size:12px;font-weight:700;font-family:var(--mono);color:var(--text)">' + c.name + '</span>';
-      html += '<span style="font-size:11px;color:var(--text3)">' + c.desc + '</span>';
-      html += '</div>';
-    });
-    html += '</div>';
-
-  } else if (state.cargaView === 'preview') {
-    const ok = state.cargaData.filter(r => r.status === 'ok').length;
-    const warn = state.cargaData.filter(r => r.status === 'warning').length;
-    const err = state.cargaData.filter(r => r.status === 'error').length;
-
-    // Summary chips
-    html += '<div style="display:flex;gap:8px;margin-bottom:16px">';
-    html += '<div style="flex:1;background:var(--green-light);border:1px solid var(--green);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--green)">' + ok + '</div><div style="font-size:10px;color:var(--green);font-weight:600">LISTOS</div></div>';
-    html += '<div style="flex:1;background:var(--yellow-light);border:1px solid var(--yellow);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--yellow)">' + warn + '</div><div style="font-size:10px;color:var(--yellow);font-weight:600">ADVERTENCIA</div></div>';
-    html += '<div style="flex:1;background:var(--red-light);border:1px solid var(--red);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--red)">' + err + '</div><div style="font-size:10px;color:var(--red);font-weight:600">BLOQUEADOS</div></div>';
-    html += '</div>';
-
-    const sinRetiro = state.cargaData.filter(r => !r.fechaRetiro).length;
-    if (sinRetiro > 0) {
-      html += '<div class="carga-retiro"><div class="carga-retiro-t"><i class=ic-calendario></i> ' + sinRetiro + ' equipo' + (sinRetiro > 1 ? 's' : '') + ' sin fecha de retiro</div>';
-      html += '<div class="carga-retiro-s">Este formato no la trae. Elige la fecha de retiro y se pone a todos los que no la tienen.</div>';
-      html += '<div class="carga-retiro-f"><input type="date" id="carga-retiro"><button class="b b-p" onclick="aplicarRetiroCarga(document.getElementById(\'carga-retiro\').value)">Poner fecha</button></div></div>';
-    }
-
-    if (err > 0) {
-      html += '<div style="background:var(--red-light);border:1px solid #fecaca;border-radius:10px;padding:12px;margin-bottom:12px;font-size:12px;color:var(--red);font-weight:600"><i class=ic-alerta></i> Hay ' + err + ' equipo' + (err>1?'s':'') + ' bloqueado' + (err>1?'s':'') + '. Se registrarán solo los válidos y con advertencia.</div>';
-    }
-
-    // Rows preview
-    html += '<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">';
-    state.cargaData.forEach((r, i) => {
-      const bg = r.status==='ok' ? 'var(--white)' : r.status==='warning' ? 'var(--yellow-light)' : 'var(--red-light)';
-      const border = r.status==='ok' ? 'var(--green)' : r.status==='warning' ? 'var(--yellow)' : 'var(--red)';
-      const icon = r.status==='ok' ? '<i class=ic-check></i>' : r.status==='warning' ? '<i class=ic-alerta></i>' : '<i class=ic-x></i>';
-      html += '<div style="background:' + bg + ';border:1px solid ' + border + ';border-left:4px solid ' + border + ';border-radius:10px;padding:12px">';
-      html += '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px">';
-      html += '<div style="font-family:var(--mono);font-size:13px;font-weight:700">' + (r.serie||'Sin serie') + '</div>';
-      html += '<span style="font-size:14px">' + icon + '</span>';
-      html += '</div>';
-      html += '<div style="font-size:11px;color:var(--text2)">Caso: ' + (r.caso||'—') + ' · ' + (r.lugar||'Sin lugar') + '</div>';
-      html += '<div style="font-size:11px;color:var(--text3)">Inst: ' + (r.fechaInst||'—') + ' · Retiro: ' + (r.fechaRetiro||'—') + '</div>';
-      if (r.problema) html += '<div style="font-size:11px;font-weight:700;color:' + border + ';margin-top:4px">' + r.problema + '</div>';
-      html += '</div>';
-    });
-    html += '</div>';
-
-    // Action buttons
-    if (ok + warn > 0) {
-      html += '<button onclick="confirmarCarga()" style="width:100%;background:var(--primary);color:#fff;border:none;border-radius:10px;padding:14px;font-family:var(--font);font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px"><i class=ic-check></i> Confirmar e importar (' + (ok+warn) + ' equipos)</button>';
-    }
-    html += '<button onclick="cancelarCarga()" style="width:100%;background:var(--white);color:var(--text3);border:1px solid var(--border);border-radius:10px;padding:13px;font-family:var(--font);font-size:14px;cursor:pointer">Cancelar</button>';
-  }
-
-  html += '</div>';
-
-      html += '<div style="height:20px"></div>';
-  html += '</div>'; // close upload view else
-  } // close carga subview if/else
-  html += '</div>'; // close content
-  return html;
+  if (sub === 'accesorios') return accesorios();
+  if (sub === 'subir') return state.cargaView === 'preview' ? revision() : nuevo();
+  const hoy = hoyLocal(); const [cab, cuerpo] = lista(hoy);
+  const c = sub === 'despacho' ? state.historialCargas.find(x => x.id === state.despachoDetalle) : null;
+  return `<div class="content eqp ag des ${c ? 'con-ficha' : ''}">${cab}<div class="eqp-cuerpo"><div class="eqp-lista">${cuerpo}</div>${c ? detalle(c, hoy) : ''}</div></div>`;
 }

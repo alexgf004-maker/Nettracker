@@ -104,6 +104,7 @@ window.generarReporteMensual = () => {
 };
 
 window.goBack = () => {
+  if (state.tab === 'carga' && state.cargaSubView !== 'historial') return window.volverDespachos();
   if (state.view === 'lista' && state.campanaClave) { state.campanaClave = null; render(); return; }
   if (state.view === 'lista' && state.tab === 'reclamos' && state.expedienteId) { state.expedienteId = null; render(); return; }
   if ((state.view === 'detalle' || state.view === 'form') && state.volverA) { Object.assign(state, state.volverA, { view: 'lista', editId: null, volverA: null }); render(); return; }
@@ -117,6 +118,7 @@ window.switchTab = t => {
   state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null;
   state.showMas = false; state.showCrear = false; state.invRegistrar = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = '';
   if (t === 'instalaciones') { state.instDia = ''; state.instTerminadas = 0; }
+  if (t === 'carga') { state.cargaSubView = state.cargaView === 'preview' ? 'subir' : 'historial'; state.despachoDetalle = null; state.cargaBusqueda = ''; state.cargaMas = {}; }
   if (t === 'validaciones') { state.valView = 'lista'; state.valCampanaId = null; state.valUsuarioIdx = null; }
   state.showGlobalSearch = false; state.globalSearch = '';
   render();

@@ -1218,13 +1218,6 @@ header { background-image: var(--onda), var(--degradado); background-repeat: rep
 .perfil-menu-t { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: var(--text3); padding: 8px 12px 4px; border-top: 1px solid var(--border2); margin-top: 4px; }
 .perfil-menu-fondo { position: fixed; inset: 0; z-index: 110; }
 
-/* Despachos: fecha de retiro para los formatos que no la traen (BT) */
-.carga-retiro { background: var(--turq-claro); border: 1px solid #fbbf24; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
-.carga-retiro-t { font-size: 13px; font-weight: 800; color: var(--petroleo); }
-.carga-retiro-s { font-size: 12px; color: var(--text2); margin: 2px 0 10px; }
-.carga-retiro-f { display: flex; gap: 8px; }
-.carga-retiro-f input { flex: 1; min-width: 0; border: 1.5px solid var(--border); border-radius: 10px; padding: 9px 10px; font: 600 14px var(--font); background: #fff; color: var(--text); }
-
 /* Seguimiento FT: recordatorio de las fotos de los trabajos antes de la remedición (MEMOS) */
 .aviso-fotos { display: flex; gap: 12px; align-items: flex-start; background: #fff7ed; border: 2px solid #f59e0b; border-left-width: 6px; border-radius: 12px; padding: 12px 14px; margin: 8px 0 10px; color: #7c2d12; }
 .aviso-fotos > .ic { font-size: 22px; color: #d97706; flex-shrink: 0; margin-top: 1px; }
@@ -2924,3 +2917,59 @@ button.eqf-donde { cursor: pointer; } button.eqf-donde:hover { border-color: var
   .modal-overlay > .ret { max-width: 860px !important; padding: 22px; }
   .ret-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } .ret-hora { grid-template-columns: 150px minmax(0, 1fr); } .ret-pie { position: static; box-shadow: none; padding: 2px 0 0; }
 }
+
+/* ─── Despachos ("lista por estado", elegido por el equipo) ─── */
+.des-nums { display: flex; gap: 26px; margin-top: 2px; } .des-nums div { font-size: 11.5px; font-weight: 600; color: #cbd5e1; white-space: nowrap; } .des-nums b { display: block; font-size: 21px; font-weight: 800; line-height: 1.15; color: #fff; }
+.des-nums i { display: inline-block; width: 8px; height: 8px; border-radius: 3px; margin-right: 5px; }
+.des .eqp-flota:empty { height: 0; margin: 5px 0; }
+.des-grupos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.des-fila, .des-op, .des-memo { width: 100%; gap: 11px; padding: 11px 13px; text-align: left; font-family: var(--font); color: var(--text); }
+button.des-fila, button.des-op { background: none; border-left: none; border-right: none; border-bottom: none; cursor: pointer; } button.des-fila:hover, button.des-op:hover { background: #f7f9fc; } button.des-fila.sel { background: #eaf0ff; } .des-fila.sel .ag-dia, .des-fila.sel .pil.cam { background: var(--white); }
+.des-fila .eq-item-main b, .des-memo .eq-item-main b, .des-op .eq-item-main b, .des-eq b { display: block; font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.des-fila small, .des-memo small, .des-op small, .des-eq small { display: block; font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.des-fila > .pil, .des .ag-fila > .pil { flex: none; } .des .ag-fila > .ag-abrir + .pil { margin-right: 13px; }
+.des-barra { display: flex; gap: 2px; height: 7px; margin-top: 7px; } .des-barra i { flex: 1 1 0; min-width: 5px; border-radius: 4px; } .des-barra .cam { background: #3b6fe0; } .des-barra .man { background: #f2b01e; } .des-barra .dis { background: #2fa565; }
+.des-memo .eqf-link { flex: none; font-size: 12.5px; } .des-borrar { flex: none; background: none; border: none; color: #b91c1c; font-size: 17px; padding: 6px 0 6px 4px; cursor: pointer; display: flex; }
+.eqf-acc.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.des-op > .ic:first-child { font-size: 20px; color: var(--primary); flex: none; } .des-op > .ic:last-child { color: #94a3b8; flex: none; }
+
+/* Nuevo despacho, revisión y accesorios */
+.des-hoja h2 { font-size: 21px; font-weight: 800; }
+.des-cols, .des-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+.des-hoja .segmento { display: flex; height: 46px; background: var(--white); border-color: #cbd6e4; border-radius: 12px; } .des-hoja .segmento button { padding: 4px; font-size: 12.5px; color: var(--text2); } .des-hoja .segmento button.active { background: #0f1f3d; color: #fff; }
+.des-largo { display: none; }
+.des-excel { display: block; position: relative; border: 1.5px dashed #8fabe0; border-radius: 16px; background: #f3f7ff; padding: 22px 14px; text-align: center; color: var(--primary); cursor: pointer; } .des-excel:hover { background: #e8f0ff; } .des-excel:focus-within { outline: 2px solid var(--primary); }
+.des-excel .ic { display: block; font-size: 28px; margin: 0 auto 7px; } .des-excel b { display: block; font-size: 14.5px; } .des-excel small { font-size: 12px; color: var(--text2); } .des-excel input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.des-columnas summary { list-style: none; text-align: center; color: var(--primary); font-size: 13px; font-weight: 700; cursor: pointer; } .des-columnas summary::-webkit-details-marker { display: none; } .des-columnas[open] summary { margin-bottom: 9px; }
+.des-columnas dl { margin: 0; padding: 5px 14px 8px; } .des-columnas dl div { padding: 7px 0; border-top: 1px solid #edf1f6; } .des-columnas dl div:first-child { border-top: none; } .des-columnas dt { font-size: 13px; font-weight: 700; } .des-columnas dd { margin: 0; font-size: 12px; color: var(--text2); }
+.des-hoja input:not([type="file"]), .des-hoja select { width: 100%; min-width: 0; height: 44px; padding: 0 12px; box-sizing: border-box; background-color: var(--white); border: 1px solid #cbd6e4; border-radius: 11px; font: 400 16px var(--font); color: var(--text); }
+.des-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 11px 13px; border-top: 1px solid #edf1f6; } .des-r:first-child, .des-th + .des-r { border-top: none; } .des-r > b { font-size: 14px; font-weight: 800; overflow-wrap: anywhere; } .des-th { display: none; }
+.des-r em { font-style: normal; } .des-rd { font-size: 12px; color: var(--text2); } .des-rd .s::before { content: ' · '; } .des-rd .v { display: none; } .des-rd .i::before { content: '\A'; white-space: pre; } .des-rd .t::before { content: ', '; } .des-r > .pil { grid-row: 1; grid-column: 2; } .des-r > .des-rd { grid-column: 1 / -1; }
+.des-fecha { padding: 13px; } .des-fecha b { display: block; font-size: 14px; } .des-fecha small { font-size: 12px; color: var(--text2); } .des-fecha div { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 8px; margin-top: 9px; } .des-fecha .inst-prim { min-height: 44px; font-size: 13.5px; }
+.des-suma { padding: 14px; } .des-suma div { display: flex; justify-content: space-between; align-items: center; } .des-suma b { font-size: 14px; } .des-suma strong { font-size: 22px; font-weight: 800; } .des-suma p { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--text2); }
+.des-pie { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 10px; }
+.des-acc { display: grid; grid-template-columns: auto minmax(0, 1fr) 80px; gap: 10px 11px; align-items: center; padding: 11px 13px; border-top: 1px solid #edf1f6; } .des-acc:first-child { border-top: none; } .des-acc > b { font-size: 14px; font-weight: 800; }
+.des-hoja .des-cant { text-align: center; font-weight: 800; } .des-extra { grid-column: 1 / -1; display: grid; gap: 10px; } .des-acc:has(.des-cant:placeholder-shown) .des-extra { display: none; }
+.des-de { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 8px; } .des-hoja select { padding-right: 28px; text-overflow: ellipsis; }
+.des-fila .eq-item-main b { white-space: normal; }
+@media (max-width: 380px) { .des-nums { gap: 18px; } .des-de select { font-size: 15px; } }
+@media (max-width: 1023px) {
+  .des-hoja { padding-bottom: 120px; }
+  .rev .des-col { display: contents; } .rev .inst-tit { order: -2; } .rev .des-lado { order: -1; } .des-suma { display: none; } .rev .des-lado:not(:has(.des-fecha)) { display: none; }
+}
+@media (min-width: 1024px) {
+  .des-nums { gap: 44px; }
+  .content.des-hoja { max-width: 1320px; }
+  .des-largo { display: inline; } .des-corto { display: none; }
+  .des-cols { grid-template-columns: minmax(0, 1fr) 400px; gap: 18px; } .des-cols > .des-col, .des-otros { grid-column: 1; } .des-columnas, .des-lado, .des-cols > .des-pie { grid-column: 2; }
+  .des-columnas { grid-row: 1 / span 2; } .des-columnas summary { text-align: left; color: var(--text); font-size: 14px; font-weight: 800; cursor: default; pointer-events: none; margin: 4px 2px 9px; }
+  .des-lado { display: grid; gap: 14px; align-content: start; } .rev { grid-template-rows: auto 1fr; } .rev > .des-col { grid-row: 1 / span 2; } .des-cols > .des-pie { grid-row: 2; align-content: start; grid-template-columns: minmax(0, 1fr); } .des-pie .sec { order: 2; }
+}
+/* La revisión es una tabla solo cuando cabe; si no, cada equipo en su fila como en el celular */
+@media (min-width: 1280px) {
+  .des-tabla .des-r { grid-template-columns: minmax(0, 1.5fr) minmax(0, 3.4fr) 150px; gap: 14px; align-items: center; } .des-th { display: grid; background: #f7f9fc; padding-top: 9px; padding-bottom: 9px; } .des-r.des-th > b, .des-th .des-rd { font-size: 11.5px; font-weight: 700; color: var(--text2); }
+  .des-rd { display: grid; grid-template-columns: 1.35fr 1.1fr .7fr 1fr 1fr; gap: 10px; font-size: 13px; color: var(--text); } .des-rd span { min-width: 0; overflow-wrap: break-word; } .des-r > .pil, .des-r > .des-rd { grid-row: auto; grid-column: auto; } .des-rd .v { display: inline; } .des-rd em { display: none; } .des-rd .s::before, .des-rd .i::before, .des-rd .t::before { content: none; } .des-r > .pil { justify-self: end; margin: 0; white-space: normal; text-align: right; }
+}
+
+/* Firmas de un memo: mismas ventanas de siempre con el estado de cada firma a la vista */
+.firma-memo { background: var(--white); border-color: #dfe6ef; border-radius: 14px; padding: 12px 13px; } .firma-memo-k { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .firma-memo-k b { font-size: 14px; } .firma-memo-k .pil { font-style: normal; grid-row: 1 / span 2; grid-column: 2; color: #92400e; font-size: 11px; } .firma-memo-k .pil.dis { color: #15803d; }

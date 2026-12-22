@@ -178,14 +178,14 @@ El menú se arma con `SECCIONES` en `js/views/layout.js`; cada pestaña tiene su
 | Herramientas | `carga` | Despachos y movimientos de equipos entre áreas |
 | Herramientas | `mapa` | Mapa con ubicación GPS de instalaciones activas |
 
-Correo del despacho (botón del sobre en el Historial; pedido del equipo): solo deja declarado qué equipo va a cada caso; no es memo (confirmado: sin "área → Campos y Servicios", sin quién lo registró ni "Generado por"). Lo arma `correoDespacho` en domain/correo-despacho.js:
+Correo del despacho (botón Correo en el detalle del despacho; pedido del equipo): solo deja declarado qué equipo va a cada caso; no es memo (confirmado: sin "área → Campos y Servicios", sin quién lo registró ni "Generado por"). Lo arma `correoDespacho` en domain/correo-despacho.js:
 - **Asunto corto:** "Equipos asignados · Diciembre 2026 · 1.ª y 2.ª Fecha".
 - **Introducción:** de una línea.
 - **Tabla:** Fecha, Instalación, Retiro, Caso, Equipo, Usuario, NC, Dirección y CT/DS, ordenada por Fecha de la campaña, instalación y código. Los datos del caso salen de la campaña, buscada por código; el equipo y las fechas, de la instalación registrada al despachar.
 
 Un mailto solo lleva texto, así que el correo se abre con el asunto y la introducción, y la tabla con formato queda copiada para pegarla (confirmado). Se copia como text/html y también como texto separado por tabuladores. Si no se puede copiar, la tabla va como texto en el correo.
 
-Detalle de un despacho (Historial → despacho): lista sus instalaciones con "Marcar retirado" y "Marcar todos como retirados". Se buscan por `instalacionIds`, que la sincronización ahora sí trae; antes solo traía los datos generales del despacho y el detalle quedaba vacío. En los despachos viejos sin ids, las series se leen del memo, de la columna "Equipo" o "Serie" (el memo actual es #, N° SIGET, Equipo…; antes se tomaba siempre la segunda columna, que ahora es el código). Esas series se guardan aparte para que no se pierdan al volver a sincronizar.
+Detalle de un despacho: lista sus instalaciones con "Retirar" y "Retirar los que faltan". Se buscan por `instalacionIds`, que la sincronización ahora sí trae; antes solo traía los datos generales del despacho y el detalle quedaba vacío. En los despachos viejos sin ids, las series se leen del memo, de la columna "Equipo" o "Serie" (el memo actual es #, N° SIGET, Equipo…; antes se tomaba siempre la segunda columna, que ahora es el código). Esas series se guardan aparte para que no se pierdan al volver a sincronizar.
 
 ---
 
@@ -829,7 +829,12 @@ Muestra instalaciones activas con GPS en un mapa Leaflet.
 ## Área: Carga / Despachos
 Gestión de despachos de equipos hacia campo y devoluciones.
 
-**Sub-vistas** (`cargaSubView`): `'subir'` | `'historial'`
+**Sub-vistas** (`cargaSubView`): `'historial'` (la lista, con la que abre) | `'despacho'` (la lista con el detalle) | `'subir'` (nuevo despacho y su revisión, `cargaView`) | `'accesorios'`
+
+**Lista por estado** (rediseño elegido por el equipo entre tres propuestas; `js/domain/despachos.js`, `js/views/carga.js`): arriba, cuántos equipos hay en campo, por descargar y listos (área: `areaHero`; los que salieron de otra área se ven siempre). Abajo, los despachos en campo, falta descargar, terminados y "de antes" (sin `instalacionIds`: se abren para leer sus equipos del memo). El nombre sale de sus casos (`nombreDespacho`): "Octubre, 1.ª Fecha", "Campaña de octubre", "Reclamos", "Remediciones", "Requerimientos" o "Varios casos". Se busca por caso, equipo o usuario.
+**Detalle** (a la derecha en la compu): "Retirar los que faltan" (`retiroMasivo`, quedan con la descarga pendiente), Memo, Firmas, Correo y Deshacer (solo el administrador; apagado con su motivo, `motivoNoDeshacer`), los equipos con Retirar o Descargar y "Eliminar del historial" (no borra las instalaciones). Al despachar se abre su detalle.
+**Nuevo despacho**: área de salida (por defecto la de quien tiene la sesión), Excel, o accesos a las Fechas de la campaña, reclamos de BT, remediciones y accesorios. La revisión separa los que no se despachan, los que no traen fecha de retiro y los listos.
+**Accesorios**: lo escrito se guarda en `state.accesoriosForm`; "Generar y guardar memo" lo guarda en `historialAccesorios` (antes solo lo abría).
 **Estado**: `historialCargas[]`, `historialAccesorios[]`
 
 Permite:
@@ -837,7 +842,6 @@ Permite:
   - `filasDespacho()` en `actions/carga.js` lee el formato de MT y el de BT: busca la fila del encabezado (la que tiene SIGET y Equipo) en cualquier parte, lee las fechas de Excel como fecha real (el "9/4/26" de BT es 04/09/2026), toma lat/lng de "Ubicación" ("lat lng") si no hay Latitud/Longitud, lee Medidor e ignora las filas sin equipo ni SIGET (firmas al pie). La serie se busca igual sin importar mayúsculas
   - El formato de BT no trae fecha de retiro: la vista previa pide una fecha y se pone a todos los que no la tienen (`aplicarRetiroCarga`)
 - Generar memo de despacho de accesorios (`generarMemoAccesorios`)
-- Ver historial de cargas anteriores
 
 ---
 

@@ -95,12 +95,12 @@ export function validarFilaCarga(fila) {
   let status = 'ok';
   let problema = '';
   if (!serie) { status = 'error'; problema = 'Sin número de serie'; }
-  else if (!eq) { status = 'error'; problema = 'Equipo no existe en inventario'; }
+  else if (!eq) { status = 'error'; problema = 'No está en Equipos'; }
   else if ((eq.condicion||'bueno') === 'fuera') { status = 'error'; problema = 'Fuera de servicio'; }
-  else if (eqEnCampo(eq)) { status = 'error'; problema = 'Ya está instalado — instalación activa detectada'; }
-  else if (!caso) { status = 'error'; problema = 'Sin número SIGET (obligatorio)'; }
-  else if (!fechaRetiro) { status = 'error'; problema = 'Sin fecha de retiro (obligatoria)'; }
-  return { ...fila, status, problema, equipoId: eq?.id, modelo: eq?.modelo||'', vineta: eq?.vineta||'' };
+  else if (eqEnCampo(eq)) { status = 'error'; problema = 'Ya está instalado'; }
+  else if (!caso) { status = 'error'; problema = 'Sin número SIGET'; }
+  else if (!fechaRetiro) { status = 'error'; problema = 'Sin fecha de retiro'; }
+  return { ...fila, status, problema, sinRetiro: problema === 'Sin fecha de retiro', equipoId: eq?.id, modelo: eq?.modelo||'', vineta: eq?.vineta||'' };
 }
 
 export function confirmarCargaMasiva() {
@@ -169,7 +169,7 @@ export function confirmarCargaMasiva() {
   };
   showToast('' + count + ' instalaciones registradas');
   const memoHtml = buildMemoCargaMasiva(validos);
-  push(historialCargasRef, {
+  const nuevoDespacho = push(historialCargasRef, {
     fecha: today(),
     hora: new Date().toLocaleTimeString('es-SV', {hour:'2-digit', minute:'2-digit'}),
     areaOrigen: state.cargaAreaOrigen,
@@ -180,7 +180,8 @@ export function confirmarCargaMasiva() {
   });
   abrirMemo(memoHtml);
   state.cargaData = []; state.cargaView = 'upload';
-  state.tab = 'carga'; state.cargaSubView = 'historial';
+  // Se abre su detalle: ahí están el memo, las firmas y el correo
+  state.tab = 'carga'; state.cargaSubView = 'despacho'; state.despachoDetalle = nuevoDespacho?.key || null;
   render();
 }
 

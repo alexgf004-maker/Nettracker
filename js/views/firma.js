@@ -22,7 +22,7 @@ export function renderFirmasMemo() {
   const d = firmasDeMemo(tipo, id);
   if (!d) return '';
   const filas = d.roles.map(r => `<div class="firma-memo">
-      <div class="firma-memo-k"><b>${esc(r.eti)}</b><span>${esc(r.de || '')}</span></div>
+      <div class="firma-memo-k"><b>${esc(r.eti)}</b><span>${esc(r.de || '')}</span><i class="pil ${r.firma?.img ? 'dis' : 'man'}">${r.firma?.img ? 'Firmado' : 'Falta firmar'}</i></div>
       ${r.firma?.img ? `<img class="insp-firma-img" src="${esc(r.firma.img)}" alt="Firma de ${esc(r.eti)}"><div class="page-sub">${esc([r.firma.nombre, fmtDate(r.firma.fecha)].filter(Boolean).join(' · '))}</div>` : '<div class="insp-firma-vacia">Sin firma: en el memo sale la línea para firmar a mano</div>'}
       <div class="barra-acciones"><button class="b b-g" onclick="firmarMemo(${jsArg(r.k)})">${r.firma?.img ? 'Firmar de nuevo' : 'Firmar en pantalla'}</button>${r.firma?.img ? `<button class="b b-l" onclick="quitarFirmaMemo(${jsArg(r.k)})">Quitar firma</button>` : ''}</div>
     </div>`).join('');

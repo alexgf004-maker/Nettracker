@@ -190,7 +190,7 @@ function renderAcciones() {
   const accion = (onclick, icono, texto) => `<button class="accion" onclick="${onclick}"><i class="ic ic-${icono}"></i><span>${texto}</span></button>`;
   let html = '<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Acciones rápidas</div></div><div class="acciones">';
   html += accion('newInstallFromDash()', 'instalaciones', 'Nueva instalación');
-  html += accion("switchTab('carga')", 'despachos', 'Despacho');
+  html += accion("switchTab('carga'); setCargaSubView('subir')", 'despachos', 'Despacho');
   html += accion("switchTab('validaciones')", 'validacion', 'Validaciones de TAP' + (state.validaciones.length ? ` (${state.validaciones.length} campañas)` : ''));
   html += accion('abrirReporteModal()', 'excel', 'Reporte mensual');
   html += '</div>';
