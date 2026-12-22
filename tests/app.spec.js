@@ -6488,7 +6488,7 @@ test.describe('Análisis de reclamos', () => {
     await page.locator('#insp-subestacion-montaje').selectOption('Poste');
     await campo('#insp-medidor-rtc', '600/5');
     await page.locator('#insp-general-trafosSecos').check();
-    await abrirSecciones(page); // aparece la sección de transformadores secos
+    await page.locator('.insp-sec[data-sec="secos"] .insp-sec-t').click(); // la sección aparece al marcarla
     await page.getByRole('button', { name: 'Agregar transformador seco' }).click();
     await campo('.insp-item input[id$="-vSec"]', '240/120');
     await page.getByRole('button', { name: 'Agregar tablero' }).click();
