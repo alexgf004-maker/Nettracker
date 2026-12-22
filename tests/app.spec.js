@@ -580,6 +580,9 @@ test.describe('Instalaciones', () => {
     await expect(page.locator('.ret-cab')).toContainText('Santa Tecla, C-002, equipo SN-101');
     await confirmar.click(); await expect(aviso).toContainText('Indica cómo regresó el equipo');
     await page.getByRole('button', { name: 'Con falla' }).click();
+    await page.setViewportSize({ width: 360, height: 560 }); // en un celular bajo el botón sigue a la vista
+    await expect(confirmar).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 360, height: 740 });
     await confirmar.click(); await expect(aviso).toContainText('Marca cuál fue la falla');
     await page.getByRole('button', { name: 'No agarra WiFi' }).click();
     await page.getByPlaceholder('Describe el problema (opcional)').fill('Se cae a ratos');
@@ -2460,15 +2463,23 @@ test.describe('Precampaña', () => {
     await page.locator('.fecha-card').first().getByRole('button', { name: 'Registrar descargas (2)' }).click();
     const modal = page.locator('.desc-bloque');
     await expect(modal.locator('.desc-fila')).toHaveCount(2);
-    await expect(modal.locator('.desc-fila', { hasText: 'SN-402' })).toContainText('descarga pendiente');
+    await expect(modal.locator('.desc-fila', { hasText: 'SN-402' })).toContainText('Retirado 22/09/2026');
     await expect(modal.locator('.segmento button.active')).toHaveText('David'); // quien tiene la sesión
     await modal.getByLabel('Resultado de SN-402').selectOption('No midio (archivo vacio)');
+    await expect(modal.locator('.desc-fila.con-fallo')).toContainText('No midió (archivo vacío)');
+    // Quitar y marcar todos, y uno por uno: el botón dice cuántas se registran
+    await modal.getByRole('button', { name: 'Quitar todos' }).click();
+    await expect(modal.getByRole('button', { name: 'Marca al menos un equipo' })).toBeDisabled();
+    await modal.getByLabel('Descargar SN-402').check();
+    await expect(modal.getByRole('button', { name: 'Registrar 1 descarga', exact: true })).toBeEnabled();
+    await modal.getByRole('button', { name: 'Marcar todos' }).click();
+    await modal.getByPlaceholder('Notas para todos (opcional)').fill('En la oficina');
     await modal.getByRole('button', { name: 'Registrar 2 descargas' }).click();
     await expect(page.locator('.toast')).toContainText('2 descargas registradas · 1 con fallo');
     const esc = await app.escrituras();
     const d1 = esc.find(([op, ruta]) => op === 'update' && ruta === 'analizadores/d1')[2];
     const d2 = esc.find(([op, ruta]) => op === 'update' && ruta === 'analizadores/d2')[2];
-    expect(d1).toMatchObject({ descargaPendiente: false, descargas: [{ tecnico: 'David García', medicionOk: true, fallasMedicion: [], enBloque: true, registradoPor: 'David García' }] });
+    expect(d1).toMatchObject({ descargaPendiente: false, descargas: [{ tecnico: 'David García', medicionOk: true, fallasMedicion: [], enBloque: true, notas: 'En la oficina', registradoPor: 'David García' }] });
     expect(d2).toMatchObject({ descargaPendiente: false, descargas: [{ medicionOk: false, fallasMedicion: ['No midio (archivo vacio)'] }] });
     expect(esc.some(([, ruta]) => ruta === 'analizadores/d3')).toBe(false);
     // Descargar no da resultado: eso solo sale del análisis de los TXT (o anotado a mano)
