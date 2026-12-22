@@ -10,7 +10,7 @@ import { bajarTexto } from './resultados.js';
 import { campoDeMinutos, minutosDeCampo, recortarTXT, catalogoSeries, factorMultiplicador, fasesConTension, fasesDe, leerTension, MAX_UNIDADES_COMBO, resumenGuardado, sugerirNominal, tipoDeTXT } from '../domain/reclamo.js';
 import { hoyLocal, normalizarCodigo } from '../domain/trabajo.js';
 import { minutosDeFecha } from '../domain/analisis.js';
-import { analisisActivo, calculoReclamo, fechasContratista, periodoParcial } from '../views/analisis-reclamo.js';
+import { analisisActivo, calculoReclamo, fechasContratista, periodoParcial, VARIABLES_INICIALES } from '../views/analisis-reclamo.js';
 import { instaladaPorContratista } from '../domain/expedientes.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { SEDE_PLANTEL } from '../config.js';
@@ -42,8 +42,9 @@ export async function abrirAnalisisReclamo(id, opciones = {}) {
   const g = parcial ? r.analisisParcial : r.analisisReclamo;
   // El primer parcial toma los datos de la medición que ya se hubieran puesto; el final, los del parcial
   const base = g?.params || (parcial ? r.analisisReclamo?.params : r.analisisParcial?.params) || {};
-  state.analisisReclamo = { id, parcial, params: { ...paramsIniciales(r), ...base }, tension: null, armonicos: null, cargando: !!g?.archivos };
-  render();
+  if (!state.analisisReclamo) alturaAntes = window.scrollY;
+  state.analisisReclamo = { id, parcial, tab: state.tab, params: { ...paramsIniciales(r), ...base }, tension: null, armonicos: null, cargando: !!g?.archivos };
+  render(); window.scrollTo(0, 0);
   if (!g?.archivos) return;
   try {
     const snap = await get(ref(db, rutaArchivos(id, parcial)));
@@ -58,7 +59,12 @@ export async function abrirAnalisisReclamo(id, opciones = {}) {
   if (state.analisisReclamo?.id === id) state.analisisReclamo.cargando = false;
   render();
 }
-export function cerrarAnalisisReclamo() { state.analisisReclamo = null; render(); }
+// La pantalla del análisis reemplaza a la que la abrió: al cerrarla se vuelve ahí, donde estaba
+let alturaAntes = 0;
+export function cerrarAnalisisReclamo() { state.analisisReclamo = null; render(); window.scrollTo(0, alturaAntes); }
+// Salir (con Volver o cambiando de pestaña) con cambios sin guardar pregunta antes: el análisis no queda guardado solo
+export const dejarAnalisis = () => !state.analisisReclamo?.cambios || confirm('El análisis tiene cambios sin guardar. ¿Salir sin guardarlos?');
+window.matchMedia?.('(min-width: 1024px)').addEventListener?.('change', () => { if (analisisActivo()) render(); });
 
 const leerTexto = file => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -85,7 +91,7 @@ export function cargarTXTReclamo(archivos) {
     a[tipo] = { nombre: f.nombre.replace(/\.[^.]*$/, ''), texto: f.texto };
     a.cambios = true;
   }
-  a.secciones = {}; // con los TXT nuevos, las secciones vuelven a como vienen por defecto
+  a.zoom = null; a.evento = null; a.vista = null; // con los TXT nuevos se empieza por la medición
   // Sugerencias la primera vez: fases con tensión y nivel nominal más cercano (el usuario las confirma)
   const base = leerTension((a.tension || a.armonicos)?.texto || '');
   if (base && !a.params.nominal) {
@@ -201,8 +207,6 @@ export function bajarTXTRecortadoReclamo() {
   showToast(n > 1 ? 'Se bajan los dos TXT recortados (tensión y armónicos)' : 'TXT recortado descargado');
 }
 export function quitarRecorteReclamo() { const a = analisisActivo(); if (!a) return; a.params.recorte = null; a.zoom = null; a.cambios = true; render(); }
-// Secciones del análisis que se abren y cierran: se recuerda cuáles quedaron abiertas (sin volver a dibujar)
-export function toggleSeccionReclamo(clave, abierta) { const a = analisisActivo(); if (a) (a.secciones ??= {})[clave] = !!abierta; }
 export function setVistaReclamo(vista) { const a = analisisActivo(); if (a) { a.vista = vista; render(); } }
 
 export async function guardarAnalisisReclamo() {
@@ -248,23 +252,32 @@ export const nuevoGraficar = () => ({ id: null, params: paramsIniciales({ areaIn
 export function limpiarGraficar() { state.graficar = nuevoGraficar(); render(); }
 
 // ── Zoom, escala y gráficas combinadas ──
+// Las usan el análisis, Graficar y las gráficas de campaña (la ventana que esté encima)
+const enPantalla = () => (state.graficas?.datos ? state.graficas : analisisActivo());
+const ver = cambios => { const a = enPantalla(); if (a) { Object.assign(a, cambios); render(); } };
 export function setZoomReclamo(desde, hasta) {
-  const a = analisisActivo(); if (!a || hasta - desde < 20) return; // menos de 20 minutos no se acerca más
-  a.zoom = { desde: Math.round(desde), hasta: Math.round(hasta) }; render();
+  if (hasta - desde < 20) return; // menos de 20 minutos no se acerca más
+  ver({ zoom: { desde: Math.round(desde), hasta: Math.round(hasta) } });
 }
-export function restablecerZoomReclamo() { const a = analisisActivo(); if (a) { a.zoom = null; render(); } }
-export function toggleEscalaReclamo() { const a = analisisActivo(); if (a) { a.escalaCompleta = !a.escalaCompleta; render(); } }
+export const restablecerZoomReclamo = () => ver({ zoom: null });
+export const redibujarGraficas = () => render();
+// Con cortes, la tensión baja hasta 0; sin cortes, esos registros quedan en blanco
+export const verConCortes = si => ver({ sinCortes: !si });
+export const verEventoReclamo = i => ver({ evento: i });
+export const verTodosEventos = () => ver({ todos: true });
+export function verVariableReclamo(k) { const v = enPantalla()?.ver || VARIABLES_INICIALES; ver({ ver: v.includes(k) ? v.filter(x => x !== k) : [...v, k] }); }
+export function masValoresReclamo(abierto) { const a = analisisActivo(); if (a) a.masValores = !!abierto; }
 
 export function toggleSerieComboReclamo(clave) {
   const a = analisisActivo(); if (!a) return;
   const sel = a.comboSel || [];
   if (sel.includes(clave)) a.comboSel = sel.filter(k => k !== clave);
   else {
-    // Máximo dos unidades por gráfica (la segunda va en el eje derecho)
+    // Máximo dos unidades por gráfica (en el Excel, la segunda va en el eje derecho)
     const cat = catalogoSeries(calculoReclamo(a).d, fasesDe(a.params.fases || 3));
     const unidad = k => cat.find(c => c.clave === k)?.unidad;
     const unidades = new Set([...sel, clave].map(unidad));
-    if (unidades.size > MAX_UNIDADES_COMBO) return showToast('Una gráfica combinada admite dos unidades como máximo (una por eje)');
+    if (unidades.size > MAX_UNIDADES_COMBO) return showToast('Una gráfica combinada admite dos unidades como máximo');
     a.comboSel = [...sel, clave];
   }
   render();
