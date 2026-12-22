@@ -532,6 +532,25 @@ test.describe('Instalaciones', () => {
     await expect(app$(page)).not.toContainText('Registrar retiro');
   });
 
+  test('descarga: pide si fue correcta, cuál fallo y quién la hizo; por defecto quien tiene la sesión', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await app.ejecutar(() => openDescargaModal('r1'));
+    const confirmar = page.getByRole('button', { name: 'Confirmar descarga' }); const aviso = page.locator('.toast');
+    await expect(page.locator('.ret-cab')).toContainText('Col. Escalón, C-001, equipo SN-100');
+    await expect(page.getByRole('button', { name: 'David', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await confirmar.click(); await expect(aviso).toContainText('Indica si la medición fue correcta');
+    await page.getByRole('button', { name: 'Tuvo fallos' }).click();
+    await confirmar.click(); await expect(aviso).toContainText('Selecciona al menos un tipo de fallo');
+    await page.getByRole('button', { name: 'No midió (archivo vacío)' }).click();
+    await page.getByPlaceholder('Describe el fallo (opcional)').fill('Solo el encabezado');
+    await page.getByRole('button', { name: 'Bryan', exact: true }).click();
+    await page.getByPlaceholder('Notas (opcional)').fill('Se repite');
+    expect(await page.locator('.ret').evaluate(x => [...x.querySelectorAll('*')].every(e => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === 'inline'))).toBe(true);
+    await confirmar.click();
+    await expect.poll(async () => (await app.escrituras())[0]?.[2]?.descargas?.at(-1)).toMatchObject({ tecnico: 'Bryan Francia', medicionOk: false, fallasMedicion: ['No midio (archivo vacio)'], descripcionFalla: 'Solo el encabezado', notas: 'Se repite', registradoPor: 'David García' });
+    expect((await app.escrituras())[0][2].descargaPendiente).toBe(false);
+  });
+
   // Al retirar, la falla marcada define la nueva condición del equipo
   for (const [falla, condicion] of [
     ['No enciende / Sin señales de vida', 'fuera'],

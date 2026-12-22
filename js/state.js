@@ -134,7 +134,7 @@ export const state = {
   showImportModal: false,
   importData: [],
   descargaId: null,
-  descargaForm: { tecnico: 'David García', notas: '', medicionOk: null, fallasMedicion: [], descripcionFalla: '' },
+  descargaForm: { tecnico: '', notas: '', medicionOk: null, fallasMedicion: [], descripcionFalla: '' },
   showRetiroModal: false,
   retiroId: null,
   retiroForm: { sinProblema: null, fallas: [], descripcion: '', sede: 'Plantel Central' },
