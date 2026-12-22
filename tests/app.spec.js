@@ -3580,6 +3580,39 @@ test.describe('Precampaña', () => {
     expect(s).toEqual([true, false, null, null]);
   });
 
+  test('memo de cierre: hoja Antes y después con el cuadro y los dos perfiles en la misma escala, y las gráficas puestas', async ({ page }) => {
+    const XLSX = require('xlsx');
+    const datos = conCampanaBT();
+    datos.analizadores = { ...datos.analizadores, r30: { serie: 'SN-300', caso: 'CR1O2026001', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
+    const gz = t => require('zlib').gzipSync(Buffer.from(t)).toString('base64');
+    Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 100 }, ft: {
+      remedicion: { codigo: 'CR2O2026001', fecha: '2026-11-02', analisis: { archivo: 'CR2O2026001', medicion: 'valida', febNoPer: 0, tolerancia: 'dentro', registros: 144 } },
+      estudio: { trafoCaso: 'CT9', puntos: { u1: { rol: 'usuario', nombre: 'Usuario', fases: 2, urbanidad: 'U', archivo: 'CR1O2026001.txt', orden: 1 } }, memo: { codigo: 'CPT I-010-2026', region: '4', alimentador: 'AL124-23.2KV' } } } });
+    datos.archivosEstudio = { '2026-10_CPT-BT': { CR1O2026001: { u1: { nombre: 'CR1O2026001.txt', gz: gz(txtBT({ u: () => 105 })) } } } };
+    datos.archivosRemedicion = { '2026-10_CPT-BT': { CR1O2026001: { nombre: 'CR2O2026001.txt', gz: gz(txtBT({ u: () => 121, i1: 40 })) } } };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos, excel: true });
+    await cerrarAlerta(page);
+    await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
+    await page.getByRole('button', { name: /^Estudio/ }).click();
+    const tabla = page.locator('.cierre-ad'); const fila = t => tabla.locator('tr', { hasText: t });
+    await expect(fila('FEBNOPER')).toHaveText('FEBNOPER100.00%0.00%−100.00 puntos');
+    await expect(fila('Tensión promedio')).toHaveText('Tensión promedio105.0 V, 105.0 V121.0 V, 121.0 V+16.0 V, +16.0 V');
+    await expect(fila('Corriente promedio')).toHaveText('Corriente promedio30.0 A, 30.0 A24.0 A, 30.0 A−6.0 A, +0.0 A');
+    await expect(fila('Estado')).toHaveText('EstadoFTDT');
+    await expect(page.locator('.est-cierre .aviso', { hasText: 'sin la hoja' })).toHaveCount(0);
+    const descarga = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Descargar memo de cierre (Word)' }).click();
+    const zip = XLSX.CFB.read(require('fs').readFileSync(await (await descarga).path()), { type: 'buffer' });
+    const leer = r => XLSX.CFB.find(zip, r).content.toString();
+    const texto = leer('/word/document.xml').replace(/<[^>]+>/g, '');
+    expect(texto).toMatch(/ANTES Y DESPUÉS.*El FEBNOPER del usuario pasó de 100\.00% a 0\.00%\..*MEDICIÓN INICIAL.*REMEDICIÓN/);
+    expect(texto).not.toContain('Perfil de tensión promedio en el usuario, remedición'); // ya no queda el recuadro para pegarla
+    const [g1, g2] = ['/word/charts/chart1.xml', '/word/charts/chart2.xml'].map(leer);
+    expect(g1).toContain('ANTES, CR1O2026001'); expect(g2).toContain('DESPUÉS, CR2O2026001');
+    const escala = g => [g.match(/<c:min val="([\d.]+)"/)[1], g.match(/<c:max val="([\d.]+)"/)[1]];
+    expect(escala(g1)).toEqual(escala(g2)); expect(Number(escala(g1)[0])).toBeLessThan(105);
+  });
+
   test('memo de cierre: remedición DT, trabajos ejecutados con su orden de trabajo, Word con medición inicial y remedición (Fase 6)', async ({ page }) => {
     const XLSX = require('xlsx');
     const datos = conCampanaBT();

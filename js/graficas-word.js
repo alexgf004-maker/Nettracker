@@ -57,6 +57,13 @@ export function defEspectro(arm, tension = true) {
   };
 }
 
+// Un rótulo por día y derecho ("28/7"): los registros de cada día llevan su fecha y se muestra uno cada día completo
+export function rotulosPorDia(categorias) {
+  const dia = c => String(c).split(' ')[0].split('/').slice(0, 2).join('/');
+  const cuenta = {}; categorias.forEach(c => { const d = dia(c); cuenta[d] = (cuenta[d] || 0) + 1; });
+  return { categorias: categorias.map(c => c.replace(/\/\d{4}/, '')), saltoEtiquetas: Math.max(1, ...Object.values(cuenta)), rotarEtiquetas: false };
+}
+
 // Para el Word: el XML de la gráfica (con la copia de los valores) y el libro de datos incrustado
 export function partesGraficaWord(def) {
   const n = def.categorias.length; const H = 'Datos';

@@ -3049,3 +3049,5 @@ button.des-fila, button.des-op { background: none; border-left: none; border-rig
 .graf-cuerpo:has(> .graf-cursor:not([hidden])) .graf-punto-l { visibility: hidden; }
 .an-soltar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .graf-corte-l em { font-style: normal; } @media (max-width: 700px) { .graf-corte-l em { display: none; } }
+.cierre-ad td.ft { background: #fee2e2; color: #991b1b; font-weight: 800; } .cierre-ad td.dt { background: #dcfce7; color: #14532d; font-weight: 800; } .cierre-ad th, .cierre-ad td { padding: 7px 8px; text-align: center; }
+@media (max-width: 700px) { .cierre-ad { table-layout: fixed; font-size: 12px; } .cierre-ad th, .cierre-ad td { white-space: normal; padding: 7px 3px; overflow-wrap: anywhere; } .cierre-ad th:first-child { width: 29%; } }

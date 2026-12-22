@@ -14,7 +14,7 @@ import { medicionesExpediente, puntosEstudioDeReclamo, todosFT } from '../domain
 import { hoyLocal } from '../domain/trabajo.js';
 import { descargarDocx } from '../docx.js';
 import { generarDocxMemo } from '../docx-memo.js';
-import { defMemo, partesGraficaWord } from '../graficas-word.js';
+import { defMemo, partesGraficaWord, rotulosPorDia } from '../graficas-word.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 import { configCartas } from './documentos.js';
@@ -45,6 +45,7 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
   const nuevos = tipo === 'reclamo' ? puntosNuevosDelReclamo(state.estudio, est) : {};
   await Promise.all([...Object.entries(est.puntos || {}), ...Object.entries(nuevos)].map(([pid, p]) => cargarLectura(pid, p)));
   await cargarFotosEstudio(state.estudio);
+  await cargarRemedicion();
   if (state.estudio) state.estudio.cargando = false;
   render();
   // Desde "Informe no procedente" del expediente o "Memo" del caso FT: ir a su bloque
@@ -270,25 +271,40 @@ export async function descargarInformeNoProcedente() {
 // Las gráficas de los anexos van como gráficas de Word (pedido del equipo), con los datos de cada punto del estudio;
 // sin datos queda el recuadro para pegarla. Devuelve cuántas se pusieron.
 export function graficasMemo(anexos, puntos) {
+  const defs = anexos.map(b => (b.t === 'grafica' && b.g ? defMemo(b.g, puntos.find(x => x.pid === b.g.pid)?.analisis) : null));
+  // Las que se comparan (antes y después) llevan la misma escala y un rótulo por día, para que quepan en una hoja
+  const juntas = defs.filter((d, i) => d && anexos[i].g.comparar);
+  if (juntas.length) { const y = { min: Math.min(...juntas.map(d => d.y.min)), max: Math.max(...juntas.map(d => d.y.max)) }; juntas.forEach(d => { d.y = y; Object.assign(d, rotulosPorDia(d.categorias)); }); }
   let n = 0;
-  anexos.forEach((b, i) => {
-    if (b.t !== 'grafica' || !b.g) return;
-    const def = defMemo(b.g, puntos.find(x => x.pid === b.g.pid)?.analisis);
+  defs.forEach((def, i) => {
     if (!def) return;
-    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 17, altoCm: 9 }; n++; // el tamaño de siempre (el equipo las vio aplastadas más bajas)
+    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 17, altoCm: anexos[i].g.comparar ? 7.2 : 9 }; n++; // 9 es el tamaño de siempre (el equipo las vio aplastadas más bajas)
   });
   return n;
 }
 
 // ── MEMO DE CIERRE (Fase 6) ──
 
+// TXT de la remedición, para la hoja "Antes y después" y su perfil: el del seguimiento FT o el de la medición RE2
+async function cargarRemedicion() {
+  const e = state.estudio; const rem = e && remedicionEstudio(e); if (!rem) return;
+  try {
+    const gz = (await get(ref(db, rem.instId ? `archivosReclamo/${rem.instId}/tension` : `archivosRemedicion/${e.clave}/${e.id}`))).val()?.gz;
+    const d = gz ? leerTension(await descomprimir(gz)) : null;
+    if (state.estudio === e && d) e.lecturaRem = d;
+  } catch { /* sin el TXT el memo sale sin esa hoja y la revisión lo avisa */ }
+}
 // Remedición del caso: el análisis del TXT del seguimiento FT (campaña) o la medición RE2 del expediente (reclamo)
 export function remedicionEstudio(e = state.estudio) {
+  let rem;
   if (e.tipo === 'reclamo') {
     const exp = state.reclamos?.[e.id];
-    return exp ? remedicionDeReclamo(medicionesExpediente({ ...exp, id: e.id }, state.records, hoyLocal())) : null;
-  }
-  return remedicionDeCampana(state.campanas?.[e.clave]?.casos?.[e.id]?.ft?.remedicion);
+    rem = exp ? remedicionDeReclamo(medicionesExpediente({ ...exp, id: e.id }, state.records, hoyLocal())) : null;
+  } else rem = remedicionDeCampana(state.campanas?.[e.clave]?.casos?.[e.id]?.ft?.remedicion);
+  if (!rem || !e.lecturaRem) return rem;
+  // Con las fases y la tolerancia del usuario del estudio, para comparar lo mismo
+  const u = Object.values(datosEstudio(e).puntos || {}).find(p => p.rol === 'usuario') || {};
+  return { ...rem, analisis: analizarPunto(e.lecturaRem, { fases: u.fases, urbanidad: u.urbanidad, vll: u.vll }) };
 }
 const rutaCierre = () => `${rutaEstudio(state.estudio)}/cierre`;
 // Campos del cierre: fecha, numero, codigo, tapFinal, unidadNueva, textos/resumen, textos/trabajos, textos/frase…
@@ -335,8 +351,12 @@ export async function descargarCierre() {
     await update(ref(db, rutaCierre()), { codigo, fecha, numero: null });
   }
   const est = { ...ctx.est, cierre: { ...cierre, fecha, codigo } };
-  const m = modeloCierre({ ...ctx, est }, remedicionEstudio(e), { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
+  const rem = remedicionEstudio(e);
+  const m = modeloCierre({ ...ctx, est }, rem, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
+  // Las gráficas van puestas, como en el memo CPT I: las del estudio y las del antes y después
+  const usuario = ctx.puntos.find(x => x.rol === 'usuario' && x.analisis);
+  const puestas = graficasMemo(m.anexos, [...ctx.puntos, { pid: 'antes', analisis: usuario?.analisis }, { pid: 'despues', analisis: rem?.analisis }]);
   await update(ref(db, rutaCierre()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
   descargarDocx(generarDocxMemo(m, 'innova', { logo: await logoMemo() }), `MEMO_${codigo.replace(/\s+/g, '_')}_CIERRE_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
-  showToast(`Memo de cierre ${codigo} descargado`);
+  showToast(`Memo de cierre ${codigo} descargado${puestas ? ` con ${puestas} ${puestas === 1 ? 'gráfica' : 'gráficas'}` : ''}`);
 }
