@@ -34,9 +34,20 @@ export const planillaDisponible = rec => !!rec && (!!rec.conPlanilla || !!buscar
 // Al escribir el código en el formulario: si está en la base se marca la planilla y se completan los datos vacíos
 export function autocompletarPlanilla() {
   if (!state.form) return;
-  aplicarDatosPlanilla(state.form);
-  render();
+  const f = state.form; const foto = () => JSON.stringify([f.conPlanilla, f.planilla, f.planillaOrigen, f.lugar]);
+  const antes = foto(); aplicarDatosPlanilla(f);
+  if (foto() === antes) return;
+  // Se escribe el código y se toca "Seguir": si se redibuja con el dedo o el ratón todavía abajo, ese toque se pierde
+  const dibujar = () => setTimeout(() => {
+    if (state.form !== f || state.view !== 'form') return;
+    const foco = document.activeElement?.getAttribute('oninput'); render();
+    if (foco) [...document.querySelectorAll('[oninput]')].find(x => x.getAttribute('oninput') === foco)?.focus();
+  });
+  if (presionado) window.addEventListener('pointerup', dibujar, { once: true }); else dibujar();
 }
+let presionado = false;
+window.addEventListener('pointerdown', () => { presionado = true; }, true);
+['pointerup', 'pointercancel'].forEach(e => window.addEventListener(e, () => { presionado = false; }, true));
 export function aplicarDatosPlanilla(f) {
   const d = buscarDatosCaso(f.caso, f);
   // Si los datos venían de otro código de la base y el nuevo no está, se limpian (la planilla vuelve a ser opcional)

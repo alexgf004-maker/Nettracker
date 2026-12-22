@@ -97,8 +97,10 @@ export const state = {
   view: 'lista',
   editId: null,
   editEqId: null,
-  filterStatus: 'TODOS',
-  instTab: 'cpt_mt', // cpt_mt | cpt_bt | campos
+  instTab: 'cpt_mt', // área que instaló: cpt_mt | cpt_bt | campos | todas
+  instDia: '', // día elegido en la agenda de retiros: '' (todo) | 'tarde' | una fecha | 'luego'
+  instTerminadas: 0, // cuántas instalaciones terminadas se ven
+  formPaso: 1, // paso del formulario de instalación (1 a 3)
   camposFiltro: 'TODOS', // TODOS | CPT MT | CPT BT
   search: '',
   showSelector: false,

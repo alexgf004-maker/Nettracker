@@ -7,6 +7,7 @@ import { mantenimientoRef, seguimientoDesdeRef, set } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { emptyEF, emptyForm, eqSt } from '../utils.js';
+import { cerrarFicha } from './ficha-lado.js';
 import { render } from '../views/render.js';
 import { darEstilo } from '../excel.js';
 
@@ -48,7 +49,7 @@ window.goToEquipo = el => {
 window.newInstallFromDash = () => {
   state.tab = 'instalaciones'; state.instTab = userInstTab();
   if (state.equipos.filter(e => (eqSt(e)==='disponible'||eqSt(e)==='prestado') && (e.condicion||'bueno')!=='fuera' && (e.condicion||'bueno')!=='mantenimiento').length===0) return showToast('No hay equipos disponibles');
-  state.form = emptyForm(); state.form.areaInstalacion = userArea(); state.editId = null; state.view = 'form'; render();
+  state.form = emptyForm(); state.form.areaInstalacion = userArea(); state.editId = null; state.formPaso = 1; state.view = 'form'; render();
 };
 
 window.toggleMantenimiento = () => {
@@ -107,12 +108,15 @@ window.goBack = () => {
   if (state.view === 'lista' && state.tab === 'reclamos' && state.expedienteId) { state.expedienteId = null; render(); return; }
   if ((state.view === 'detalle' || state.view === 'form') && state.volverA) { Object.assign(state, state.volverA, { view: 'lista', editId: null, volverA: null }); render(); return; }
   if (state.view === 'equipo_detalle') return window.volverEquipos();
+  if (state.view === 'detalle') return cerrarFicha(() => { state.view = 'lista'; state.editId = null; });
+  // Al salir de editar una instalación se vuelve a su detalle
+  if (state.view === 'form' && state.editId) { state.view = 'detalle'; state.form = emptyForm(); render(); return; }
   state.view = 'lista'; state.editId = null; state.editEqId = null; state.form = emptyForm(); state.equipoForm = emptyEF(); state.showSelector = false; render(); };
 
 window.switchTab = t => {
   state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null;
   state.showMas = false; state.showCrear = false; state.invRegistrar = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = '';
-  if (t === 'instalaciones') state.filterStatus = 'TODOS';
+  if (t === 'instalaciones') { state.instDia = ''; state.instTerminadas = 0; }
   if (t === 'validaciones') { state.valView = 'lista'; state.valCampanaId = null; state.valUsuarioIdx = null; }
   state.showGlobalSearch = false; state.globalSearch = '';
   render();
@@ -120,7 +124,7 @@ window.switchTab = t => {
 
 window.cerrarAlerta = () => { state.showAlertaRetiros = false; render(); };
 window.setMapaFiltro = f => { state.mapaFiltro = f; render(); };
-window.verRetiros = () => { state.showAlertaRetiros = false; state.tab = 'instalaciones'; state.filterStatus = 'PROXIMO'; render(); };
+window.verRetiros = () => { state.showAlertaRetiros = false; state.tab = 'instalaciones'; state.view = 'lista'; state.instDia = ''; render(); };
 window.entrarComo = entrarComo;
 
 // ── MENÚ Y TRABAJO ──

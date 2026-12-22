@@ -23,8 +23,6 @@ export function renderHeader() {
   const showBack = state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId);
   const titulo = todasLasPestanas().find(([t]) => t === state.tab)?.[1] || '';
   const nombre = state.sesionUsuario?.nombre || '';
-  let acciones = '';
-  if (state.view === 'lista' && state.tab === 'instalaciones') acciones += `<button class="btn-small" onclick="newInstall()"><i class="ic ic-plus"></i> Nuevo</button>`;
 
   return `<header>
     <div class="header-left">
@@ -39,7 +37,6 @@ export function renderHeader() {
       </div>
     </div>
     <div class="header-right">
-      ${acciones}
       <button class="icon-btn" onclick="toggleGlobalSearch()" title="Buscar"><i class="ic ic-buscar"></i></button>
       <div class="perfil-menu-wrap">
       <button class="user-chip" onclick="toggleMenuPerfil()" title="Perfil">
