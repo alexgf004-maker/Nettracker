@@ -1,5 +1,4 @@
 // Pestaña "Liberación" de Equipos: conteos, disponibles por día y diagrama de los equipos en campo hasta su retiro
-import { AREAS_DUENAS } from '../domain/inventario.js';
 import { liberacionEquipos } from '../domain/liberacion.js';
 import { diasEntre, hoyLocal, sumarDias } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -17,8 +16,7 @@ export function renderLiberacion() {
   const area = state.invArea || '';
   const r = liberacionEquipos(state.equipos, state.records, hoy, { area });
   let html = `<div class="lib">
-    <div class="segmento lib-area">${[['', 'Todas'], ...AREAS_DUENAS.map(a => [a, a])].map(([k, l]) => `<button class="${area === k ? 'active' : ''}" onclick="setInvArea(${jsArg(k)})">${l}</button>`).join('')}</div>
-    <div class="lib-kpis"><div><b>${r.disponibles}</b>Disponibles hoy</div><div><b>${r.enCampo}</b>En campo</div><div><b>${r.semana}</b>Se liberan en 7 días</div><div class="${r.atrasados ? 'rojo' : ''}"><b>${r.atrasados}</b>Retiro atrasado</div></div>`;
+    <div class="lib-kpis"><div><b>${r.semana}</b>Se liberan en 7 días</div><div class="${r.atrasados ? 'rojo' : ''}"><b>${r.atrasados}</b>Retiro atrasado</div></div>`;
   // Disponibles por día
   const max = Math.max(1, ...r.porDia.map(d => d.disponibles));
   html += `<div class="lib-card"><div class="lib-t">Disponibles por día (próximas 2 semanas)</div><div class="lib-dias">` + r.porDia.map((d, i) => `<div class="lib-dia ${i === 0 ? 'hoy' : ''}" title="${dm(d.fecha)}: ${d.disponibles} disponibles${d.liberan ? `, se liberan ${d.liberan}` : ''}">
@@ -30,7 +28,7 @@ export function renderLiberacion() {
   const desde = sumarDias(hoy, -ANTES); const N = ANTES + DESPUES + 1;
   const pos = f => Math.max(0, Math.min(N, diasEntre(desde, f)));
   const pct = n => `${(n / N) * 100}%`;
-  html += `<div class="lib-esc"><span></span><div class="lib-esc-pista">${Array.from({ length: N }, (_, i) => i % 7 === 0 ? `<span style="left:${pct(i)}">${dm(sumarDias(desde, i))}</span>` : '').join('')}<span class="hoyt" style="left:${pct(ANTES + 0.5)}">hoy</span></div></div>`;
+  html += `<div class="lib-esc"><span></span><div class="lib-esc-pista">${Array.from({ length: N }, (_, i) => i % 7 === 0 ? `<span style="${i > N - 3 ? 'right:0' : `left:${pct(i)}`}">${dm(sumarDias(desde, i))}</span>` : '').join('')}<span class="hoyt" style="left:${pct(ANTES + 0.5)}">hoy</span></div></div>`;
   r.grupos.forEach(g => {
     html += `<div class="lib-grupo">${esc(g.tenedor)} <small>${g.equipos.length}</small></div>`;
     g.equipos.forEach(c => {

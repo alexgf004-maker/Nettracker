@@ -2,98 +2,102 @@
 import { renderLiberacion } from './liberacion.js';
 import { isAdmin } from '../config.js';
 import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, estadoEquipo, motivoNoMovimiento, enSedeVieja, pendientesDevolverCampos, planOrdenar } from '../domain/inventario.js';
+import { equipoEnCampo } from '../domain/liberacion.js';
+import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
-import { heroSeccion } from './componentes.js';
+import { COLOR_ESTADO, dm, etiquetaRetiro, ICONO_ESTADO, renderFichaEquipo } from './ficha-equipo.js';
 import { botonFirmas } from './firma.js';
 
 const esc = s => escapeHtml(s ?? '');
-const COLOR = { disponible: 'verde', prestado: 'azul', campo: 'ambar', mantenimiento: 'morado', fuera: 'rojo' };
-
-// Tarjeta de un equipo en la lista
-function tarjetaEquipo(eq, est) {
+// Un equipo en la lista: ícono de su estado, serie y área, y a la derecha lo que importa según dónde está
+function filaEquipo({ eq, est }, hoy) {
   const pend = state.records.some(r => r.equipoId === eq.id && r.retirado && r.descargaPendiente);
-  const linea = est.clave === 'campo' ? `<i class="ic ic-antena"></i> #${esc(est.inst.caso)} · ${esc(est.inst.lugar || '')}${eq.prestado ? ` · ${esc(est.tenedor === CAMPOS ? 'Con Campos y Servicios' : `Prestado a ${est.tenedor}`)}` : ''}`
-    : est.clave === 'prestado' ? `<i class="ic ic-repetir"></i> ${esc(est.label)}${eq.prestadoFecha ? ' desde ' + fmtDate(eq.prestadoFecha) : ''}`
-      : esc(eq.sede || 'Plantel Central');
-  return `<button class="eq-item ${COLOR[est.clave]}" onclick="openEqDetalle(${jsArg(eq.id)})">
-    <div class="eq-item-main">
-      <div class="eq-item-top"><b>${esc(eq.serie)}</b>${eq.vineta ? `<span class="eq-vineta"><i class="ic ic-etiqueta"></i> ${esc(eq.vineta)}</span>` : ''}</div>
-      <div class="eq-item-sub">${esc(eq.modelo || 'Sin modelo')} · ${eq.area ? esc(eq.area) : '<span class="falta">Sin área</span>'}</div>
-      <div class="eq-item-linea">${linea}</div>
-    </div>
-    <div class="eq-item-tags"><span class="tg ${COLOR[est.clave]}">${est.clave === 'prestado' ? 'Prestado' : esc(est.label)}</span>
-      ${est.conDetalles ? '<span class="tg ambar">Con detalles</span>' : ''}${pend ? '<span class="tg ambar">Descarga pend.</span>' : ''}</div>
-  </button>`;
+  const sede = eq.sede || 'Plantel Central';
+  const sub = est.clave === 'campo' ? [est.inst.lugar, est.inst.caso, eq.prestado ? `con ${est.tenedor}` : ''].filter(Boolean).join(' · ')
+    : est.clave === 'prestado' ? `Lo tiene ${est.tenedor}` : [eq.modelo || 'Sin modelo', sede === 'Plantel Central' ? '' : sede].filter(Boolean).join(' · ');
+  const der = [];
+  if (est.clave === 'campo') { const [c, t] = etiquetaRetiro(equipoEnCampo(eq, est, hoy)); der.push(`<span class="pil ${c}">${t}</span>`); }
+  if (est.clave === 'prestado' && eq.prestadoFecha) der.push(`<small>desde ${dm(eq.prestadoFecha)}</small>`);
+  if (est.conDetalles) der.push('<span class="pil man">Con detalles</span>');
+  if (pend) der.push('<span class="pil man">Descarga pend.</span>');
+  return `<button class="eq-item ${state.view === 'equipo_detalle' && state.editEqId === eq.id ? 'sel' : ''}" onclick="openEqDetalle(${jsArg(eq.id)})">
+    <span class="eq-ico ${COLOR_ESTADO[est.clave]}"><i class="ic ic-${ICONO_ESTADO[est.clave]}"></i></span>
+    <span class="eq-item-main"><span class="eq-item-top"><b>${esc(eq.serie)}</b>${eq.area ? `<span class="eq-area">${esc(eq.area.replace('CPT ', ''))}</span>` : '<span class="eq-area falta">Sin área</span>'}${eq.vineta ? `<span class="eq-vineta">${esc(eq.vineta)}</span>` : ''}</span>
+      <span class="eq-item-sub">${esc(sub)}</span></span>
+    ${der.length ? `<span class="eq-item-tags">${der.join('')}</span>` : ''}</button>`;
 }
 
-export function renderListaEquipos() {
-  const todos = state.equipos.map(eq => ({ eq, est: estadoEquipo(eq, state.records) }));
-  const cuenta = k => todos.filter(x => x.est.clave === k).length;
+const TRAMOS = [['disponible', 'dis', 'Disponibles'], ['instalado', 'cam', 'En campo'], ['prestado', 'pre', 'Prestados'], ['mant', 'man', 'Mant. / fuera']];
+const tramoDe = est => ({ campo: 'instalado', mantenimiento: 'mant', fuera: 'mant' }[est.clave] || est.clave);
+
+// Encabezado: cuántos equipos hay y cómo están repartidos; cada número filtra la lista (tocarlo otra vez la quita)
+function cabeceraEquipos(todos, filtro) {
+  const cuenta = k => todos.filter(x => tramoDe(x.est) === k).length;
+  const area = state.invArea || '';
+  return `<div class="hero eqp-hero"><div class="eqp-hero-t"><h1>${todos.length} ${todos.length === 1 ? 'equipo' : 'equipos'}</h1>
+      <div class="segmento area-sel" role="group" aria-label="Área dueña">${[['CPT MT', 'MT'], ['CPT BT', 'BT'], ['', 'Ambas']].map(([k, l]) => `<button class="${area === k ? 'active' : ''}" aria-pressed="${area === k}" onclick="setInvArea(${jsArg(k)})">${l}</button>`).join('')}</div></div>
+    <div class="eqp-flota" aria-hidden="true">${TRAMOS.map(([k, c]) => (cuenta(k) ? `<i class="${c}" style="flex-grow:${cuenta(k)}"></i>` : '')).join('')}</div>
+    <div class="eqp-tramos">${TRAMOS.map(([k, c, l]) => `<button class="${filtro === k ? 'on' : ''}" aria-pressed="${filtro === k}" onclick="setInvFiltro(${jsArg(filtro === k ? 'TODOS' : k)})"><b>${cuenta(k)}</b><span><i class="${c}"></i>${l}</span></button>`).join('')}</div></div>`;
+}
+
+// Botón Registrar: préstamo, devolución, equipo nuevo y lo del inventario
+function menuRegistrar() {
+  const op = (onclick, icono, texto) => `<button onclick="cerrarRegistrarEq(); ${onclick}"><i class="ic ic-${icono}"></i> ${texto}</button>`;
+  return `<div class="eqp-reg"><button class="b b-p" aria-expanded="${!!state.invRegistrar}" onclick="toggleRegistrarEq()"><i class="ic ic-plus"></i> Registrar</button>
+    ${state.invRegistrar ? `<div class="perfil-menu-fondo" onclick="toggleRegistrarEq()"></div><div class="perfil-menu">
+      ${op("abrirMemoNuevo({ tipo: 'prestamo' })", 'repetir', 'Nuevo préstamo')}${op("abrirMemoNuevo({ tipo: 'devolucion' })", 'check', 'Nueva devolución')}${op('newEquipo()', 'plus', 'Agregar equipo')}
+      <label class="eqp-reg-excel"><i class="ic ic-bandeja"></i> Importar desde Excel<input type="file" accept=".xlsx,.xls" onchange="handleImportEquipos(event)" hidden></label>
+      ${isAdmin() ? op('abrirOrdenar()', 'ajustes', 'Ordenar equipos (MT / BT)') : ''}</div>` : ''}</div>`;
+}
+
+// Lista de equipos (rediseño elegido por el equipo, "barra y listas"). Con `ficha`, el equipo abierto va a la derecha
+// en la compu; en el celular se ve solo la ficha.
+export function renderListaEquipos(ficha = null) {
+  const hoy = hoyLocal();
+  const conEstado = state.equipos.map(eq => ({ eq, est: estadoEquipo(eq, state.records) }));
+  const todos = conEstado.filter(x => !state.invArea || x.eq.area === state.invArea);
+  const vista = ['memos', 'liberacion'].includes(state.invVista) ? state.invVista : 'equipos';
+  const filtro = vista === 'equipos' ? state.inventarioFiltro || 'TODOS' : 'TODOS';
+  const tab = (k, l) => `<button role="tab" aria-selected="${vista === k}" class="${vista === k ? 'active' : ''}" onclick="setInvVista('${k}')">${l}</button>`;
+  return `<div class="content eqp ${ficha ? 'con-ficha' : ''}">${cabeceraEquipos(todos, filtro)}
+    <div class="eqp-cuerpo"><div class="eqp-lista"><div class="inv-vistas" role="tablist">${tab('equipos', 'Equipos')}${tab('memos', `Memos <small>${state.memosEquipos.length}</small>`)}${tab('liberacion', 'Liberación')}</div>
+      ${vista === 'memos' ? renderMemosEquipos() : vista === 'liberacion' ? renderLiberacion() : listaPorEstado(todos, filtro, hoy)}</div>
+      ${ficha ? renderFichaEquipo(ficha) : ''}</div></div>`;
+}
+
+function listaPorEstado(todos, filtro, hoy) {
   const sinArea = state.equipos.filter(eq => !eq.area);
   const pendCampos = pendientesDevolverCampos(state.equipos, state.records);
-  let html = `<div class="content">${heroSeccion({
-    eyebrow: 'Recursos', titulo: 'Equipos',
-    sub: `${state.equipos.length} analizadores. Préstamos y devoluciones con su memo, de uno o varios equipos.`,
-    kpis: [{ v: cuenta('disponible'), l: 'Disponibles' }, { v: cuenta('prestado'), l: 'Prestados' }, { v: cuenta('campo'), l: 'En campo' },
-      { v: cuenta('mantenimiento') + cuenta('fuera'), l: 'Mant. / fuera', alerta: cuenta('fuera') > 0 }],
-  })}`;
-
-  html += `<div class="memo-acciones">
-    <button class="b b-p" onclick="abrirMemoNuevo({ tipo: 'prestamo' })"><i class="ic ic-repetir"></i> Nuevo préstamo</button>
-    <button class="b b-p" onclick="abrirMemoNuevo({ tipo: 'devolucion' })"><i class="ic ic-check"></i> Nueva devolución</button>
-  </div>`;
-  if (sinArea.length) html += `<div class="aviso aviso-amarillo inv-aviso"><i class="ic ic-alerta"></i><span>${sinArea.length} ${sinArea.length === 1 ? 'equipo no tiene' : 'equipos no tienen'} área dueña (CPT MT o CPT BT). Sin área no se pueden prestar ni devolver.</span>
-    ${isAdmin() ? '<button class="b b-g" onclick="abrirOrdenar()">Ordenar equipos</button>' : '<span>Pídele al administrador que ordene los equipos.</span>'}</div>`;
+  let html = `<div class="inv-buscar"><label class="eqp-busca"><i class="ic ic-buscar"></i><input class="search-input" placeholder="Serie, viñeta o modelo" aria-label="Buscar equipo" value="${esc(state.inventarioSearch)}" oninput="setInvSearch(this.value)" ${state.inventarioSearch ? 'data-active="true"' : ''}></label>${menuRegistrar()}</div>`;
+  if (sinArea.length) html += `<div class="aviso aviso-amarillo inv-aviso"><i class="ic ic-alerta"></i><span>${sinArea.length} ${sinArea.length === 1 ? 'equipo no tiene' : 'equipos no tienen'} área dueña (MT o BT) y no se pueden prestar ni devolver.</span>
+    ${isAdmin() ? '<button class="b b-g" onclick="abrirOrdenar()">Ordenar equipos</button>' : '<span>Pídele al administrador que los ordene.</span>'}</div>`;
   if (pendCampos.length) html += `<div class="aviso aviso-azul inv-aviso"><i class="ic ic-info"></i><span>${pendCampos.length} ${pendCampos.length === 1 ? 'equipo ya no está instalado pero sigue como prestado' : 'equipos ya no están instalados pero siguen como prestados'} a Campos y Servicios: ${pendCampos.map(e => esc(e.serie)).join(', ')}.</span>
     <button class="b b-g" onclick="regularizarDevolucionesCampos()">Registrar devolución</button></div>`;
+  if (!state.equipos.length) return html + '<div class="empty"><div class="empty-icon"><i class=ic-equipos></i></div><div class="empty-text">El inventario está vacío. Agrega el primero desde Registrar.</div></div>';
 
-  html += `<div class="segmento segmento-ancho inv-vistas"><button class="${!['memos', 'liberacion'].includes(state.invVista) ? 'active' : ''}" onclick="setInvVista('equipos')">Equipos</button><button class="${state.invVista === 'memos' ? 'active' : ''}" onclick="setInvVista('memos')">Memos (${state.memosEquipos.length})</button><button class="${state.invVista === 'liberacion' ? 'active' : ''}" onclick="setInvVista('liberacion')">Liberación</button></div>`;
-  if (state.invVista === 'memos') return html + renderMemosEquipos() + '</div>';
-  if (state.invVista === 'liberacion') return html + renderLiberacion() + '</div>';
-
-  const filtro = state.inventarioFiltro || 'TODOS';
-  const FILTROS = [['TODOS', 'Todos', todos.length], ['disponible', 'Disponibles', cuenta('disponible')], ['prestado', 'Prestados', cuenta('prestado')], ['instalado', 'En campo', cuenta('campo')], ['mant', 'Mant. / fuera', cuenta('mantenimiento') + cuenta('fuera')]];
-  html += `<div class="filtros inv-filtros">${FILTROS.map(([k, l, n]) => `<button class="pildora ${filtro === k ? 'active' : ''}" onclick="setInvFiltro(${jsArg(k)})">${l} <b>${n}</b></button>`).join('')}</div>`;
-  html += `<div class="inv-buscar"><input class="search-input" placeholder="Buscar serie, viñeta o modelo" value="${esc(state.inventarioSearch)}" oninput="setInvSearch(this.value)" ${state.inventarioSearch ? 'data-active="true"' : ''}>
-    <div class="segmento">${[['', 'Todas'], ...AREAS_DUENAS.map(a => [a, a])].map(([k, l]) => `<button class="${(state.invArea || '') === k ? 'active' : ''}" onclick="setInvArea(${jsArg(k)})">${l}</button>`).join('')}</div></div>`;
-
-  const visibles = todos.filter(({ eq, est }) => {
-    if (filtro === 'disponible' && est.clave !== 'disponible') return false;
-    if (filtro === 'prestado' && est.clave !== 'prestado') return false;
-    if (filtro === 'instalado' && est.clave !== 'campo') return false;
-    if (filtro === 'mant' && !['mantenimiento', 'fuera'].includes(est.clave)) return false;
-    if (state.invArea && eq.area !== state.invArea) return false;
-    return coincideBusqueda(eq, state.inventarioSearch);
-  });
-  if (!state.equipos.length) return html + '<div class="empty"><div class="empty-icon"><i class=ic-equipos></i></div><div class="empty-text">El inventario está vacío</div></div></div>';
-  if (!visibles.length) return html + '<div class="empty"><div class="empty-icon"><i class=ic-buscar></i></div><div class="empty-text">Sin resultados</div></div></div>';
-
-  // Grupos por dónde está cada equipo; ninguno se queda fuera de la lista
-  const disp = visibles.filter(x => x.est.clave === 'disponible');
-  const grupos = [
-    ['Disponibles · Plantel Central', 'verde', disp.filter(x => (x.eq.sede || 'Plantel Central') === 'Plantel Central')],
-    ['Disponibles · Otra sede', 'verde', disp.filter(x => (x.eq.sede || 'Plantel Central') !== 'Plantel Central')],
-    ['Con Campos y Servicios', 'azul', visibles.filter(x => x.est.clave === 'prestado' && x.est.tenedor === CAMPOS)],
-    ['Prestados a otra área', 'azul', visibles.filter(x => x.est.clave === 'prestado' && x.est.tenedor !== CAMPOS)],
-    ['En campo', 'ambar', visibles.filter(x => x.est.clave === 'campo')],
-    ['En mantenimiento', 'morado', visibles.filter(x => x.est.clave === 'mantenimiento')],
-    ['Fuera de servicio', 'rojo', visibles.filter(x => x.est.clave === 'fuera')],
-  ];
-  grupos.forEach(([titulo, color, items]) => {
-    if (!items.length) return;
-    html += `<div class="eq-grupo ${color}"><div class="eq-grupo-t">${titulo} <span>(${items.length})</span></div><div class="eq-lista">${items.map(x => tarjetaEquipo(x.eq, x.est)).join('')}</div></div>`;
-  });
-  html += `<div class="inv-pie"><label class="b b-g"><i class="ic ic-bandeja"></i> Importar equipos desde Excel<input type="file" accept=".xlsx,.xls" onchange="handleImportEquipos(event)" hidden></label>
-    ${isAdmin() ? '<button class="b b-g" onclick="abrirOrdenar()"><i class="ic ic-ajustes"></i> Ordenar equipos (MT / BT)</button>' : ''}
-    ${isAdmin() && enSedeVieja(state.equipos).length ? `<button class="b b-p" onclick="pasarAPlantelCentral()"><i class="ic ic-check"></i> Pasar ${enSedeVieja(state.equipos).length} de la Cucumacayán a Plantel Central</button>` : ''}</div>`;
-  return html + '</div>';
+  const visibles = todos.filter(({ eq, est }) => (filtro === 'TODOS' || tramoDe(est) === filtro) && coincideBusqueda(eq, state.inventarioSearch));
+  if (!visibles.length) return html + '<div class="empty"><div class="empty-icon"><i class=ic-buscar></i></div><div class="empty-text">Ningún equipo coincide. Prueba con otra serie, estado o área.</div></div>';
+  const de = k => visibles.filter(x => x.est.clave === k).sort((a, b) => String(a.eq.serie).localeCompare(String(b.eq.serie)));
+  const retiro = x => String(x.est.inst.fechaRetiro || '9').slice(0, 10);
+  // En campo, primero el que se retira antes (los atrasados arriba); prestados, juntos los de quien los tiene
+  const grupos = {
+    disponible: ['Disponibles', de('disponible')], campo: ['En campo', de('campo').sort((a, b) => retiro(a).localeCompare(retiro(b)))],
+    prestado: ['Prestados', de('prestado').sort((a, b) => String(a.est.tenedor).localeCompare(String(b.est.tenedor)))],
+    mantenimiento: ['En mantenimiento', de('mantenimiento')], fuera: ['Fuera de servicio', de('fuera')],
+  };
+  const grupo = k => { const [t, items] = grupos[k]; return items.length ? `<section class="eq-grupo ${k}"><div class="eq-grupo-t">${t} <span>${items.length}</span></div><div class="eq-lista">${items.map(x => filaEquipo(x, hoy)).join('')}</div></section>` : ''; };
+  const col1 = ['disponible', 'prestado'].map(grupo).join(''); const col2 = ['campo', 'mantenimiento', 'fuera'].map(grupo).join('');
+  html += `<div class="eqp-grupos ${col1 && col2 ? '' : 'una'}">${col1 ? `<div>${col1}</div>` : ''}${col2 ? `<div>${col2}</div>` : ''}</div>`;
+  const vieja = enSedeVieja(state.equipos).length;
+  if (isAdmin() && vieja) html += `<div class="inv-pie"><button class="b b-g" onclick="pasarAPlantelCentral()"><i class="ic ic-check"></i> Pasar ${vieja} de la Cucumacayán a Plantel Central</button></div>`;
+  return html;
 }
 
 // Memos guardados, del más reciente al más antiguo
 function renderMemosEquipos() {
   if (!state.memosEquipos.length) return '<div class="empty"><div class="empty-icon"><i class=ic-archivo></i></div><div class="empty-text">Todavía no hay memos. Se guardan al registrar un préstamo o una devolución.</div></div>';
-  return '<div class="eq-lista">' + state.memosEquipos.map(m => {
+  return '<div class="memo-guardados">' + state.memosEquipos.map(m => {
     const n = (m.equipos || []).length;
     return `<div class="memo-item"><div class="memo-item-main">
         <div class="memo-item-top"><span class="tg ${m.tipo === 'prestamo' ? 'azul' : 'verde'}">${m.tipo === 'prestamo' ? 'Préstamo' : 'Devolución'}</span><b>${esc(m.de)} → ${esc(m.a)}</b></div>

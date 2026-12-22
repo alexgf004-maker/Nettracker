@@ -202,7 +202,7 @@ ${mantHistorial.length > 0 ? `
   abrirDoc(html, 'documento.html');
 };
 
-window.handleImportEquipos = e => { const f = e.target.files[0]; if (f) procesarExcelInventario(f); };
+window.handleImportEquipos = e => { const f = e.target.files[0]; state.invRegistrar = false; if (f) procesarExcelInventario(f); };
 window.confirmarImport = confirmarImportInventario;
 window.closeImportModal = () => { state.showImportModal = false; state.importData = []; render(); };
 window.setEF = (k, v) => { state.equipoForm[k] = v; if (k === 'condicion' || k === 'sede' || k === 'area') render(); };
@@ -219,10 +219,20 @@ window.setInvSearch = v => {
   }
 };
 
-window.setEqDetalleTab = t => { state.eqDetalleTab = t; render(); };
+window.setEqDetalleTab = t => { state.eqDetalleTab = t; state.eqHistTodo = false; render(); };
+window.verTodoHistorial = () => { state.eqHistTodo = !state.eqHistTodo; render(); };
+window.toggleRegistrarEq = () => { state.invRegistrar = !state.invRegistrar; render(); };
+window.cerrarRegistrarEq = () => { state.invRegistrar = false; };
 window.newEquipo = () => { state.equipoForm = emptyEF(); state.editEqId = null; state.view = 'equipo_form'; render(); };
 window.saveEquipo = handleSaveEq;
-window.openEqDetalle = id => { state.editEqId = id; state.view = 'equipo_detalle'; state.eqDetalleTab = 'general'; render(); };
+// En el celular la ficha reemplaza a la lista: se abre desde arriba y al volver la lista queda donde estaba
+const ladoALado = () => matchMedia('(min-width: 1024px)').matches;
+let alturaLista = 0;
+window.openEqDetalle = id => {
+  if (state.view === 'lista') alturaLista = window.scrollY;
+  state.editEqId = id; state.view = 'equipo_detalle'; state.eqDetalleTab = 'general'; state.eqHistTodo = false; render();
+  if (!ladoALado()) window.scrollTo(0, 0);
+};
 
 window.editEquipo = id => {
   if (!isAdmin()) return showToast('Solo el administrador puede editar equipos');
@@ -276,10 +286,14 @@ window.openCondicionModal = openCondicionModal;
 Object.assign(window, { abrirFirmasMemo, cerrarFirmasMemo, firmarMemo, quitarFirmaMemo, verMemoFirmado,
   setNombreFirma: v => { if (state.firmaInsp?.memo) state.firmaInsp.memo.nombre = v; },
   toggleListaMemo, abrirMemoNuevo, cerrarMemoNuevo, setMemoNuevo, toggleEquipoMemo, seleccionarTodosMemo, confirmarMemoNuevo, reimprimirMemoEquipos, abrirOrdenar, toggleOrdenarMT, setOrdenarBusqueda, guardarOrdenar, regularizarDevolucionesCampos, pasarAPlantelCentral });
-window.setInvVista = v => { state.invVista = v; render(); };
+window.setInvVista = v => { state.invVista = v; state.view = 'lista'; state.editEqId = null; render(); };
 // Desde Liberación: abrir la instalación del equipo en campo
 window.abrirInstalacionLib = id => { window.switchTab('instalaciones'); window.openDetail(id); };
-window.volverEquipos = () => { state.view = 'lista'; state.editEqId = null; render(); };
+window.volverEquipos = () => {
+  const deFicha = state.view === 'equipo_detalle';
+  state.view = 'lista'; state.editEqId = null; render();
+  if (deFicha && !ladoALado()) window.scrollTo(0, alturaLista);
+};
 window.setInvArea = a => { state.invArea = a; render(); };
 // Desde la ficha: el mismo flujo con el equipo ya elegido
 window.registrarPrestamo = id => { const eq = state.equipos.find(x => x.id === id); if (eq) abrirMemoNuevo({ tipo: 'prestamo', de: eq.area || 'CPT MT', sel: [id] }); };
