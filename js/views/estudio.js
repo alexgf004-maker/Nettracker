@@ -1,7 +1,7 @@
 // Pantalla del estudio de varios puntos de BT (Fase 3): puntos como tarjetas (cada uno con su análisis y su gráfica),
 // TAP para todos los puntos, traslado de carga, repotenciación, diagnóstico y avisos de coherencia. Todo editable.
 import { codigoPropuesto, contextoMemo, datosEstudio, diagnosticoDeEntrada, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
-import { modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
+import { antesDespues, modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
 import { ASUNTOS_MEMO, CIERRE_NO_PROCEDENTE, inspeccionSugerida, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, incluye, incluyeSimulacion, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
 import { avisosEstudio, baseDesbalance, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
@@ -264,6 +264,11 @@ function bloqueCierre(e) {
     ? `<div class="rem-datos"><span>Remedición <b>${esc(rem.codigo)}</b></span>${rem.fecha ? `<span>Fecha <b>${esc(rem.fecha.split('-').reverse().join('/'))}</b></span>` : ''}<span>FebNoPer <b>${rem.febNoPer !== null ? `${esc(rem.febNoPer)} %` : '—'}</b> ${rem.dt === true ? '<span class="tg verde">DT</span>' : rem.dt === false ? '<span class="tg rojo">FT</span>' : ''}</span></div>`
     : `<div class="page-sub">Todavía no hay remedición analizada: ${e.tipo === 'reclamo' ? 'analiza la medición RE2 en el expediente' : 'sube su TXT en el seguimiento FT del caso'}.</div>`;
   html += revision.length ? `<div class="memo-revision">${revision.map(a => `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`).join('')}</div>` : '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Revisión sin observaciones.</div>';
+  // Antes y después: lo mismo que lleva la primera hoja de los anexos del Word
+  const ad = antesDespues(ctx, rem);
+  const corto = v => esc({ 'FUERA DE TOLERANCIA': 'FT', 'DENTRO DE TOLERANCIA': 'DT' }[v] || v);
+  if (ad) html += `<div class="insp-sub">Antes y después</div><div class="tabla-scroll"><table class="an-tabla cierre-ad"><thead><tr><th>Parámetro</th><th>Antes</th><th>Después</th><th>Cambio</th></tr></thead><tbody>${ad.filas.map(f => `<tr><td>${esc(f.l)}</td><td class="${f.clave ? (ad.ftAntes ? 'ft' : 'dt') : ''}">${corto(f.a)}</td><td class="${f.clave ? (ad.ftDespues ? 'ft' : 'dt') : ''}">${corto(f.b)}</td><td>${esc(f.c)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="md-nota">Va al inicio de los anexos del Word, con los dos perfiles de tensión en la misma escala.</p>`;
   // Trabajos ejecutados
   const trabajos = trabajosCierre(cierre);
   html += `<div class="insp-sub">Trabajos ejecutados</div><div class="cierre-trabajos">${trabajos.map(t => `<div class="cierre-trabajo">

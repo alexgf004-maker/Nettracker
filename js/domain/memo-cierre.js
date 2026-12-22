@@ -28,7 +28,7 @@ export function remedicionDeReclamo(mediciones = []) {
   const t = rem.resultado?.tension;
   return {
     codigo: rem.codigo, fecha: rem.inst?.fechaInstalacion || '', febNoPer: typeof t?.febNoPer === 'number' ? Math.round(t.febNoPer * 10000) / 100 : null,
-    dt: t?.estado ? t.estado !== 'FUERA DE TOLERANCIA' : null, valida: !!t,
+    dt: t?.estado ? t.estado !== 'FUERA DE TOLERANCIA' : null, valida: !!t, ...(rem.inst?.id ? { instId: rem.inst.id } : {}),
   };
 }
 
@@ -56,20 +56,65 @@ export function textoFraseCierre(rem) {
   return `Se instaló analizador de red en la acometida del usuario para validar la mejora de voltaje (remedición ${rem.codigo || C}${feb}). El usuario se encuentra ${estado}.`;
 }
 
-// Anexos: medición inicial (los puntos del estudio), remedición y, al final, ubicación y fotografías
+// ── Antes y después (hoja elegida por el equipo: el cuadro y los dos perfiles con la misma escala) ──
+// antes / despues: analizarPunto (js/domain/estudio-bt.js) del usuario en la medición inicial y en la remedición, sin los
+// registros inválidos. Solo los datos: no dice por qué mejoró. null si falta alguno de los dos TXT.
+const usuarioInicial = ctx => (ctx.puntos || []).find(x => x.rol === 'usuario' && x.analisis?.resumen) || null;
+const dec1 = v => (v === null || v === undefined ? '—' : Number(v).toFixed(1));
+export function antesDespues(ctx, rem) {
+  const a = usuarioInicial(ctx)?.analisis; const b = rem?.analisis;
+  if (!a?.resumen || !b?.resumen) return null;
+  const fases = a.fases.filter(f => b.fases.includes(f)); if (!fases.length) return null;
+  const f1 = l => { const m = String(l?.inicio || '').slice(0, 5); const n = String(l?.fin || '').slice(0, 10); return m && n ? `${m} al ${n}` : ''; };
+  const cada = (x, g, k, u) => fases.map(f => `${dec1(x[g]?.[f]?.[k])} ${u}`).join(', ');
+  const signo = v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)}`;
+  const cambio = (g, k, u) => (fases.every(f => typeof a[g]?.[f]?.[k] === 'number' && typeof b[g]?.[f]?.[k] === 'number') ? fases.map(f => `${signo(b[g][f][k] - a[g][f][k])} ${u}`).join(', ') : '');
+  const feb = x => x.resumen.febNoPer * 100; const ft = x => x.resumen.febNoPer > 0.05; const estado = x => (x.resumen.validos === 0 ? 'SIN REGISTROS VÁLIDOS' : ft(x) ? 'FUERA DE TOLERANCIA' : 'DENTRO DE TOLERANCIA');
+  const dif = feb(b) - feb(a); const conI = fases.some(f => a.I?.[f]?.prom || b.I?.[f]?.prom);
+  const lista = fases.length > 1 ? ` (${fases.map(f => `fase ${f}`).join(', ')})` : '';
+  return {
+    codigoAntes: String(ctx.caso?.codigo || '').trim() || C, codigoDespues: rem.codigo || C, antes: a, despues: b, ftAntes: ft(a), ftDespues: ft(b),
+    filas: [
+      { l: 'Periodo', a: f1(a.lectura), b: f1(b.lectura), c: '' },
+      { l: 'FEBNOPER', a: `${feb(a).toFixed(2)}%`, b: `${feb(b).toFixed(2)}%`, c: `${dif < 0 ? '−' : '+'}${Math.abs(dif).toFixed(2)} puntos`, clave: true },
+      { l: 'Registros fuera de banda', a: `${a.resumen.ft} de ${a.resumen.validos}`, b: `${b.resumen.ft} de ${b.resumen.validos}`, c: '' },
+      { l: `Tensión mínima${lista}`, a: cada(a, 'U', 'min', 'V'), b: cada(b, 'U', 'min', 'V'), c: cambio('U', 'min', 'V') },
+      { l: 'Tensión promedio', a: cada(a, 'U', 'prom', 'V'), b: cada(b, 'U', 'prom', 'V'), c: cambio('U', 'prom', 'V') },
+      { l: 'Tensión máxima', a: cada(a, 'U', 'max', 'V'), b: cada(b, 'U', 'max', 'V'), c: cambio('U', 'max', 'V') },
+      ...(conI ? [{ l: 'Corriente promedio', a: cada(a, 'I', 'prom', 'A'), b: cada(b, 'I', 'prom', 'A'), c: cambio('I', 'prom', 'A') }] : []),
+      { l: 'Estado', a: estado(a), b: estado(b), c: '', clave: true },
+    ],
+  };
+}
+function anexoAntesDespues(ctx, rem) {
+  const x = antesDespues(ctx, rem); if (!x) return [];
+  const marca = (v, ft) => ({ v, negrita: true, fondo: ft ? 'FDE2E1' : 'E3F2E1' });
+  const feb = x.filas.find(f => f.l === 'FEBNOPER');
+  return [
+    { t: 'h', nivel: 1, texto: 'ANTES Y DESPUÉS' },
+    { t: 'p', texto: `Se compara la medición inicial ${x.codigoAntes} con la remedición ${x.codigoDespues}, hecha después de los trabajos. El FEBNOPER del usuario pasó de ${feb.a} a ${feb.b}.` },
+    { t: 'tabla', anchos: [30, 27, 27, 24], encabezado: ['Parámetro', `Antes, ${x.codigoAntes}`, `Después, ${x.codigoDespues}`, 'Cambio'], filas: x.filas.map(f => [f.l, ...(f.clave ? [marca(f.a, x.ftAntes), marca(f.b, x.ftDespues)] : [f.a, f.b]), f.clave ? { v: f.c, negrita: true } : f.c]) },
+    { t: 'grafica', texto: `Perfil de tensión promedio antes, ${x.codigoAntes}`, g: { tipo: 'tension', pid: 'antes', etiqueta: `antes, ${x.codigoAntes}`, comparar: true } },
+    { t: 'grafica', texto: `Perfil de tensión promedio después, ${x.codigoDespues}`, g: { tipo: 'tension', pid: 'despues', etiqueta: `después, ${x.codigoDespues}`, comparar: true } },
+    { t: 'nota', texto: 'Sin los registros inválidos (alguna fase bajo el 70% del nominal). Las dos gráficas llevan la misma escala.' },
+    { t: 'salto' },
+  ];
+}
+
+// Anexos: el antes y después, la medición inicial (los puntos del estudio), remedición y, al final, ubicación y fotografías
 const FINALES = ['Ubicación aproximada', 'Referencia eléctrica', 'Plano de ubicación IGEA', 'Fotografías'];
 export function anexosCierre(ctx, rem) {
   const inicial = anexosMemo(ctx).slice(1); // sin el título "ANEXOS"
   const corte = inicial.findIndex(b => b.t === 'h' && FINALES.includes(b.texto));
   const medicion = corte >= 0 ? inicial.slice(0, corte) : inicial;
-  const B = [{ t: 'h', nivel: 1, texto: 'MEDICIÓN INICIAL' }, ...medicion, { t: 'salto' }, { t: 'h', nivel: 1, texto: 'REMEDICIÓN' }];
+  const B = [...anexoAntesDespues(ctx, rem), { t: 'h', nivel: 1, texto: 'MEDICIÓN INICIAL' }, ...medicion, { t: 'salto' }, { t: 'h', nivel: 1, texto: 'REMEDICIÓN' }];
   const codigo = rem?.codigo || C;
   B.push({ t: 'h', nivel: 2, texto: `Resumen de punto medido de la remedición ${codigo}` }, { t: 'grafica', doc: true, texto: `Resumen de punto medido de la remedición ${codigo} descargado del sistema de DELSUR` });
   B.push({ t: 'h', nivel: 2, texto: 'Parámetros eléctricos en el usuario' });
   const feb = rem?.febNoPer !== null && rem?.febNoPer !== undefined ? ` Se registró un FEBNOPER de ${Number(rem.febNoPer).toFixed(2)}%` : '';
   const estado = rem?.dt === true ? '; el usuario se encuentra dentro de los límites permisibles por normativa SIGET.' : rem?.dt === false ? '; el usuario se mantiene fuera de los límites permisibles por normativa SIGET.' : '.';
   B.push({ t: 'p', texto: `Se presenta el perfil de tensión promedio en el usuario en la remedición ${codigo}.${feb}${feb ? estado : ''}` });
-  B.push({ t: 'grafica', texto: `Perfil de tensión promedio en el usuario, remedición ${codigo}` });
+  B.push({ t: 'grafica', texto: `Perfil de tensión promedio en el usuario, remedición ${codigo}`, g: { tipo: 'tension', pid: 'despues', etiqueta: `remedición ${codigo}` } });
   B.push({ t: 'salto' }, { t: 'h', nivel: 1, texto: 'UBICACIÓN Y FOTOGRAFÍAS' });
   for (const titulo of FINALES) {
     B.push({ t: 'h', nivel: 2, texto: titulo === 'Fotografías' ? 'Fotografías de los trabajos realizados' : titulo });
@@ -87,6 +132,7 @@ export function revisarCierre(ctx, rem, m) {
     else if (rem.dt === null) amarillo(`La remedición ${rem.codigo} no tiene FEBNOPER calculado.`);
     if (rem.dt !== null && !rem.valida) amarillo(`La remedición ${rem.codigo} no es una medición válida.`);
   }
+  if (rem && !antesDespues(ctx, rem)) amarillo(`El memo sale sin la hoja "Antes y después": falta ${usuarioInicial(ctx) ? 'el TXT de la remedición' : 'el TXT del usuario en el estudio'}.`);
   const trabajos = trabajosCierre(ctx.est?.cierre).filter(t => String(t.texto || '').trim());
   if (!trabajos.length) rojo('Faltan los trabajos ejecutados.');
   trabajos.forEach(t => {
