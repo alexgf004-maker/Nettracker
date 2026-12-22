@@ -3,7 +3,7 @@
 import { userArea } from '../config.js';
 import { indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, procesoExpediente, reclamosParaDespacho } from '../domain/expedientes.js';
 import { equiposLibres } from './fechas.js';
-import { DIAS_SOLUCION_FT } from '../domain/ft.js';
+import { DIAS_SOLUCION_FT, llevaAviso } from '../domain/ft.js';
 import { inspeccionVacia } from '../domain/inspeccion.js';
 import { vistaInspeccion } from './inspeccion.js';
 import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
@@ -316,15 +316,15 @@ function vistaSeguimiento(e, hoy) {
       <div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))} fuera de límite. Le compete al usuario corregirlo; no es un FT de la distribuidora.</div></div>`;
   }
   const f = r.ft;
-  if (!f) return html || '<div class="empty"><i class="empty-icon ic ic-check"></i><div class="empty-text">Sin casos fuera de tolerancia. Si el análisis de una medición da FebNoPer mayor a 5 %, aquí empieza el seguimiento FT (aviso a DELSUR, 90 días y remedición).</div></div>';
+  if (!f) return html || `<div class="empty"><i class="empty-icon ic ic-check"></i><div class="empty-text">Sin casos fuera de tolerancia. Si el análisis de una medición da FebNoPer mayor a 5 %, aquí empieza el seguimiento FT (${llevaAviso(e) ? 'aviso a DELSUR, ' : ''}90 días y remedición).</div></div>`;
   const p = f.dias === null ? 0 : Math.min(100, Math.round(f.dias * 100 / DIAS_SOLUCION_FT));
   html += `<div class="ft-bloque"><div class="ft-head"><div class="ft-head-ic"><i class="ic ic-sirena"></i></div><div class="ft-head-tx">
       <div class="ft-head-t">${f.cerrado ? 'FT cerrado por remedición normalizada' : 'Fuera de tolerancia'} · ${esc(f.medicion.codigo)}</div>
-      <div class="ft-head-s">Mismo tratamiento que un caso regulatorio: avisar a DELSUR y normalizar con una remedición antes de ${DIAS_SOLUCION_FT} días desde la instalación.</div></div></div>
+      <div class="ft-head-s">Mismo tratamiento que un caso regulatorio: ${llevaAviso(e) ? 'avisar a DELSUR y ' : ''}normalizar con una remedición antes de ${DIAS_SOLUCION_FT} días desde la instalación.</div></div></div>
     <div class="ft-item" onclick="abrirFT('reclamo', ${jsArg(e.id)})">
       <div class="ft-pct">${pct(f.medicion.resultado?.tension?.febNoPer)}<small>FebNoPer</small></div>
       <div class="ft-info"><b>${esc(f.medicion.codigo)}</b><div class="n">Instalación ${fmtDate(f.inicio)} · plazo ${fmtDate(f.limite)}</div>
-        <div class="tags">${f.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Normalizado</span>' : f.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Avisado ${fmtDate(f.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
+        <div class="tags">${f.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Normalizado</span>' : !llevaAviso(e) ? '' : f.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Avisado ${fmtDate(f.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
           ${f.limite && !f.cerrado ? `<span class="tg ${f.vencido ? 'rojo' : 'gris'}"><i class="ic ic-reloj"></i> ${f.vencido ? 'Plazo vencido' : `Día ${f.dias} de ${DIAS_SOLUCION_FT}`}</span>` : ''}
           ${f.remedicionInstalada ? `<span class="tg gris">Remedición ${esc(f.remedicionInstalada.codigo)} ${f.remedicionInstalada.retirado ? 'retirada' : 'en campo'}</span>` : ''}</div>
         ${f.limite && !f.cerrado ? `<div class="ft-dias"><i class="${f.vencido || p >= 80 ? 'mal' : ''}" style="width:${p}%"></i></div>` : ''}</div>

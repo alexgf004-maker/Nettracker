@@ -1,6 +1,6 @@
 // Seguimiento de casos fuera de tolerancia (FT). Reglas según lo explicado por el equipo:
 // - 90 días calendario para solucionar, contados desde la instalación de la medición inicial
-// - lo primero es avisar a DELSUR por correo lo antes posible
+// - lo primero es avisar a DELSUR por correo lo antes posible, solo en MT: en BT no se envía ese aviso (confirmado)
 // - el caso solo se cierra con una remedición que demuestre que el voltaje se normalizó
 // - pasados los 90 días se penalizan los 90 días y la compensación diaria sigue hasta solucionarlo
 //   (el cálculo de montos todavía no está definido: solo se anota la compensación informada)
@@ -11,6 +11,11 @@ import { analizarMedicionBT } from './analisis-bt.js';
 import { diasEntre, hoyLocal, lineaProceso, MESES, procesoDe, sumarDias } from './trabajo.js';
 
 export const DIAS_SOLUCION_FT = 90;
+
+// El aviso por correo a DELSUR es solo de los casos de MT (de campaña y de reclamo); en BT el primer paso es subirlo
+// al sistema. x: caso de casosFT/todosFT (o cualquier objeto con area y ft)
+export const llevaAviso = x => x?.area !== 'CPT BT';
+export const faltaAviso = x => llevaAviso(x) && !x.ft?.aviso;
 
 // ── ANÁLISIS DE LA REMEDICIÓN (CR2…) ── Con los mismos criterios de Resultados y los datos del caso (MT: configuración,
 // alimentador y urbanidad; BT: tipo de instalación y urbanidad). Confirmado: la app solo SUGIERE "se normalizó"; lo
@@ -131,7 +136,7 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
 export function pasosFT(x, hoy = hoyLocal()) {
   const ft = x.ft || {}; const rem = ft.remedicion || {}; const inst = x.remedicionInstalada;
   return [
-    { k: 'aviso', label: 'Aviso a DELSUR', hecho: !!ft.aviso, texto: 'Avisar a DELSUR por correo', detalle: 'Lo antes posible' },
+    ...(llevaAviso(x) ? [{ k: 'aviso', label: 'Aviso a DELSUR', hecho: !!ft.aviso, texto: 'Avisar a DELSUR por correo', detalle: 'Lo antes posible' }] : []),
     { k: 'sistema', label: 'Subido al sistema', hecho: !!ft.sistema, texto: 'Subir el caso al sistema', detalle: '' },
     { k: 'resumen', label: 'Resumen punto medido', hecho: !!ft.resumen, texto: 'Enviar por correo el Resumen punto medido', detalle: 'La gráfica que genera el sistema al subir el caso' },
     { k: 'ruta', label: 'Ruta de solución', hecho: !!ft.ruta, texto: 'Definir la ruta de solución', detalle: 'Obras, transferencia de alimentador o CPT DELSUR y Planificación' },
@@ -165,7 +170,7 @@ export function datosPuntoFT(x, inst, lat, lng) {
     ['CAMPAÑA', x.tipo === 'reclamo' ? 'Reclamo' : x.mes ? `${MESES[x.mes - 1]} ${x.anio}` : ''], ['ÁREA', x.area || ''],
     ['FEBNOPER', feb === undefined || feb === '' ? '' : `${feb} %`], ['PLAZO', plazoFT(x).texto],
     [x.inicioTXT ? 'INICIO (SEGÚN EL TXT)' : 'INSTALACIÓN', fechaDMA(x.inicio)], ['FECHA LÍMITE', fechaDMA(x.limite)],
-    ['AVISO A DELSUR', paso(ft.aviso)], ['SUBIDO AL SISTEMA', paso(ft.sistema)], ['RESUMEN PUNTO MEDIDO', paso(ft.resumen)],
+    ...(llevaAviso(x) ? [['AVISO A DELSUR', paso(ft.aviso)]] : []), ['SUBIDO AL SISTEMA', paso(ft.sistema)], ['RESUMEN PUNTO MEDIDO', paso(ft.resumen)],
     ['RUTA DE SOLUCIÓN', ft.ruta || ''], ['REMEDICIÓN', rem ? `${rem.codigo} ${rem.retirado ? 'retirada' : 'en campo'} desde el ${fechaDMA(rem.fecha)}` : ''],
     ['LATITUD', lat], ['LONGITUD', lng],
   ];

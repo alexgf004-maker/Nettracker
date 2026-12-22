@@ -8,6 +8,7 @@ import { resumenTension, TIPOS_RED } from '../domain/reclamo.js';
 import { minutosDeFecha } from '../domain/analisis.js';
 import { hoyLocal, periodoCampana } from '../domain/trabajo.js';
 import { todosFT } from '../domain/expedientes.js';
+import { llevaAviso } from '../domain/ft.js';
 import { descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 
@@ -71,7 +72,7 @@ export function completarConSeries(d, s) {
 
 export async function abrirCorreoFT(clave, id) {
   const x = todosFT(state.campanas, state.reclamos, state.records, hoyLocal()).find(y => y.clave === clave && y.id === id);
-  if (!x) return;
+  if (!x || !llevaAviso(x)) return;
   const d = datosBase(x);
   state.correoFT = { clave, id, codigo: x.codigo, ...correoAvisoFT(d), cargando: true, png: null };
   render();

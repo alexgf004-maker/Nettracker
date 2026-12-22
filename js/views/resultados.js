@@ -2,7 +2,7 @@
 import { ordenarCasos } from '../domain/listados.js';
 import { aSubirDe, corteSubida, instalacionDeCaso, MEDICION, obligatoriosDe, resultadoCaso, resumenResultados, situacionCaso, subidaPerturbaciones } from '../domain/resultados.js';
 import { agruparCampanas, flujoBT, hoyLocal } from '../domain/trabajo.js';
-import { casosFT, DIAS_SOLUCION_FT, perturbacionesFT } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, faltaAviso, llevaAviso, perturbacionesFT } from '../domain/ft.js';
 import { state } from '../state.js';
 import { hayTXTEnMemoria, recalculablesBT, txtEnMemoriaDe } from '../actions/resultados.js';
 import { registrosTXT, voltajeBajo } from '../domain/recorte.js';
@@ -50,11 +50,11 @@ function bloqueFT(c, hoy) {
   const infoNoSuben = noSuben.length ? `<div class="aviso aviso-azul ft-info-nosube"><i class="ic ic-info"></i><div><b>${noSuben.length} ${noSuben.length === 1 ? 'CR fuera de tolerancia no se sube' : 'CR fuera de tolerancia no se suben'} al sistema</b> (quedan después de la medición hasta la que se sube; no llevan seguimiento FT): ${noSuben.map(x => `${esc(x.codigo)}${x.caso.resultado?.febNoPer !== undefined ? ` (${esc(x.caso.resultado.febNoPer)} %)` : ''}`).join(', ')}</div></div>` : '';
   const info = infoNoSuben + (pert.length ? `<div class="aviso aviso-azul ft-info-pert"><i class="ic ic-info"></i><div><b>${pert.length} ${pert.length === 1 ? 'perturbación salió' : 'perturbaciones salieron'} fuera de tolerancia en tensión</b> (solo informativo, no lleva seguimiento FT): ${pert.map(x => `${esc(x.codigo)}${x.caso.resultado?.febNoPer !== undefined ? ` (${esc(x.caso.resultado.febNoPer)} %)` : ''}`).join(', ')}</div></div>` : '');
   if (!lista.length) return info;
-  const sinAviso = lista.filter(x => !x.ft.aviso && !x.cerrado).length;
+  const sinAviso = lista.filter(x => faltaAviso(x) && !x.cerrado).length;
   let html = '<div class="ft-bloque">';
   html += `<div class="ft-head"><div class="ft-head-ic"><i class="ic ic-sirena"></i></div><div class="ft-head-tx">
     <div class="ft-head-t">${lista.length} ${lista.length === 1 ? 'caso fuera de tolerancia' : 'casos fuera de tolerancia'}</div>
-    <div class="ft-head-s">Se penalizan. Avisa a DELSUR de inmediato y normaliza con una remedición antes de ${DIAS_SOLUCION_FT} días desde la instalación.</div></div>
+    <div class="ft-head-s">Se penalizan. ${llevaAviso(c) ? 'Avisa a DELSUR de inmediato y normaliza' : 'Normaliza cada caso'} con una remedición antes de ${DIAS_SOLUCION_FT} días desde la instalación.</div></div>
     ${sinAviso ? `<span class="hero-chip rojo" style="background:#fff;color:#b91c1c;border-color:#fff">${sinAviso} sin avisar</span>` : ''}</div>`;
   lista.forEach(x => {
     const pct = x.dias === null ? 0 : Math.min(100, Math.round(x.dias * 100 / DIAS_SOLUCION_FT));
@@ -62,7 +62,7 @@ function bloqueFT(c, hoy) {
     html += `<div class="ft-item" onclick="abrirFT(${jsArg(c.clave)}, ${jsArg(x.id)})">
       <div class="ft-pct">${feb === undefined || feb === '' ? '—' : esc(feb) + '%'}<small>FebNoPer</small></div>
       <div class="ft-info"><b>${esc(x.codigo)}</b><div class="n">${esc(x.caso.nombre)}</div>${x.caso.direccion || x.caso.direccionEnte ? `<div class="ft-dir"><i class="ic ic-mapa"></i> ${esc(x.caso.direccion || x.caso.direccionEnte)}</div>` : ''}
-        <div class="tags">${x.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Normalizado</span>' : x.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Avisado ${fmtDate(x.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
+        <div class="tags">${x.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Normalizado</span>' : !llevaAviso(x) ? '' : x.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Avisado ${fmtDate(x.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
           ${x.limite ? `<span class="tg ${x.vencido ? 'rojo' : 'gris'}"><i class="ic ic-reloj"></i> ${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT} · hasta ${fmtDate(x.limite)}`}</span>${x.inicioTXT ? `<span class="tg gris" title="Sin instalación registrada: se cuenta desde que empieza el TXT">Desde el TXT (${fmtDate(x.inicio)})</span>` : ''}` : '<span class="tg gris">Sin instalación registrada</span>'}
           ${x.ft.ruta ? `<span class="tg azul">${esc(x.ft.ruta)}</span>` : ''}</div>
         ${x.limite && !x.cerrado ? `<div class="ft-dias"><i class="${x.vencido || pct >= 80 ? 'mal' : ''}" style="width:${pct}%"></i></div>` : ''}</div>

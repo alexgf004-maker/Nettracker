@@ -4,6 +4,7 @@ import {
   agruparCampanas, areaDeInstalacion, nombreCampana, tipoDeRegistro, urgencia,
 } from './trabajo.js';
 import { listaExpedientes, todosFT } from './expedientes.js';
+import { faltaAviso } from './ft.js';
 
 // Orden de las urgencias en pantalla
 export const GRUPOS = [
@@ -67,11 +68,11 @@ export function calcularPendientes({ registros, campanasGuardadas = {}, reclamos
     }
   }
 
-  // Casos fuera de tolerancia (campañas y reclamos): avisar a DELSUR de inmediato y no pasar los 90 días
+  // Casos fuera de tolerancia (campañas y reclamos): avisar a DELSUR de inmediato (solo MT) y no pasar los 90 días
   for (const x of todosFT(campanasGuardadas, reclamos, registros, hoy)) {
     if (x.cerrado || (area && x.area !== area)) continue;
     const ref = { clase: 'ft', tipo: x.tipo, clave: x.clave, id: x.id, caso: x.codigo };
-    if (!x.ft.aviso) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Avisar a DELSUR del caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
+    if (faltaAviso(x)) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Avisar a DELSUR del caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
     if (!x.ft.sistema) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Subir al sistema el caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
     if (!x.ft.resumen) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Enviar por correo el Resumen punto medido de ${x.codigo}`, detalle: x.caso.nombre || '' });
     if (x.limite && cuenta(x.limite)) {

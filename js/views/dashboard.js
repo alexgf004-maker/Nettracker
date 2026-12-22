@@ -3,7 +3,7 @@ import { isAdmin, userArea } from '../config.js';
 import { GRUPOS, calcularPendientes } from '../domain/pendientes.js';
 import { agruparCampanas, areaDeInstalacion, DIAS_AVISO, diasEntre, hoyLocal, registrosDeTipo, urgencia } from '../domain/trabajo.js';
 import { informesPorEntregar, listaExpedientes, todosFT } from '../domain/expedientes.js';
-import { DIAS_SOLUCION_FT, pasosFT } from '../domain/ft.js';
+import { DIAS_SOLUCION_FT, faltaAviso, pasosFT } from '../domain/ft.js';
 import { DIAS_INFORME_RECLAMO } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { calcSt, escapeHtml, eqEnCampo, eqSt, fmtDate, jsArg } from '../utils.js';
@@ -85,7 +85,7 @@ function itemsInicio(hoy, ft, informes, pend) {
   ft.forEach(x => {
     const pasos = pasosFT(x, hoy); const sig = pasos.find(p => !p.hecho) || null;
     const hechos = pasos.filter(p => p.hecho).length;
-    const urgente = !x.ft.aviso || sig?.urgente || x.vencido;
+    const urgente = faltaAviso(x) || sig?.urgente || x.vencido;
     const u = x.limite ? urgencia(x.limite, hoy) : 'ok';
     const grupo = x.vencido ? 'vencido' : urgente || u === 'hoy' ? 'hoy' : u === 'proximo' ? 'proximo' : 'sin_fecha';
     items.push({ grupo, fecha: x.limite || hoy, clase: `ft-caso ${urgente ? 'urgente' : ''}`, tipo: 'ft',
