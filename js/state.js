@@ -81,7 +81,7 @@ export const state = {
   dibujos: {}, // dibujos/{id}: proyectos de Dibujar guardados (nombre, referencia, creado, editado); el contenido en dibujosDatos/{id}
   dibProyectos: null, // Dibujar: null | 'lista' | 'guardar'
   dibujo: null, // pestaña Dibujar: imagen de fondo y dibujo encima (borrador en este navegador)
-  analisisReclamo: null, // { id, params, tension, armonicos } análisis de un reclamo (macros Graficar y Armónicos)
+  analisisReclamo: null, // { id, tab, vista, zoom, ver, sinCortes, evento, params, tension, armonicos } análisis de un reclamo (macros Graficar y Armónicos)
   casoForm: {},
   configCartas: null, // config/cartas: firmante, contacto, contratista y logo
   showConfigCartas: false,

@@ -4,11 +4,8 @@ const { test, expect } = require('@playwright/test');
 const { abrirApp, cerrarAlerta, fixture } = require('./helpers');
 
 const app$ = page => page.locator('#app');
-// Análisis (Graficar y reclamos): abre las secciones plegables (datos, trafo, conversión…) después de subir los TXT
-async function abrirSecciones(page) {
-  await page.waitForFunction(() => document.querySelector('.an-pestanas') || document.querySelector('.an-seccion .aviso'), null, { timeout: 5000 }).catch(() => {});
-  await page.evaluate(() => document.querySelectorAll('details.an-seccion:not([open])').forEach(d => { d.open = true; window.toggleSeccionReclamo?.(d.dataset.sec, true); }));
-}
+// Análisis (Graficar y reclamos): cambia de vista (Medición, Cortes, Armónicos, TAP, Datos)
+const verVista = (page, t) => page.locator('.an-tabs').getByRole('tab', { name: new RegExp('^' + t) }).click();
 // Navega con el menú; en celular las secciones que no caben están en "Más"
 async function nav(page, texto) {
   const boton = page.locator('nav.bottom-nav button:visible', { hasText: texto });
@@ -4344,7 +4341,7 @@ test.describe('Precampaña', () => {
     // Botón en la fila: abre voltaje (solo V1, la única fase con tensión) y corriente
     await page.locator('.tabla-casos tr', { hasText: 'CR1O2026201' }).locator('.b-graf').click();
     const modal = page.locator('.graf-modal');
-    await expect(modal).toContainText('tolerancia ±6 % (7,163 a 8,077 V)');
+    await expect(modal).toContainText('±6 %, 7,163 a 8,077 V');
     await expect(modal.locator('.graf-dato')).toHaveCount(1);
     await expect(modal.locator('.graf-dato')).toContainText('10.0 % fuera');
     await expect(modal.locator('[data-graf="u"] .graf-linea')).toHaveCount(1);
@@ -4354,9 +4351,9 @@ test.describe('Precampaña', () => {
     const area = modal.locator('[data-graf="u"]');
     const caja = await area.boundingBox();
     await page.mouse.move(caja.x + 0.2, caja.y + caja.height / 2);
-    await expect(page.locator('#graf-tooltip')).toContainText('01/10 08:00');
-    await expect(page.locator('#graf-tooltip')).toContainText('8,300 V');
-    await expect(page.locator('#graf-tooltip')).toContainText('25.0 A');
+    await expect(modal.locator('.graf-tooltip').first()).toContainText('01/10 08:00');
+    await expect(modal.locator('.graf-tooltip').first()).toContainText('8,300 V');
+    await expect(modal.locator('.graf-tooltip').first()).toContainText('25.0 A');
     expect(app.errores).toEqual([]);
   });
 
@@ -4529,12 +4526,11 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'RE192026999.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) });
-    await abrirSecciones(page);
-    await page.getByRole('tab', { name: 'Armónicos', exact: true }).click();
-    await expect(page.locator('.graf-periodo')).toContainText('200 intervalos de 15 minutos');
-    await expect(page.locator('.aviso', { hasText: 'cada 15 minutos' })).toBeVisible();
-    await expect(page.locator('.aviso', { hasText: 'la corriente se evalúa en amperios' })).toBeVisible();
-    const tablaI = page.locator('.bloque', { hasText: 'Armónicos de corriente · Tabla 5' });
+    await verVista(page, 'Armónicos');
+    await expect(page.locator('p.graf-periodo')).toContainText('200 intervalos de 15 minutos');
+    await expect(page.locator('.cft-av', { hasText: 'cada 15 minutos' })).toBeVisible();
+    await expect(page.locator('.cft-av', { hasText: 'la corriente se evalúa en amperios' })).toBeVisible();
+    const tablaI = page.locator('.eqf-caja', { hasText: 'Tabla 5 (Arts. 49-51)' });
     await expect(tablaI.locator('tr', { hasText: 'DATI' })).toContainText('No aplica');
     await expect(tablaI.locator('tr', { hasText: 'H9 - DAII' })).toContainText('1.000 A');
     await expect(page.locator('.veredicto').first()).toContainText('Corriente: NO CUMPLE');
@@ -4601,32 +4597,35 @@ test.describe('Análisis de reclamos', () => {
     await page.locator('.graf-modal input[type=file]').setInputFiles([
       { name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) },
       { name: 'RE1920264560.txt', mimeType: 'text/plain', buffer: Buffer.from(txtArmonicos()) }]);
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     const modal = page.locator('.graf-modal');
-    await expect(modal.locator('.arch-slot.lleno')).toHaveCount(2);
+    await expect(modal.locator('.an-arch.lleno')).toHaveCount(2);
     await expect(page.locator('#ar-nominal')).toHaveValue('13200');
-    // Arriba, fijo, el resultado que cuenta; en Resumen el análisis completo
-    await expect(modal.locator('.an-fijo')).toContainText('FT FebNoPer 6.94 %');
-    await expect(modal.locator('.tile', { hasText: 'FebNoPer' })).toContainText('6.94 %');
-    // Cada gráfica en su pestaña
-    await modal.getByRole('tab', { name: 'Tensión', exact: true }).click();
-    for (const g of ['u', 'umax', 'umin']) await expect(modal.locator(`[data-graf="${g}"]`)).toHaveCount(1);
-    await modal.getByRole('tab', { name: 'Corriente y carga' }).click();
-    for (const g of ['i', 'imax']) await expect(modal.locator(`[data-graf="${g}"]`)).toHaveCount(1);
+    // Arriba, el resultado que cuenta contra el límite de 5 %
+    await expect(modal.locator('.an-ver')).toContainText('FT6.94 %FebNoPer, el límite es 5 %');
+    // Medición: las variables apiladas con el mismo tiempo; cada una se enciende y se apaga
+    await verVista(page, 'Medición');
+    for (const g of ['u', 'i']) await expect(modal.locator(`[data-graf="${g}"]`)).toHaveCount(1);
+    await expect(modal.locator('[data-graf="u"] .graf-sombra')).toHaveCount(3); // del mínimo al máximo de cada fase
     await expect(modal).toContainText('no trae STOTAL');
-    await modal.getByRole('tab', { name: 'PST' }).click();
+    await expect(modal.locator('.an-tension tr', { hasText: 'FebNoPer' })).toContainText('6.94 %');
+    await modal.getByRole('button', { name: 'PST', exact: true }).click();
     await expect(modal.locator('[data-graf="pst"]')).toHaveCount(1);
-    await modal.getByRole('tab', { name: 'Resumen' }).click();
+    await modal.getByRole('button', { name: 'Corriente', exact: true }).click();
+    await expect(modal.locator('[data-graf="i"]')).toHaveCount(0);
+    await modal.locator('.md-chips').getByRole('button', { name: 'Armónicos', exact: true }).click();
+    for (const g of ['vdat', 'dati']) await expect(modal.locator(`[data-graf="${g}"]`)).toHaveCount(1);
     // Cambiar la tolerancia recalcula
+    await verVista(page, 'Datos');
     await page.locator('#ar-red').selectOption('rural_bt');
-    await expect(modal.locator('.tile', { hasText: 'FebNoPer' })).toContainText('0.00 %');
+    await expect(modal.locator('.an-ver')).toContainText('DT0.00 %');
     await page.locator('#ar-red').selectOption('urbano_mt');
-    await modal.getByRole('tab', { name: 'Armónicos', exact: true }).click();
+    await verVista(page, 'Armónicos');
     await expect(modal.locator('.veredicto').first()).toContainText('Tensión: NO CUMPLE');
     await expect(modal.locator('.veredicto').nth(1)).toContainText('Tensión: CUMPLE');
     await expect(modal.locator('.tabla-arm td.mal')).toHaveCount(1); // H5 de la fase 1
-    await expect(modal.locator('.bloque.diagnostico')).toContainText('Severidad de lo que no cumple');
-    await expect(modal.locator('.bloque.diagnostico')).toContainText('H5');
+    await expect(modal.locator('.diagnostico')).toContainText('Severidad de lo que no cumple');
+    await expect(modal.locator('.diagnostico')).toContainText('H5');
     await modal.getByRole('button', { name: 'Guardar en el reclamo' }).click();
     await expect(page.locator('.toast')).toContainText('Análisis guardado');
     const esc = await app.escrituras();
@@ -4636,7 +4635,7 @@ test.describe('Análisis de reclamos', () => {
     const guardado = esc.find(([, ruta, v]) => ruta === 'analizadores/r9' && v.analisisReclamo)[2].analisisReclamo;
     expect(guardado.params).toMatchObject({ fases: 3, nominal: '13200', red: 'urbano_mt' });
     expect(guardado.resultado.armonicos).toEqual({ tension: 'NO CUMPLE', corriente: 'CUMPLE' });
-    await modal.locator('.modal-cerrar').click();
+    await page.locator('.back-btn').click();
     // El expediente muestra el resultado; con FebNoPer > 5 % pasa a fuera de tolerancia
     const med = page.locator('.exp-medicion');
     await expect(med).toContainText('FebNoPer 6.94 % · fuera de tolerancia');
@@ -4651,8 +4650,9 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
     await page.locator('.exp-medicion').getByRole('button', { name: 'Ver análisis' }).click();
-    await expect(modal.locator('.arch-slot.lleno')).toHaveCount(2);
-    await expect(modal.locator('.tile', { hasText: 'FebNoPer' })).toContainText('6.94 %');
+    await expect(modal.locator('.an-ver')).toContainText('6.94 %');
+    await verVista(page, 'Datos');
+    await expect(modal.locator('.an-arch.lleno')).toHaveCount(2);
   });
 
   test('despacho de reclamos BT a Campos y Servicios: usuario y DS, y el TXT los retira', async ({ page }) => {
@@ -4770,7 +4770,7 @@ test.describe('Análisis de reclamos', () => {
     // El TXT del usuario propone las fechas reales y al guardar queda retirada
     await med.getByRole('button', { name: 'Analizar TXT del usuario' }).click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026777.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await expect(page.locator('#ar-fecha-inst')).toHaveValue('2026-09-01');
     await expect(page.locator('#ar-fecha-retiro')).toHaveValue('2026-09-01');
     await page.locator('#ar-fecha-retiro').fill('2026-09-02');
@@ -5010,6 +5010,7 @@ test.describe('Análisis de reclamos', () => {
     await page.locator('.med-fuera').getByRole('button', { name: 'Agregar y analizar' }).click();
     const ds = (await app.escrituras()).filter(([op, ruta, v]) => op === 'push' && ruta === 'analizadores' && v?.fueraDeApp)[1][2];
     expect(ds).toMatchObject({ caso: 'DS30003', serie: 'SIN SERIE', reclamo: { id: 'RE-92026888', n: 1, punto: 'DS' }, fueraDeApp: true });
+    await expect.poll(() => page.evaluate(async () => { const { state } = await import('/js/state.js'); return state.analisisReclamo?.tension?.nombre || null; })).toBe('ds');
     await app.ejecutar(() => cerrarAnalisisReclamo());
     await expect(page.locator('.exp-medicion').first()).toContainText('Punto principal · SN-900');
     await expect(page.locator('.exp-punto', { hasText: 'DS' })).toHaveCount(1);
@@ -5484,17 +5485,17 @@ test.describe('Análisis de reclamos', () => {
     expect(r.bien).toBe('3');
   });
 
-  test('Graficar: proyección opcional con cambio de TAP (placas por red, curva punteada, resumen y todas las posiciones)', async ({ page }) => {
+  test('Graficar: proyección opcional con cambio de TAP (placas por red, medida en gris, resumen y todas las posiciones)', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await expect(page.locator('#ar-nominal')).toHaveValue('13200');
-    await expect(page.locator('.veredicto-dtft').first()).toContainText('FebNoPer 6.94 %');
+    await expect(page.locator('.an-ver')).toContainText('6.94 %');
     // Apagada por defecto
     await expect(page.locator('#ar-tap-red')).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Más', exact: true }).click();
+    await verVista(page, 'TAP');
     await page.locator('#ar-tap-activo').check();
     // Red de 23 kV: placas predeterminadas
     await page.locator('#ar-tap-red').selectOption('23kv');
@@ -5508,19 +5509,16 @@ test.describe('Análisis de reclamos', () => {
     await expect(tabla.locator('tr.tap-mejor')).toContainText('13,800');
     await expect(tabla.locator('tr.tap-mejor')).toContainText('0.00 % DT');
     await expect(tabla.locator('tbody tr').first()).toContainText('FT'); // posición 1: baja demasiado
-    // Propuesta 2: resumen proyectado DT y curva punteada en la gráfica
+    // Propuesta 2: resumen proyectado DT y la gráfica con la medida y la proyectada
     await expect(page.locator('.tap-recomendado')).toContainText('Recomendado: menor cambio que deja DT');
     await page.locator('#ar-tap-propuesta').selectOption('2');
     const ver = page.locator('.tap-bloque .veredicto-dtft');
     await expect(ver).toContainText('DT');
     await expect(ver).toContainText('En TAP 2 (−4.35 %)');
-    await page.getByRole('tab', { name: 'Tensión', exact: true }).click();
-    await expect(page.locator('[data-graf="u"] path.graf-linea.proy')).toHaveCount(0); // sin punteadas: la medida en gris
-    await expect(page.locator('[data-graf="u"] path.graf-linea[stroke="#9aa5b4"], [data-graf="u"] path.graf-linea[stroke="#c3cbd6"], [data-graf="u"] path.graf-linea[stroke="#dde2e9"]')).toHaveCount(3);
+    await expect(page.locator('[data-graf="tap"] path.graf-linea[stroke="#9aa5b4"], [data-graf="tap"] path.graf-linea[stroke="#c3cbd6"], [data-graf="tap"] path.graf-linea[stroke="#dde2e9"]')).toHaveCount(3);
     await expect(page.locator('.graf-titulo', { hasText: 'proyectada en TAP 2' })).toHaveCount(1);
     // La medición sigue igual (FT); la proyección no la cambia
-    await expect(page.locator('.an-fijo')).toContainText('FebNoPer 6.94 %');
-    await page.getByRole('tab', { name: 'Más', exact: true }).click();
+    await expect(page.locator('.an-ver')).toContainText('6.94 %');
     // Red de 4.16 kV: placas del trafo de 2.4 kV (nominal monofásico 2400 en la posición 3)
     await page.locator('#ar-tap-red').selectOption('4.16kv');
     await expect(page.locator('#ar-tap-placa-3')).toHaveValue('2400');
@@ -5548,11 +5546,11 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR1O2026105.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await expect(page.locator('.toast')).toHaveCount(0);
     await expect(page.locator('#ar-nominal')).toHaveValue('120');
     await expect(page.locator('.graf-periodo')).toContainText('192 registros');
-    await expect(page.locator('.veredicto-dtft').first()).toContainText('Dentro de tolerancia');
+    await expect(page.locator('.an-ver')).toContainText('DT0.00 %');
     const t = await page.evaluate(async () => { const v = await import('/js/views/analisis-reclamo.js'); const c = v.calculoReclamo(); return [c.d.U['1'].v[0], c.d.U['1'].max[0], c.d.I['1'].v[0]]; });
     expect(t).toEqual([120, 122, 5]);
     expect(errores).toEqual([]);
@@ -5564,10 +5562,10 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'DA1O2026011O00.txt', mimeType: 'text/plain', buffer: Buffer.from(txtArmonicos()) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await expect(page.locator('#ar-nominal')).toHaveValue('13200');
     await expect(page.locator('.aviso-de10')).toContainText('tomados del TXT de 10 minutos');
-    await expect(page.locator('.veredicto-dtft').first()).toContainText('Dentro de tolerancia · FebNoPer 0.00 %');
+    await expect(page.locator('.an-ver')).toContainText('DT0.00 %');
     await expect(page.locator('.graf-periodo')).toContainText('144 registros');
     const t = await page.evaluate(async () => { const v = await import('/js/views/analisis-reclamo.js'); const c = v.calculoReclamo(); return [c.d.U['1'].v[0], c.d.I['1'].v[0], c.d.PST['1'][0], c.d.S]; });
     expect(t).toEqual([13200, 50, 0.5, null]);
@@ -5584,7 +5582,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await page.getByRole('button', { name: 'Elegir en la tabla de registros' }).click();
     const rc = page.locator('.recorte-modal');
     await expect(rc).toContainText('Recortar CR192026100.txt');
@@ -5625,7 +5623,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension({ stotal: true })) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await page.locator('#ar-kva').fill('100'); await page.locator('#ar-kva').press('Tab');
     const carga = () => page.evaluate(async () => (await import('/js/views/analisis-reclamo.js')).calculoReclamo().t.carga.max);
     // Tensión en 13200 V con STOTAL: pregunta y avisa que la carga es 4 veces el trafo. El multiplicador no se deduce
@@ -5642,7 +5640,6 @@ test.describe('Análisis de reclamos', () => {
     expect(await carga()).toBe(400);
     await pregunta.getByRole('button', { name: 'Sí, corregir la cargabilidad' }).click();
     await expect(pregunta).toHaveCount(0);
-    await page.getByRole('tab', { name: 'Corriente y carga', exact: true }).click();
     await expect(page.locator('.carga-nota')).toContainText('STOTAL dividida entre 55 (13200/240)');
     expect(await carga()).toBeCloseTo(400 / 55, 6);
     const u = await page.evaluate(async () => (await import('/js/views/analisis-reclamo.js')).calculoReclamo().d.U['1'].v.at(-1));
@@ -5666,7 +5663,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await expect(page.locator('#ar-nominal')).toHaveValue('13200');
     // Medido en MT (13200): con 13200/240 se divide entre 55 → 240 V en BT, la red pasa a BT y la nominal a 240
     await page.locator('#ar-revertir').fill('13200/240'); await page.locator('#ar-revertir').press('Tab');
@@ -5676,7 +5673,7 @@ test.describe('Análisis de reclamos', () => {
     const u = await page.evaluate(async () => { const v = await import('/js/views/analisis-reclamo.js'); const c = v.calculoReclamo(); return [c.d.U['1'].v.at(-1), c.d.U['1'].max.at(-1), c.d.I['1'].v.at(-1)]; });
     expect(u[0]).toBeCloseTo(240, 6); expect(u[1]).toBeCloseTo(13250 / 55, 6); expect(u[2]).toBe(50); // la corriente no cambia
     // Proyección de TAP con la tensión de BT
-    await page.getByRole('tab', { name: 'Más', exact: true }).click();
+    await verVista(page, 'TAP');
     await page.locator('#ar-tap-activo').check();
     await page.locator('#ar-tap-red').selectOption('13.2kv');
     await page.locator('#ar-tap-actual').selectOption('3'); await page.locator('#ar-tap-propuesta').selectOption('2');
@@ -5684,6 +5681,7 @@ test.describe('Análisis de reclamos', () => {
     const proy = await page.evaluate(async () => { const v = await import('/js/views/analisis-reclamo.js'); const t = await import('/js/domain/tap.js'); const c = v.calculoReclamo(); return c.d.U['1'].v.at(-1) * t.factorTap(c ? (await import('/js/state.js')).state.graficar.params.tapProy : null); });
     expect(proy).toBeCloseTo(240 * 7620 / 7810, 4);
     // Vacío: vuelve a la medición tal cual (MT)
+    await verVista(page, 'Datos');
     await page.locator('#ar-revertir').fill(''); await page.locator('#ar-revertir').press('Tab');
     await expect(page.locator('#ar-nominal')).toHaveValue('13200');
     await expect(page.locator('#ar-red')).toHaveValue('urbano_mt');
@@ -5697,7 +5695,7 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     // Medición en BT (240 V): se revierte 13200/240 y se proyecta al primario con la misma relación
     await page.locator('#ar-revertir').fill('13200/240'); await page.locator('#ar-revertir').press('Tab');
     await expect(page.locator('#ar-nominal')).toHaveValue('240');
@@ -5710,12 +5708,14 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('#ar-primario-nominal')).toHaveValue('13200');
     await expect(page.locator('.bloque-primario')).toContainText('tolerancia de MT, urbano ±6 % (12,408 a 13,992 V)');
     // Análisis como si fuera la medición: 10 de 144 registros sobre 13,992 V → FebNoPer 6.94 %, FT
-    await expect(page.locator('.primario-analisis .veredicto-dtft')).toContainText('Fuera de tolerancia · FebNoPer 6.94 %');
-    await expect(page.locator('.primario-analisis .tiles')).toContainText('144Registros totales');
+    await expect(page.locator('.an-ver')).toContainText('Primario: FT 6.94 %');
+    await verVista(page, 'Medición');
+    await expect(page.locator('.primario-analisis')).toContainText('10 de 144 válidos');
+    await verVista(page, 'Datos');
     await page.locator('#ar-primario-nominal').fill('13800'); await page.locator('#ar-primario-nominal').press('Tab');
     await expect(page.locator('#ar-primario-nominal')).toHaveValue('13800');
     await expect(page.locator('.bloque-primario')).toContainText('(12,972 a 14,628 V)');
-    await expect(page.locator('.primario-analisis .veredicto-dtft')).toContainText('Dentro de tolerancia · FebNoPer 0.00 %'); // con 13800 todo queda en la banda
+    await expect(page.locator('.an-ver')).toContainText('Primario: DT 0.00 %'); // con 13800 todo queda en la banda
     await page.locator('#ar-primario-nominal').fill(''); await page.locator('#ar-primario-nominal').press('Tab');
     await expect(page.locator('#ar-primario-nominal')).toHaveValue('13200');
     // Fase 1: el mayor de los máximos 14306 V, el promedio 13273 V y el menor de los mínimos 13150 V (la medición de MT)
@@ -5724,10 +5724,11 @@ test.describe('Análisis de reclamos', () => {
       const c = v.calculoReclamo(); const p = r.proyeccionPrimario(c.d, c.t, c.t.fases, 55); return p.est['1'];
     });
     expect(P.max).toBeCloseTo(14306, 6); expect(P.prom).toBeCloseTo(13273.3333, 3); expect(P.min).toBeCloseTo(13150, 6);
-    await page.getByRole('tab', { name: 'Tensión', exact: true }).click();
+    await verVista(page, 'Medición');
     const fila = n => page.locator('.tabla-primario tbody tr').nth(n).locator('td').nth(1);
     await expect(fila(0)).toHaveText(/14.306/); await expect(fila(1)).toHaveText(/13.273/); await expect(fila(2)).toHaveText(/13.150/);
-    for (const g of ['up', 'upmax', 'upmin']) await expect(page.locator(`[data-graf="${g}"]`)).toHaveCount(1);
+    await expect(page.locator('[data-graf="up"]')).toHaveCount(1);
+    await expect(page.locator('[data-graf="up"] .graf-sombra')).toHaveCount(3);
     // Excel de tensión: una hoja por promedio, máximos y mínimos en el primario
     const descarga = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Excel de tensión' }).click();
@@ -5741,10 +5742,9 @@ test.describe('Análisis de reclamos', () => {
     expect(celdas).toContain('RESUMEN DE MEDICIÓN EN EL PRIMARIO');
     expect(celdas).toContain('FUERA DE TOLERANCIA');
     // Trafo monofásico 120/240 (un hilo en el primario): primario = (U1 + U2) × relación de placa, una sola curva
+    await verVista(page, 'Datos');
     await page.locator('#ar-primario-hilo').check();
     await page.locator('#ar-primario').fill('7620/240'); await page.locator('#ar-primario').press('Tab');
-    await expect(page.locator('.tabla-primario thead')).toContainText('Primario');
-    await expect(page.locator('.tabla-primario thead')).not.toContainText('Fase 2');
     await expect(page.locator('#ar-primario-nominal')).toHaveValue('13200'); // (241 + 241) × 31.75 ≈ 15,300: la más cercana de la lista
     const hilo = await page.evaluate(async () => {
       const v = await import('/js/views/analisis-reclamo.js'); const r = await import('/js/domain/reclamo.js');
@@ -5754,14 +5754,19 @@ test.describe('Análisis de reclamos', () => {
     });
     expect(hilo.claves).toEqual(['P']);
     expect(hilo.est.prom).toBeCloseTo(hilo.prom, 6); expect(hilo.est.max).toBeCloseTo(hilo.max, 6);
-    await expect(page.locator('.graf-con-tabla', { has: page.locator('[data-graf="up"]') })).toContainText('U primario');
+    await verVista(page, 'Medición');
+    await expect(page.locator('.tabla-primario thead')).toContainText('Primario');
+    await expect(page.locator('.tabla-primario thead')).not.toContainText('U2');
+    await expect(page.locator('[data-graf="up"] .graf-linea')).toHaveCount(1);
     const desc2 = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Excel de tensión' }).click();
     const libro2 = XLSX.readFile(await (await desc2).path());
     expect(XLSX.utils.sheet_to_json(libro2.Sheets['Primario promedio'], { header: 1, defval: '' })[0].slice(0, 3)).toEqual(['Fecha/Hora', 'U primario [V]', expect.anything()]);
+    await verVista(page, 'Datos');
     await page.locator('#ar-primario-hilo').uncheck();
     // Vacío: sin proyección
     await page.locator('#ar-primario').fill(''); await page.locator('#ar-primario').press('Tab');
+    await verVista(page, 'Medición');
     await expect(page.locator('.tabla-primario')).toHaveCount(0);
     expect(errores).toEqual([]);
   });
@@ -5773,23 +5778,23 @@ test.describe('Análisis de reclamos', () => {
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
     await page.locator('.exp-medicion').getByRole('button', { name: 'Analizar TXT' }).click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     const modal = page.locator('.graf-modal');
     // Medido en el secundario (1 a 1): 240 V urbano BT ±7 % → FT 6.94 %
     await page.locator('#ar-revertir').fill('13200/240'); await page.locator('#ar-revertir').press('Tab');
     await page.locator('#ar-red').selectOption('urbano_bt');
-    await expect(modal.locator('.an-fijo')).toContainText('FT FebNoPer 6.94 %');
-    await expect(modal.locator('.an-fijo')).toContainText('Evaluado en la medición');
+    await expect(modal.locator('.an-ver')).toContainText('FT6.94 %');
     // En el primario con nominal 13,800 V y ±6 % de MT queda DT
     await page.locator('#ar-primario').fill('13200/240'); await page.locator('#ar-primario').press('Tab');
     await page.locator('#ar-primario-nominal').fill('13800'); await page.locator('#ar-primario-nominal').press('Tab');
-    await expect(modal.locator('.an-fijo')).toContainText('Primario: DT 0.00 %');
-    await expect(modal.locator('.primario-analisis')).toContainText('Referencia');
+    await expect(modal.locator('.an-ver')).toContainText('Primario: DT 0.00 %');
+    await expect(modal.locator('.an-ver')).toContainText('Evaluado en la medición');
     await page.locator('#ar-primario-valida').check();
-    await expect(modal.locator('.an-fijo')).toContainText('DT FebNoPer 0.00 %');
-    await expect(modal.locator('.an-fijo')).toContainText('Evaluado en el primario · 13,800 V ±6 %');
-    await expect(modal.locator('.an-fijo')).toContainText('Secundario: FT 6.94 %');
-    await expect(modal.locator('.primario-analisis').first()).toContainText('Es el que cuenta');
+    await expect(modal.locator('.an-ver')).toContainText('DT0.00 %');
+    await expect(modal.locator('.an-ver')).toContainText('Evaluado en el primario, 13,800 V ±6 %');
+    await expect(modal.locator('.an-ver')).toContainText('Secundario: FT 6.94 %');
+    await verVista(page, 'Medición');
+    await expect(modal.locator('.primario-analisis')).toContainText('Es el que cuenta');
     // El informe concluye con el primario
     const concl = await page.evaluate(async () => {
       const v = await import('/js/views/analisis-reclamo.js'); const inf = await import('/js/domain/informe.js'); const { state } = await import('/js/state.js');
@@ -5805,25 +5810,119 @@ test.describe('Análisis de reclamos', () => {
     const guardado = (await app.escrituras()).find(([, ruta, v]) => ruta === 'analizadores/r9' && v?.analisisReclamo)[2].analisisReclamo;
     expect(guardado.resultado.tension).toMatchObject({ estado: 'DENTRO DE TOLERANCIA', febNoPer: 0, evaluadoEn: 'primario', secundario: { estado: 'FUERA DE TOLERANCIA' } });
     expect(guardado.params).toMatchObject({ primarioV: '13200/240', primarioNominal: '13800', primarioValida: true });
-    await modal.locator('.modal-cerrar').click();
+    await page.locator('.back-btn').click();
     await expect(page.locator('.exp-medicion')).toContainText('dentro de tolerancia');
   });
 
-  test('al cambiar un dato en el análisis del reclamo la ventana se queda donde estaba (no se va hacia arriba)', async ({ page }) => {
+  test('al cambiar un dato en el análisis del reclamo la pantalla se queda donde estaba (no se va hacia arriba)', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
     await page.locator('.exp-medicion').getByRole('button', { name: /Analizar TXT|Ver análisis/ }).first().click();
     await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await page.locator('#ar-primario').scrollIntoViewIfNeeded();
-    const modal = page.locator('.graf-modal');
-    const antes = await modal.evaluate(e => e.scrollTop);
+    const antes = await page.evaluate(() => scrollY);
     expect(antes).toBeGreaterThan(500);
     await page.locator('#ar-primario').fill('13200/240'); await page.locator('#ar-primario').press('Tab');
     await expect(page.locator('.bloque-primario')).toContainText('Factor: × 55');
-    expect(Math.abs((await modal.evaluate(e => e.scrollTop)) - antes)).toBeLessThan(5);
+    expect(Math.abs((await page.evaluate(() => scrollY)) - antes)).toBeLessThan(5);
+  });
+
+  test('cortes, huecos, horas en que falla y día típico a partir de una medición', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const c = await import('/js/domain/cortes.js');
+      // 8 días cada 15 min desde el lunes 31/08/2026: 120 V; de 18:00 a 19:59 la fase 1 baja a 108 V de lunes a viernes
+      const n = 8 * 96; const t = Array.from({ length: n }, (_, i) => i * 15); const dia = i => Math.floor(i / 96); const h = i => Math.floor((i % 96) / 4);
+      const v1 = t.map((_, i) => (h(i) >= 18 && h(i) < 20 && dia(i) % 7 < 5 ? 108 : 120)); const v2 = t.map(() => 121);
+      const m1 = v1.map(x => x - 2); const m2 = v2.map(x => x - 2); const im = t.map(() => 8);
+      for (let i = 100; i < 104; i++) { v1[i] = 0; v2[i] = 0; m1[i] = 0; m2[i] = 0; } // corte de 1 h
+      m1[99] = 20; im[104] = 40; // la mínima pegada al corte es del corte; al volver, el pico
+      v2[200] = 10; v2[201] = 10; m2[200] = 0; m2[201] = 0; // la fase 2 sola, 30 min
+      m1[300] = 60; // hueco
+      const s = { inicio: '31/08/2026 00:00:00', t, U: { 1: { v: v1, min: m1, max: v1 }, 2: { v: v2, min: m2, max: v2 } }, I: { 1: { v: t.map(() => 5), max: im }, 2: { v: t.map(() => 5), max: t.map(() => 6) } } };
+      const p = { fases: ['1', '2'], nominal: 120, tol: 0.07 };
+      const ev = c.eventosTension(s, p); const est = c.estadoRegistros(s, p); const dias = c.diasMedicion(s, est);
+      // El mismo TXT con una hora que falta
+      const q = [...Array(n).keys()].filter(i => i < 400 || i >= 404); const cortar = a => q.map(i => a[i]);
+      const s2 = { inicio: s.inicio, t: cortar(t), U: { 1: { v: cortar(v1) } }, I: {} };
+      const tip = c.diaTipico(s, { u: v1 }, est);
+      return {
+        ev: ev.map(e => [e.tipo, e.ini, e.minutos, e.fases.join(''), e.antes, e.volver, e.minima, e.pico]), res: c.resumenEventos(s, ev, p), frase: c.fraseHoras(dias, 15), nada: c.fraseHoras(c.diasMedicion(s, est.map(() => 'd')), 15),
+        dias: dias.map(d => [d.etiqueta, d.n, d.fuera, d.corte]), hora: dias[0].horas[18], salto: c.eventosTension(s2, { fases: ['1'], nominal: 120 }).filter(e => e.tipo === 'registro').map(e => [e.desde, e.minutos]),
+        sinNominal: c.eventosTension(s, { ...p, nominal: 0 }), tip: [tip.dias, tip.t.length, tip.series.u.min[72], tip.series.u.max[72], tip.series.u.v[0]], dur: [c.duracion(45), c.duracion(60), c.duracion(135)], paso: c.pasoDe(t),
+      };
+    });
+    expect(r.ev).toEqual([['total', 100, 60, '12', 120.5, 120.5, 0, 40], ['fase', 200, 30, '2', 121, 121, 0, 8], ['hueco', 300, 15, '1', 120, 120, 60, 8]]);
+    expect(r.res).toMatchObject({ totales: 1, fase: 1, huecos: 1, saltos: 0, minutosSin: 90 });
+    expect(r.res.conTension).toBeCloseTo(1 - 6 / 768, 9);
+    expect(r.frase).toEqual({ principal: 'De 18:00 a 20:00, 6 de 8 días.', detalle: 'Entre semana es peor.' });
+    expect(r.nada).toBe(null);
+    expect(r.dias[0]).toEqual(['lun 31', 96, 8, 0]); expect(r.dias[1]).toEqual(['mar 1', 96, 8, 4]); expect(r.dias.length).toBe(8);
+    expect(r.hora).toEqual({ n: 4, fuera: 4, corte: 0 });
+    expect(r.salto).toEqual([[400 * 15, 60]]);
+    expect(r.sinNominal).toEqual([]);
+    expect(r.tip).toEqual([8, 96, 108, 120, 120]);
+    expect(r.dur).toEqual(['45 min', '1 h', '2 h 15 min']); expect(r.paso).toBe(15);
+  });
+
+  test('Graficar: con cortes la tensión llega a 0 y la vista Cortes los lista y los acerca', async ({ page }) => {
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await nav(page, 'Graficar');
+    // Corte de 1 h en las tres fases: registros 60 a 65 (cada 10 min, desde las 10:00)
+    const lineas = txtTension().split('\r\n');
+    for (let i = 60; i < 66; i++) { const f = lineas[i + 1].split(','); for (let k = 1; k <= 9; k++) f[k] = 0; lineas[i + 1] = f.join(','); }
+    await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(lineas.join('\r\n')) });
+    const u = page.locator('[data-graf="u"]');
+    await expect(u.locator('.graf-franja0')).toHaveCount(1);
+    await expect(u.locator('.graf-corte-l')).toHaveText('corte, 1 h');
+    // La tabla no toma el corte como tensión mínima
+    await expect(page.locator('.an-tension tr', { hasText: 'Mínima' })).toContainText('13,150');
+    await page.getByRole('button', { name: 'Sin cortes' }).click();
+    await expect(u.locator('.graf-franja0')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Con cortes' }).click();
+    await expect(u.locator('.graf-franja0')).toHaveCount(1);
+    await verVista(page, 'Cortes');
+    const ev = page.locator('.md-lista .md-e:not(.md-et)');
+    await expect(ev).toHaveCount(1);
+    await expect(ev).toContainText('Corte total'); await expect(ev).toContainText('mar 1, 10:00 a 10:50'); await expect(ev).toContainText('Las tres fases');
+    await expect(page.locator('.md-nums')).toContainText('1 h');
+    await expect(page.locator('.md-cerca [data-graf="ev-u"] .graf-linea')).toHaveCount(3);
+    await expect(page.locator('.md-cerca')).toContainText('Escala desde 0 V');
+    // Las horas que fallan (los 10 primeros registros) y el salto a Datos
+    await verVista(page, 'Medición');
+    await expect(page.locator('.md-horas')).toContainText('De 00:00 a 02:00');
+    await expect(page.locator('.md-h.cx')).toHaveCount(2); // la hora sin tensión y su leyenda
+    await page.getByRole('button', { name: 'Datos y archivos' }).click();
+    await expect(page.locator('#ar-nominal')).toHaveValue('13200');
+    expect((await app.escrituras()).length).toBe(0);
+  });
+
+  test('análisis del reclamo: salir con cambios sin guardar pregunta antes; al guardar ya no', async ({ page }) => {
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
+    await page.locator('.exp-medicion').getByRole('button', { name: 'Analizar TXT' }).click();
+    await page.locator('.graf-modal input[type=file]').setInputFiles([{ name: 'RE192026456.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) }]);
+    await expect(page.locator('.an-ver')).toBeVisible();
+    // Responde que no a la pregunta y anota lo que dice
+    await page.evaluate(() => { window.preguntas = []; window.confirm = t => { window.preguntas.push(t); return false; }; });
+    const preguntas = () => page.evaluate(() => window.preguntas);
+    await page.locator('.back-btn').click();
+    expect(await preguntas()).toEqual(['El análisis tiene cambios sin guardar. ¿Salir sin guardarlos?']);
+    await expect(page.locator('.an-ver')).toBeVisible();
+    await nav(page, 'Inicio'); // cambiar de pestaña también pregunta
+    expect((await preguntas()).length).toBe(2);
+    await expect(page.locator('.an-ver')).toBeVisible();
+    await page.getByRole('button', { name: 'Guardar en el reclamo' }).click();
+    await expect(page.locator('.toast')).toContainText('Análisis guardado');
+    await page.locator('.back-btn').click();
+    await expect(page.locator('.exp-medicion')).toContainText('FebNoPer 6.94 %');
+    expect((await preguntas()).length).toBe(2);
   });
 
   test('Graficar: recortar la medición a un tramo (por fechas o el tramo acercado) y quitar el recorte', async ({ page }) => {
@@ -5833,7 +5932,7 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Graficar');
     // 144 registros de 10 min desde el 01/09/2026 00:00; los 10 primeros fuera de tolerancia (13200 × 1.08)
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension()) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await expect(page.locator('#ar-recorte-desde')).toHaveAttribute('min', '2026-09-01T00:00');
     const calc = () => page.evaluate(async () => { const v = await import('/js/views/analisis-reclamo.js'); const c = v.calculoReclamo(); return { n: c.d.n, inicio: c.d.inicio, fin: c.d.fin, max: Math.max(...c.d.U['1'].v), feb: c.t.febNoPer ?? c.t.febnoper ?? null }; });
     // Desde las 02:00: sin los registros altos
@@ -5863,40 +5962,42 @@ test.describe('Análisis de reclamos', () => {
     await cerrarAlerta(page);
     await nav(page, 'Graficar');
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(txtTension({ stotal: true })) });
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await expect(page.locator('#ar-nominal')).toHaveValue('13200');
     // FebNoPer por fase como dato y cargabilidad en % de la capacidad (STOTAL 400 kVA de 500 kVA)
-    await expect(page.locator('.bloque', { hasText: 'FebNoPer por fase' })).toContainText('10 de 144');
     await page.locator('#ar-kva').fill('500'); await page.locator('#ar-kva').press('Enter');
-    await page.getByRole('tab', { name: 'Corriente y carga', exact: true }).click();
-    await expect(page.locator('.tabla-est', { hasText: '% de la capacidad' })).toContainText('80.0 %');
-    await page.getByRole('tab', { name: 'Resumen', exact: true }).click();
-    await expect(page.locator('.veredicto-dtft')).toContainText('FT');
-    await expect(page.locator('.veredicto-dtft')).toContainText('FebNoPer 6.94 %');
+    await verVista(page, 'Medición');
+    await expect(page.locator('.an-tension tr', { hasText: 'FebNoPer' })).toContainText('6.94 %');
+    await expect(page.locator('.an-dato', { hasText: 'Fuera de tolerancia' })).toContainText('10');
+    await expect(page.locator('.an-dato', { hasText: 'Carga máxima' })).toContainText('400.0 kVA, 80.0 %');
+    await page.locator('.an-mas summary').click();
+    await expect(page.locator('.an-carga')).toContainText('80.0 %');
+    await expect(page.locator('.an-ver')).toContainText('FT6.94 %');
+    await verVista(page, 'Datos');
     await page.locator('#ar-red').selectOption('rural_bt');
-    await expect(page.locator('.veredicto-dtft')).toContainText('DT');
+    await expect(page.locator('.an-ver')).toContainText('DT');
     await expect(page.getByRole('button', { name: 'Guardar en el reclamo' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Excel de tensión' })).toBeVisible();
     expect((await app.escrituras()).length).toBe(0);
     // Zoom: arrastrar sobre una gráfica acerca ese tramo; Restablecer vuelve a verlo todo
-    await page.getByRole('tab', { name: 'Tensión', exact: true }).click();
+    await verVista(page, 'Medición');
     const area = page.locator('[data-graf="u"]'); await area.scrollIntoViewIfNeeded(); const caja = await area.boundingBox();
     await page.mouse.move(caja.x + caja.width * 0.1, caja.y + caja.height / 2); await page.mouse.down();
     await page.mouse.move(caja.x + caja.width * 0.4, caja.y + caja.height / 2, { steps: 5 }); await page.mouse.up();
-    await expect(page.locator('.graf-herramientas')).toContainText('Viendo del');
+    await expect(page.locator('.md-tramo')).toContainText('Viendo del mar 1');
     await page.getByRole('button', { name: 'Restablecer zoom' }).click();
-    await expect(page.locator('.graf-herramientas')).toContainText('Arrastra sobre una gráfica');
-    // Combinada con dos unidades: la segunda va al eje derecho; una tercera unidad no se permite
-    await page.getByRole('tab', { name: 'Más', exact: true }).click();
+    await expect(page.locator('.md-tramo')).toHaveCount(0);
+    // Combinada con dos unidades: cada una en su gráfica con el mismo tiempo; una tercera unidad no se permite
+    await verVista(page, 'TAP');
     await page.locator('.combo-grupo', { hasText: 'Tensión mínima' }).getByRole('button', { name: 'U1 mín' }).click();
     await page.locator('.combo-grupo', { hasText: 'Corriente máxima' }).getByRole('button', { name: 'I1 máx' }).click();
     await page.locator('.combo-grupo', { hasText: 'Flicker PST' }).getByRole('button', { name: 'PST1' }).click();
     await expect(page.locator('.toast')).toContainText('dos unidades');
     await page.getByRole('button', { name: /Agregar gráfica combinada/ }).click();
     await expect(page.locator('.combo-graf')).toContainText('Tensión mínima vs Corriente máxima');
-    await expect(page.locator('.combo-graf')).toContainText('(eje der.)');
+    await expect(page.locator('.combo-graf [data-graf]')).toHaveCount(2);
     await page.getByRole('button', { name: 'Empezar de nuevo' }).click();
-    await expect(page.locator('.arch-slot.lleno')).toHaveCount(0);
+    await expect(page.locator('.an-arch.lleno')).toHaveCount(0);
   });
 
   test('diagnóstico de armónicos: amperios, tipo de carga, origen como indicio, horario y severidad', async ({ page }) => {
@@ -6000,7 +6101,7 @@ test.describe('Análisis de reclamos', () => {
       abrirAnalisisReclamo('r9');
       cargarTXTReclamo([{ nombre: 'RE192026456.txt', texto: tt }, { nombre: 'RE1920264560.txt', texto: ta }]);
     }, [txtTension(), txtArmonicos()]);
-    await abrirSecciones(page);
+    await verVista(page, 'Datos');
     await page.locator('#ar-reli').fill('800/5'); await page.locator('#ar-reli').press('Tab');
     const descarga = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Borrador de informe (Word)' }).click();
@@ -6210,7 +6311,7 @@ test.describe('Análisis de reclamos', () => {
     // Soltar un archivo arrastrado sobre la ventana del análisis: se toma como si se hubiera elegido con el botón
     const soltar = (tipo, nombre, texto) => page.evaluate(([tipo, nombre, texto]) => {
       const dt = new DataTransfer(); dt.items.add(new File([texto], nombre, { type: nombre.endsWith('.png') ? 'image/png' : 'text/plain' }));
-      const destino = document.querySelector('.arch-slots');
+      const destino = document.querySelector('.graf-modal');
       const r = destino.getBoundingClientRect(); const x = r.left + 10; const y = r.top + 10;
       if (tipo === 'drop') {
         destino.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
@@ -6222,14 +6323,17 @@ test.describe('Análisis de reclamos', () => {
       const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }); document.body.dispatchEvent(ev); return ev.defaultPrevented;
     }, [tipo, nombre, texto]);
     expect(await soltar('drop', 'RE192026456.txt', txtTension())).toBe(1); // la zona se marca mientras se arrastra
-    await expect(page.locator('.arch-slot.lleno')).toHaveCount(1);
+    await verVista(page, 'Datos');
+    await expect(page.locator('.an-arch.lleno')).toHaveCount(1);
     await expect(page.locator('.zona-archivo')).toHaveCount(0);
+    await verVista(page, 'Medición'); // el segundo TXT también se suelta o se pega viendo la medición
     // Un tipo de archivo que no va ahí no se toma
     await soltar('drop', 'foto.png', 'x');
     await expect(page.locator('.toast')).toContainText('no se sube ese tipo de archivo');
     // Pegar (Ctrl+V) también lo sube
     expect(await soltar('paste', 'RE1920264560.txt', txtArmonicos())).toBe(true);
-    await expect(page.locator('.arch-slot.lleno')).toHaveCount(2);
+    await verVista(page, 'Datos');
+    await expect(page.locator('.an-arch.lleno')).toHaveCount(2);
     expect(errores).toEqual([]);
   });
 

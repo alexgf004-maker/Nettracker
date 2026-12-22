@@ -1,5 +1,6 @@
-// Análisis de un reclamo: gráficas y tablas de las macros Graficar y Armónicos a partir de los dos TXT.
-// SVG propio, sin librerías. Cada gráfica tiene una sola escala; los límites van como líneas punteadas.
+// Análisis de una medición ("todo en un tiempo", elegido por el equipo): las macros Graficar y Armónicos a partir de los
+// dos TXT, en una pantalla con cinco vistas: Medición, Cortes, Armónicos, TAP y Datos. La usan el análisis del reclamo
+// (se guarda) y Graficar (no se guarda). Las gráficas salen de grafica-tiempo.js y medicion-bloques.js.
 import {
   analizarArmonicos, analizarTension, ARMONICAS, catalogoSeries, LIMITE_INVALIDO, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, NIVELES, PERC_MAX,
   campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, resumenGuardado, textoP95Corriente, TIPOS_RED, UMBRAL_FT, VDAT_LIM,
@@ -9,16 +10,15 @@ import { minutosDeFecha } from '../domain/analisis.js';
 import { claveExpediente, instaladaPorContratista } from '../domain/expedientes.js';
 import { normalizarInspeccion } from '../domain/inspeccion.js';
 import { compararPosiciones, factorTap, tapRecomendado, PLACAS_TAP, placaDe, POSICIONES, proyectarU, resumenProyectado, totalesFases } from '../domain/tap.js';
+import { ladoALado } from '../handlers/ficha-lado.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
-import { COLOR_FASE } from './graficas.js';
 import { heroSeccion, htmlPistas } from './componentes.js';
+import { fmt, graficaBarras, graficaTiempo } from './grafica-tiempo.js';
+import { chipsDias, COLOR_FASE, interruptorCortes, lecturaTiempo, tarjetaHoras, tarjetaTipico, tramoVisto, vistaCortes } from './medicion-bloques.js';
 import { pistasMedicion } from '../domain/pistas.js';
 
 const esc = s => escapeHtml(s ?? '');
-const W = 1000; const H = 240;
-export const fmt = (v, dec = 0) => (v === null || v === undefined || Number.isNaN(v) ? '—' : Number(v).toLocaleString('es-SV', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
-const COLOR_LIMITE = { limite: '#64748b', trafo: '#dc2626', alerta: '#d97706' };
 
 // ── Cálculo (memorizado: render() se llama con cualquier cambio de la app) ──
 // Los armónicos solo dependen del TXT y de las fases; la tensión, además, del nominal, la red y el trafo.
@@ -79,189 +79,54 @@ export function periodoParcial(c) {
   return fuente?.inicio && fuente?.fin ? { desde: String(fuente.inicio), hasta: String(fuente.fin) } : null;
 }
 
-// ── Gráficas ──
+// ── Lo que se dibuja ──
 
-// Datos de cada gráfica dibujada, para el cursor
-const GRAFICAS = new Map();
+const aviso = (texto, color = 'amarillo') => `<div class="cft-av ${color}"><i class="ic ic-${color === 'azul' ? 'info' : 'alerta'}"></i><span>${texto}</span></div>`;
+const bandaDe = (nominal, tol) => (nominal > 0 ? { nominal, tol, sup: nominal * (1 + tol), inf: nominal * (1 - tol) } : null);
+const veces = f => (Math.round(f * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 });
 
-function ticks(min, max, cuantos = 4) {
-  const paso0 = (max - min) / cuantos || 1;
-  const mag = 10 ** Math.floor(Math.log10(paso0));
-  const paso = [1, 2, 2.5, 5, 10].map(m => m * mag).find(x => x >= paso0) || paso0;
-  const ini = Math.floor(min / paso) * paso; const out = [];
-  for (let v = ini; v <= max + paso * 0.001; v += paso) out.push(Math.round(v * 1000) / 1000);
+// Lo común a las vistas: fases, nominal, banda y la lectura en el tiempo (días, cortes, horas)
+function datosDe(a, c) {
+  const { d, t, tol } = c; const nominal = Number(a.params.nominal) || 0; const fases = t.fases;
+  return { d, t, tol, nominal, fases, banda: bandaDe(nominal, tol), piso: nominal > 0 ? nominal * LIMITE_INVALIDO : null, lec: lecturaTiempo(d, { fases, nominal, tol }), dec: nominal >= 1000 ? 0 : 1 };
+}
+// Máximo, promedio y mínimo sin los registros sin tensión (un corte no es la tensión mínima de la medición)
+const validas = (arr, estados) => estadisticas(arr.map((v, i) => (estados[i] === 'x' ? null : v)));
+const conRango = (g, p) => ({ v: g[p].v, min: g[p].min || undefined, max: g[p].max || undefined });
+
+// Variables que se pueden ver juntas, cada una en su panel con el mismo tiempo
+const VARIABLES = [['tension', 'Tensión'], ['corriente', 'Corriente'], ['carga', 'Carga'], ['pst', 'PST'], ['primario', 'Primario'], ['armonicos', 'Armónicos']];
+export const VARIABLES_INICIALES = ['tension', 'corriente', 'carga', 'primario'];
+function disponibles(c) {
+  const { d, t } = c; const hay = g => t.fases.some(p => g?.[p]);
+  return { tension: true, corriente: hay(d.I), carga: !!t.S, pst: hay(d.PST), primario: !!c.primario?.P && !c.primario.falta, armonicos: !!c.arm?.n };
+}
+const deFase = (p, extra) => ({ nombre: `U${p}`, leyenda: `Fase ${p}`, fila: String(p), filaNombre: `fase ${p}`, color: COLOR_FASE[p], ...extra });
+
+function panelesDe(a, c, x) {
+  const { d, t, fases, nominal, banda, piso, lec, dec } = x; const hay = disponibles(c); const ver = k => hay[k] && (a.ver || VARIABLES_INICIALES).includes(k); const conCortes = !a.sinCortes;
+  const out = [];
+  if (ver('tension')) out.push({ id: 'u', titulo: 'Tensión', unidad: 'V', series: fases.map(p => deFase(p, conRango(d.U, p))), banda, piso, conCortes, marcaFuera: lec.estados, nombraCortes: conCortes, alto: 1.35, divisiones: 7, decValor: dec, minimo: banda ? { lejos: v => Math.abs(v / nominal - 1) } : null });
+  if (ver('primario')) {
+    const pr = c.primario; const cols = columnasPrimario(pr, fases);
+    out.push({ id: 'up', titulo: 'Tensión en el primario', unidad: 'V', nota: `× ${veces(pr.factor)}${pr.unHilo ? ' sobre U1 + U2' : ''}`, series: cols.map(k => ({ nombre: k === 'P' ? 'U primario' : `U${k}`, leyenda: k === 'P' ? 'Primario' : `Fase ${k}`, fila: `pr${k}`, filaNombre: k === 'P' ? 'primario' : `primario, fase ${k}`, color: COLOR_FASE[k], v: pr.P.U[k].v, min: pr.P.U[k].min || undefined, max: pr.P.U[k].max || undefined })), banda: pr.nomP ? bandaDe(pr.nomP, pr.tolP) : null, piso: pr.nomP ? pr.nomP * LIMITE_INVALIDO : null, conCortes, decValor: 0 });
+  }
+  if (ver('corriente')) {
+    const conI = fases.filter(p => d.I[p]); const tope = Math.max(0, ...conI.map(p => t.I.max[p]?.max ?? t.I.v[p]?.max ?? 0)); const im = t.iMaxTrafo; const cabe = im && im <= tope * 2;
+    out.push({ id: 'i', titulo: 'Corriente', unidad: 'A', nota: im && !cabe ? `máxima del trafo ${fmt(im, 1)} A` : '', series: conI.map(p => ({ ...deFase(p), nombre: `U${p}`, v: d.I[p].v, ...(d.I[p].max ? { min: d.I[p].v, max: d.I[p].max } : {}) })), desdeCero: true, lineas: cabe ? [{ valor: im, nombre: `trafo ${fmt(im, 1)} A`, tipo: 'trafo' }] : [], alto: 0.7, divisiones: 3, decValor: 1 });
+  }
+  if (ver('carga')) {
+    const kva = Number(a.params.kva) || 0; const max = t.carga?.max;
+    out.push({ id: 'carga', titulo: 'Carga', unidad: 'kVA', nota: kva && max ? `máx ${fmt((max / kva) * 100)} % del trafo` : 'escribe los kVA en Datos', series: [{ nombre: 'Carga', leyenda: false, fila: 'carga', filaNombre: 'de carga', color: '#475569', v: t.S, area: true }], desdeCero: true, lineas: kva ? [{ valor: kva, nombre: `${fmt(kva)} kVA`, tipo: 'trafo' }, ...(max > kva * 0.5 ? [{ valor: kva * CARGA_ALERTA, nombre: '85 %', tipo: 'alerta' }] : [])] : [], alto: 0.55, divisiones: 3, decValor: 1 });
+  }
+  if (ver('pst')) out.push({ id: 'pst', titulo: 'Flicker', unidad: 'PST', series: fases.filter(p => d.PST[p]).map(p => ({ ...deFase(p), v: d.PST[p] })), desdeCero: true, lineas: [{ valor: LIMITE_PST, nombre: 'límite 1' }], alto: 0.6, divisiones: 3, decValor: 2 });
+  if (ver('armonicos')) {
+    const arm = c.arm; const corre = minutosDeFecha(arm.inicio) - minutosDeFecha(d.inicio); const ta = arm.t.map(m => m + corre);
+    out.push(...panelesArmonicos(arm, ta));
+  }
   return out;
 }
-
-const decimales = (yMax, yMin) => { const r = yMax - yMin; return r < 2 ? 2 : r < 20 ? 1 : 0; };
-
-// series: [{ nombre, color, v, unidad?, eje?: 'der' }]; lineas: [{ valor, nombre, tipo: limite|trafo|alerta }]
-// banda: { inf, sup, nominal, tol }; ventana: { desde, hasta } en minutos (zoom, igual en todas las gráficas)
-// piso: los valores por debajo no cuentan para la escala (p. ej. registros en cero) y se recortan
-export function graficaLinea({ id, titulo, unidad, t, fechas, series, lineas = [], banda = null, desdeCero = false, ventana = null, piso = null }) {
-  const n = t.length; if (!n) return '';
-  const t0 = ventana ? ventana.desde : t[0]; const t1 = ventana ? ventana.hasta : (t[n - 1] || 1);
-  const dentro = i => t[i] >= t0 && t[i] <= t1;
-  const izq = series.filter(s => s.eje !== 'der'); const der = series.filter(s => s.eje === 'der');
-  // Escala de un eje con los valores visibles (sin los que quedan bajo el piso)
-  const escala = (lista, conLimites) => {
-    const vals = [];
-    lista.forEach(s => s.v.forEach((v, i) => { if (v !== null && v !== undefined && dentro(i) && (piso === null || s.eje === 'der' || v >= piso)) vals.push(v); }));
-    if (!vals.length) return null;
-    let lo = Math.min(...vals); let hi = Math.max(...vals);
-    if (conLimites) {
-      lineas.forEach(l => { lo = Math.min(lo, l.valor); hi = Math.max(hi, l.valor); });
-      if (banda) { lo = Math.min(lo, banda.inf); hi = Math.max(hi, banda.sup); }
-    }
-    const cero = conLimites ? desdeCero : lista.every(s => s.desdeCero);
-    if (cero) lo = Math.min(0, lo);
-    const margen = (hi - lo) * 0.08 || 1;
-    if (!cero) lo -= margen;
-    hi += margen;
-    const ys = ticks(lo, hi); lo = Math.min(lo, ys[0]); hi = Math.max(hi, ys[ys.length - 1]);
-    return { lo, hi, ys, Y: v => H - ((v - lo) / (hi - lo)) * H, pct: v => (1 - (v - lo) / (hi - lo)) * 100, dec: decimales(hi, lo) };
-  };
-  const eI = escala(izq, true); const eD = der.length ? escala(der, false) : null;
-  if (!eI) return '';
-  const X = x => ((x - t0) / ((t1 - t0) || 1)) * W;
-  const camino = (arr, Y) => { let s = ''; let abierto = false; arr.forEach((v, i) => { if (v === null || v === undefined || !dentro(i)) { abierto = false; return; } s += `${abierto ? 'L' : 'M'}${X(t[i]).toFixed(1)},${Y(v).toFixed(1)}`; abierto = true; }); return s; };
-  let svg = `<svg class="graf-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(titulo)}"><defs><clipPath id="clip-${id}"><rect x="0" y="0" width="${W}" height="${H}"/></clipPath></defs>`;
-  eI.ys.forEach(v => { svg += `<line class="graf-grid" x1="0" x2="${W}" y1="${eI.Y(v)}" y2="${eI.Y(v)}"/>`; });
-  // Marcas de tiempo: días; si el zoom es corto, cada 6 horas
-  const [, hora] = String(fechas[0] || '').split(' ');
-  const [hh, mm] = (hora || '0:0').split(':').map(Number);
-  const offset = hh * 60 + mm; const paso = (t1 - t0) <= 2 * 1440 ? 360 : 1440;
-  const marcas = [];
-  for (let m = Math.ceil((t0 + offset) / paso) * paso - offset; m < t1; m += paso) if (m > t0) marcas.push(m);
-  marcas.forEach(m => { svg += `<line class="graf-dia" x1="${X(m)}" x2="${X(m)}" y1="0" y2="${H}"/>`; });
-  const Y = eI.Y;
-  if (banda) {
-    svg += `<rect class="graf-banda" x="0" width="${W}" y="${Y(banda.sup)}" height="${Y(banda.inf) - Y(banda.sup)}"/>`;
-    svg += `<line class="graf-limite" x1="0" x2="${W}" y1="${Y(banda.sup)}" y2="${Y(banda.sup)}"/><line class="graf-limite" x1="0" x2="${W}" y1="${Y(banda.inf)}" y2="${Y(banda.inf)}"/>`;
-    svg += `<line class="graf-nominal" x1="0" x2="${W}" y1="${Y(banda.nominal)}" y2="${Y(banda.nominal)}"/>`;
-  }
-  lineas.forEach(l => { svg += `<line class="graf-limite" style="stroke:${COLOR_LIMITE[l.tipo || 'limite']}" x1="0" x2="${W}" y1="${Y(l.valor)}" y2="${Y(l.valor)}"/>`; });
-  svg += `<g clip-path="url(#clip-${id})">` + series.map(s => `<path class="graf-linea ${s.eje === 'der' ? 'der' : ''} ${s.proyectada ? 'proy' : ''}" d="${camino(s.v, s.eje === 'der' ? eD.Y : Y)}" stroke="${s.color}"/>`).join('') + '</g>';
-  svg += `<line class="graf-cursor" x1="0" x2="0" y1="0" y2="${H}" visibility="hidden"/></svg>`;
-  const pct = eI.pct; const dec = eI.dec;
-  let ejes = eI.ys.map(v => `<span class="graf-y" style="top:${pct(v)}%">${fmt(v, dec)}</span>`).join('');
-  if (eD) ejes += eD.ys.map(v => `<span class="graf-y der" style="top:${eD.pct(v)}%">${fmt(v, eD.dec)}</span>`).join('');
-  if (banda) ejes += `<span class="graf-banda-l" style="top:${pct(banda.sup)}%">+${Math.round(banda.tol * 100)} %</span><span class="graf-banda-l" style="top:${pct(banda.inf)}%">−${Math.round(banda.tol * 100)} %</span>`;
-  lineas.forEach(l => { ejes += `<span class="graf-banda-l" style="top:${pct(l.valor)}%;color:${COLOR_LIMITE[l.tipo || 'limite']}">${esc(l.nombre)}</span>`; });
-  const etiqueta = m => { const f = String(fechas[t.indexOf(m)] || ''); return paso < 1440 ? (f ? f.slice(0, 5) + ' ' + f.slice(11, 16) : fechaDeMinuto(fechas[0], m) + ' ' + horaDeMinuto(offset + m)) : (f.slice(0, 5) || fechaDeMinuto(fechas[0], m)); };
-  const etiquetasX = marcas.map(m => `<span class="graf-x" style="left:${(X(m) / W) * 100}%">${esc(etiqueta(m))}</span>`).join('');
-  GRAFICAS.set(id, { t, fechas, series, unidad, t0, t1, dec: Math.max(dec, unidad === 'p.u.' ? 3 : dec), decDer: eD?.dec ?? 2 });
-  const unidadDer = der[0]?.unidad || '';
-  const leyenda = series.map(s => `<span><i class="${s.proyectada ? 'graf-leyenda-proy' : ''}" style="${s.proyectada ? `border-color:${s.color}` : `background:${s.color}`}"></i>${esc(s.nombre)}${s.eje === 'der' ? ' (eje der.)' : ''}</span>`).join('')
-    + (banda ? '<span><i class="graf-leyenda-banda"></i>Tolerancia</span>' : '')
-    + lineas.map(l => `<span><i class="graf-leyenda-lim" style="border-color:${COLOR_LIMITE[l.tipo || 'limite']}"></i>${esc(l.nombre)}</span>`).join('');
-  return `<div class="graf-bloque"><div class="graf-titulo"><b>${esc(titulo)}</b><span>${esc(unidad)}${unidadDer ? ' · ' + esc(unidadDer) + ' (der.)' : ''}</span><span class="graf-leyenda">${leyenda}</span></div>
-    <div class="graf-area ${eD ? 'con-der' : ''}" data-graf="${id}" onpointerdown="zoomInicio(event)" onpointermove="cursorReclamo(event)" onpointerup="zoomFin(event)" onpointerleave="salirCursorReclamo(event)">${svg}<div class="graf-ejes">${ejes}</div><div class="graf-xs">${etiquetasX}</div><div class="graf-seleccion" hidden></div></div></div>`;
-}
-
-const minutoDelDia = f => { const [, h] = String(f || '').split(' '); const [hh, mm] = (h || '0:0').split(':').map(Number); return hh * 60 + mm; };
-const horaDeMinuto = m => { const x = ((m % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
-
-// "dd/mm/aaaa hh:mm" + minutos → "dd/mm"
-function fechaDeMinuto(inicio, minutos) {
-  const [f] = String(inicio).split(' ');
-  const [d, m, a] = f.split('/').map(Number);
-  const x = new Date(Date.UTC(a, m - 1, d) + (minutos + 1) * 60000);
-  return `${String(x.getUTCDate()).padStart(2, '0')}/${String(x.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-// Espectro: barras por fase y el límite de la tabla como escalones punteados
-export function graficaBarras({ titulo, unidad, categorias, series, limite }) {
-  const valores = [...series.flatMap(s => s.v), ...limite].filter(x => x !== null && x !== undefined);
-  let yMax = Math.max(0, ...valores) * 1.1 || 1;
-  const ys = ticks(0, yMax); yMax = Math.max(yMax, ys[ys.length - 1]);
-  const Y = v => H - (v / yMax) * H;
-  const anchoCat = W / categorias.length; const anchoBarra = (anchoCat * 0.7) / series.length;
-  let svg = `<svg class="graf-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(titulo)}">`;
-  ys.forEach(v => { svg += `<line class="graf-grid" x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}"/>`; });
-  categorias.forEach((c, i) => {
-    const x0 = i * anchoCat + anchoCat * 0.15;
-    const detalle = series.map(s => `${s.nombre}: ${fmt(s.v[i], 3)} ${unidad}`).join('\n') + `\nLímite: ${fmt(limite[i], 3)} ${unidad}`;
-    svg += `<g><title>${esc(c)}\n${esc(detalle)}</title>`;
-    series.forEach((s, k) => {
-      const v = s.v[i] ?? 0; const fuera = v > limite[i];
-      svg += `<rect class="graf-barra ${fuera ? 'fuera' : ''}" x="${(x0 + k * anchoBarra).toFixed(1)}" y="${Y(v).toFixed(1)}" width="${(anchoBarra - 1).toFixed(1)}" height="${(H - Y(v)).toFixed(1)}" fill="${s.color}"/>`;
-    });
-    svg += '</g>';
-  });
-  // Límite en escalones
-  let d = '';
-  limite.forEach((v, i) => { d += `${i ? 'L' : 'M'}${(i * anchoCat).toFixed(1)},${Y(v).toFixed(1)}L${((i + 1) * anchoCat).toFixed(1)},${Y(v).toFixed(1)}`; });
-  svg += `<path class="graf-limite-esc" d="${d}"/></svg>`;
-  const pct = v => (1 - v / yMax) * 100;
-  const ejes = ys.map(v => `<span class="graf-y" style="top:${pct(v)}%">${fmt(v, decimales(yMax, 0))}</span>`).join('');
-  const xs = categorias.map((c, i) => `<span class="graf-x ${i % 2 ? 'impar' : ''}" style="left:${((i + 0.5) / categorias.length) * 100}%">${esc(c.replace('H', ''))}</span>`).join('');
-  const leyenda = series.map(s => `<span><i class="${s.proyectada ? 'graf-leyenda-proy' : ''}" style="${s.proyectada ? `border-color:${s.color}` : `background:${s.color}`}"></i>${esc(s.nombre)}</span>`).join('') + '<span><i class="graf-leyenda-lim"></i>Límite SIGET</span>';
-  return `<div class="graf-bloque"><div class="graf-titulo"><b>${esc(titulo)}</b><span>${esc(unidad)}</span><span class="graf-leyenda">${leyenda}</span></div>
-    <div class="graf-area graf-area-barras">${svg}<div class="graf-ejes">${ejes}</div><div class="graf-xs">${xs}</div></div></div>`;
-}
-
-// Zoom: arrastrar sobre una gráfica acerca ese tramo en todas
-let arrastre = null;
-export function zoomInicio(ev) {
-  const area = ev.currentTarget; if (!GRAFICAS.get(area.dataset.graf)) return;
-  arrastre = { area, x0: ev.clientX };
-  try { area.setPointerCapture(ev.pointerId); } catch { /* sin captura */ }
-}
-export function zoomFin(ev) {
-  const a = arrastre; arrastre = null; if (!a) return;
-  const sel = a.area.querySelector('.graf-seleccion'); if (sel) sel.hidden = true;
-  const rect = a.area.getBoundingClientRect();
-  if (Math.abs(ev.clientX - a.x0) < rect.width * 0.03) return; // fue un toque, no un arrastre
-  const g = GRAFICAS.get(a.area.dataset.graf);
-  const fr = x => Math.min(1, Math.max(0, (x - rect.left) / rect.width));
-  const [f0, f1] = [fr(a.x0), fr(ev.clientX)].sort((p, q) => p - q);
-  window.setZoomReclamo(g.t0 + f0 * (g.t1 - g.t0), g.t0 + f1 * (g.t1 - g.t0));
-}
-
-// Cursor de las gráficas de línea: valores de esa gráfica en el punto más cercano
-export function cursorReclamo(ev) {
-  const area = ev.currentTarget; const g = GRAFICAS.get(area.dataset.graf); if (!g) return;
-  const rect = area.getBoundingClientRect();
-  if (arrastre?.area === area) {
-    const sel = area.querySelector('.graf-seleccion');
-    const x0 = Math.min(arrastre.x0, ev.clientX) - rect.left; const x1 = Math.max(arrastre.x0, ev.clientX) - rect.left;
-    sel.hidden = false; sel.style.left = `${Math.max(0, x0)}px`; sel.style.width = `${Math.min(rect.width, x1) - Math.max(0, x0)}px`;
-  }
-  const frac = Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width));
-  const objetivo = g.t0 + frac * (g.t1 - g.t0);
-  let i = 0; let mejor = Infinity;
-  g.t.forEach((t, k) => { const dist = Math.abs(t - objetivo); if (dist < mejor) { mejor = dist; i = k; } });
-  const x = ((g.t[i] - g.t0) / ((g.t1 - g.t0) || 1)) * W;
-  const linea = area.querySelector('.graf-cursor'); linea.setAttribute('x1', x); linea.setAttribute('x2', x); linea.setAttribute('visibility', 'visible');
-  const tip = document.getElementById('graf-tooltip'); if (!tip) return;
-  tip.replaceChildren();
-  const cab = document.createElement('div'); cab.className = 'graf-tooltip-t'; cab.textContent = String(g.fechas[i] || '').slice(0, 16);
-  tip.append(cab, ...g.series.map(s => {
-    const div = document.createElement('div');
-    const sw = document.createElement('i'); sw.style.background = s.color;
-    const b = document.createElement('b'); b.textContent = `${fmt(s.v[i], s.eje === 'der' ? g.decDer : g.dec)} ${s.unidad || g.unidad}`;
-    div.append(sw, b, document.createTextNode(` ${s.nombre}`));
-    return div;
-  }));
-  tip.hidden = false;
-  const modal = area.closest('.graf-modal'); const mr = modal.getBoundingClientRect();
-  tip.style.left = `${Math.min(ev.clientX - mr.left + 14, mr.width - 190)}px`;
-  tip.style.top = `${rect.top - mr.top + modal.scrollTop + 8}px`;
-}
-export function salirCursorReclamo(ev) {
-  if (arrastre?.area === ev.currentTarget) return; // sigue arrastrando (con captura)
-  const linea = ev.currentTarget.querySelector('.graf-cursor'); if (linea) linea.setAttribute('visibility', 'hidden');
-  const tip = document.getElementById('graf-tooltip'); if (tip) tip.hidden = true;
-}
-
-// ── Tablas ──
-
-function tablaEstadisticas(titulo, est, fases, dec = 2) {
-  const filas = [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']];
-  return `<table class="tabla-est"><thead><tr><th>${esc(titulo)}</th>${fases.map(p => `<th><i style="background:${COLOR_FASE[p]}"></i>Fase ${p}</th>`).join('')}</tr></thead><tbody>
-    ${filas.map(([l, k]) => `<tr><td>${l}</td>${fases.map(p => `<td>${fmt(est[p]?.[k], dec)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-}
+const panelesArmonicos = (arm, t) => [['vdat', 'VDAT', arm.VDAT, VDAT_LIM], ['dati', 'DATI', arm.DATI, DATI_LIM]].map(([id, titulo, g, lim]) => ({ id, titulo, unidad: '%', t, series: arm.fases.filter(p => g[p]).map(p => ({ ...deFase(p), nombre: `${titulo} F${p}`, fila: `${id}${p}`, filaNombre: `${titulo} fase ${p}`, v: g[p] })), desdeCero: true, lineas: [{ valor: lim, nombre: `límite ${lim} %` }], alto: 0.6, divisiones: 3, decValor: 2 }));
 
 function tablaArmonicos(lista, fases, nf) {
   return `<div class="tabla-scroll"><table class="tabla-est tabla-arm"><thead><tr><th>Parámetro</th><th>Límite</th>${['1', '2', '3'].map(p => `<th>Fase ${p}</th>`).join('')}</tr></thead><tbody>
@@ -274,22 +139,20 @@ function tablaArmonicos(lista, fases, nf) {
     }).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
-// ── Modal ──
+// ── Datos y archivos ──
 
-const aviso = (texto, color = 'amarillo') => `<div class="aviso aviso-${color}"><i class="ic ic-alerta"></i> ${texto}</div>`;
+const tarjeta = (titulo, der, contenido, clase = '') => `<section class="eqf-caja ${clase}"><div class="eqf-t">${titulo}${der ? ` ${der}` : ''}</div>${contenido}</section>`;
 
 function bloqueArchivos(a, c) {
-  const slot = (tipo, titulo, sub, info) => {
+  const fila = (tipo, titulo, sub, info) => {
     const f = a[tipo];
-    return `<div class="arch-slot ${f ? 'lleno' : ''}"><i class="ic ic-${f ? 'check' : 'archivo'}"></i><div><b>${titulo}</b>
-      <small>${f ? `${esc(f.nombre)}${info ? ' · ' + info : ''}` : sub}</small></div></div>`;
+    return `<div class="an-arch ${f ? 'lleno' : ''}"><div><b>${titulo}</b><small>${f ? `${esc(f.nombre)}${info ? ', ' + info : ''}` : sub}</small></div>${f ? '<i class="ic ic-check"></i>' : ''}</div>`;
   };
   const infoT = c?.d && a.tension ? `${c.d.n} registros, ${c.d.columnas} columnas` : a.tension ? 'no se pudo leer' : '';
-  const infoA = c?.arm ? `${c.arm.n} registros` : '';
-  return `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Archivos de la medición</div>
-      <label class="btn-accion"><i class="ic ic-subir"></i> ${a.tension || a.armonicos ? 'Cambiar TXT' : 'Subir los TXT'}<input type="file" accept=".txt,text/plain" multiple hidden onchange="subirTXTReclamo(this.files); this.value=''"></label></div>
-    <div class="arch-slots">${slot('tension', 'Tensión', 'TXT de 74 columnas (máximos y mínimos)', infoT)}${slot('armonicos', 'Armónicos', 'TXT de 10 minutos de 197 columnas', infoA)}</div>
-    <div class="page-sub" style="margin-top:8px">Puedes subir los dos a la vez (o arrastrarlos y soltarlos aquí); la app reconoce cuál es cuál por sus columnas.</div></div>`;
+  const hay = a.tension || a.armonicos;
+  return `<section class="eqf-caja an-archivos"><div class="eqf-t">Archivos</div>${fila('tension', 'Tensión', 'TXT de 74 columnas, con máximos y mínimos', infoT)}${fila('armonicos', 'Armónicos', 'TXT de 10 minutos, de 197 columnas', c?.arm ? `${c.arm.n} registros` : '')}
+    <label class="inst-prim ${hay ? 'sec' : ''} an-subir"><i class="ic ic-subir"></i> ${hay ? 'Cambiar TXT' : 'Subir los TXT'}<input type="file" accept=".txt,text/plain" multiple hidden onchange="subirTXTReclamo(this.files); this.value=''"></label>
+    <p class="md-nota">Puedes subir los dos a la vez, o arrastrarlos hasta aquí. La app reconoce cuál es cuál.</p></section>`;
 }
 
 const opcionSel = (v, label, sel) => `<option value="${v}" ${String(sel) === String(v) ? 'selected' : ''}>${label}</option>`;
@@ -316,7 +179,7 @@ function revertirMultiplicador(p) {
 // Proyectar al primario: los datos (multiplicador, un hilo, nominal y si la medición se valida en el primario)
 function configPrimario(p, c) {
   const pr = c.primario; const unHilo = !!p.primarioUnHilo;
-  let html = `<div class="bloque-primario"><div class="insp-sub">Proyectar al primario</div>
+  let html = `<div class="bloque-primario"><div class="an-sub">Proyectar al primario</div>
     <div class="field"><label>Multiplicador o relación del trafo</label><input id="ar-primario" value="${esc(p.primarioV || '')}" onchange="setParamReclamo('primarioV', this.value)" placeholder="${unHilo ? 'Relación de placa, ej. 7620/240' : 'Ej. 13200/240 o 55'}">
       <div class="page-sub">La tensión medida (máximos, promedio y mínimos) se multiplica por este factor para verla en el primario. Déjalo vacío para no proyectar.</div></div>
     <label class="check-primario"><input type="checkbox" id="ar-primario-hilo" ${unHilo ? 'checked' : ''} onchange="setParamReclamo('primarioUnHilo', this.checked)"> Trafo monofásico 120/240 (un hilo en el primario)
@@ -332,186 +195,147 @@ function configPrimario(p, c) {
   return html + '</div>';
 }
 
-// Recortar la medición: desde / hasta (fecha y hora), el tramo que se ve en la gráfica o quitar el recorte
+// Tramo que se analiza: desde / hasta (fecha y hora), el que se ve en la gráfica o la medición completa
 function bloqueRecorte(a, c) {
   if (!a.tension && !a.armonicos) return '';
   const r = a.params.recorte || {}; const fuente = c.completa || c.d || c.arm;
   const lim = fuente ? { min: campoDeMinutos(minutosDeFecha(fuente.inicio)), max: campoDeMinutos(minutosDeFecha(fuente.fin)) } : { min: '', max: '' };
-  let html = `<div class="bloque recorte-bloque"><div class="bloque-head"><div class="bloque-titulo">Recortar la medición</div><span class="page-sub">Trabajar solo con un tramo: todo se recalcula con esos registros</span></div>
-    <div class="form-analisis"><div class="field"><label>Desde</label><input id="ar-recorte-desde" type="datetime-local" min="${lim.min}" max="${lim.max}" value="${esc(r.desde || '')}" onchange="setRecorteReclamo('desde', this.value)"></div>
-    <div class="field"><label>Hasta</label><input id="ar-recorte-hasta" type="datetime-local" min="${lim.min}" max="${lim.max}" value="${esc(r.hasta || '')}" onchange="setRecorteReclamo('hasta', this.value)"></div></div>
-    <div class="barra-acciones"><button class="b b-p" onclick="abrirRecorteTablaReclamo()"><i class="ic ic-archivo-editar"></i> Elegir en la tabla de registros</button>${a.zoom ? '<button class="b b-g" onclick="recorteDelZoomReclamo()">Usar el tramo que estoy viendo</button>' : '<span class="page-sub">Acerca la gráfica a un tramo y aparece "Usar el tramo que estoy viendo".</span>'}${c.recortada ? '<button class="b b-g" onclick="bajarTXTRecortadoReclamo()"><i class="ic ic-descargar"></i> Bajar TXT recortado</button><button class="b b-l" onclick="quitarRecorteReclamo()">Quitar recorte</button>' : ''}</div>`;
-  if (c.recortada) {
-    const f = c.d || c.arm;
-    html += f?.n ? `<div class="aviso aviso-amarillo aviso-recorte"><i class="ic ic-alerta"></i><div><b>Medición recortada:</b> del ${esc(f.inicio)} al ${esc(f.fin)} · ${f.n} de ${c.completa?.n ?? '—'} registros. Los resultados son solo de ese tramo${diasEntreFechas(f.inicio, f.fin) < 7 ? ' (menos de 7 días: no es una evaluación completa)' : ''}.</div></div>`
-      : aviso('No hay registros en ese tramo: revisa las fechas.');
-  }
-  return html + '</div>';
+  const campo = (k, t) => `<div class="field"><label>${t}</label><input id="ar-recorte-${k}" type="datetime-local" min="${lim.min}" max="${lim.max}" value="${esc(r[k] || '')}" onchange="setRecorteReclamo('${k}', this.value)"></div>`;
+  return tarjeta('Tramo que se analiza', `<span>${c.recortada ? 'Recortada' : 'Completa'}</span>`, `<div class="form-analisis">${campo('desde', 'Desde')}${campo('hasta', 'Hasta')}</div>
+    <div class="an-botones"><button class="inst-prim sec" onclick="abrirRecorteTablaReclamo()">Elegir en la tabla de registros</button>${a.zoom ? '<button class="inst-prim sec" onclick="recorteDelZoomReclamo()">Usar el tramo que estoy viendo</button>' : ''}${c.recortada ? '<button class="inst-prim sec" onclick="bajarTXTRecortadoReclamo()">Bajar TXT recortado</button><button class="inst-prim sec" onclick="quitarRecorteReclamo()">Quitar recorte</button>' : ''}</div>
+    <p class="md-nota">${c.recortada ? 'Todo se calcula solo con los registros de ese tramo.' : 'También puedes acercar la gráfica a un tramo y analizar solo eso.'}</p>`, 'recorte-bloque');
 }
 const diasEntreFechas = (a, b) => (minutosDeFecha(b) - minutosDeFecha(a)) / 1440;
+function avisoRecorte(c) {
+  if (!c.recortada) return ''; const f = c.d || c.arm;
+  return f?.n ? `<div class="cft-av amarillo aviso-recorte"><i class="ic ic-alerta"></i><span><b>Medición recortada:</b> del ${esc(f.inicio.slice(0, 16))} al ${esc(f.fin.slice(0, 16))}, ${f.n} de ${c.completa?.n ?? '—'} registros.${diasEntreFechas(f.inicio, f.fin) < 7 ? ' Son menos de 7 días: no es una evaluación completa.' : ''}</span></div>` : aviso('No hay registros en ese tramo: revisa las fechas.');
+}
+function vistaDatos(a, c) {
+  const p = a.params;
+  return `<div class="an-datos">${bloqueArchivos(a, c)}${bloqueRecorte(a, c)}${tarjeta('Medición', '', datosMedicion(p))}${tarjeta('Transformador', '<span>Opcional</span>', datosTrafo(p))}${tarjeta('Conversión de tensión', '<span>Opcional</span>', `<div class="an-conv">${revertirMultiplicador(p)}${configPrimario(p, c)}</div>`, 'an-conversion')}</div>`;
+}
 
-const fasesSeries = (fases, obtener, prefijo) => fases.map(p => ({ nombre: `${prefijo}${p}`, color: COLOR_FASE[p], v: obtener(p) })).filter(s => s.v);
+// ── Medición ──
 
-// Veredicto DT/FT, cuadros del resumen y FebNoPer por fase (de la medición o de su proyección al primario)
-function htmlResumenTension(r, { etiquetaFase = p => `U${p}` } = {}) {
-  let html = '';
-  if (r) {
-    const ft = r.estado === 'FUERA DE TOLERANCIA'; const err = r.validos === 0;
-    html += `<div class="veredicto-dtft ${err ? 'error' : ft ? 'ft' : 'dt'}"><b>${err ? 'Revisar' : ft ? 'FT' : 'DT'}</b><span>${err ? 'Ningún registro válido: revisa la tensión nominal' : ft ? 'Fuera de tolerancia' : 'Dentro de tolerancia'} · FebNoPer ${fmt(r.febNoPer * 100, 2)} %</span></div>`;
-    html += `<div class="tiles">
-      <div class="tile t-azul"><span class="v">${fmt(r.total)}</span><span class="l">Registros totales</span></div>
-      <div class="tile ${r.invalidos ? 't-ambar' : 't-gris'}"><span class="v">${fmt(r.invalidos)}</span><span class="l">Inválidos (&lt; 70 %)</span></div>
-      <div class="tile t-azul"><span class="v">${fmt(r.validos)}</span><span class="l">Válidos</span></div>
-      <div class="tile ${r.ft ? 't-rojo' : 't-verde'}"><span class="v">${fmt(r.ft)}</span><span class="l">Registros FT</span></div>
-      <div class="tile ${ft || err ? 't-rojo' : 't-verde'}"><span class="v">${fmt(r.febNoPer * 100, 2)} %</span><span class="l">FebNoPer · ${esc(err ? 'Revisar nivel de tensión' : ft ? 'Fuera de tolerancia' : 'Dentro de tolerancia')}</span></div>
-    </div>`;
-  }
-  if (r && r.validos > 0 && Object.keys(r.porFase || {}).length > 1) {
-    html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">FebNoPer por fase</div><span class="page-sub">Dato de análisis: el DT o FT lo define el FebNoPer general</span></div>
-      <table class="tabla-est"><thead><tr><th>Fase</th><th>Registros fuera de la banda</th><th>FebNoPer</th></tr></thead><tbody>
-      ${Object.entries(r.porFase).map(([p, x]) => `<tr><td><span class="graf-fase"><i style="background:${COLOR_FASE[p]}"></i>${esc(etiquetaFase(p))}</span></td><td>${fmt(x.ft)} de ${fmt(r.validos)}</td><td class="${x.febNoPer > 0.05 ? 'mal' : ''}">${fmt(x.febNoPer * 100, 2)} %</td></tr>`).join('')}</tbody></table></div>`;
-  }
+const sinTension = a => (a.tension ? aviso('No se pudo leer el TXT de tensión: no trae la columna U1 [V].') : aviso('Sube el TXT de tensión, en Datos, para ver los perfiles de tensión, corriente, PST y carga.', 'azul'));
+
+function avisosMedicion(a, c) {
+  const { d } = c; let html = avisoRecorte(c); if (!d) return html;
+  if (c.tensionDe10) html += '<div class="cft-av azul aviso-de10"><i class="ic ic-info"></i><span>Tensión, corriente y PST tomados del TXT de 10 minutos (no subiste el de 15). Ese archivo no trae máximos y mínimos ni STOTAL.</span></div>';
+  if (d.revertida) html += `<div class="cft-av azul aviso-revertida"><i class="ic ic-info"></i><span>Tensión del secundario: la medida dividida entre ${fmt(d.revertida, 2)} (${esc(a.params.revertirV)}).</span></div>`;
+  if (!Number(a.params.nominal)) html += aviso('Escribe la tensión nominal, en Datos, para calcular el FebNoPer y dibujar los límites.');
+  if (d.cargaCorregida && c.t.S) html += notaCarga(a, d);
   return html;
 }
 
-// Lo común a las gráficas de tensión, corriente y PST: zoom, escala sin ceros y la banda de la nominal
-function graficasDe(a, c) {
-  const { d, t, tol } = c; const p = a.params; const nominal = Number(p.nominal) || 0;
-  const banda = nominal > 0 ? { nominal, tol, sup: nominal * (1 + tol), inf: nominal * (1 - tol) } : null;
-  const ventana = a.zoom || null;
-  const piso = !a.escalaCompleta && nominal > 0 ? nominal * LIMITE_INVALIDO : null;
-  const g = (id, titulo, unidad, series, extra = {}) => graficaLinea({ id, titulo, unidad, t: d.t, fechas: d.fechas, series, ventana, ...(unidad === 'V' ? { piso } : {}), ...extra });
-  const bloqueGraf = (contenido, tabla) => `<div class="bloque graf-con-tabla">${contenido}${tabla}</div>`;
-  const herramientas = `<div class="graf-herramientas"><i class="ic ic-buscar"></i><span>${ventana ? `Viendo del ${esc(fechaDeMinuto(d.fechas[0], ventana.desde))} ${horaDeMinuto(minutoDelDia(d.fechas[0]) + ventana.desde)} al ${esc(fechaDeMinuto(d.fechas[0], ventana.hasta))} ${horaDeMinuto(minutoDelDia(d.fechas[0]) + ventana.hasta)}` : 'Arrastra sobre una gráfica para acercar ese tramo'}</span>
-    ${ventana ? '<button class="b b-g" onclick="restablecerZoomReclamo()">Restablecer zoom</button>' : ''}
-    ${nominal > 0 ? `<button class="b b-l" onclick="toggleEscalaReclamo()">${a.escalaCompleta ? 'Ocultar registros en cero' : 'Ver escala completa (con ceros)'}</button>` : ''}</div>`;
-  return { d, t, p, fases: t.fases, nominal, tol, banda, ventana, piso, g, bloqueGraf, herramientas };
-}
-const sinTension = (a, c) => (c.d ? '' : a.tension ? aviso('No se pudo leer el TXT de tensión: no trae la columna U1 [V].') : aviso('Sube el TXT de tensión para ver los perfiles de tensión, corriente, PST y cargabilidad.', 'azul'));
-
-// Periodo y avisos de la medición (tensión de 10 min, multiplicador revertido, falta la nominal)
-function avisosTension(a, c) {
-  const { d, t, tol } = c; const p = a.params; const nominal = Number(p.nominal) || 0;
-  let html = `<div class="graf-periodo">${esc(d.inicio)} al ${esc(d.fin)} · ${d.n} registros${nominal > 0 ? ` · nominal ${fmt(nominal)} V, ${esc(TIPOS_RED[p.red]?.label)} ±${Math.round(tol * 100)} % (${fmt(nominal * (1 - tol))} a ${fmt(nominal * (1 + tol))} V)` : ''}</div>`;
-  if (c.tensionDe10) html += '<div class="aviso aviso-azul aviso-de10"><i class="ic ic-info"></i><div>Tensión, corriente y PST tomados del TXT de 10 minutos (no subiste el de 15). Ese archivo no trae máximos y mínimos ni STOTAL: no salen esas gráficas ni la cargabilidad.</div></div>';
-  if (d.revertida) html += `<div class="aviso aviso-azul aviso-revertida"><i class="ic ic-info"></i><div>Tensión revertida: la medida dividida entre ${fmt(d.revertida, 2)} (${esc(p.revertirV)}). Todo lo de abajo es con la tensión del secundario.</div></div>`;
-  if (!nominal) html += aviso('Escribe la tensión nominal para calcular el FebNoPer y dibujar los límites.');
-  return html + (t ? '' : '');
-}
-
-// Pestaña Resumen: el análisis de la medición (secundario) y, si se proyecta, el del primario; marca cuál cuenta
-function tabResumen(a, c) {
-  let html = '';
-  if (c.d) {
-    html += avisosTension(a, c);
-    const pr = c.primario;
-    const etiqueta = (txt, cuenta) => `<div class="an-resumen-t"><b>${txt}</b>${cuenta ? '<span class="tg azul">Es el que cuenta</span>' : pr?.r ? '<span class="tg gris">Referencia</span>' : ''}</div>`;
-    if (pr?.r && c.cuentaPrimario) html += `<div class="primario-analisis">${etiqueta('Análisis en el primario', true)}${htmlResumenTension(pr.r)}</div>`;
-    html += `<div class="an-resumen-sec">${pr?.r ? etiqueta(pr ? 'Medición (secundario)' : 'Medición', !c.cuentaPrimario) : ''}${htmlResumenTension(c.t.resumen)}</div>`;
-    if (pr?.r && !c.cuentaPrimario) html += `<div class="primario-analisis">${etiqueta('Análisis en el primario', false)}${htmlResumenTension(pr.r)}<div class="page-sub">Para que cuente el primario, marca "La medición se valida en el primario" en Conversión de tensión.</div></div>`;
-    else if (pr && !pr.r && !pr.falta) html += `<div class="primario-analisis"><div class="an-resumen-t"><b>Análisis en el primario</b></div>${aviso('Escribe la tensión nominal del primario para calcular el FebNoPer.')}</div>`;
-    const nominal = Number(a.params.nominal) || 0;
-    if (nominal > 0 && c.t) html += htmlPistas(pistasMedicion(c.d, { fases: c.t.fases, nominal, tol: c.tol, rol: 'usuario' }));
-  } else html += sinTension(a, c);
-  // Flicker y armónicos en una línea
-  const g = resumenGuardado(c.t, c.arm);
-  const lineas = [];
-  if (g.flicker) lineas.push(['Flicker (PST)', g.flicker === 'CUMPLE' ? 'Cumple' : 'No cumple', g.flicker === 'CUMPLE']);
-  if (g.armonicos) lineas.push(['Armónicos', `Tensión ${g.armonicos.tension === 'CUMPLE' ? 'cumple' : 'no cumple'} · corriente ${g.armonicos.corriente === 'CUMPLE' ? 'cumple' : 'no cumple'}`, g.armonicos.tension === 'CUMPLE' && g.armonicos.corriente === 'CUMPLE']);
-  if (lineas.length) html += `<div class="bloque an-otros">${lineas.map(([l, v, ok]) => `<div class="an-otro"><span>${l}</span><span class="tg ${ok ? 'verde' : 'rojo'}">${v}</span></div>`).join('')}</div>`;
+function vistaMedicion(a, c, x, junto) {
+  if (!c.d) return sinTension(a);
+  const { d, fases, nominal, banda, lec } = x; const hay = disponibles(c); const ver = a.ver || VARIABLES_INICIALES; const zoom = a.zoom || null;
+  const chips = VARIABLES.filter(([k]) => hay[k]).map(([k, l]) => `<button type="button" class="md-chip ${ver.includes(k) ? 'on' : ''}" aria-pressed="${ver.includes(k)}" onclick="verVariableReclamo(${jsArg(k)})">${l}</button>`).join('');
+  const base = d.U[fases[0]].v;
+  const graf = graficaTiempo({ id: 'an', t: d.t, fechas: d.fechas, ventana: zoom, eventos: lec.eventos, acercar: true, navegador: fases.length > 1 ? base.map((v, i) => Math.min(...fases.map(p => d.U[p].v[i] ?? Infinity))) : base, paneles: panelesDe(a, c, x) });
+  const falta = !c.t.S && a.tension ? '<p class="md-nota">El TXT no trae STOTAL (ni por nombre ni en la columna 75): no se puede ver la carga.</p>' : '';
+  const tramo = tramoVisto(zoom, lec.dias, d.inicio);
+  let html = `<section class="eqf-caja md-grafica"><div class="md-barra"><div class="md-chips">${chips}</div>${lec.eventos.some(e => e.tipo !== 'registro') ? interruptorCortes(a.sinCortes) : ''}</div>${chipsDias(zoom, lec.dias)}${tramo ? tramo.replace('</div>', '<button type="button" class="eqf-link" onclick="recorteDelZoomReclamo()">Analizar solo este tramo</button></div>') : ''}
+    ${graf || '<p class="md-nota">Elige al menos una variable.</p>'}${falta}</section>`;
+  const tipico = tarjetaTipico(d, { fases, nominal, banda, estados: lec.estados }); const horas = nominal > 0 ? tarjetaHoras(lec) : '';
+  html += junto ? junto(horas, tipico) : `<div class="an-par">${horas}${tipico}</div>`;
   return html;
 }
 
-// Pestaña Tensión: promedio, máximos y mínimos medidos y, si se proyecta, en el primario
-function tabTension(a, c) {
-  if (!c.d) return sinTension(a, c);
-  const x = graficasDe(a, c); const { d, t, p, fases, nominal, banda, g, bloqueGraf } = x;
-  let html = avisosTension(a, c) + x.herramientas;
-  const proy = p.tapProy?.activo ? p.tapProy : null;
-  const factor = proy && nominal > 0 ? factorTap(proy) : null;
-  const Up = factor && factor !== 1 ? proyectarU(d.U, fases, factor) : null;
-  // Con la proyección: la medida en gris de fondo y la proyectada encima con los colores de fase (elegido por el equipo)
-  const GRIS_HOY = { 1: '#9aa5b4', 2: '#c3cbd6', 3: '#dde2e9' };
-  const seriesU = Up
-    ? [...fasesSeries(fases, k => d.U[k]?.v, 'U').map((s, i) => ({ ...s, nombre: `${s.nombre} hoy`, color: GRIS_HOY[fases[i]] || GRIS_HOY[1] })), ...fasesSeries(fases, k => Up[k]?.v, 'U').map(s => ({ ...s, nombre: `${s.nombre} TAP ${proy.propuesta}` }))]
-    : fasesSeries(fases, k => d.U[k]?.v, 'U');
-  html += bloqueGraf(g('u', Up ? `Tensión promedio · medida y proyectada en TAP ${proy.propuesta}` : 'Tensión promedio', 'V', seriesU, { banda }), tablaEstadisticas('Tensión (V)', t.U.v, fases, 1));
-  if (fases.some(k => d.U[k]?.max)) html += bloqueGraf(g('umax', 'Tensión máxima', 'V', fasesSeries(fases, k => d.U[k]?.max, 'U'), { banda }), tablaEstadisticas('Máximos (V)', t.U.max, fases, 1));
-  if (fases.some(k => d.U[k]?.min)) html += bloqueGraf(g('umin', 'Tensión mínima', 'V', fasesSeries(fases, k => d.U[k]?.min, 'U'), { banda }), tablaEstadisticas('Mínimos (V)', t.U.min, fases, 1));
-  html += graficasPrimario(a, c, x);
+// ── Resultado ──
+
+const esFT = r => r.febNoPer > UMBRAL_FT;
+const nombreEstado = r => (r.validos === 0 ? 'Revisar' : esFT(r) ? 'FT' : 'DT');
+// Arriba: el DT/FT que cuenta (el del primario si la medición se valida ahí) contra el límite de 5 %
+function veredicto(c) {
+  const r = c.resumenCuenta; if (!r) return '';
+  const err = r.validos === 0; const ft = esFT(r); const pr = c.primario; const pct = r.febNoPer * 100; const tope = Math.max(12, Math.min(100, pct * 1.35));
+  const donde = c.cuentaPrimario ? `Evaluado en el primario, ${fmt(pr.nomP)} V ±${Math.round(pr.tolP * 100)} %` : pr?.r ? 'Evaluado en la medición' : '';
+  const otro = c.cuentaPrimario && c.t?.resumen ? `Secundario: ${nombreEstado(c.t.resumen)} ${fmt(c.t.resumen.febNoPer * 100, 2)} %` : pr?.r ? `Primario: ${nombreEstado(pr.r)} ${fmt(pr.r.febNoPer * 100, 2)} %` : '';
+  return `<section class="an-ver ${err ? 'error' : ft ? 'ft' : 'dt'}"><div class="an-ver-t"><b>${err ? 'Revisar' : ft ? 'FT' : 'DT'}</b><div><strong>${err ? 'Sin registros válidos' : `${fmt(pct, 2)} %`}</strong><span>${err ? 'Revisa la tensión nominal' : `FebNoPer, el límite es ${UMBRAL_FT * 100} %`}</span></div></div>
+    ${err ? '' : `<div class="cft-regla"><i class="f ${ft ? 'ro' : 've'}" style="width:${Math.min(100, (pct / tope) * 100)}%"></i><i class="m" style="left:${(5 / tope) * 100}%"></i></div><small class="an-cinco" style="left:${(5 / tope) * 100}%">5 %</small>`}
+    ${donde || otro ? `<p>${esc(donde)}${otro ? `<span>${esc(otro)}</span>` : ''}</p>` : ''}</section>`;
+}
+function resumenDatos(a) {
+  const p = a.params; const t = [['', 'Monofásica', 'Bifásica', 'Trifásica'][p.fases], p.nominal ? `${fmt(Number(p.nominal))} V` : 'sin nominal', TIPOS_RED[p.red]?.label || '', p.kva ? `${p.kva} kVA` : ''].filter(Boolean).join(', ');
+  return `<section class="eqf-caja an-res"><span>${esc(t)}</span><button type="button" class="eqf-link" onclick="setVistaReclamo('datos')">Datos y archivos</button></section>`;
+}
+const cabFases = (titulo, cols, letra) => `<thead><tr><th>${titulo}</th>${cols.map(p => `<th><i style="background:${COLOR_FASE[p]}"></i>${p === 'P' ? 'Primario' : letra + p}</th>`).join('')}</tr></thead>`;
+const filasTabla = filas => `<tbody>${filas.map(([l, celdas]) => `<tr><td>${l}</td>${celdas.map(x => (Array.isArray(x) ? `<td class="${x[1]}">${x[0]}</td>` : `<td>${x}</td>`)).join('')}</tr>`).join('')}</tbody>`;
+const tabla = (cab, filas, clase = '') => `<table class="an-tabla ${clase}">${cab}${filasTabla(filas)}</table>`;
+
+function tarjetaResultado(a, c, x) {
+  const { d, t, fases, nominal, banda, lec, dec } = x; const r = t.resumen; const est = lec.estados;
+  const fuera = v => (banda && v !== null && (v > banda.sup || v < banda.inf) ? 'mal' : '');
+  const de = campo => Object.fromEntries(fases.filter(p => d.U[p]?.[campo]).map(p => [p, validas(d.U[p][campo], est)])); const U = de('v'); const Ux = de('max'); const Un = de('min');
+  const celda = v => [fmt(v, dec), fuera(v)];
+  let html = tabla(cabFases('Tensión (V)', fases, 'U'), [
+    ['Máxima', fases.map(p => celda((Ux[p] || U[p]).max))], ['Promedio', fases.map(p => celda(U[p].prom))], ['Mínima', fases.map(p => celda((Un[p] || U[p]).min))],
+    ...(r && r.validos > 0 ? [['FebNoPer', fases.map(p => [`${fmt((r.porFase[p]?.febNoPer || 0) * 100, 2)} %`, r.porFase[p]?.febNoPer > UMBRAL_FT ? 'mal' : ''])]] : []),
+  ], 'an-tension');
+  const conI = fases.filter(p => t.I.v[p]);
+  if (conI.length) html += tabla(cabFases('Corriente (A)', conI, 'I'), [['Máxima', conI.map(p => { const m = (t.I.max[p] || t.I.v[p]).max; return [fmt(m, 1), t.iMaxTrafo && m > t.iMaxTrafo ? 'mal' : '']; })], ['Promedio', conI.map(p => fmt(t.I.v[p].prom, 1))]]);
+  const dato = (l, v) => `<div class="an-dato"><span>${l}</span>${v}</div>`; const pil = (ok, t1) => `<span class="pil ${ok ? 'dis' : 'roj'}">${t1}</span>`;
+  const kva = Number(a.params.kva) || 0;
+  if (t.S) html += dato('Carga máxima', `<b class="${kva && t.carga.max > kva ? 'mal' : ''}">${fmt(t.carga.max, 1)} kVA${kva ? `, ${fmt((t.carga.max / kva) * 100, 1)} %` : ''}</b>`);
+  if (t.iMaxTrafo) html += dato('Corriente máxima del trafo', `<b>${fmt(t.iMaxTrafo, 1)} A</b>`);
+  if (r) html += dato('Registros válidos', `<b>${fmt(r.validos)} de ${fmt(r.total)}</b>`) + (r.invalidos ? dato('Inválidos, bajo el 70 %', `<b>${fmt(r.invalidos)}</b>`) : '') + dato('Fuera de tolerancia', `<b>${fmt(r.ft)}</b>`);
+  html += otrosResultados(c, dato, pil);
+  html += masValores(a, x);
+  return tarjeta('Resultado', '', html, 'an-resultado');
+}
+function otrosResultados(c, dato, pil) {
+  const g = resumenGuardado(c.t, c.arm); let html = '';
+  if (g.flicker) html += dato('Flicker (PST)', pil(g.flicker === 'CUMPLE', g.flicker === 'CUMPLE' ? 'Cumple' : 'No cumple'));
+  if (g.armonicos) { const v = g.armonicos.tension === 'CUMPLE'; const i = g.armonicos.corriente === 'CUMPLE'; html += dato('Armónicos', pil(v && i, v && i ? 'Cumplen' : v ? 'Corriente no cumple' : i ? 'Tensión no cumple' : 'No cumplen')); }
   return html;
 }
-
-// En el primario: tabla de máximos, promedio y mínimos y sus gráficas (banda con la nominal y la tolerancia del primario)
-function graficasPrimario(a, c, { g, bloqueGraf }) {
-  const pr = c.primario; if (!pr || pr.falta || !pr.P) return '';
-  const { P, nomP, tolP } = pr; const cols = pr.unHilo ? ['P'] : c.t.fases;
-  const nombreCol = k => (k === 'P' ? 'Primario' : `Fase ${k}`);
-  const colorCol = k => COLOR_FASE[k === 'P' ? '1' : k];
-  const filas = [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']];
-  let html = `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Tensión en el primario</div><span class="page-sub">× ${(Math.round(pr.factor * 10000) / 10000).toLocaleString('es-SV', { maximumFractionDigits: 4 })}${pr.unHilo ? ' sobre U1 + U2' : ''}</span></div>
-    <table class="tabla-est tabla-primario"><thead><tr><th>Primario (V)</th>${cols.map(k => `<th><i style="background:${colorCol(k)}"></i>${nombreCol(k)}</th>`).join('')}</tr></thead><tbody>
-    ${filas.map(([l, k]) => `<tr><td>${l}</td>${cols.map(x => `<td><b>${fmt(P.est[x]?.[k], 0)}</b></td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  const extra = nomP ? { piso: a.escalaCompleta ? null : nomP * LIMITE_INVALIDO, banda: { nominal: nomP, tol: tolP, sup: nomP * (1 + tolP), inf: nomP * (1 - tolP) } } : { piso: null };
-  const series = campo => cols.filter(k => P.U[k]?.[campo]).map(k => ({ nombre: k === 'P' ? 'U primario' : `U${k}`, color: colorCol(k), v: P.U[k][campo] }));
-  const est = campo => Object.fromEntries(cols.filter(k => P.U[k]?.[campo]).map(k => [k, estadisticas(P.U[k][campo])]));
-  const tabla = (titulo, campo) => `<table class="tabla-est"><thead><tr><th>${esc(titulo)}</th>${cols.filter(k => P.U[k]?.[campo]).map(k => `<th><i style="background:${colorCol(k)}"></i>${nombreCol(k)}</th>`).join('')}</tr></thead><tbody>
-    ${filas.map(([l, kk]) => `<tr><td>${l}</td>${cols.filter(k => P.U[k]?.[campo]).map(k => `<td>${fmt(est(campo)[k]?.[kk], 0)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  html += bloqueGraf(g('up', 'Tensión promedio en el primario', 'V', series('v'), extra), tabla('Primario (V)', 'v'));
-  if (series('max').length) html += bloqueGraf(g('upmax', 'Tensión máxima en el primario', 'V', series('max'), extra), tabla('Máximos en el primario (V)', 'max'));
-  if (series('min').length) html += bloqueGraf(g('upmin', 'Tensión mínima en el primario', 'V', series('min'), extra), tabla('Mínimos en el primario (V)', 'min'));
-  return html;
+// Todas las tablas de la macro: promedios, máximos y mínimos de cada serie (con los registros sin tensión), PST y carga
+function masValores(a, { d, t, fases, dec }) {
+  const tres = (titulo, est, letra, k) => { const cols = fases.filter(p => est[p]); return cols.length ? tabla(cabFases(titulo, cols, letra), [['Máx', cols.map(p => fmt(est[p].max, k))], ['Prom', cols.map(p => fmt(est[p].prom, k))], ['Mín', cols.map(p => fmt(est[p].min, k))]]) : ''; };
+  const pst = fases.filter(p => t.pstP95[p] !== undefined && d.PST[p]); const kva = Number(a.params.kva) || 0;
+  return `<details class="an-mas" ${a.masValores ? 'open' : ''} ontoggle="masValoresReclamo(this.open)"><summary>Todos los valores</summary><p class="md-nota">De todos los registros, también los que quedaron sin tensión.</p>
+    ${tres('Promedios (V)', t.U.v, 'U', dec)}${tres('Máximos (V)', t.U.max, 'U', dec)}${tres('Mínimos (V)', t.U.min, 'U', dec)}${tres('Corriente (A)', t.I.v, 'I', 2)}${tres('Corriente máx (A)', t.I.max, 'I', 2)}
+    ${t.S ? tabla(`<thead><tr><th>Carga</th><th>kVA</th>${kva ? '<th>% de la capacidad</th>' : ''}</tr></thead>`, [['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, k]) => [l, [fmt(t.carga[k], 2), ...(kva ? [[`${fmt((t.carga[k] / kva) * 100, 1)} %`, t.carga[k] > kva ? 'mal' : '']] : [])]]), 'an-carga') + `<p class="md-nota">STOTAL tomado de la ${esc(d.stotal.origen === 'nombre' ? 'columna ' + d.stotal.encabezado : d.stotal.origen + (d.stotal.encabezado ? ` (${d.stotal.encabezado})` : ''))}.</p>` : ''}
+    ${pst.length ? tabla(cabFases('PST', pst, 'F'), [['Percentil 95 %', pst.map(p => [fmt(t.pstP95[p], 4), t.pstP95[p] > LIMITE_PST ? 'mal' : ''])]]) : ''}</details>`;
 }
 
-// Pestaña Corriente y carga
-function tabCorriente(a, c) {
-  if (!c.d) return sinTension(a, c);
-  const x = graficasDe(a, c); const { d, t, p, fases, g, bloqueGraf } = x;
-  let html = x.herramientas;
-  if (fases.some(k => d.I[k])) html += bloqueGraf(g('i', 'Corriente promedio', 'A', fasesSeries(fases, k => d.I[k]?.v, 'I'), { desdeCero: true }), tablaEstadisticas('Corriente (A)', t.I.v, fases));
-  if (fases.some(k => d.I[k]?.max)) {
-    const lin = t.iMaxTrafo ? [{ valor: t.iMaxTrafo, nombre: `I máx trafo ${fmt(t.iMaxTrafo, 1)} A`, tipo: 'trafo' }] : [];
-    html += bloqueGraf(g('imax', 'Corriente máxima', 'A', fasesSeries(fases, k => d.I[k]?.max, 'I'), { desdeCero: true, lineas: lin }),
-      tablaEstadisticas('Máximos (A)', t.I.max, fases) + (t.iMaxTrafo ? '' : '<div class="page-sub">Escribe los kVA y el voltaje L-L del trafo (en Trafo) para ver su corriente máxima.</div>'));
-  }
-  const kva = Number(p.kva) || 0;
-  if (d.cargaCorregida && t.S && !kva) html += notaCarga(a, d);
-  if (!t.S) html += aviso('El TXT de tensión no trae STOTAL (ni por nombre ni en la columna 75): no se puede graficar la cargabilidad.');
-  else if (!kva) html += aviso('Escribe la capacidad del trafo (kVA) en Trafo para ver la cargabilidad.', 'azul');
-  else {
-    if (d.cargaCorregida) html += notaCarga(a, d);
-    html += bloqueGraf(g('carga', 'Cargabilidad', 'kVA', [{ nombre: 'STOTAL', color: COLOR_FASE[1], v: t.S }], {
-      desdeCero: true, lineas: [{ valor: kva, nombre: `Capacidad ${fmt(kva)} kVA`, tipo: 'trafo' }, { valor: kva * CARGA_ALERTA, nombre: `85 % · ${fmt(kva * CARGA_ALERTA, 1)} kVA`, tipo: 'alerta' }],
-    }), `<table class="tabla-est"><thead><tr><th>STOTAL (kVA)</th><th>Valor</th><th>% de la capacidad</th></tr></thead><tbody>${[['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, k]) => { const pc = t.carga[k] === null ? null : (t.carga[k] / kva) * 100; return `<tr><td>${l}</td><td>${fmt(t.carga[k], 2)}</td><td class="${pc > 100 ? 'mal' : ''}">${fmt(pc, 1)} %</td></tr>`; }).join('')}</tbody></table>
-      <div class="page-sub">STOTAL tomado de la ${esc(d.stotal.origen === 'nombre' ? 'columna ' + d.stotal.encabezado : d.stotal.origen + (d.stotal.encabezado ? ` (${d.stotal.encabezado})` : ''))}.</div>`);
-  }
-  return html;
+// ── En el primario ──
+const columnasPrimario = (pr, fases) => (pr.unHilo ? ['P'] : fases).filter(k => pr.P.U[k]?.v);
+function tarjetaPrimario(c, x) {
+  const pr = c.primario; if (!pr || pr.falta || !pr.P) return ''; const { P, r, nomP } = pr; const cols = columnasPrimario(pr, x.fases);
+  const V = Object.fromEntries(cols.map(k => { const g = P.U[k]; const e = x.lec.estados; return [k, { max: validas(g.max || g.v, e).max, prom: validas(g.v, e).prom, min: validas(g.min || g.v, e).min }]; }));
+  const banda = nomP ? bandaDe(nomP, pr.tolP) : null; const celda = v => [fmt(v), banda && v !== null && (v > banda.sup || v < banda.inf) ? 'mal' : ''];
+  const fila = (l, y) => `<div class="an-dato"><span>${l}</span><span class="pil ${y.validos === 0 ? 'man' : esFT(y) ? 'roj' : 'dis'}">${nombreEstado(y)} ${fmt(y.febNoPer * 100, 2)} %</span></div>`;
+  return tarjeta('En el primario', `<span>${c.cuentaPrimario ? 'Es el que cuenta' : 'Referencia'}</span>`, `${r ? fila(`Evaluado a ${fmt(nomP)} V, ±${Math.round(pr.tolP * 100)} %`, r) + (c.t.resumen ? fila(`Medición${c.cuentaPrimario ? ' (referencia)' : ''}`, c.t.resumen) : '') + `<div class="an-dato"><span>Fuera de tolerancia</span><b>${fmt(r.ft)} de ${fmt(r.validos)} válidos</b></div>` : aviso('Escribe la tensión nominal del primario para calcular el FebNoPer.')}
+    ${tabla(cabFases('Primario (V)', cols, 'U'), [['Máxima', cols.map(k => celda(V[k].max))], ['Promedio', cols.map(k => celda(V[k].prom))], ['Mínima', cols.map(k => celda(V[k].min))]], 'tabla-primario')}
+    ${r && !c.cuentaPrimario ? '<p class="md-nota">Para que cuente el primario, marca "La medición se valida en el primario" en Datos.</p>' : ''}`, 'primario-analisis');
 }
 
-// Pestaña PST
-function tabPST(a, c) {
-  if (!c.d) return sinTension(a, c);
-  const x = graficasDe(a, c); const { d, t, fases, g, bloqueGraf } = x;
-  if (!fases.some(k => d.PST[k])) return aviso('El TXT no trae PST.', 'azul');
-  const p95 = `<table class="tabla-est"><thead><tr><th>Parámetro</th>${fases.map(k => `<th><i style="background:${COLOR_FASE[k]}"></i>Fase ${k}</th>`).join('')}</tr></thead>
-      <tbody><tr><td>Percentil 95 %</td>${fases.map(k => `<td class="${t.pstP95[k] > LIMITE_PST ? 'mal' : 'ok'}">${fmt(t.pstP95[k], 4)}</td>`).join('')}</tr></tbody></table>`;
-  return x.herramientas + bloqueGraf(g('pst', 'Flicker PST', 'p.u.', fasesSeries(fases, k => d.PST[k], 'PST'), { desdeCero: true, lineas: [{ valor: LIMITE_PST, nombre: 'Límite PST = 1' }] }), p95);
-}
+const tarjetaPistas = (c, x) => (x.nominal > 0 ? htmlPistas(pistasMedicion(c.d, { fases: x.fases, nominal: x.nominal, tol: x.tol, rol: 'usuario' })) : '');
 
-// Pestaña Más: proyección con cambio de TAP y gráficas combinadas
-function tabMas(a, c) {
-  if (!c.d) return sinTension(a, c);
-  const x = graficasDe(a, c);
-  return bloqueTap(a, c.d, x.fases, x.nominal, x.tol) + x.herramientas + bloqueCombinadas(a, c.d, x.fases, x.ventana, x.piso);
+// ── TAP y comparar ──
+function vistaMas(a, c, x) {
+  if (!c.d) return sinTension(a);
+  return bloqueTap(a, c.d, x.fases, x.nominal, x.tol, x) + bloqueCombinadas(a, c.d, x);
+}
+const GRIS_HOY = { 1: '#9aa5b4', 2: '#c3cbd6', 3: '#dde2e9' };
+// La medida en gris y la proyectada encima con los colores de fase (elegido por el equipo)
+function graficaTap(a, d, fases, factor, x) {
+  if (!factor || factor === 1) return ''; const Up = proyectarU(d.U, fases, factor); const pos = a.params.tapProy.propuesta;
+  return graficaTiempo({ id: 'tap', t: d.t, fechas: d.fechas, ventana: a.zoom || null, acercar: true, eventos: x.lec.eventos.filter(e => e.tipo !== 'hueco'), paneles: [{ id: 'tap', titulo: `Tensión medida y proyectada en TAP ${pos}`, unidad: 'V', series: [...fases.map(p => ({ nombre: `U${p} hoy`, fondo: true, color: GRIS_HOY[p], v: d.U[p].v })), ...fases.map(p => ({ nombre: `U${p} en TAP ${pos}`, color: COLOR_FASE[p], v: Up[p].v }))], banda: x.banda, piso: x.piso, decValor: x.dec, alto: 1.1 }] });
 }
 
 // Proyección con cambio de TAP: placas por posición (predeterminadas por red), posición actual → propuesta, resumen
 // proyectado y tabla con todas las posiciones
-function bloqueTap(a, d, fases, nominal, tol) {
+function bloqueTap(a, d, fases, nominal, tol, x) {
   const t = a.params.tapProy || {};
-  let html = `<div class="bloque tap-bloque"><div class="bloque-head"><div class="bloque-titulo">Proyección con cambio de TAP</div>
+  // Sin los registros sin tensión: el FebNoPer es el mismo y la mínima no es la del corte
+  const U = Object.fromEntries(Object.entries(d.U).map(([p, g]) => [p, Object.fromEntries(Object.entries(g).map(([k, v]) => [k, v ? v.map((y, i) => (x.lec.estados[i] === 'x' ? null : y)) : v]))]));
+  let html = `<section class="eqf-caja tap-bloque"><div class="eqf-t">Cambio de TAP
     <label class="insp-check"><input type="checkbox" id="ar-tap-activo" ${t.activo ? 'checked' : ''} onchange="setTapReclamo('activo', this.checked)"><span>Proyectar</span></label></div>`;
-  if (!t.activo) return html + '<div class="page-sub">Opcional: cómo quedaría la tensión si se cambia el TAP del transformador.</div></div>';
+  if (!t.activo) return html + '<div class="md-nota">Opcional: cómo quedaría la tensión si se cambia el TAP del transformador.</div></section>';
   const opcion = (v, label, sel) => `<option value="${v}" ${String(sel) === String(v) ? 'selected' : ''}>${label}</option>`;
   const posiciones = sel => '<option value="">—</option>' + POSICIONES.map(pos => opcion(pos, `${pos}${placaDe(t, pos) ? ` · ${fmt(placaDe(t, pos))} V` : ''}`, sel)).join('');
   html += `<div class="form-analisis">
@@ -519,43 +343,43 @@ function bloqueTap(a, d, fases, nominal, tol) {
       <div class="field"><label>Posición actual</label><select id="ar-tap-actual" onchange="setTapReclamo('actual', this.value)">${posiciones(t.actual)}</select></div>
       <div class="field"><label>Posición propuesta</label><select id="ar-tap-propuesta" onchange="setTapReclamo('propuesta', this.value)">${posiciones(t.propuesta)}</select></div></div>
     <div class="tap-placas"><small>Tensión de placa por posición (V)</small><div>${POSICIONES.map((pos, i) => `<label>${pos}<input id="ar-tap-placa-${pos}" inputmode="numeric" value="${esc(t.placas?.[i] || '')}" onchange="setTapReclamo('placa', this.value, ${i})"></label>`).join('')}</div></div>`;
-  if (!nominal) return html + aviso('Escribe la tensión nominal para proyectar.') + '</div>';
-  if (!placaDe(t, t.actual)) return html + `<div class="page-sub">${t.actual ? 'Escribe la placa de la posición actual.' : 'Elige la posición en que está el TAP.'}</div></div>`;
-  const filas = compararPosiciones(d.U, a.params.fases || 3, nominal, tol, t);
+  if (!nominal) return html + aviso('Escribe la tensión nominal para proyectar.') + '</section>';
+  if (!placaDe(t, t.actual)) return html + `<div class="md-nota">${t.actual ? 'Escribe la placa de la posición actual.' : 'Elige la posición en que está el TAP.'}</div></section>`;
+  const filas = compararPosiciones(U, a.params.fases || 3, nominal, tol, t);
   // Recomendado: el menor cambio desde la actual que deja DT (confirmado); el de menor FebNoPer queda como dato
-  const rec = tapRecomendado([{ nombre: 'Medición', U: d.U, nFases: a.params.fases || 3, nominal, tol }], t);
+  const rec = tapRecomendado([{ nombre: 'Medición', U, nFases: a.params.fases || 3, nominal, tol }], t);
   const signo = x => `${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 2)} %`;
   if (rec?.recomendado) {
     const r0 = rec.recomendado;
-    html += `<div class="aviso aviso-verde tap-recomendado"><i class="ic ic-check"></i><div><b>Recomendado: menor cambio que deja DT: ${r0.pos === String(t.actual) ? `sin cambio (TAP ${esc(r0.pos)})` : `TAP ${esc(r0.pos)} (${signo(r0.cambio)})`}</b> · FebNoPer proyectado ${fmt(r0.puntos[0].febNoPer * 100, 2)} %. ${r0.pos === String(t.actual) ? 'La posición actual ya deja la medición dentro de tolerancia.' : `El paso sale de las placas: ${fmt(placaDe(t, t.actual))} ÷ ${fmt(r0.placa)}.`}</div></div>`;
+    html += `<div class="cft-av verde tap-recomendado"><i class="ic ic-check"></i><span><b>Recomendado: menor cambio que deja DT: ${r0.pos === String(t.actual) ? `sin cambio (TAP ${esc(r0.pos)})` : `TAP ${esc(r0.pos)} (${signo(r0.cambio)})`}</b> · FebNoPer proyectado ${fmt(r0.puntos[0].febNoPer * 100, 2)} %. ${r0.pos === String(t.actual) ? 'La posición actual ya deja la medición dentro de tolerancia.' : `El paso sale de las placas: ${fmt(placaDe(t, t.actual))} ÷ ${fmt(r0.placa)}.`}</span></div>`;
   } else if (rec) {
     const ref = rec.referencia;
-    html += `<div class="aviso aviso-amarillo tap-recomendado"><i class="ic ic-alerta"></i><div><b>${esc(rec.motivo)}.</b>${ref ? ` Ninguna posición deja DT; la de menor FebNoPer es TAP ${esc(ref.pos)} (${signo(ref.cambio)}) con ${fmt(ref.maxFebNoPer * 100, 2)} %.` : ''}</div></div>`;
+    html += `<div class="cft-av amarillo tap-recomendado"><i class="ic ic-alerta"></i><span><b>${esc(rec.motivo)}.</b>${ref ? ` Ninguna posición deja DT; la de menor FebNoPer es TAP ${esc(ref.pos)} (${signo(ref.cambio)}) con ${fmt(ref.maxFebNoPer * 100, 2)} %.` : ''}</span></div>`;
   }
   // Resumen de la propuesta
   const factor = factorTap(t);
   if (t.propuesta && factor) {
-    const pr = resumenProyectado(d.U, a.params.fases || 3, nominal, tol, factor); const r = pr.resumen;
+    const pr = resumenProyectado(U, a.params.fases || 3, nominal, tol, factor); const r = pr.resumen;
     const err = r.validos === 0; const ft = r.estado === 'FUERA DE TOLERANCIA';
     const { max, min } = totalesFases(pr.est);
-    html += `<div class="veredicto-dtft ${err ? 'error' : ft ? 'ft' : 'dt'}"><b>${err ? 'Revisar' : ft ? 'FT' : 'DT'}</b><span>En TAP ${esc(t.propuesta)} (${factor >= 1 ? '+' : '−'}${fmt(Math.abs(factor - 1) * 100, 2)} %): ${err ? 'ningún registro válido' : ft ? 'quedaría fuera de tolerancia' : 'quedaría dentro de tolerancia'} · FebNoPer ${fmt(r.febNoPer * 100, 2)} %</span></div>
-      <table class="tabla-est"><thead><tr><th>Proyectada en TAP ${esc(t.propuesta)} (V)</th>${fases.filter(p => pr.est[p]).map(p => `<th><i style="background:${COLOR_FASE[p]}"></i>Fase ${p}</th>`).join('')}</tr></thead><tbody>
+    html += `<div class="veredicto-dtft ${err ? 'error' : ft ? 'ft' : 'dt'}"><b>${err ? 'Revisar' : ft ? 'FT' : 'DT'}</b><span>En TAP ${esc(t.propuesta)} (${factor >= 1 ? '+' : '−'}${fmt(Math.abs(factor - 1) * 100, 2)} %): ${err ? 'ningún registro válido' : ft ? 'quedaría fuera de tolerancia' : 'quedaría dentro de tolerancia'}, FebNoPer ${fmt(r.febNoPer * 100, 2)} %</span></div>${graficaTap(a, d, fases, factor, x)}
+      <table class="an-tabla"><thead><tr><th>Proyectada en TAP ${esc(t.propuesta)} (V)</th>${fases.filter(p => pr.est[p]).map(p => `<th><i style="background:${COLOR_FASE[p]}"></i>Fase ${p}</th>`).join('')}</tr></thead><tbody>
       ${[['Máx', 'max'], ['Prom', 'prom'], ['Mín', 'min']].map(([l, k]) => `<tr><td>${l}</td>${fases.filter(p => pr.est[p]).map(p => { const v = pr.est[p][k]; return `<td class="${v !== null && v > 0 && (v > nominal * (1 + tol) || v < nominal * (1 - tol)) ? 'mal' : ''}">${fmt(v, 1)}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
-      <div class="page-sub">Máxima proyectada ${fmt(max, 1)} V y mínima ${fmt(min, 1)} V; límites ${fmt(nominal * (1 - tol), 1)} a ${fmt(nominal * (1 + tol), 1)} V. La curva punteada está en la gráfica de tensión promedio.</div>`;
-  } else if (t.propuesta) html += '<div class="page-sub">Escribe la placa de la posición propuesta.</div>';
+      <div class="md-nota">Máxima proyectada ${fmt(max, 1)} V y mínima ${fmt(min, 1)} V; límites ${fmt(nominal * (1 - tol), 1)} a ${fmt(nominal * (1 + tol), 1)} V.</div>`;
+  } else if (t.propuesta) html += '<div class="md-nota">Escribe la placa de la posición propuesta.</div>';
   // Todas las posiciones
   if (filas.length > 1) {
-    html += `<table class="tabla-est tap-tabla"><thead><tr><th>Posición</th><th>Placa (V)</th><th>Cambio</th><th>U prom (V)</th><th>U máx (V)</th><th>U mín (V)</th><th>FebNoPer</th><th></th></tr></thead><tbody>
+    html += `<div class="tabla-scroll"><table class="an-tabla tap-tabla"><thead><tr><th>Posición</th><th>Placa (V)</th><th>Cambio</th><th>U prom (V)</th><th>U máx (V)</th><th>U mín (V)</th><th>FebNoPer</th><th></th></tr></thead><tbody>
       ${filas.map(f => {
         const r = f.resumen; const { prom, max: mx, min: mn } = totalesFases(f.est);
         const esRec = rec?.recomendado?.pos === f.pos;
         const nota = [f.pos === String(t.actual) ? 'actual' : '', f.pos === String(t.propuesta) ? 'propuesta' : '', esRec ? 'recomendado' : '', f.mejor ? 'menor FebNoPer' : ''].filter(Boolean).join(' · ');
         return `<tr class="${f.pos === String(t.propuesta) ? 'tap-prop' : ''} ${f.mejor ? 'tap-mejor' : ''} ${esRec ? 'tap-recom' : ''}"><td><b>${f.pos}</b></td><td>${fmt(f.placa)}</td><td>${f.cambio >= 0 ? '+' : '−'}${fmt(Math.abs(f.cambio), 2)} %</td><td>${fmt(prom, 1)}</td><td>${fmt(mx, 1)}</td><td>${fmt(mn, 1)}</td>
-          <td class="${r.validos === 0 || r.febNoPer > 0.05 ? 'mal' : 'ok'}">${r.validos === 0 ? '—' : `${fmt(r.febNoPer * 100, 2)} % ${r.febNoPer > 0.05 ? 'FT' : 'DT'}`}</td><td class="page-sub">${nota}</td></tr>`;
-      }).join('')}</tbody></table>
-      <div class="page-sub">Cada posición multiplica la tensión medida por placa actual ÷ placa de la posición. Es una proyección: no considera cambios de carga ni del alimentador.</div>`;
+          <td class="${r.validos === 0 || r.febNoPer > 0.05 ? 'mal' : 'ok'}">${r.validos === 0 ? '—' : `${fmt(r.febNoPer * 100, 2)} % ${r.febNoPer > 0.05 ? 'FT' : 'DT'}`}</td><td class="md-nota">${nota}</td></tr>`;
+      }).join('')}</tbody></table></div>
+      <div class="md-nota">Cada posición multiplica la tensión medida por placa actual ÷ placa de la posición. Es una proyección: no considera cambios de carga ni del alimentador.</div>`;
   }
-  return html + '</div>';
+  return html + '</section>';
 }
 
 // Gráficas combinadas: el usuario elige series de distintas variables (máximo dos unidades: la segunda va a la derecha)
@@ -565,21 +389,19 @@ export function seriesCombo(claves, catalogo) {
   const unidadIzq = elegidas[0]?.unidad;
   return elegidas.map((c, i) => ({ ...c, color: COLORES_COMBO[i % COLORES_COMBO.length], eje: c.unidad === unidadIzq ? undefined : 'der', desdeCero: c.unidad !== 'V' }));
 }
-function bloqueCombinadas(a, d, fases, ventana, piso) {
-  const catalogo = catalogoSeries(d, fases);
-  const combos = a.params.combinadas || [];
-  let html = `<div class="bloque combo-bloque"><div class="bloque-head"><div class="bloque-titulo">Gráficas combinadas</div><span class="page-sub">Elige series para comparar, por ejemplo tensión mínima vs corriente máxima</span></div>`;
+function bloqueCombinadas(a, d, x) {
+  const catalogo = catalogoSeries(d, x.fases); const combos = a.params.combinadas || [];
+  let html = '<p class="md-nota">Elige series de distintas variables, por ejemplo la tensión mínima y la corriente máxima. Cada unidad va en su gráfica, con el mismo tiempo.</p>';
   combos.forEach((claves, i) => {
     const series = seriesCombo(claves, catalogo); if (!series.length) return;
-    const unidadIzq = series[0].unidad;
-    html += `<div class="combo-graf"><button class="combo-quitar" onclick="quitarComboReclamo(${i})" title="Quitar gráfica">✕</button>${graficaLinea({ id: 'combo' + i, titulo: tituloCombo(series), unidad: unidadIzq, t: d.t, fechas: d.fechas, series, ventana, piso: unidadIzq === 'V' ? piso : null, desdeCero: unidadIzq !== 'V' })}</div>`;
+    const unidades = [...new Set(series.map(s => s.unidad))];
+    const paneles = unidades.map(u => { const s = series.filter(y => y.unidad === u); return { id: `combo${i}${u === unidades[0] ? '' : 'b'}`, titulo: [...new Set(s.map(y => y.grupo))].join(' y '), unidad: u, series: s, desdeCero: u !== 'V', banda: u === 'V' ? x.banda : null, piso: u === 'V' ? x.piso : null, conCortes: !a.sinCortes, alto: 0.8, decValor: u === 'V' ? x.dec : u === 'p.u.' ? 2 : 1 }; });
+    html += `<div class="combo-graf"><div class="combo-cab"><b>${esc(tituloCombo(series))}</b><button type="button" class="combo-quitar" onclick="quitarComboReclamo(${i})" title="Quitar gráfica" aria-label="Quitar gráfica"><i class="ic ic-x"></i></button></div>${graficaTiempo({ id: 'combo' + i, t: d.t, fechas: d.fechas, ventana: a.zoom || null, acercar: true, eventos: x.lec.eventos.filter(e => e.tipo !== 'hueco'), paneles })}</div>`;
   });
-  const sel = a.comboSel || [];
-  const grupos = [...new Set(catalogo.map(c => c.grupo))];
-  html += '<div class="combo-elegir">' + grupos.map(gr => `<div class="combo-grupo"><small>${esc(gr)}</small><div>${catalogo.filter(c => c.grupo === gr).map(c => `<button class="pildora ${sel.includes(c.clave) ? 'active' : ''}" onclick="toggleSerieComboReclamo(${jsArg(c.clave)})">${esc(c.nombre)}</button>`).join('')}</div></div>`).join('') + '</div>';
-  html += `<div class="barra-acciones"><button class="b b-p" onclick="agregarComboReclamo()" ${sel.length ? '' : 'disabled'}><i class="ic ic-plus"></i> Agregar gráfica combinada${sel.length ? ` (${sel.length} ${sel.length === 1 ? 'serie' : 'series'})` : ''}</button>
-    ${sel.length ? '<button class="b b-l" onclick="limpiarComboReclamo()">Limpiar selección</button>' : ''}<span class="page-sub">Las combinadas también salen en el Excel de tensión.</span></div>`;
-  return html + '</div>';
+  const sel = a.comboSel || []; const grupos = [...new Set(catalogo.map(c => c.grupo))];
+  html += '<div class="combo-elegir">' + grupos.map(gr => `<div class="combo-grupo"><small>${esc(gr)}</small><div>${catalogo.filter(c => c.grupo === gr).map(c => `<button type="button" class="md-chip ${sel.includes(c.clave) ? 'on' : ''}" aria-pressed="${sel.includes(c.clave)}" onclick="toggleSerieComboReclamo(${jsArg(c.clave)})">${esc(c.nombre)}</button>`).join('')}</div></div>`).join('') + '</div>';
+  html += `<div class="an-botones"><button class="inst-prim" onclick="agregarComboReclamo()" ${sel.length ? '' : 'disabled'}>Agregar gráfica combinada${sel.length ? ` (${sel.length} ${sel.length === 1 ? 'serie' : 'series'})` : ''}</button>${sel.length ? '<button class="inst-prim sec" onclick="limpiarComboReclamo()">Limpiar selección</button>' : ''}</div><p class="md-nota">También salen en el Excel de tensión.</p>`;
+  return tarjeta('Comparar variables', '<span>Mismo tiempo</span>', html, 'combo-bloque');
 }
 
 // Datos del reclamo que usa el diagnóstico: si es MT y la subestación y cargas de la inspección
@@ -595,53 +417,33 @@ function bloqueDiagnostico(arm, ctx) {
   const dg = diagnosticarArmonicos(arm, ctx);
   if (!dg) return '';
   const filas = [...dg.severidad.tension.map(x => ({ ...x, tipo: 'Tensión' })), ...dg.severidad.corriente.map(x => ({ ...x, tipo: 'Corriente' }))];
-  const tabla = filas.length ? `<div class="tabla-wrap"><table class="tabla-est"><thead><tr><th>Orden</th><th>Tipo</th><th>Límite</th><th>P95 (fase)</th><th>Veces el límite</th><th>% del tiempo fuera</th></tr></thead><tbody>
+  const tabla = filas.length ? `<div class="tabla-scroll"><table class="tabla-est"><thead><tr><th>Orden</th><th>Tipo</th><th>Límite</th><th>P95 (fase)</th><th>Veces el límite</th><th>% del tiempo fuera</th></tr></thead><tbody>
     ${filas.map(x => `<tr><td>H${x.n}</td><td>${x.tipo}</td><td>${fmt(x.limite, 2)} ${x.unidad || '%'}</td><td>${fmt(x.p95, 2)} ${x.unidad || '%'} (F${x.fase})</td><td><b>${fmt(x.veces, 2)}×</b></td><td>${fmt(x.pctTiempo, 1)} %</td></tr>`).join('')}</tbody></table></div>` : '';
   const sinInsp = !ctx.subestacion?.tipo ? '<div class="page-sub">Con la conexión del transformador de la inspección del reclamo, el diagnóstico también revisa los armónicos triplen.</div>' : '';
-  return `<div class="bloque diagnostico"><div class="bloque-head"><div class="bloque-titulo">Diagnóstico</div><span class="tg gris">Indicios para el informe</span></div>
+  return `<section class="eqf-caja diagnostico"><div class="eqf-t">Diagnóstico <span>Indicios para el informe</span></div>
     ${dg.parrafos.map(t => `<p class="diag-p">${esc(t)}</p>`).join('') || '<div class="page-sub">Sin hallazgos que comentar.</div>'}
-    ${tabla ? `<div class="insp-sub" style="margin-top:8px">Severidad de lo que no cumple</div>${tabla}` : ''}${sinInsp}</div>`;
+    ${tabla ? `<div class="an-sub">Severidad de lo que no cumple</div>${tabla}` : ''}${sinInsp}</section>`;
 }
 
-function seccionArmonicos(a, c) {
+function vistaArmonicos(a, c) {
   const arm = c.arm;
-  if (!a.armonicos) return aviso('Sube el TXT de armónicos (el de 10 minutos, 197 columnas) para evaluar los armónicos según SIGET 38-E-2015.', 'azul');
+  if (!a.armonicos) return aviso('Sube el TXT de armónicos (el de 10 minutos, 197 columnas), en Datos, para evaluar los armónicos según SIGET 38-E-2015.', 'azul');
   if (!arm?.n) return aviso('No se pudo leer el TXT de armónicos: ninguna fila trae las 194 columnas que usa la macro.');
-  const fases = arm.fases;
-  let html = `<div class="graf-periodo">${esc(arm.inicio)} al ${esc(arm.fin)} · ${arm.n} intervalos de ${arm.intervalo || '?'} minutos · cumple si está fuera de límite ${PERC_MAX} % del tiempo o menos (Arts. 45 y 51)</div>`;
+  const fases = arm.fases; let html = '';
   if (arm.intervalo && arm.intervalo !== 10) html += aviso(`Los registros vienen cada ${arm.intervalo} minutos y la norma evalúa los armónicos en intervalos de 10 minutos. Revisa que sea el TXT de armónicos correcto o cómo quedó configurado el equipo.`);
   if (arm.regimenCorriente === 'A') html += aviso(`En todo el periodo la potencia fue menor a ${P_UMBRAL} kW: la corriente se evalúa en amperios (Tabla 5) y el DATI no aplica (Art. 49a).`, 'azul');
   if (arm.incompletas) html += aviso(`${arm.incompletas} ${arm.incompletas === 1 ? 'fila no trae' : 'filas no traen'} las 194 columnas y no se ${arm.incompletas === 1 ? 'toma' : 'toman'} en cuenta.`);
-  html += '<div class="veredictos">' + fases.map(p => `<div class="veredicto"><span class="graf-fase"><i style="background:${COLOR_FASE[p]}"></i>Fase ${p}</span>
-    <div><span class="tg ${arm.cumpleTension[p] ? 'verde' : 'rojo'}">Tensión: ${arm.cumpleTension[p] ? 'CUMPLE' : 'NO CUMPLE'}</span>
-    <span class="tg ${arm.cumpleCorriente[p] ? 'verde' : 'rojo'}">Corriente: ${arm.cumpleCorriente[p] ? 'CUMPLE' : 'NO CUMPLE'}</span></div></div>`).join('') + '</div>';
+  html += tarjeta('Armónicos', '<span>SIGET 38-E-2015</span>', '<div class="veredictos">' + fases.map(p => `<div class="veredicto"><span class="graf-fase"><i style="background:${COLOR_FASE[p]}"></i>Fase ${p}</span>
+    <span class="pil ${arm.cumpleTension[p] ? 'dis' : 'roj'}">Tensión: ${arm.cumpleTension[p] ? 'CUMPLE' : 'NO CUMPLE'}</span><span class="pil ${arm.cumpleCorriente[p] ? 'dis' : 'roj'}">Corriente: ${arm.cumpleCorriente[p] ? 'CUMPLE' : 'NO CUMPLE'}</span></div>`).join('') + `</div><p class="md-nota graf-periodo">${esc(arm.inicio.slice(0, 16))} al ${esc(arm.fin.slice(0, 16))}, ${arm.n} intervalos de ${arm.intervalo || '?'} minutos. Cumple si está fuera del límite ${PERC_MAX} % del tiempo o menos (Arts. 45 y 51).</p>`);
+  const cats = ARMONICAS.map(n => 'H' + n); const serie = k => fases.map(p => ({ nombre: `F${p}`, color: COLOR_FASE[p], v: arm.espectro.map(e => e[k][p]) }));
+  const enA = arm.regimenCorriente === 'A';
+  html += tarjeta('Corriente por orden', `<span>Percentil 95, Tabla 5${enA ? `, P < ${P_UMBRAL} kW` : ''}</span>`, graficaBarras({ titulo: enA ? 'Ii' : 'DAII', unidad: enA ? 'A' : '%', categorias: cats, limite: arm.espectro.map(e => (enA ? e.limIiA : e.limDAII)), series: serie(enA ? 'daiiA' : 'daii') }));
+  html += tarjeta('Tensión por orden', '<span>Percentil 95, Tabla 4</span>', graficaBarras({ titulo: 'TDI', unidad: '%', categorias: cats, limite: arm.espectro.map(e => e.limTDI), series: serie('tdi') }));
   html += bloqueDiagnostico(arm, contextoDiagnostico(a));
-  const cats = ARMONICAS.map(n => 'H' + n);
-  html += `<div class="bloque">${graficaBarras({ titulo: 'Espectro de tensión · TDI percentil 95 vs. Tabla 4', unidad: '%', categorias: cats, limite: arm.espectro.map(e => e.limTDI), series: fases.map(p => ({ nombre: `F${p}`, color: COLOR_FASE[p], v: arm.espectro.map(e => e.tdi[p]) })) })}</div>`;
-  html += arm.regimenCorriente === 'A'
-    ? `<div class="bloque">${graficaBarras({ titulo: `Espectro de corriente · Ii percentil 95 (A) vs. Tabla 5 (P < ${P_UMBRAL} kW)`, unidad: 'A', categorias: cats, limite: arm.espectro.map(e => e.limIiA), series: fases.map(p => ({ nombre: `F${p}`, color: COLOR_FASE[p], v: arm.espectro.map(e => e.daiiA[p]) })) })}</div>`
-    : `<div class="bloque">${graficaBarras({ titulo: 'Espectro de corriente · DAII percentil 95 vs. Tabla 5', unidad: '%', categorias: cats, limite: arm.espectro.map(e => e.limDAII), series: fases.map(p => ({ nombre: `F${p}`, color: COLOR_FASE[p], v: arm.espectro.map(e => e.daii[p]) })) })}</div>`;
-  html += `<div class="bloque">${graficaLinea({ id: 'vdat', ventana: a.zoom || null, titulo: 'VDAT en el tiempo', unidad: '%', t: arm.t, fechas: arm.fechas, desdeCero: true, series: fases.map(p => ({ nombre: `VDAT F${p}`, color: COLOR_FASE[p], v: arm.VDAT[p] })), lineas: [{ valor: VDAT_LIM, nombre: 'Límite SIGET 8 %' }] })}</div>`;
-  html += `<div class="bloque">${graficaLinea({ id: 'dati', ventana: a.zoom || null, titulo: 'DATI en el tiempo', unidad: '%', t: arm.t, fechas: arm.fechas, desdeCero: true, series: fases.map(p => ({ nombre: `DATI F${p}`, color: COLOR_FASE[p], v: arm.DATI[p] })), lineas: [{ valor: DATI_LIM, nombre: 'Límite SIGET 20 %' }] })}</div>`;
-  html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Armónicos de tensión · Tabla 4 (Art. 45)</div></div>${tablaArmonicos(arm.tension, fases, arm.nf)}
-    <div class="page-sub">Percentil 95 (IEC 61000-4-7) y % del tiempo fuera del límite. TDI = Un/U1 × 100.</div></div>`;
-  html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Armónicos de corriente · Tabla 5 (Arts. 49-51)</div></div>${tablaArmonicos(arm.corriente, fases, arm.nf)}
-    <div class="page-sub">DAII = In/I1 × 100. Cada intervalo se evalúa en % si P ≥ ${P_UMBRAL} kW y en amperios si es menor: el percentil 95 en % sale de los intervalos con carga y el de amperios de los que no la tienen.</div></div>`;
+  html += tarjeta('Distorsión total en el tiempo', '', graficaTiempo({ id: 'arm', t: arm.t, fechas: arm.fechas, paneles: panelesArmonicos(arm, null) }));
+  html += tarjeta('Armónicos de tensión', '<span>Tabla 4 (Art. 45)</span>', `${tablaArmonicos(arm.tension, fases, arm.nf)}<p class="md-nota">Percentil 95 (IEC 61000-4-7) y % del tiempo fuera del límite. TDI = Un/U1 × 100.</p>`);
+  html += tarjeta('Armónicos de corriente', '<span>Tabla 5 (Arts. 49-51)</span>', `${tablaArmonicos(arm.corriente, fases, arm.nf)}<p class="md-nota">DAII = In/I1 × 100. Cada intervalo se evalúa en % si P ≥ ${P_UMBRAL} kW y en amperios si es menor.</p>`);
   return html;
-}
-
-export function renderAnalisisReclamo() {
-  const a = state.analisisReclamo;
-  const r = state.records.find(x => x.id === a.id) || {};
-  let html = '<div class="modal-overlay" onclick="if (event.target === this) cerrarAnalisisReclamo()"><div class="modal hoja modal-ancha graf-modal">';
-  const g = a.parcial ? r.analisisParcial : r.analisisReclamo;
-  html += `<div class="modal-head"><div><div class="modal-titulo mono">${esc(r.caso)}${a.parcial ? ' <span class="tg ambar">Parcial</span>' : ''}</div><div class="page-sub">${esc(r.lugar)}${g ? ` · guardado el ${fmtDate(g.fecha)}${g.por ? ' por ' + esc(g.por) : ''}` : ''}</div></div><button class="modal-cerrar" onclick="cerrarAnalisisReclamo()" title="Cerrar">✕</button></div>`;
-  if (a.parcial) {
-    const per = periodoParcial(calculoReclamo(a));
-    html += `<div class="aviso aviso-amarillo aviso-parcial"><i class="ic ic-alerta"></i><div><b>Análisis parcial${per ? `: datos del ${esc(per.desde)} al ${esc(per.hasta)}` : ''}.</b> ${r.retirado ? 'Se hizo antes del retiro.' : 'El equipo sigue en campo: sube el TXT de la descarga que hiciste.'} Es un resultado preliminar: no decide el FT ni cuenta para los plazos; al retirar, el análisis final lo reemplaza. El borrador sale como informe preliminar.</div></div>`;
-  }
-  if (a.cargando) return html + '<div class="graf-vacio">Cargando los archivos guardados…</div></div></div>';
-  return html + bloqueFechasContratista(a, r) + cuerpoAnalisis(a, { guardar: true }) + '</div></div>';
 }
 
 // Fecha ISO (AAAA-MM-DD) de un registro del TXT
@@ -651,92 +453,76 @@ export function fechasContratista(a) {
   const per = periodoParcial(calculoReclamo(a));
   return { inst: a.fechasTXT?.inst || (per ? isoDeRegistro(per.desde) : ''), retiro: a.fechasTXT?.retiro || (per ? isoDeRegistro(per.hasta) : '') };
 }
-function bloqueFechasContratista(a, r) {
-  if (a.parcial || !instaladaPorContratista(r)) return '';
-  const f = fechasContratista(a);
-  return `<div class="aviso aviso-azul"><i class="ic ic-info"></i><div><b>Instaló Campos y Servicios.</b> Las fechas reales salen del primer y último registro del TXT; revísalas. Al guardar, la medición queda retirada y el equipo vuelve a Plantel Central.
-    <div class="form-analisis" style="margin-top:8px">
-      <div class="field"><label>Instalación</label><input type="date" id="ar-fecha-inst" value="${esc(f.inst)}" onchange="setFechaContratista('inst', this.value)"></div>
-      <div class="field"><label>Retiro</label><input type="date" id="ar-fecha-retiro" value="${esc(f.retiro)}" onchange="setFechaContratista('retiro', this.value)"></div></div></div></div>`;
-}
-
-// Pestaña Graficar: lo mismo, rápido y sin guardar (para revisar una medición en campo)
-export function renderGraficar() {
-  const a = state.graficar;
-  let html = '<div class="content">';
-  html += heroSeccion({
-    eyebrow: 'Herramientas', titulo: 'Graficar',
-    sub: 'Sube el TXT de la medición y revisa al instante los valores, las gráficas y si queda dentro (DT) o fuera de tolerancia (FT). No se guarda nada.',
-    acciones: a.tension || a.armonicos ? '<button class="hero-btn blanco" onclick="limpiarGraficar()">Empezar de nuevo</button>' : '',
-  });
-  return html + `<div class="graf-modal graf-pagina">${cuerpoAnalisis(a, { guardar: false })}</div></div>`;
-}
-
 // Medición de BT con multiplicador de proyección: la app pregunta antes de corregir la cargabilidad
 function preguntaCarga(a, c) {
   const q = c.preguntaCarga; if (!q) return '';
   const kva = Number(a.params.kva) || 0; const max = c.t?.carga?.max;
   const veces = kva && max ? max / kva : 0;
-  return `<div class="aviso aviso-amarillo carga-pregunta"><i class="ic ic-alerta"></i><div>
+  return `<div class="cft-av amarillo carga-pregunta"><i class="ic ic-alerta"></i><div>
     <b>¿Se midió en BT con multiplicador de tensión?</b> La tensión viene en nivel de MT (cerca de ${fmt(q.nominal)} V) y el TXT trae STOTAL. Si se midió en BT y el equipo se programó con un multiplicador para proyectar a MT, la STOTAL sale multiplicada por ese mismo factor y la cargabilidad queda muy alta. Escribe el multiplicador con que se programó.${veces > 1.5 ? ` Ahora la carga máxima es ${fmt(max, 1)} kVA, ${fmt(veces, 1)} veces el trafo de ${fmt(kva)} kVA.` : ''}
     <div class="carga-pregunta-fila"><label>Multiplicador <input id="ar-carga-factor" value="${esc(q.sugerido)}" placeholder="Ej. 13200/240 o 7240/240"></label>
-      <button class="b b-p b-chico" onclick="confirmarCargaReclamo(document.getElementById('ar-carga-factor').value)">Sí, corregir la cargabilidad</button>
-      <button class="b b-g b-chico" onclick="confirmarCargaReclamo(null)">No, es MT real</button></div></div></div>`;
+      <button class="inst-prim" onclick="confirmarCargaReclamo(document.getElementById('ar-carga-factor').value)">Sí, corregir la cargabilidad</button>
+      <button class="inst-prim sec" onclick="confirmarCargaReclamo(null)">No, es MT real</button></div></div></div>`;
 }
 function notaCarga(a, d) {
   const rev = factorMultiplicador(a.params.revertirV);
-  return `<div class="aviso aviso-azul carga-nota"><i class="ic ic-info"></i><div>STOTAL dividida entre ${fmt(d.cargaCorregida, Number.isInteger(Math.round(d.cargaCorregida * 100) / 100) ? 0 : 2)} (${esc(rev ? a.params.revertirV : a.params.cargaFactor)}): ${rev ? 'el multiplicador de tensión está revertido' : 'medición en BT con multiplicador de proyección'}.${rev ? '' : ' <button class="b b-g b-chico" onclick="quitarCargaReclamo()">Quitar la corrección</button>'}</div></div>`;
+  return `<div class="cft-av azul carga-nota"><i class="ic ic-info"></i><span>STOTAL dividida entre ${fmt(d.cargaCorregida, Number.isInteger(Math.round(d.cargaCorregida * 100) / 100) ? 0 : 2)} (${esc(rev ? a.params.revertirV : a.params.cargaFactor)}): ${rev ? 'el multiplicador de tensión está revertido' : 'medición en BT con multiplicador de proyección'}.${rev ? '' : ' <button class="eqf-link" onclick="quitarCargaReclamo()">Quitar la corrección</button>'}</span></div>`;
 }
 
-// Secciones que se abren y cierran (se recuerda cuáles están abiertas mientras dura el análisis)
-function seccion(a, clave, titulo, resumen, contenido, abiertaPorDefecto) {
-  // La primera vez queda como viene por defecto y desde ahí se recuerda (así no se cierra sola mientras escribes)
-  a.secciones ??= {};
-  a.secciones[clave] ??= !!abiertaPorDefecto;
-  const abierta = a.secciones[clave];
-  return `<details class="an-seccion" data-sec="${clave}" ${abierta ? 'open' : ''} ontoggle="toggleSeccionReclamo(${jsArg(clave)}, this.open)"><summary><b>${titulo}</b><span>${resumen}</span></summary><div class="an-seccion-cuerpo">${contenido}</div></details>`;
+function bloqueFechasContratista(a, r) {
+  if (a.parcial || !instaladaPorContratista(r)) return '';
+  const f = fechasContratista(a);
+  return `<section class="eqf-caja">${aviso('<b>Instaló Campos y Servicios.</b> Las fechas salen del primer y último registro del TXT; revísalas. Al guardar, la medición queda retirada y el equipo vuelve a Plantel Central.', 'azul')}
+    <div class="form-analisis"><div class="field"><label>Instalación</label><input type="date" id="ar-fecha-inst" value="${esc(f.inst)}" onchange="setFechaContratista('inst', this.value)"></div>
+      <div class="field"><label>Retiro</label><input type="date" id="ar-fecha-retiro" value="${esc(f.retiro)}" onchange="setFechaContratista('retiro', this.value)"></div></div></section>`;
+}
+function botones(a, c, { guardar }) {
+  if (!a.tension && !a.armonicos) return '';
+  const b = (accion, texto, sec = true, dis = false) => `<button class="inst-prim ${sec ? 'sec' : ''}" onclick="${accion}" ${dis ? 'disabled' : ''}>${texto}</button>`;
+  return `<div class="an-acc">${c.d ? b('exportarTensionReclamo()', 'Excel de tensión') : ''}${c.arm?.n ? b('exportarArmonicosReclamo()', 'Excel de armónicos') : ''}
+    ${guardar ? b('exportarBorradorInforme()', a.parcial ? 'Informe preliminar (Word)' : 'Borrador de informe (Word)') : ''}
+    ${guardar ? b('guardarAnalisisReclamo()', a.guardando ? 'Guardando…' : a.parcial ? 'Guardar parcial en el reclamo' : instaladaPorContratista(state.records.find(x => x.id === a.id)) ? 'Guardar y marcar retirada' : 'Guardar en el reclamo', false, a.guardando) : ''}</div>`;
+}
+const VISTAS = [['medicion', 'Medición'], ['cortes', 'Cortes'], ['armonicos', 'Armónicos'], ['mas', 'TAP<em> y comparar</em>'], ['datos', 'Datos']];
+const hora = f => String(f || '').slice(0, 16);
+
+function pagina(a, { titulo, sub, avisos = '', guardar, extra = '' }) {
+  const c = calculoReclamo(a); const hay = !!(a.tension || a.armonicos); const x = c.d ? datosDe(a, c) : null;
+  const per = c.d || (c.arm?.n ? c.arm : null);
+  const periodo = per ? `${hora(per.inicio)} al ${hora(per.fin)}, ${fmt(per.n)} registros${c.d ? ` cada ${x.lec.paso} min` : ''}` : '';
+  const cab = `<div class="cft-tit an-tit"><h1>${titulo}${a.parcial ? ' <span class="pil man">Parcial</span>' : ''}</h1><p>${[sub, periodo ? `<span class="${c.d ? 'graf-periodo' : ''}">${esc(periodo)}</span>` : ''].filter(Boolean).join(', ')}</p></div>`;
+  const error = a.error ? aviso(`No se pudieron cargar los archivos guardados: ${esc(a.error)}`) : '';
+  if (a.cargando) return `<div class="content an graf-modal">${cab}<div class="graf-vacio">Cargando los archivos guardados…</div></div>`;
+  if (!hay) return `<div class="content an graf-modal ${ladoALado() ? 'an-vacio' : ''} ${guardar ? '' : 'graf-pagina'}">${cab}${error}${avisos}${vistaDatos(a, c)}</div>`;
+  const vista = VISTAS.some(([k]) => k === a.vista) ? a.vista : !c.d && c.arm?.n ? 'armonicos' : 'medicion';
+  const tabs = `<div class="cft-tabs an-tabs" role="tablist">${VISTAS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'on' : ''}" onclick="setVistaReclamo(${jsArg(k)})">${l}${k === 'cortes' && x?.lec.eventos.length ? `<i>${x.lec.eventos.length}</i>` : ''}</button>`).join('')}</div>`;
+  // Soltar o pegar otro TXT funciona en cualquier vista, no solo en Datos
+  const soltar = vista === 'datos' ? '' : '<label class="an-soltar" aria-hidden="true"><input type="file" accept=".txt,text/plain" multiple tabindex="-1" onchange="subirTXTReclamo(this.files); this.value=\'\'"></label>';
+  const arriba = error + avisos + preguntaCarga(a, c) + avisosMedicion(a, c); const pc = ladoALado();
+  const lado = x ? tarjetaResultado(a, c, x) + tarjetaPrimario(c, x) : c.arm?.n ? tarjeta('Resultado', '', otrosResultados(c, (l, v) => `<div class="an-dato"><span>${l}</span>${v}</div>`, (ok, t) => `<span class="pil ${ok ? 'dis' : 'roj'}">${t}</span>`), 'an-resultado') : '';
+  const pistas = x ? tarjetaPistas(c, x) : '';
+  const cuerpo = vista === 'datos' ? vistaDatos(a, c) : vista === 'armonicos' ? vistaArmonicos(a, c) : vista === 'mas' ? vistaMas(a, c, x)
+    : vista === 'cortes' ? (x ? vistaCortes(c.d, { fases: x.fases, nominal: x.nominal, lectura: x.lec, elegido: a.evento ?? null, vista: a }) : sinTension(a))
+      : vistaMedicion(a, c, x, pc ? null : (horas, tipico) => lado + horas + pistas + tipico);
+  if (pc) return `<div class="content an an-pc graf-modal ${guardar ? '' : 'graf-pagina'}"><div class="an-cab">${cab}${extra}${botones(a, c, { guardar })}</div><div class="an-izq">${arriba}${tabs}${soltar}${cuerpo}</div><div class="an-der">${veredicto(c)}${resumenDatos(a)}${lado}${pistas}</div></div>`;
+  return `<div class="content an graf-modal ${guardar ? '' : 'graf-pagina'}">${cab}${extra}${arriba}${veredicto(c)}${resumenDatos(a)}${tabs}${soltar}${cuerpo}${botones(a, c, { guardar })}</div>`;
 }
 
-// Arriba, siempre visible: el DT/FT que cuenta (el del primario si la medición se valida en el primario)
-function resultadoFijo(c) {
-  const r = c.resumenCuenta;
-  if (!r) return '';
-  const err = r.validos === 0; const ft = r.estado === 'FUERA DE TOLERANCIA';
-  const pr = c.primario;
-  const donde = c.cuentaPrimario ? `Evaluado en el primario · ${fmt(pr.nomP)} V ±${Math.round(pr.tolP * 100)} %` : 'Evaluado en la medición';
-  const otro = c.cuentaPrimario && c.t?.resumen ? `Secundario: ${c.t.resumen.febNoPer > UMBRAL_FT ? 'FT' : 'DT'} ${fmt(c.t.resumen.febNoPer * 100, 2)} %` : pr?.r ? `Primario: ${pr.r.febNoPer > UMBRAL_FT ? 'FT' : 'DT'} ${fmt(pr.r.febNoPer * 100, 2)} %` : '';
-  return `<div class="an-fijo ${err ? 'error' : ft ? 'ft' : 'dt'}"><div><b>${err ? 'Revisar' : ft ? 'FT' : 'DT'}</b> FebNoPer ${fmt(r.febNoPer * 100, 2)} %<small>${esc(donde)}</small></div>${otro ? `<span>${esc(otro)}</span>` : ''}</div>`;
-}
-
-const PESTANAS = [['resumen', 'Resumen'], ['tension', 'Tensión'], ['corriente', 'Corriente y carga'], ['pst', 'PST'], ['armonicos', 'Armónicos'], ['mas', 'Más']];
-
-function cuerpoAnalisis(a, { guardar }) {
-  let html = '';
-  if (a.error) html += aviso(`No se pudieron cargar los archivos guardados: ${esc(a.error)}`);
-  const c = calculoReclamo(a); const p = a.params;
-  const hay = !!(a.tension || a.armonicos);
-  html += resultadoFijo(c);
-  // 1. Archivos y recorte
-  const nombres = [a.tension?.nombre, a.armonicos?.nombre].filter(Boolean).join(' · ');
-  html += seccion(a, 'archivos', 'Archivos', hay ? `${esc(nombres)} · ${c.recortada ? 'recortada' : 'completa'}` : 'Sube los TXT', bloqueArchivos(a, c) + bloqueRecorte(a, c), !hay);
-  // 2. Datos de la medición y del trafo
-  const red = TIPOS_RED[p.red]?.label || '';
-  html += seccion(a, 'datos', 'Datos de la medición', [['', 'Monofásico', 'Bifásico', 'Trifásico'][p.fases], p.nominal ? `${fmt(Number(p.nominal))} V` : 'sin nominal', red].filter(Boolean).join(' · '), datosMedicion(p), hay && !p.nominal);
-  html += seccion(a, 'trafo', 'Trafo', [p.kva ? `${p.kva} kVA` : '', p.vll ? `${p.vll} V` : '', p.relV ? `TP ${p.relV}` : '', p.relI ? `TC ${p.relI}` : ''].filter(Boolean).join(' · ') || 'Opcional: kVA, voltaje L-L, TP y TC', datosTrafo(p), false);
-  // 3. Conversión de tensión (opcional)
-  const conv = [p.revertirV ? `revertido ${p.revertirV}` : '', c.primario ? `primario ${p.primarioV}${c.cuentaPrimario ? ' (cuenta)' : ''}` : ''].filter(Boolean).join(' · ') || 'Opcional: revertir multiplicador o proyectar al primario';
-  html += seccion(a, 'conversion', 'Conversión de tensión', esc(conv), revertirMultiplicador(p) + configPrimario(p, c), false);
-  html += preguntaCarga(a, c);
-  if (hay) {
-    const vista = PESTANAS.some(([k]) => k === a.vista) ? a.vista : 'resumen';
-    html += `<div class="an-pestanas" role="tablist">${PESTANAS.map(([k, l]) => `<button role="tab" class="${vista === k ? 'active' : ''}" onclick="setVistaReclamo(${jsArg(k)})">${l}</button>`).join('')}</div>`;
-    html += '<div class="graf-tooltip" id="graf-tooltip" hidden></div>';
-    html += { resumen: tabResumen, tension: tabTension, corriente: tabCorriente, pst: tabPST, armonicos: seccionArmonicos, mas: tabMas }[vista](a, c);
-    html += `<div class="barra-acciones analisis-acciones">
-      ${guardar ? `<button class="b b-p" onclick="guardarAnalisisReclamo()" ${a.guardando ? 'disabled' : ''}><i class="ic ic-check"></i> ${a.guardando ? 'Guardando…' : a.parcial ? 'Guardar parcial en el reclamo' : instaladaPorContratista(state.records.find(x => x.id === a.id)) ? 'Guardar y marcar retirada' : 'Guardar en el reclamo'}</button>` : ''}
-      ${c.d ? '<button class="b b-g" onclick="exportarTensionReclamo()"><i class="ic ic-excel"></i> Excel de tensión</button>' : ''}
-      ${c.arm?.n ? '<button class="b b-g" onclick="exportarArmonicosReclamo()"><i class="ic ic-excel"></i> Excel de armónicos</button>' : ''}
-      ${guardar ? `<button class="b b-g" onclick="exportarBorradorInforme()"><i class="ic ic-archivo"></i> ${a.parcial ? 'Informe preliminar (Word)' : 'Borrador de informe (Word)'}</button>` : ''}</div>`;
+export function renderAnalisisReclamo() {
+  const a = state.analisisReclamo; const r = state.records.find(x => x.id === a.id) || {}; const g = a.parcial ? r.analisisParcial : r.analisisReclamo;
+  let avisos = '';
+  if (a.parcial) {
+    const per = periodoParcial(calculoReclamo(a));
+    avisos += `<div class="cft-av amarillo aviso-parcial"><i class="ic ic-alerta"></i><span><b>Análisis parcial${per ? `: datos del ${esc(hora(per.desde))} al ${esc(hora(per.hasta))}` : ''}.</b> ${r.retirado ? 'Se hizo antes del retiro.' : 'El equipo sigue en campo: sube el TXT de la descarga que hiciste.'} No decide el FT ni cuenta para los plazos; al retirar, el análisis final lo reemplaza.</span></div>`;
   }
-  return html;
+  avisos += a.cargando ? '' : bloqueFechasContratista(a, r);
+  const nombre = r.lugar || a.params.usuario;
+  return pagina(a, { titulo: esc(nombre || r.caso), sub: [nombre ? `<b>${esc(r.caso)}</b>` : '', g ? `guardado el ${fmtDate(g.fecha)}${g.por ? ' por ' + esc(g.por) : ''}` : ''].filter(Boolean).join(', '), avisos, guardar: true });
+}
+
+// Graficar: lo mismo, rápido y sin guardar (para revisar una medición en campo)
+export function renderGraficar() {
+  const a = state.graficar; const hay = a.tension || a.armonicos;
+  if (!hay) return `<div class="content an graf-modal graf-pagina">${heroSeccion({ eyebrow: 'Herramientas', titulo: 'Graficar', sub: 'Sube el TXT de la medición y revisa al instante los valores, las gráficas y si queda dentro (DT) o fuera de tolerancia (FT). No se guarda nada.' })}<div class="an-solo">${bloqueArchivos(a, null)}</div></div>`;
+  return pagina(a, { titulo: esc(a.params.usuario || (a.tension || a.armonicos).nombre), sub: 'No se guarda', guardar: false, extra: '<button type="button" class="eqf-link an-nuevo" onclick="limpiarGraficar()">Empezar de nuevo</button>' });
 }

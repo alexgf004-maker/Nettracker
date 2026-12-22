@@ -14,8 +14,8 @@ import { TIPOS_RED } from '../domain/reclamo.js';
 import { UMBRAL_FT } from '../domain/analisis.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
 import { avisoFotos } from './ft.js';
-import { graficaLinea } from './analisis-reclamo.js';
-import { COLOR_FASE } from './graficas.js';
+import { graficaLinea } from './grafica-tiempo.js';
+import { COLOR_FASE } from './medicion-bloques.js';
 
 const esc = s => escapeHtml(s ?? '');
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');

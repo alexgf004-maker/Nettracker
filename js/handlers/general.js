@@ -1,4 +1,5 @@
 // Handlers globales (onclick): navegación, búsqueda, tema, calendario, reportes, login
+import { dejarAnalisis } from '../actions/analisis-reclamo.js';
 import { abrirRespaldo, cerrarRespaldo, descargarRespaldo } from '../actions/respaldo.js';
 import { abrirCuentasAutorizadas, autorizarCuenta, borrarPin, cerrarCuentasAutorizadas, cerrarSesion, copiarReglas, entrarComo, quitarAutorizacion, rechazarSolicitud, reintentarAutorizacion, teclaPin, toggleMenuPerfil, volverAPerfiles } from '../actions/auth.js';
 import { desmarcarCampanaEntregada, desmarcarInformeEntregado, desmarcarRequerimientoEntregado, marcarCampanaEntregada, marcarInformeEntregado, marcarRequerimientoEntregado, setEntregaLimite } from '../actions/trabajo.js';
@@ -104,6 +105,7 @@ window.generarReporteMensual = () => {
 };
 
 window.goBack = () => {
+  if (state.analisisReclamo) return dejarAnalisis() ? window.cerrarAnalisisReclamo() : undefined;
   if (state.ftEdit) return window.cerrarFT();
   if (state.tab === 'carga' && state.cargaSubView !== 'historial') return window.volverDespachos();
   if (state.view === 'lista' && state.campanaClave) { state.campanaClave = null; render(); return; }
@@ -116,7 +118,8 @@ window.goBack = () => {
   state.view = 'lista'; state.editId = null; state.editEqId = null; state.form = emptyForm(); state.equipoForm = emptyEF(); state.showSelector = false; render(); };
 
 window.switchTab = t => {
-  state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null; state.ftEdit = null;
+  if (!dejarAnalisis()) return;
+  state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null; state.ftEdit = null; state.analisisReclamo = null;
   state.showMas = false; state.showCrear = false; state.invRegistrar = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = '';
   if (t === 'instalaciones') { state.instDia = ''; state.instTerminadas = 0; }
   if (t === 'carga') { state.cargaSubView = state.cargaView === 'preview' ? 'subir' : 'historial'; state.despachoDetalle = null; state.cargaBusqueda = ''; state.cargaMas = {}; }

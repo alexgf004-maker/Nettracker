@@ -12,8 +12,8 @@ import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, jsArg } from '../utils.js';
 import { htmlPistas } from './componentes.js';
-import { COLOR_FASE } from './graficas.js';
-import { fmt, graficaLinea } from './analisis-reclamo.js';
+import { COLOR_FASE } from './medicion-bloques.js';
+import { fmt, graficaLinea } from './grafica-tiempo.js';
 
 const esc = s => escapeHtml(s ?? '');
 const pct = (v, dec = 2) => (v === null || v === undefined ? '—' : `${fmt(v * 100, dec)} %`);
