@@ -3048,3 +3048,4 @@ button.des-fila, button.des-op { background: none; border-left: none; border-rig
 .an-dato + .an-tabla { margin-top: 12px; }
 .graf-cuerpo:has(> .graf-cursor:not([hidden])) .graf-punto-l { visibility: hidden; }
 .an-soltar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.graf-corte-l em { font-style: normal; } @media (max-width: 700px) { .graf-corte-l em { display: none; } }

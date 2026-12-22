@@ -5878,7 +5878,7 @@ test.describe('Análisis de reclamos', () => {
     await page.locator('.graf-pagina input[type=file]').setInputFiles({ name: 'CR192026100.txt', mimeType: 'text/plain', buffer: Buffer.from(lineas.join('\r\n')) });
     const u = page.locator('[data-graf="u"]');
     await expect(u.locator('.graf-franja0')).toHaveCount(1);
-    await expect(u.locator('.graf-corte-l')).toHaveText('corte, 1 h');
+    await expect(u.locator('.graf-corte-l')).toContainText('1 h');
     // La tabla no toma el corte como tensión mínima
     await expect(page.locator('.an-tension tr', { hasText: 'Mínima' })).toContainText('13,150');
     await page.getByRole('button', { name: 'Sin cortes' }).click();

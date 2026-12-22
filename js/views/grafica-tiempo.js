@@ -100,8 +100,9 @@ function dibujarPanel(p, g, pie) {
     for (let i = ga; i <= gb; i++) {
       if (!visible(s.v[i]) || salto(i)) cerrar();
       if (!visible(s.v[i])) continue;
-      const mn = falta(s.min[i]) ? s.v[i] : visible(s.min[i]) ? s.min[i] : Math.max(piso ?? 0, e.lo); const mx = falta(s.max[i]) ? s.v[i] : s.max[i]; const x = X(t[i]).toFixed(1);
-      arriba.push(`${x},${Y(mx).toFixed(1)}`); abajo.push(`${x},${Y(mn).toFixed(1)}`);
+      const mn = falta(s.min[i]) ? s.v[i] : visible(s.min[i]) ? s.min[i] : Math.max(piso ?? 0, e.lo); const mx = falta(s.max[i]) ? s.v[i] : s.max[i]; 
+      // En escalones, la sombra también (cada registro ocupa su intervalo)
+      (p.escalon ? [t[i] - paso / 2, t[i] + paso / 2] : [t[i]]).forEach(m => { const x = X(m).toFixed(1); arriba.push(`${x},${Y(mx).toFixed(1)}`); abajo.push(`${x},${Y(mn).toFixed(1)}`); });
     }
     cerrar(); return out;
   };
@@ -128,7 +129,7 @@ function dibujarPanel(p, g, pie) {
   cortes.forEach(x => {
     const x0 = Math.max(0, px(x.desde - paso / 2)); const x1 = Math.min(100, px(x.hasta + paso / 2));
     html += `<i class="graf-corte ${x.tipo}" style="left:${x0}%;width:${x1 - x0}%"></i>`;
-    if (p.nombraCortes && x0 - ultimo > 17) { html += `<span class="graf-corte-l ${x0 > 72 ? 'izq' : ''}" style="${x0 > 72 ? `right:${100 - x0}%` : `left:${x1}%`}">${x.tipo === 'registro' ? 'sin registros' : x.tipo === 'fase' ? `fase ${x.fases.join(' y ')}` : 'corte'}, ${duracion(x.minutos)}</span>`; ultimo = x0; }
+    if (p.nombraCortes && x0 - ultimo > 17) { html += `<span class="graf-corte-l ${x0 > 72 ? 'izq' : ''}" style="${x0 > 72 ? `right:${100 - x0}%` : `left:${x1}%`}"><em>${x.tipo === 'registro' ? 'sin registros' : x.tipo === 'fase' ? `fase ${x.fases.join(' y ')}` : 'corte'}, </em>${duracion(x.minutos)}</span>`; ultimo = x0; }
   });
   if (p.nombraCortes && e.partida) g.eventos.filter(x => x.tipo === 'hueco' && x.desde >= g.t0 && x.desde <= g.t1).forEach(x => { html += `<i class="graf-punto hueco" style="left:${px(x.desde)}%;top:${pct(Math.max(0, x.minima))}%"></i>`; });
   // Momentos fuera de tolerancia, como tira roja al pie
