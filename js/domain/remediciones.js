@@ -6,6 +6,7 @@
 //   registran como caso FT con su seguimiento ("caso externo")
 import { calcularMultiplicador, redDeCaso } from './multiplicadores.js';
 import { instalacionDeCaso } from './resultados.js';
+import { MAX_MEDICIONES } from './expedientes.js';
 import { ACCESORIOS_DEFECTO } from './fechas.js';
 import { claveCampana, normalizarCodigo, periodoCampana, sumarDias } from './trabajo.js';
 
@@ -28,6 +29,17 @@ export function remedicionesPorDespachar(lista, registros) {
     }
     return codigo ? { x, codigo, bt: x.area === 'CPT BT' } : null;
   }).filter(Boolean);
+}
+
+// Remedición de un solo reclamo, despachada desde su pantalla (pedido del equipo: a veces sale DT pero por los mínimos se
+// mandan a hacer trabajos y se vuelve a medir). Sirve para DT y FT; un DT no pasa a ser caso FT. e: de listaExpedientes.
+// Misma forma que remedicionesPorDespachar, o null si la última medición no se ha retirado o ya van 6.
+export function remedicionDeExpediente(e) {
+  const u = e?.resumen?.mediciones.at(-1); if (!u || u.n >= MAX_MEDICIONES || !(u.inst?.retirado || u.externa)) return null;
+  const feb = u.resultado?.tension?.febNoPer; const f = e.resumen.ft && !e.resumen.ft.cerrado ? e.resumen.ft : null;
+  const x = { tipo: 'reclamo', clave: 'reclamo', id: e.id, area: e.area, codigo: u.codigo, limite: f?.limite || null, vencido: !!f?.vencido, ft: e.ft || {},
+    caso: { nombre: e.nombre, resultado: { febNoPer: typeof feb === 'number' ? Math.round(feb * 10000) / 100 : '' } } };
+  return { x, codigo: siguienteMedicion(u.codigo), bt: e.area === 'CPT BT' };
 }
 
 // Datos del punto del usuario para el despacho: del caso de campaña o del expediente del reclamo

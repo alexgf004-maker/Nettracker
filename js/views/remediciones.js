@@ -16,17 +16,17 @@ export function renderDespachoRemediciones() {
   const sugerencias = `<datalist id="rem-equipos">${libres.map(q => `<option value="${esc(q.serie)}">${esc([q.vineta, q.modelo].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>`;
   const n = lista.filter(r => d.sel[llaveRemedicion(r.x)]).length;
   let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha">';
-  html += `<div class="modal-head"><div><div class="modal-titulo">Despacho de remediciones</div><div class="page-sub">Casos FT abiertos sin remedición instalada. La remedición es solo en el punto del usuario. En los reclamos, al poner la instalación se propone el retiro al ${DIAS_RETIRO_RECLAMO}.º día.</div></div><button class="modal-cerrar" onclick="cerrarDespachoRemediciones()" title="Cerrar">✕</button></div>`;
+  html += `<div class="modal-head"><div><div class="modal-titulo">${d.reclamo ? 'Despachar remedición' : 'Despacho de remediciones'}</div><div class="page-sub">${d.reclamo ? `Va solo en el usuario. El retiro se propone al ${DIAS_RETIRO_RECLAMO}.º día.` : `Casos FT abiertos sin remedición instalada. La remedición es solo en el punto del usuario. En los reclamos, al poner la instalación se propone el retiro al ${DIAS_RETIRO_RECLAMO}.º día.`}</div></div><button class="modal-cerrar" onclick="cerrarDespachoRemediciones()" title="Cerrar">✕</button></div>`;
   if (!lista.length) return html + '<div class="page-sub">No hay remediciones por despachar.</div></div></div>';
   html += lista.map(r => {
     const { x } = r; const k = llaveRemedicion(x); const s = d.sel[k];
     const p = puntoRemedicion(x, state.reclamos);
     const feb = x.caso?.resultado?.febNoPer;
     const origen = x.tipo === 'reclamo' ? 'Reclamo' : nombreCampana(x);
-    let t = `<div class="desp-rec ${s ? 'sel' : ''}"><label class="desp-rec-head"><input type="checkbox" ${s ? 'checked' : ''} onchange="marcarDespachoRemedicion(${jsArg(k)})">
+    let t = `<div class="desp-rec ${s ? 'sel' : ''}"><${d.reclamo ? 'div' : 'label'} class="desp-rec-head"><input type="checkbox" ${d.reclamo ? 'hidden' : ''} ${s ? 'checked' : ''} onchange="marcarDespachoRemedicion(${jsArg(k)})">
       <span><b class="mono">${esc(r.codigo)}</b> <span class="tg gris">${esc(x.area)}</span>${x.vencido ? ' <span class="tg rojo">Plazo vencido</span>' : x.limite ? ` <span class="tg ambar">Plazo ${fmtDate(x.limite)}</span>` : ''}
       <small>Remedición de ${esc(x.codigo)} · ${esc(origen)}${feb !== '' && feb != null ? ` · FebNoPer ${esc(feb)}%` : ''}</small>
-      <small>${esc([p.nombre, p.direccion, p.ct].filter(Boolean).join(' · '))}</small></span></label>`;
+      <small>${esc([p.nombre, p.direccion, p.ct].filter(Boolean).join(' · '))}</small></span></${d.reclamo ? 'div' : 'label'}>`;
     if (s) {
       const cambiaRetiro = `onchange="setDespachoRemedicion(${jsArg(k)}, 'retiro', this.value)"`;
       t += `<div class="form-analisis desp-rec-campos">

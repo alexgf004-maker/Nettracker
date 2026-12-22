@@ -6779,6 +6779,44 @@ test.describe('Expedientes de reclamo', () => {
     await page.getByRole('tab', { name: 'Recorrido' }).click(); await expect(page.locator('.cft-dos')).toHaveCount(1);
   });
 
+  test('despachar la remedición desde un reclamo DT: solo el usuario, ligada al reclamo y sin volverlo caso FT', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos['RE-92026888'] = { codigo: 'RE192026888', ct: 'CT30003', corte: 'DS30003', nc: '900300', nombre: 'USUARIO DT DE PRUEBA', direccion: 'CALLE INVENTADA 9', area: 'CPT BT', recibido: '2026-09-01', lat: 13.6, lng: -89.2 };
+    datos.analizadores.dt = { serie: 'SN-801', caso: 'RE192026888', lugar: 'x', fechaInstalacion: '2026-09-05', fechaRetiro: '2026-09-13', retirado: true, fechaRetiroReal: '2026-09-13', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT',
+      analisisReclamo: { fecha: '2026-09-14', resultado: { tension: { febNoPer: 0.01, estado: 'DENTRO DE TOLERANCIA' } } }, informeEntregado: { fecha: '2026-09-15', por: 'David García' } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => { setAreaFiltro('todas'); abrirExpediente('RE-92026888'); });
+    await expect(page.locator('.cft-plazo')).toContainText('Cerrado');
+    await page.getByRole('button', { name: 'Despachar remedición RE292026888' }).click();
+    const modal = page.locator('.modal.hoja');
+    await expect(modal.locator('.desp-rec')).toHaveCount(1);
+    await expect(modal.locator('.desp-rec.sel')).toContainText('RE292026888'); await expect(modal).toContainText('FebNoPer 1%');
+    await modal.locator('input[type=date]').first().fill('2026-09-23'); await modal.locator('input[type=date]').first().dispatchEvent('change');
+    await expect(modal.locator('input[type=date]').nth(1)).toHaveValue('2026-10-01'); // 8.º día
+    const libre = await page.evaluate(async () => (await import('/js/views/fechas.js')).equiposLibres()[0].serie);
+    await modal.locator('input[type=search]').fill(libre); await modal.locator('input[type=search]').dispatchEvent('change');
+    await modal.getByRole('button', { name: /Revisar despacho/ }).click();
+    await page.getByRole('button', { name: 'Despachar 1 equipo' }).click();
+    const inst = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]);
+    expect(inst).toHaveLength(1);
+    expect(inst[0]).toMatchObject({ caso: 'RE292026888', serie: libre, areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', fechaInstalacion: '2026-09-23' });
+    expect(inst[0].reclamo).toBeUndefined();
+    await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove()));
+    // En el reclamo: la remedición despachada solo al usuario, abierto otra vez y sin caso FT
+    await nav(page, 'Reclamos');
+    await app.ejecutar(() => { setAreaFiltro('todas'); abrirExpediente('RE-92026888'); });
+    const rem = page.locator('.exp-medicion').nth(1);
+    await expect(rem).toContainText('Remedición 1'); await expect(rem.locator('.cft-p.ok[data-paso="despachado"]')).toContainText('Usuario, a Campos y Servicios');
+    await expect(rem).not.toContainText('Falta el equipo del DS');
+    await expect(page.locator('.cft-plazo')).not.toContainText('Cerrado'); await expect(page.locator('.exped-chip', { hasText: 'FT' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Despachar remedición/ })).toHaveCount(0);
+    // En Seguimiento FT no aparece
+    await nav(page, 'Seguimiento FT');
+    await expect(app$(page)).not.toContainText('USUARIO DT DE PRUEBA');
+  });
+
   test('nuevo reclamo desde el correo: crea el expediente y lleva a registrar la instalación', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
