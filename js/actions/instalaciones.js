@@ -109,15 +109,17 @@ export function toggleFalla(f) {
   render();
 }
 
-export function toggleSinProblema() {
-  state.retiroForm.sinProblema = !state.retiroForm.sinProblema;
-  if (state.retiroForm.sinProblema) state.retiroForm.fallas = [];
+// ¿Cómo regresó el equipo? true: sin problemas (borra las fallas marcadas); false: con falla
+export function setRetiroEstado(bien) {
+  state.retiroForm.sinProblema = bien;
+  if (bien) state.retiroForm.fallas = [];
   render();
 }
 
 export function handleRetiro() {
+  if (state.retiroForm.sinProblema === null) return showToast('Indica cómo regresó el equipo');
+  if (!state.retiroForm.sinProblema && !state.retiroForm.fallas.length) return showToast('Marca cuál fue la falla');
   if (state.retiroForm.descargaConfirmada === null) return showToast('Indica si ya descargaste la medición');
-  if (state.retiroForm.sinProblema === null && state.retiroForm.fallas.length === 0) return showToast('Indica si hubo algún problema');
   const energiaRet = state.retiroForm.energiaTipo === 'una'
     ? { tipo: 'una', una: state.retiroForm.energiaUna }
     : state.retiroForm.energiaTipo === 'tres'

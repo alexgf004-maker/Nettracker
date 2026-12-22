@@ -59,6 +59,7 @@ js/
     multiplicadores.js   Pestaña Multiplicadores de la campaña y su editor
     fechas.js            Pestaña Fechas de la campaña
     modals.js            Todos los modales
+    retiro.js            Ventana Registrar retiro
     dashboard.js · instalaciones.js · inventario.js · validaciones.js · mapa.js · carga.js
   handlers/              Funciones `window.*` que llaman los onclick/onchange del HTML
     general.js · instalaciones.js · inventario.js · validaciones.js · carga.js
@@ -655,6 +656,8 @@ Registro de analizadores instalados en campo.
 **Agenda de retiros** (rediseño elegido por el equipo entre tres propuestas; `js/domain/agenda.js`, `js/views/instalaciones.js`): arriba, cuántos retiros hay atrasados, hoy, cada uno de los cuatro días siguientes y luego (tocar un día filtra, `state.instDia`). Abajo, las instalaciones por fecha de retiro: Atrasados, Hoy, Esta semana (hasta el domingo), Próxima semana, Más adelante, Sin fecha, Falta descargar, Por instalar y Terminadas (cerradas; "Ver las últimas" muestra de 20 en 20). "Retirar" y "Descargar" se tocan desde la fila. Situación (`situacion`): programada → campo → descargar (retirada con `descargaPendiente`) → terminada.
 
 **Detalle** (`js/views/detalle-instalacion.js`): línea Instalado, Midiendo (día x de y), Retiro y Descarga (la fecha de la descarga solo sale al terminar); un botón principal según lo que toca y cuatro acciones (Descarga, Cómo llegar, Calendario, Planilla). En la compu se abre a la derecha de la agenda y en el celular la reemplaza (`js/handlers/ficha-lado.js`, compartido con Equipos). Volver de editar lleva al detalle.
+
+**Registrar retiro** (`js/views/retiro.js`, "dos preguntas", elegida por el equipo entre tres propuestas): ¿cómo regresó el equipo? (Sin problemas o Con falla; las fallas y las graves solo salen con Con falla, y hay que marcar al menos una) y ¿ya descargaste la medición? (Todavía no: queda en Falta descargar). Además, observación opcional, hora de retiro y lecturas de energía (no en Campos y Servicios). En la compu, dos columnas.
 
 **Formulario**: tres pasos en el celular (Equipo y caso, Lugar y fechas, Lecturas y notas; `state.formPaso`, `irPasoInst`) y tres columnas en la compu. "Seguir" no deja avanzar si falta equipo o código, o lugar o fecha de retiro (`faltaEnFormulario`); al guardar lleva al paso donde falta algo.
 

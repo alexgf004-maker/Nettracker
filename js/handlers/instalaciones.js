@@ -1,5 +1,5 @@
 // Handlers (onclick) de instalaciones, retiro y descarga
-import { addToGoogleCalendar, closeDescargaModal, closeRetiroModal, getGPS, handleDelInstall, handleDescarga, handleRetiro, faltaEnFormulario, handleSave, openDescargaModal, openRetiroModal, toggleFalla, toggleSinProblema } from '../actions/instalaciones.js';
+import { addToGoogleCalendar, closeDescargaModal, closeRetiroModal, getGPS, handleDelInstall, handleDescarga, handleRetiro, faltaEnFormulario, handleSave, openDescargaModal, openRetiroModal, toggleFalla, setRetiroEstado } from '../actions/instalaciones.js';
 import { abrirPlanilla, autocompletarPlanilla, setPlanillaCampo } from '../actions/planilla.js';
 import { abrirDescargaFecha, abrirDescargaInstalaciones, cerrarDescargaBloque, datoDescargaBloque, falloDescargaBloque, guardarDescargaBloque, todosDescargaBloque, toggleDescargaBloque } from '../actions/descargas.js';
 import { isAdmin, userArea } from '../config.js';
@@ -41,7 +41,7 @@ window.triggerGPS = getGPS;
 window.setRetiroDesc = v => { state.retiroForm.descripcion = v; };
 window.setRetiroDescarga = v => { state.retiroForm.descargaConfirmada = v; render(); };
 window.toggleFalla = toggleFalla;
-window.toggleSinProblema = toggleSinProblema;
+window.setRetiroEstado = setRetiroEstado;
 window.doRetiro = handleRetiro;
 window.closeRetiroModal = closeRetiroModal;
 window.openRetiroModal = openRetiroModal;
