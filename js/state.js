@@ -126,9 +126,12 @@ export const state = {
   ordenar: null, // pantalla Ordenar equipos: { mt: [ids de CPT MT], busqueda }
   cargaData: [], // preview rows from excel
   cargaView: 'upload', // upload | preview
-  cargaSubView: 'subir', // subir | historial | accesorios
+  cargaSubView: 'historial', // historial (la lista) | despacho (con el detalle) | subir (nuevo) | accesorios
+  cargaBusqueda: '',
+  cargaMas: {}, // cuántos más se ven de los terminados y los de antes: { terminado, antes }
+  cargaColumnas: false, // lista de columnas del Excel abierta (celular)
   despachoDetalle: null, // id of despacho being managed
-  accesoriosForm: { de: 'CPT MT', para: 'Campos y Servicios', candados: '', cadenas: '', sellos: '', serieDesde: '', serieHasta: '' }, // subir | historial
+  accesoriosForm: { de: 'CPT MT', para: 'Campos y Servicios' }, // se llena al abrir la pantalla (handlers/carga.js)
   historialCargas: [],
   cargaAreaOrigen: 'CPT BT',
   showImportModal: false,

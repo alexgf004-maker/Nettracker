@@ -1,12 +1,13 @@
 // Handlers (onclick) de despachos y accesorios
 import { aplicarRetiroCarga, confirmarCargaMasiva, generarMemoCargaMasiva, procesarExcel } from '../actions/carga.js';
-import { SEDE_PLANTEL, isAdmin } from '../config.js';
-import { db, get, ref, remove, update } from '../firebase.js';
+import { SEDE_PLANTEL, isAdmin, userArea } from '../config.js';
+import { db, get, historialAccesoriosRef, push, ref, remove, update } from '../firebase.js';
 import { state } from '../state.js';
 import { abrirDoc, abrirMemo, showToast } from '../ui.js';
 import { buildMemoAccesorios } from '../pdf/memos.js';
 import { ESTILO_IMPRESION, ponerFirmas } from '../pdf/memo-base.js';
-import { today } from '../utils.js';
+import { horaActual, today } from '../utils.js';
+import { abrirFicha, cerrarFicha } from './ficha-lado.js';
 import { quitarPrestamoDespacho } from '../domain/inventario.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { render } from '../views/render.js';
@@ -20,6 +21,7 @@ window.reimprimirMemoAcc = el => {
 };
 
 window.eliminarMemoAcc = el => {
+  if (!isAdmin()) return showToast('Solo el administrador puede eliminar');
   const id = typeof el === 'string' ? el : el.dataset.id;
   if (!confirm('¿Eliminar este memo del historial?')) return;
   remove(ref(db, 'historialAccesorios/' + id)).then(() => showToast('Memo eliminado'));
@@ -63,9 +65,11 @@ window.emailDespacho = async id => {
   showToast(copiada ? 'Tabla copiada: pégala en el cuerpo del correo' : 'No se pudo copiar la tabla: va como texto en el correo');
 };
 
+const cerrarDetalle = () => { if (state.cargaSubView === 'despacho') cerrarFicha(() => { state.cargaSubView = 'historial'; state.despachoDetalle = null; }); };
 window.eliminarDespacho = id => {
   if (!isAdmin()) return showToast('Solo el administrador puede eliminar');
-  if (!confirm('Eliminar este despacho del historial?')) return;
+  if (!confirm('¿Eliminar este despacho del historial? Sus instalaciones no se borran.')) return;
+  cerrarDetalle();
   remove(ref(db, 'historialCargas/' + id)).then(() => showToast('Despacho eliminado'));
 };
 
@@ -87,25 +91,30 @@ window.deshacerDespacho = async id => {
     if (Object.keys(cambios).length) await update(ref(db, 'equipos/' + r.equipoId), { ...cambios, sede: SEDE_PLANTEL });
   }
   await remove(ref(db, 'historialCargas/' + id));
+  cerrarDetalle();
   showToast(`Despacho deshecho: ${insts.length} ${insts.length === 1 ? 'instalación borrada' : 'instalaciones borradas'}`);
 };
 
-window.setCargaSubView = v => { state.cargaSubView = v; if (v !== 'despacho') state.despachoDetalle = null; if (v === 'accesorios') state.accesoriosForm = { de: 'CPT MT', para: 'Campos y Servicios', candados: '', cadenas: '', sellos: '', serieDesde: '', serieHasta: '' }; render(); };
+// Pantallas de Despachos: 'historial' (la lista), 'despacho' (con el detalle), 'subir' (nuevo despacho) y 'accesorios'.
+// Al empezar un despacho o una entrega se propone el área de quien tiene la sesión
+const formAccesorios = () => ({ de: userArea(), para: 'Campos y Servicios', candados: '', candadosNotas: '', cadenas: '', cadenasNotas: '', sellos: '', sellosNotas: '', serieDesde: '', serieHasta: '' });
+window.setCargaSubView = v => {
+  if (v === 'subir' && state.cargaSubView !== 'subir' && state.cargaView === 'upload') state.cargaAreaOrigen = userArea();
+  state.cargaSubView = v; if (v !== 'despacho') state.despachoDetalle = null;
+  if (v === 'accesorios') state.accesoriosForm = formAccesorios();
+  render(); window.scrollTo(0, 0);
+};
+window.volverDespachos = () => {
+  if (state.cargaSubView === 'subir' && state.cargaView === 'preview') return window.cancelarCarga();
+  cerrarFicha(() => { state.cargaSubView = 'historial'; state.despachoDetalle = null; });
+};
+window.setCargaBusqueda = v => { state.cargaBusqueda = v; render(); };
+window.verMasDespachos = k => { state.cargaMas[k] = (state.cargaMas[k] || 0) + 20; render(); };
+window.verColumnasCarga = () => { state.cargaColumnas = !state.cargaColumnas; render(); };
+window.setAccesorio = (k, v) => { state.accesoriosForm[k] = v; };
 
 window.generarMemoAccesorios = () => {
-  const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
-  const f = {
-    de: g('acc-de') || 'CPT MT',
-    para: g('acc-para') || 'Campos y Servicios',
-    candados: g('acc-candados'),
-    candadosNotas: g('acc-candados-notas'),
-    cadenas: g('acc-cadenas'),
-    cadenasNotas: g('acc-cadenas-notas'),
-    sellos: g('acc-sellos'),
-    sellosNotas: g('acc-sellos-notas'),
-    serieDesde: g('acc-serie-desde'),
-    serieHasta: g('acc-serie-hasta'),
-  };
+  const f = state.accesoriosForm;
   const items = [];
   if (parseInt(f.candados) > 0) items.push({ label: 'Candados con llave', qty: parseInt(f.candados), detalle: f.candadosNotas || '' });
   if (parseInt(f.cadenas) > 0) items.push({ label: 'Cadenas', qty: parseInt(f.cadenas), detalle: f.cadenasNotas || '' });
@@ -116,7 +125,10 @@ window.generarMemoAccesorios = () => {
     items.push({ label: 'Sellos de seguridad', qty: parseInt(f.sellos), detalle: det });
   }
   if (items.length === 0) return showToast('Ingresa al menos un accesorio');
+  // Queda en el historial (el botón ya decía "Generar y guardar", pero no se guardaba)
+  push(historialAccesoriosRef, { fecha: today(), hora: horaActual(), de: f.de, para: f.para, items, realizadoPor: state.sesionUsuario?.nombre || 'Desconocido' }).then(() => showToast('Memo guardado'));
   abrirDoc(buildMemoAccesorios(f, items), 'documento.html');
+  state.accesoriosForm = formAccesorios(); render();
 };
 
 // Series de los despachos viejos (sin instalacionIds), leídas del memo; se guardan aparte porque la lista de despachos
@@ -158,7 +170,7 @@ function cargarSeriesDespacho(id, c) {
 window.gestionarRetiro = id => {
   const c = state.historialCargas.find(x => x.id === id);
   if (!c) return;
-  const abrir = () => { state.despachoDetalle = id; state.cargaSubView = 'despacho'; render(); };
+  const abrir = () => abrirFicha(() => { state.despachoDetalle = id; state.cargaSubView = 'despacho'; });
   if (!c.instalacionIds) cargarSeriesDespacho(id, c).then(abrir); else abrir();
 };
 

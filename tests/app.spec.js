@@ -221,7 +221,7 @@ test.describe('Navegación', () => {
     await nav(page, 'Equipos');
     await expect(app$(page)).toContainText(/disponibles/i);
     await nav(page, 'Despachos');
-    await expect(app$(page)).toContainText('Subir archivo');
+    await expect(page.locator('.des')).toContainText('En campo');
     await nav(page, 'Mapa');
     await expect(app$(page)).toContainText(/en mapa/i);
     await nav(page, 'Inicio');
@@ -992,12 +992,60 @@ test.describe('Despachos y mapa', () => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
     await nav(page, 'Despachos');
-    await app.ejecutar(() => setCargaSubView('historial'));
-    await expect(app$(page)).toContainText('Historial de despachos');
-    await expect(app$(page)).toContainText('20/09/2026');
+    // La lista abre primero; el detalle, con sus acciones; volver regresa a la lista
+    const fila = page.locator('.ag-grupo.campo .des-fila');
+    await expect(fila).toHaveText(/sep\s*20\s*Requerimientos.*CPT MT, 1 equipo.*Se instala 1\/10/s);
+    await fila.click();
+    await expect(page.locator('.eqf')).toContainText('20/09/2026 a las 09:00, 1 equipo de CPT MT. Registró David García');
+    await expect(page.locator('.eqf')).toContainText('Se instala 1/10, retiro 20/10');
+    await page.getByTitle('Volver').click();
+    await expect(page.locator('.eqf')).toHaveCount(0);
+    // Buscar por equipo, caso o usuario
+    await page.getByLabel('Buscar despacho').fill('sn-104'); await expect(fila).toHaveCount(1);
+    await page.getByLabel('Buscar despacho').fill('zzz'); await expect(app$(page)).toContainText('Ningún despacho coincide');
+    await page.getByLabel('Buscar despacho').fill('');
+    await page.getByRole('button', { name: 'Despachar', exact: true }).click();
+    await expect(app$(page)).toContainText('Nuevo despacho');
+    await expect(page.getByRole('button', { name: /MT/, pressed: true })).toHaveCount(1); // el área de quien tiene la sesión
+    await page.getByRole('button', { name: /Solo accesorios/ }).click();
+    await expect(app$(page)).toContainText('Entregar accesorios');
+  });
+
+  test('despachos: nombre, grupos y filtro de área', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const { agruparDespachos, motivoNoDeshacer, textoAccesorios } = await import('/js/domain/despachos.js');
+      const c = (id, areaOrigen, ids) => ({ id, areaOrigen, instalacionIds: ids });
+      const campanas = { a: { anio: 2026, mes: 10, casos: { x: { codigo: 'CR1O2026201', programa: { fecha: '1' } }, y: { codigo: 'CR1O2026202', programa: { fecha: '2' } } } } };
+      const regs = [{ id: '1', caso: 'CR1O2026201' }, { id: '2', caso: 'CR1O2026202', retirado: true }, { id: '3', caso: 'RE1N2026014', retirado: true, descargaPendiente: true }, { id: '4', caso: 'DS1', reclamo: { id: 'RE-X' }, retirado: true },
+        { id: '5', caso: 'CR2O2026201', retirado: true }, { id: '6', caso: 'CR1D2025105', retirado: true }];
+      const lista = [c('d1', 'CPT MT', ['1', '2']), c('d2', 'CPT BT', ['3', '4']), c('d3', 'CPT MT', ['5']), c('d4', 'CPT DELSUR', ['6']), c('d5', 'CPT MT')];
+      const ver = op => { const g = agruparDespachos(lista, regs, { campanas, hoy: '2026-09-23', ...op }); return [g.total, ...g.grupos.map(x => `${x.k}: ${x.items.map(d => `${d.c.id} ${d.nombre}`).join('; ')}`)]; };
+      return { todos: ver({}), bt: ver({ area: 'CPT BT' }), busca: ver({ busqueda: 're1n' }), no: [motivoNoDeshacer(lista[0], [regs[0]]), !!motivoNoDeshacer(lista[0], regs), !!motivoNoDeshacer(lista[4], [])],
+        acc: textoAccesorios([{ label: 'Candados con llave', qty: 1 }, { label: 'Sellos de seguridad', qty: 40 }]) };
+    });
+    expect(r.todos).toEqual([{ campo: 1, descargar: 1, listo: 4 }, 'campo: d1 Octubre, 1.ª y 2.ª Fecha', 'descargar: d2 Reclamos', 'terminado: d3 Remediciones; d4 Campaña de diciembre 2025', 'antes: d5 Despacho']);
+    expect(r.bt.slice(1)).toEqual(['descargar: d2 Reclamos', 'terminado: d4 Campaña de diciembre 2025']); // los de otra área se ven siempre
+    expect(r.busca.slice(1)).toEqual(['descargar: d2 Reclamos']);
+    expect(r.no).toEqual(['', true, true]);
+    expect(r.acc).toBe('1 candado, 40 sellos');
+  });
+
+  test('accesorios: el memo queda guardado y no se pierde lo escrito si llegan datos', async ({ page }) => {
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await nav(page, 'Despachos');
     await app.ejecutar(() => setCargaSubView('accesorios'));
-    await app.ejecutar(() => setCargaSubView('subir'));
-    await expect(app$(page)).toContainText('Subir archivo');
+    await expect(page.getByLabel('Nota de cadenas')).toBeHidden(); // la nota sale al poner la cantidad
+    await page.getByLabel('Cantidad de candados con llave').fill('12'); await page.getByLabel('Nota de candados con llave').fill('cuello largo');
+    await page.getByLabel('Cantidad de sellos de seguridad').fill('40'); await page.getByLabel('Serie desde').fill('100'); await page.getByLabel('Serie hasta').fill('139');
+    await page.evaluate(async () => { (await import('/js/views/render.js')).render(); });
+    await expect(page.getByLabel('Cantidad de candados con llave')).toHaveValue('12');
+    await page.getByRole('button', { name: 'Generar y guardar memo' }).click();
+    const push = (await app.escrituras()).find(([op, ruta]) => op === 'push' && ruta === 'historialAccesorios');
+    expect(push[2]).toMatchObject({ de: 'CPT MT', para: 'Campos y Servicios', realizadoPor: 'David García', items: [{ label: 'Candados con llave', qty: 12, detalle: 'cuello largo' }, { label: 'Sellos de seguridad', qty: 40, detalle: 'Serie: 100 al 139' }] });
+    await expect(page.locator('.des-memo').first()).toContainText('12 candados, 40 sellos');
+    await expect(page.getByLabel('Cantidad de candados con llave')).toHaveValue('');
   });
 
   test('correo del despacho: equipo, caso, Fecha de la campaña, instalación, usuario, dirección y CT/DS de cada uno', async ({ page }) => {
@@ -1045,10 +1093,10 @@ test.describe('Despachos y mapa', () => {
     for (const id of ['hc2', 'hc3']) {
       await app.ejecutar(i => gestionarRetiro(i), id);
       await expect(app$(page)).toContainText('SN-104');
-      await expect(page.getByRole('button', { name: /Marcar todos como retirados \(1\)/ })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Retirar el que falta' })).toBeVisible();
     }
     page.once('dialog', d => d.accept());
-    await page.getByRole('button', { name: /Marcar todos como retirados/ }).click();
+    await page.getByRole('button', { name: 'Retirar el que falta' }).click();
     await expect.poll(async () => (await app.escrituras()).some(([op, ruta, v]) => op === 'update' && ruta === 'analizadores/r5' && v.retirado === true)).toBe(true);
   });
 
@@ -1070,15 +1118,16 @@ test.describe('Despachos y mapa', () => {
     await cerrarAlerta(page);
     await nav(page, 'Despachos');
     await app.ejecutar(() => setCargaSubView('subir'));
+    await page.getByRole('button', { name: 'BT', exact: true }).click(); // se propone el área de la sesión (MT); este archivo es de BT
     await page.locator('input[type=file][accept=".xlsx,.xls"]').setInputFiles({ name: 'Despacho_BT.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) });
     // Dos filas (las firmas del pie no cuentan), con la fecha bien leída y sin retiro
     await expect(app$(page)).toContainText('2 equipos sin fecha de retiro');
-    await expect(app$(page)).toContainText('Inst: 04/09/2026');
+    await expect(app$(page)).toContainText('Instala 04/09/2026');
     await expect(app$(page)).not.toContainText('Sin serie');
     await page.locator('#carga-retiro').fill('2026-09-11');
     await page.getByRole('button', { name: 'Poner fecha' }).click();
-    await expect(app$(page)).toContainText('Retiro: 11/09/2026');
-    await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
+    await expect(app$(page)).toContainText('retira 11/09/2026');
+    await page.getByRole('button', { name: 'Despachar 2 equipos' }).click();
     const inst = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]);
     expect(inst).toHaveLength(2);
     expect(inst[0]).toMatchObject({ serie: 'SN-105', caso: 'CR192026901', fechaInstalacion: '2026-09-04', fechaRetiro: '2026-09-11', lat: '13.5', lng: '-88.8', areaBeneficiaria: 'CPT BT' });
@@ -1603,7 +1652,7 @@ test('memos firmados en pantalla: préstamo, despacho a Campos y equipo dañado;
 
   // 2. Despacho a Campos y Servicios: firma quien recibe y la firma entra al memo guardado
   await nav(page, 'Despachos');
-  await app.ejecutar(() => setCargaSubView('historial'));
+  await app.ejecutar(() => gestionarRetiro('hc1'));
   await page.locator('.btn-firmas').first().click();
   await page.locator('.firma-memo', { hasText: 'Recibe' }).getByRole('button', { name: 'Firmar en pantalla' }).click();
   await firmar('Técnico de Campos');
@@ -3190,7 +3239,7 @@ test.describe('Precampaña', () => {
     await expect(app$(page)).toContainText('CR2D2025105');
     const filas = await page.evaluate(async () => (await import('/js/state.js')).state.cargaData.map(f => [f.caso, f.multiplicador, f.status]));
     expect(filas.find(f => f[0] === 'CR2D2025105')).toEqual(['CR2D2025105', '120', 'ok']);
-    await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
+    await page.getByRole('button', { name: 'Despachar 2 equipos' }).click();
     const inst = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]);
     expect(inst.map(i => i.caso).sort()).toEqual(['CR2D2025105', 'CR2O2026201']);
     expect(inst.find(i => i.caso === 'CR2D2025105')).toMatchObject({ lugar: 'USUARIO ANTIGUO', fechaInstalacion: '2026-09-25', fechaRetiro: '2026-10-02', areaBeneficiaria: 'CPT MT', lat: '13.7' });
@@ -3208,7 +3257,7 @@ test.describe('Precampaña', () => {
     const libres2 = await page.locator('#rem-equipos option').evaluateAll(os => os.map(o => o.value));
     await eq.fill(libres2[0]); await eq.dispatchEvent('change');
     await modal.getByRole('button', { name: /Revisar despacho \(1 remedición\)/ }).click();
-    await page.getByRole('button', { name: /Confirmar e importar \(1 equipos\)/ }).click();
+    await page.getByRole('button', { name: 'Despachar 1 equipo' }).click();
     const bt = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]).at(-1);
     expect(bt).toMatchObject({ caso: 'RE282026301', lugar: 'USUARIO RECLAMO', notas: 'DS300', areaBeneficiaria: 'CPT BT', fechaRetiro: '2026-10-04' });
     expect(bt.reclamo).toBeUndefined();
@@ -4509,7 +4558,7 @@ test.describe('Análisis de reclamos', () => {
     await modal.getByRole('button', { name: /Revisar despacho/ }).click();
     // Vista previa de Despachos
     await expect(app$(page)).toContainText('RE192026777');
-    await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
+    await page.getByRole('button', { name: 'Despachar 2 equipos' }).click();
     const inst = (await app.escrituras()).filter(([op, ruta]) => op === 'push' && ruta === 'analizadores').map(e => e[2]);
     expect(inst).toHaveLength(2);
     expect(inst[0]).toMatchObject({ caso: 'RE192026777', lugar: 'USUARIO BT DE PRUEBA', fechaInstalacion: '2026-09-24', fechaRetiro: '2026-10-03', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', notas: 'CT20002' });
@@ -4548,7 +4597,7 @@ test.describe('Análisis de reclamos', () => {
     await buscar.nth(1).fill(libres[1]);
     await buscar.nth(1).dispatchEvent('change');
     await modal.getByRole('button', { name: /Revisar despacho/ }).click();
-    await page.getByRole('button', { name: /Confirmar e importar \(2 equipos\)/ }).click();
+    await page.getByRole('button', { name: 'Despachar 2 equipos' }).click();
     await page.locator('.modal-overlay').evaluateAll(ms => ms.forEach(m => m.remove()));
     // En el expediente: el usuario como principal y el DS como punto, los dos con Campos y Servicios
     await nav(page, 'Reclamos');

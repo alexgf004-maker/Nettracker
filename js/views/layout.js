@@ -20,7 +20,7 @@ const LOGO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect 
 const todasLasPestanas = () => SECCIONES.flatMap(s => s.items);
 
 export function renderHeader() {
-  const showBack = state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId);
+  const showBack = state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
   const titulo = todasLasPestanas().find(([t]) => t === state.tab)?.[1] || '';
   const nombre = state.sesionUsuario?.nombre || '';
 
@@ -87,7 +87,7 @@ function renderCrear() {
     ${op('newInstallFromDash()', 'instalaciones', 'Nueva instalación', 'Registrar un equipo en campo')}
     ${op("switchTab('reclamos'); abrirNuevoReclamo()", 'reclamos', 'Nuevo reclamo', 'Desde el correo de DELSUR')}
     ${op("switchTab('campanas'); abrirImportListados()", 'subir', 'Importar listados', 'Los que manda el ente')}
-    ${op("switchTab('carga')", 'despachos', 'Despacho', 'Equipos a Campos y Servicios')}
+    ${op("switchTab('carga'); setCargaSubView('subir')", 'despachos', 'Despacho', 'Equipos a Campos y Servicios')}
   </div></div>`;
 }
 
