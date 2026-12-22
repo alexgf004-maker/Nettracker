@@ -1,5 +1,5 @@
 // Lógica de instalaciones: guardar, retiro, descarga, calendario
-import { FALLAS_GRAVES, isAdmin, sedeRetorno } from '../config.js';
+import { FALLAS_GRAVES, TECNICOS, isAdmin, sedeRetorno } from '../config.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { DIAS_INFORME_RECLAMO, normalizarCodigo, sumarDias, tipoDeTrabajo } from '../domain/trabajo.js';
 import { claveExpediente, partesCodigoRE } from '../domain/expedientes.js';
@@ -163,14 +163,15 @@ export function handleRetiro() {
 }
 
 // ── DESCARGA PARCIAL ──
-export function openDescargaModal(id) { state.descargaId = id; state.descargaForm = { tecnico: 'David García', notas: '', medicionOk: null, fallasMedicion: [], descripcionFalla: '' }; state.showDescargaModal = true; render(); }
+// Quién la hizo: por defecto quien tiene la sesión (igual que en las descargas en bloque)
+export function openDescargaModal(id) { const yo = state.sesionUsuario?.nombre; state.descargaId = id; state.descargaForm = { tecnico: TECNICOS.includes(yo) ? yo : '', notas: '', medicionOk: null, fallasMedicion: [], descripcionFalla: '' }; state.showDescargaModal = true; render(); }
 
 export function closeDescargaModal() { state.showDescargaModal = false; state.descargaId = null; render(); }
 
 export function handleDescarga() {
-  if (!state.descargaForm.tecnico) return showToast('Selecciona un técnico');
   if (state.descargaForm.medicionOk === null) return showToast('Indica si la medición fue correcta');
   if (state.descargaForm.medicionOk === false && state.descargaForm.fallasMedicion.length === 0) return showToast('Selecciona al menos un tipo de fallo');
+  if (!state.descargaForm.tecnico) return showToast('Elige quién hizo la descarga');
   const rec = state.records.find(x => x.id === state.descargaId);
   if (!rec) return;
   const nueva = {
