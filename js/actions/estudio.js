@@ -38,7 +38,6 @@ const leerArchivo = file => new Promise((resolve, reject) => {
 // tipo: 'campana' | 'reclamo'; clave: la de la campaña (o 'reclamo'); id: caso o expediente
 export async function abrirEstudio(tipo, clave, id, datos = {}) {
   state.estudio = { tipo, clave, id, codigo: datos.codigo || '', trafoCaso: datos.trafoCaso || '', lecturas: {}, cargando: true };
-  state.ftEdit = null;
   render();
   const est = datosEstudio();
   // El transformador del caso se toma del caso la primera vez (se puede corregir)
@@ -48,8 +47,8 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
   await cargarFotosEstudio(state.estudio);
   if (state.estudio) state.estudio.cargando = false;
   render();
-  // Desde el botón "Informe no procedente" del expediente: ir al bloque del informe
-  if (datos.ir === 'informe') setTimeout(() => document.querySelector('.est-informe')?.scrollIntoView({ block: 'start' }), 50);
+  // Desde "Informe no procedente" del expediente o "Memo" del caso FT: ir a su bloque
+  if (datos.ir) setTimeout(() => document.querySelector({ informe: '.est-informe', memo: '.est-memo' }[datos.ir])?.scrollIntoView({ block: 'start' }), 50);
 }
 // Mediciones del reclamo ya analizadas que todavía no están en el estudio (ni se quitaron a propósito): se agregan solas
 function puntosNuevosDelReclamo(e, est) {

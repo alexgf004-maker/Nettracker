@@ -19,7 +19,8 @@ import { renderGraficasModal } from './graficas.js';
 import { renderAnalisisReclamo, renderGraficar } from './analisis-reclamo.js';
 import { nuevoGraficar } from '../actions/analisis-reclamo.js';
 import { renderAnalisisModal, renderProcesando, renderRecorteModal, renderResultadoModal } from './resultados.js';
-import { renderFT, renderFTModal } from './ft.js';
+import { renderFT } from './ft.js';
+import { renderCasoFT } from './caso-ft.js';
 import { renderEstudio } from './estudio.js';
 import { renderCampanas, renderRequerimientos } from './trabajo.js';
 import { renderCasoExterno, renderDespachoRemediciones } from './remediciones.js';
@@ -86,6 +87,9 @@ export function render() {
     return;
   }
 
+  // La pantalla de un caso FT reemplaza a la que la abrió; si se va a otra pestaña, se cierra
+  if (state.ftEdit && state.ftEdit.tab !== state.tab) state.ftEdit = null;
+
   let html = renderHeader();
   if (state.cuentasAut) html += renderCuentasAutorizadas();
   if (state.respaldo) html += renderRespaldo();
@@ -112,7 +116,6 @@ export function render() {
   if (state.firmaInsp?.memo) html += modalFirma(state.firmaInsp.memo.sub, { nombre: state.firmaInsp.memo.nombre });
   if (state.analisisTXT) html += renderAnalisisModal();
   if (state.recorteTXT) html += renderRecorteModal(); // encima de la vista previa del análisis
-  if (state.ftEdit) html += renderFTModal();
   if (state.controlReclamo) html += renderControlReclamo();
   if (state.correoFT) html += renderCorreoFT();
   if (state.planillasContr) html += renderPlanillasContratista();
@@ -128,7 +131,7 @@ export function render() {
   if (state.graficas) html += renderGraficasModal(); // encima de los demás (se abre desde Resultados o Seguimiento FT)
   if (state.procesando) html += renderProcesando(); // análisis de TXT en curso
 
-  const tabView = TAB_VIEWS[state.tab];
+  const tabView = state.ftEdit ? renderCasoFT : TAB_VIEWS[state.tab];
   if (tabView) {
     let out;
     try { out = tabView(); } catch (err) {
@@ -147,7 +150,7 @@ export function render() {
   // buscador, marcar algo) no se repite, para que no parpadee
   // En la compu, abrir la ficha de un equipo o de una instalación al lado de la lista no es otra pantalla (no se repite la animación)
   const alLado = ((state.tab === 'inventario' && ['lista', 'equipo_detalle'].includes(state.view)) || (state.tab === 'instalaciones' && ['lista', 'detalle'].includes(state.view))) && matchMedia('(min-width: 1024px)').matches;
-  const pantalla = [state.tab, alLado ? 'lista' : state.view, state.valView, state.campanaClave, state.campanaVista, alLado ? '' : state.editEqId, state.invVista].join('|');
+  const pantalla = [state.tab, alLado ? 'lista' : state.view, state.valView, state.campanaClave, state.campanaVista, alLado ? '' : state.editEqId, state.invVista, state.ftEdit ? `${state.ftEdit.id}/${matchMedia('(min-width: 1024px)').matches ? '' : state.ftEdit.vista}` : ''].join('|');
   const mismaPantalla = pantalla === ultimaPantalla;
   el.classList.toggle('quieto', mismaPantalla);
   ultimaPantalla = pantalla;

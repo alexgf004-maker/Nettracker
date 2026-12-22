@@ -1,16 +1,13 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, pasosFT, mesFT, plazoFT, procesoCasoFT, puntosFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
-import { graficaLinea } from './analisis-reclamo.js';
-import { COLOR_FASE } from './graficas.js';
+import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, pasosFT, mesFT, plazoFT, puntosFT } from '../domain/ft.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
-import { listaExpedientes, procesoExpediente, todosFT } from '../domain/expedientes.js';
+import { todosFT } from '../domain/expedientes.js';
 import { hoyLocal, nombreCampana } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
-import { areaVista, tagPlazo } from './trabajo.js';
-import { areaHero, htmlLineaProceso } from './componentes.js';
-import { USUARIOS, userArea } from '../config.js';
-import { ESTADOS_CONTROL, estadoAutomatico, estadoControl, HITOS_CIERRE, hitosAplican, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
+import { areaVista } from './trabajo.js';
+import { areaHero } from './componentes.js';
+import { PLAZOS_CONTROL } from '../domain/control.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -144,82 +141,6 @@ function mapaFT(abiertos) {
   return html + '</div>';
 }
 
-export function renderFTModal() {
-  const { clave, id } = state.ftEdit;
-  const x = todosFT(clave === 'reclamo' ? {} : { [clave]: state.campanas?.[clave] }, clave === 'reclamo' ? state.reclamos : {}, state.records, hoyLocal()).find(f => f.id === id);
-  if (!x) return '';
-  const ft = x.ft; const rem = ft.remedicion || {};
-  let html = '<div class="modal-overlay"><div class="modal hoja">';
-  html += `<div class="modal-head"><div><div class="modal-titulo mono">${esc(x.codigo)}</div><div class="page-sub">${esc(x.caso.nombre)} · FebNoPer ${esc(x.caso.resultado?.febNoPer ?? '—')} %</div></div><button class="modal-cerrar" onclick="cerrarFT()" title="Cerrar">✕</button></div>`;
-  // Línea de etapas del proceso del caso (Fase 1)
-  const exp = x.tipo === 'reclamo' ? listaExpedientes(state.reclamos, state.records, hoyLocal()).find(e => e.id === x.id) : null;
-  html += htmlLineaProceso(x.tipo === 'reclamo' ? (exp ? procesoExpediente(exp) : null) : procesoCasoFT(x));
-  // Estudio de varios puntos (solo BT, Fase 3)
-  if (x.area === 'CPT BT') {
-    const trafo = x.tipo === 'reclamo' ? (state.reclamos?.[x.id]?.ct || state.reclamos?.[x.id]?.corte || '') : (x.caso.ct || '');
-    const n = Object.keys((x.tipo === 'reclamo' ? state.reclamos?.[x.id]?.estudio : x.ft?.estudio)?.puntos || {}).length;
-    html += `<button class="btn btn-secondary btn-estudio" onclick='abrirEstudio(${JSON.stringify(x.tipo === 'reclamo' ? 'reclamo' : 'campana')}, ${JSON.stringify(clave)}, ${JSON.stringify(id)}, ${esc(JSON.stringify({ codigo: x.codigo, trafoCaso: trafo }))})'><i class="ic ic-grafica"></i> Estudio: comparar puntos y proponer solución${n ? ` (${n} ${n === 1 ? 'punto' : 'puntos'})` : ''}</button>`;
-  }
-  if (x.tipo === 'reclamo' && x.instId) html += `<button class="btn btn-secondary" onclick="cerrarFT(); abrirAnalisisReclamo(${jsArg(x.instId)})"><i class="ic ic-grafica"></i> Ver análisis de la medición</button>`;
-  else if (x.caso.resultado?.graficas) html += `<button class="btn btn-secondary" onclick="verGraficas(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-grafica"></i> Ver gráficas de voltaje y corriente</button>`;
-  html += `<div class="panel-fila"><span>${x.inicioTXT ? 'Inicio de la medición inicial (según el TXT, sin instalación registrada)' : 'Instalación de la medición inicial'}</span><b>${fmtDate(x.inicio)}</b></div>`;
-  html += `<div class="panel-fila"><span>Plazo de ${DIAS_SOLUCION_FT} días</span><b>${fmtDate(x.limite)}${x.dias !== null ? ` · día ${x.dias}` : ''}</b></div>`;
-
-  // Plazos del Control de casos (día 82 para ejecutar, presupuesto, Construcción, carga al sistema)
-  const pz = plazosControl(x, hoyLocal());
-  html += `<div class="panel-fila"><span>Estado</span><b>${esc(estadoControl(x))}</b></div>`;
-  if (pz.limiteEjec && !pz.cerrado) html += `<div class="panel-fila"><span>Ejecutar a más tardar (día ${PLAZOS_CONTROL.diaEjecucion})</span><b>${fmtDate(pz.limiteEjec)}</b></div>`;
-  pz.avisos.forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`; });
-  // En BT no se avisa a DELSUR por correo (confirmado): los pasos empiezan en subir el caso al sistema
-  let n = 0; const titulo = t => `<div class="section-title" style="margin-top:12px">${++n}. ${t}</div>`;
-  if (llevaAviso(x)) {
-    html += titulo('Aviso a DELSUR');
-    html += `<button class="btn ${ft.aviso ? 'btn-secondary' : 'btn-primary'}" onclick="abrirCorreoFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-correo"></i> Preparar correo a DELSUR</button>`;
-    html += ft.aviso
-      ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> Enviado el ${fmtDate(ft.aviso.fecha)} por ${esc(ft.aviso.por)} <button class="btn-link" onclick="quitarAvisoFT(${jsArg(clave)}, ${jsArg(id)})">Deshacer</button></div>`
-      : `<button class="btn btn-secondary" onclick="marcarAvisoFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-check"></i> Marcar aviso enviado por correo</button>`;
-  }
-
-  // Pasos que se marcan con fecha y quién (salen en Inicio hasta marcarlos)
-  const paso = (k, hecho, boton, icono) => ft[k]
-    ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i> ${hecho} el ${fmtDate(ft[k].fecha)} por ${esc(ft[k].por)} <button class="btn-link" onclick="quitarPasoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(k)})">Deshacer</button></div>`
-    : `<button class="btn btn-primary" onclick="marcarPasoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(k)})"><i class="ic ic-${icono}"></i> ${boton}</button>`;
-  html += titulo('Subir el caso al sistema');
-  html += paso('sistema', 'Subido', 'Marcar caso subido al sistema', 'subir');
-  html += titulo('Resumen punto medido');
-  if (!ft.resumen) html += '<div class="aviso aviso-amarillo ft-recordatorio"><i class="ic ic-correo"></i> Envía por correo el <b>Resumen punto medido</b>: la gráfica que genera el sistema al subir el caso.</div>';
-  html += paso('resumen', 'Enviado', 'Marcar Resumen punto medido enviado', 'correo');
-
-  html += titulo('Ruta de solución');
-  html += `<div class="field"><select onchange="setRutaFT(${jsArg(clave)}, ${jsArg(id)}, this.value)"><option value="">Sin definir</option>${RUTAS_FT.map(r => `<option ${ft.ruta === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`;
-  html += `<div class="field"><label>Compensación diaria informada (el cálculo de montos está pendiente de definir)</label><input inputmode="decimal" value="${esc(ft.compensacionDiaria ?? '')}" onchange="setCompensacionFT(${jsArg(clave)}, ${jsArg(id)}, this.value)"></div>`;
-
-  html += bloqueSolucion(x, clave, id);
-  html += '<div class="section-title" style="margin-top:12px">Bitácora</div><div class="filas">';
-  (ft.notas || []).forEach(n => { html += `<div class="fila"><div class="fila-main"><div class="fila-sub">${fmtDate(n.fecha)} · ${esc(n.por)}</div><div>${esc(n.texto)}</div></div></div>`; });
-  html += `</div><div class="row"><input id="ft-nota" value="${esc(state.ftNota)}" oninput="setFTNota(this.value)" placeholder="Ej.: mediciones aledañas, memo de soluciones, presupuesto enviado…"><button class="btn-accion" onclick="agregarNotaFT(${jsArg(clave)}, ${jsArg(id)})">Agregar</button></div>`;
-
-  html += titulo('Remedición (cierra el caso)');
-  html += avisoFotos(ft.fotos);
-  html += paso('fotos', 'Fotos subidas a MEMOS', 'Marcar fotos subidas a MEMOS', 'subir');
-  if (x.remedicionInstalada) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Instalación encontrada: ${esc(x.remedicionInstalada.codigo)} desde el ${fmtDate(x.remedicionInstalada.fecha)}${x.remedicionInstalada.retirado ? ' (retirada)' : ''}</div>`;
-  html += `<div class="row"><div class="field"><label>Código</label><input value="${esc(rem.codigo || x.remedicionInstalada?.codigo || '')}" onchange="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'codigo', this.value)"></div>
-    <div class="field"><label>Fecha</label><input type="date" value="${esc(rem.fecha || '')}" onchange="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'fecha', this.value)"></div></div>`;
-  // Análisis del TXT de la remedición (casos de campaña, MT y BT): solo sugiere la respuesta (confirmado)
-  const ra = rem.analisis; const sug = sugerenciaNormalizado(ra);
-  if (x.tipo !== 'reclamo') html += bloqueRemedicion(clave, id, ra, sug);
-  else html += '<div class="page-sub">La remedición del reclamo (RE2…) se analiza en su expediente, como las demás mediciones.</div>';
-  const marca = v => (sug === v && rem.normalizado !== v ? ' sugerido' : '');
-  html += `<div class="field"><label>¿La remedición demuestra que el voltaje se normalizó?</label><div class="segmento segmento-ancho">
-    <button class="${rem.normalizado === true ? 'active' : ''}${marca(true)}" onclick="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'normalizado', true)">Sí, se normalizó</button>
-    <button class="${rem.normalizado === false ? 'active' : ''}${marca(false)}" onclick="setRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, 'normalizado', false)">No</button></div></div>`;
-  html += x.cerrado ? '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Caso cerrado por remedición normalizada</div>' : '';
-  html += titulo('Cierre');
-  html += HITOS_CIERRE.map(hh => filaHito(x, clave, id, hh)).join('');
-  html += '<button class="btn btn-secondary" style="margin-top:8px" onclick="cerrarFT()">Cerrar</button>';
-  return html + '</div></div>';
-}
-
 // Un paso de la solución: marcado (con su fecha editable y quién) o el botón para marcarlo
 export function filaHito(x, clave, id, hh) {
   const v = x.ft?.solucion?.hitos?.[hh.k];
@@ -235,21 +156,6 @@ export function filaHito(x, clave, id, hh) {
     <button class="btn-accion" onclick="marcarHitoFT(${jsArg(clave)}, ${jsArg(id)}, ${jsArg(hh.k)}, null, ${hh.programada ? `{ programada: document.getElementById('${ids}-prog').value }` : '{}'})"><i class="ic ic-check"></i> Marcar</button></div>`;
 }
 
-// Solución del caso (Control de casos): trabajo menor o mayor, responsable, pasos con fecha y los datos del MCI
-function bloqueSolucion(x, clave, id) {
-  const sol = x.ft?.solucion || {};
-  let html = '<div class="section-title" style="margin-top:12px">Solución (Control de casos)</div>';
-  html += `<div class="row"><div class="field"><label>Trabajo</label><div class="segmento">
-      <button class="${sol.trabajo === 'menor' ? 'active' : ''}" onclick="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'trabajo', 'menor')">Menor</button>
-      <button class="${sol.trabajo === 'mayor' ? 'active' : ''}" onclick="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'trabajo', 'mayor')">Mayor (con presupuesto)</button></div></div>
-    <div class="field"><label>Responsable</label><select onchange="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div></div>`;
-  html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
-  html += hitosAplican(sol.trabajo).map(hh => filaHito(x, clave, id, hh)).join('');
-  html += `<div class="row"><div class="field"><label>PPTO / RI</label><input value="${esc(sol.ri || '')}" onchange="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'ri', this.value)"></div>
-    <div class="field"><label>Código FPE</label><input value="${esc(sol.fpe || '')}" onchange="setSolucionFT(${jsArg(clave)}, ${jsArg(id)}, 'fpe', this.value)"></div></div>`;
-  return html;
-}
-
 // Recordatorio de las fotos de los trabajos antes de la remedición (en Seguimiento FT y al registrar la remedición)
 export function avisoFotos(hecho) {
   if (hecho) return '';
@@ -262,24 +168,4 @@ export function avisoRemedicionHTML(codigo) {
   const x = ftDeRemedicion(codigo, todosFT(state.campanas, state.reclamos, state.records, hoyLocal()));
   if (!x) return '';
   return `<div class="aviso-remedicion-tit">Remedición del caso FT ${esc(x.codigo)}</div>` + (avisoFotos(x.ft.fotos) || '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Fotos de los trabajos ya subidas a MEMOS</div>');
-}
-
-// Remedición de un caso de campaña: subir el TXT, su resultado (mismos criterios de Resultados) y su gráfica
-function bloqueRemedicion(clave, id, a, sug) {
-  let html = `<div class="rem-analisis"><div class="rem-cab"><b>Análisis de la remedición</b>
-    <label class="btn-accion"><i class="ic ic-subir"></i> ${a ? 'Cambiar TXT' : 'Subir TXT de la remedición'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTRemedicionFT(${jsArg(clave)}, ${jsArg(id)}, this.files); this.value=''"></label></div>`;
-  if (!a) return html + '<div class="page-sub">Sube el TXT de la remedición (CR2…) para calcular su FebNoPer con los datos del caso.</div></div>';
-  const dt = a.medicion === 'valida' && a.tolerancia ? (a.tolerancia === 'dentro' ? '<span class="tg verde">DT</span>' : '<span class="tg rojo">FT</span>') : '';
-  const est = { valida: 'Válida', fallida: 'Fallida', revisar: 'Por revisar' }[a.medicion] || a.estado;
-  html += `<div class="rem-datos"><span>Archivo <b>${esc(a.archivo)}</b></span><span>Registros <b>${a.registros ?? '—'}</b></span><span>Válidos <b>${a.validos ?? '—'}</b></span><span>FT <b>${a.ft ?? '—'}</b></span>
-    <span>FebNoPer <b>${a.febNoPer !== null && a.febNoPer !== undefined ? `${esc(a.febNoPer)} %` : '—'}</b> ${dt}</span><span>Medición <b>${esc(est)}</b></span></div>`;
-  if (a.medicion !== 'valida' && a.detalle) html += `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> ${esc(a.detalle)}</div>`;
-  if (sug !== null) html += `<div class="aviso ${sug ? 'aviso-verde' : 'aviso-rojo'}"><i class="ic ${sug ? 'ic-check' : 'ic-alerta'}"></i> Sugerencia: <b>${sug ? 'Sí, se normalizó' : 'No se normalizó'}</b> (remedición válida ${sug ? 'dentro' : 'fuera'} de tolerancia). Confírmalo abajo.</div>`;
-  const l = state.remLectura;
-  if (l?.clave === clave && l.id === id && l.d) {
-    const fases = Object.keys(l.d.U || {}).filter(p => l.d.U[p]?.v?.some(v => v > 0));
-    const banda = a.nominal && a.tol ? { nominal: a.nominal, tol: a.tol, sup: a.nominal * (1 + a.tol), inf: a.nominal * (1 - a.tol) } : null;
-    html += graficaLinea({ id: 'rem-' + id, titulo: `Tensión de la remedición ${a.archivo}`, unidad: 'V', t: l.d.t, fechas: l.d.fechas, series: fases.map(p => ({ nombre: `U${p}`, color: COLOR_FASE[p], v: l.d.U[p].v })), banda, piso: banda ? banda.nominal * 0.7 : null });
-  } else html += `<button class="b b-g b-chico" onclick="verGraficaRemedicionFT(${jsArg(clave)}, ${jsArg(id)})"><i class="ic ic-grafica"></i> Ver gráfica de tensión</button>`;
-  return html + '</div>';
 }

@@ -32,7 +32,7 @@ export const PLAZOS_CONTROL = {
 // Pasos de la solución en orden. mayor: solo con trabajo mayor; avance: el texto que deja en la bitácora
 export const HITOS_SOLUCION = [
   { k: 'inspeccion', label: 'Inspección realizada', avance: 'Inspección realizada' },
-  { k: 'memoFirmado', label: 'Memo firmado por la revisión', avance: 'Memo firmado' },
+  { k: 'memoFirmado', label: 'Memo firmado por la revisión', corto: 'Memo firmado', avance: 'Memo firmado' },
   { k: 'memoEnviado', label: 'Memo enviado a CPT DELSUR', avance: 'Informe enviado a CPT DELSUR' },
   { k: 'memoAprobado', label: 'Memo aprobado por CPT DELSUR', avance: 'Memo aprobado por CPT DELSUR' },
   { k: 'pttoSolicitado', label: 'Presupuesto solicitado a INNOVA', avance: 'PTTO solicitado', mayor: true },
@@ -43,7 +43,7 @@ export const HITOS_SOLUCION = [
   { k: 'ejecutado', label: 'Trabajo ejecutado', avance: 'Ejecutado' },
 ];
 export const HITOS_CIERRE = [
-  { k: 'remCargada', label: 'Remedición cargada al sistema CPT DELSUR (con su resumen de punto medido)', avance: 'Remedición cargada al sistema CPT' },
+  { k: 'remCargada', label: 'Remedición cargada al sistema CPT DELSUR (con su resumen de punto medido)', corto: 'Remedición cargada al sistema CPT DELSUR', avance: 'Remedición cargada al sistema CPT' },
   { k: 'correoDT', label: 'Correo de cierre (DT) enviado', avance: 'Correo de cierre enviado: DT' },
 ];
 // Reclamo que no salió FT (no procedente): subir la medición, inspección, informe (se marca en el expediente) y su
@@ -58,6 +58,16 @@ const TODOS_HITOS = [...HITOS_RECLAMO.filter(h => h.k !== 'inspeccion'), ...HITO
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const hitosDe = x => x.ft?.solucion?.hitos || {};
 export const hitosAplican = trabajo => HITOS_SOLUCION.filter(h => !h.mayor || trabajo === 'mayor');
+
+// ¿El caso ya pasó de este paso de la solución o del cierre? Sí, si hay uno posterior marcado o, para los de la solución,
+// si ya hay remedición (instalada, anotada o con su respuesta): entonces se hizo aunque no se haya registrado
+const ORDEN_FT = [...HITOS_SOLUCION, ...HITOS_CIERRE].map(h => h.k);
+export function pasoSuperado(x, k) {
+  const h = hitosDe(x); const rem = x.ft?.remedicion || {}; const i = ORDEN_FT.indexOf(k);
+  if (i < 0) return false;
+  const remidiendo = !!x.remedicionInstalada || !!rem.fecha || typeof rem.normalizado === 'boolean';
+  return ORDEN_FT.slice(i + 1).some(q => h[q]) || (i < HITOS_SOLUCION.length && remidiendo);
+}
 
 // Estado del caso según lo marcado (y lo que la app ya sabe: remedición instalada o normalizada)
 export function estadoControl(x) {
@@ -112,7 +122,7 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const avisos = []; const rojo = texto => avisos.push({ nivel: 'rojo', texto }); const amarillo = texto => avisos.push({ nivel: 'amarillo', texto });
   // Desde el retiro de la medición del reclamo: subirla al sistema (5 días) e inspeccionar (9 días); FT o no
   const desdeRetiro = (k, dias, texto) => {
-    if (!x.retiro || h[k] || (k === 'subida' && x.ft?.sistema)) return;
+    if (!x.retiro || h[k] || (k === 'subida' && x.ft?.sistema) || (x.tipo === 'reclamo' && k === 'inspeccion' && pasoSuperado(x, k))) return; // sin registrar no es vencida
     const d = diasEntre(x.retiro, hoy); const lim = sumarDias(x.retiro, dias);
     if (d > dias) rojo(`${texto}: venció el ${dm(lim)} (${dias} días desde el retiro)`);
     else if (dias - d <= 1) amarillo(`${texto} a más tardar el ${dm(lim)}`);
@@ -156,7 +166,7 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
       if (d >= P.confirmarDias) amarillo(`Construcción sin fecha confirmada hace ${d} días`);
     }
     const lc = x.tipo !== 'reclamo' ? limiteCarga(x.retiro) : null;
-    if (lc && !h.inspeccion && hoy <= lc && diasEntre(hoy, lc) <= 7) amarillo(`Inspección pendiente antes de la carga al sistema de DELSUR (${dm(lc)})`);
+    if (lc && !h.inspeccion && !pasoSuperado(x, 'inspeccion') && hoy <= lc && diasEntre(hoy, lc) <= 7) amarillo(`Inspección pendiente antes de la carga al sistema de DELSUR (${dm(lc)})`);
   }
   // Sin movimiento: ningún paso, nota ni remedición en los últimos días
   const ult = [bitacoraControl(x)[0]?.fecha, x.remedicionInstalada?.fecha, x.inicio].filter(Boolean).sort().pop() || null;

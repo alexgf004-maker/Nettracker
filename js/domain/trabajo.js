@@ -229,16 +229,18 @@ export const ETAPAS_PROCESO = {
 export const etapasProceso = clave => ETAPAS_PROCESO[clave] || [];
 export const NOMBRE_TIPO_PROCESO = { CR: 'Campaña', RE: 'Reclamo' };
 
-// Estado de cada etapa: hecho, actual (la primera que falta), pendiente, proximamente o no_aplica (las de FT si no es FT).
+// Estado de cada etapa: hecho, actual (la primera que falta después de lo último hecho), pendiente, proximamente o no_aplica (las de FT si no es FT).
 // hecho: { [k]: true }; esFT: si el caso salió fuera de tolerancia.
 export function lineaProceso(clave, hecho = {}, { esFT = false } = {}) {
-  let actual = false;
-  return etapasProceso(clave).map(e => {
+  const etapas = etapasProceso(clave); const falta = e => !hecho[e.k] && !e.proximamente && !(e.ft && !esFT);
+  const ultima = etapas.reduce((u, e, i) => (hecho[e.k] ? i : u), -1);
+  const actual = etapas.find((e, i) => i > ultima && falta(e)) || etapas.find(falta);
+  return etapas.map(e => {
     let estado;
     if (e.ft && !esFT) estado = 'no_aplica';
     else if (e.proximamente) estado = 'proximamente';
     else if (hecho[e.k]) estado = 'hecho';
-    else if (!actual) { estado = 'actual'; actual = true; } else estado = 'pendiente';
+    else estado = e === actual ? 'actual' : 'pendiente';
     return { ...e, estado };
   });
 }
