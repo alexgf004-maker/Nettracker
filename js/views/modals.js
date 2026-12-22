@@ -4,7 +4,7 @@ import { state } from '../state.js';
 import { badgeSt } from '../ui.js';
 import { calcSt, daysUntil, eqSt, escapeHtml, jsArg } from '../utils.js';
 import { todosFT } from '../domain/expedientes.js';
-import { siguientePasoFT } from '../domain/ft.js';
+import { resumenCaso } from '../domain/linea-caso.js';
 import { hoyLocal } from '../domain/trabajo.js';
 
 export function renderImportModal() {
@@ -205,8 +205,8 @@ export function renderAlertaRetiros() {
   if (ft.length) {
     html += '<div class="aviso-inicio-sec">Casos FT: lo primero</div>';
     ft.forEach(x => {
-      const sig = siguientePasoFT(x);
-      html += `<button class="aviso-inicio-fila ft" onclick="cerrarAlerta(); switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})"><div><b>${e(x.codigo)}</b><small>${sig ? e(sig.texto) : 'Sin pasos pendientes'}</small></div>
+      const sig = resumenCaso(x, hoyLocal()).sigue;
+      html += `<button class="aviso-inicio-fila ft" onclick="cerrarAlerta(); switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})"><div><b>${e(x.codigo)}</b><small>${sig ? e(sig.falta) : 'Sin pasos pendientes'}</small></div>
         ${x.limite ? `<span class="${x.vencido ? 'rojo' : ''}">${x.vencido ? 'Vencido' : `Día ${x.dias}`}</span>` : ''}</button>`;
     });
   }

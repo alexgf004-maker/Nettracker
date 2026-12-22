@@ -14,6 +14,13 @@ const BOTON = {
   remCargada: 'Marcar remedición cargada', correoDT: 'Marcar correo de cierre enviado',
   sistema: 'Marcar caso subido al sistema', resumen: 'Marcar Resumen punto medido enviado', fotos: 'Marcar fotos subidas a MEMOS', aviso: 'Marcar aviso enviado por correo',
 };
+// Cómo se dice el paso cuando es lo que sigue (como tarea, para que no parezca ya hecho)
+const TAREA = {
+  inspeccion: 'Hacer la inspección', memoFirmado: 'Firmar el memo', memoEnviado: 'Enviar el memo a CPT DELSUR', memoAprobado: 'Aprobación del memo por CPT DELSUR',
+  pttoSolicitado: 'Solicitar el presupuesto a INNOVA', pttoRecibido: 'Recibir el presupuesto de INNOVA', pttoAprobado: 'Aprobación del presupuesto por DELSUR',
+  ejecSolicitada: 'Solicitar la ejecución a INNOVA Construcción', ejecConfirmada: 'Confirmar la fecha de ejecución', ejecutado: 'Ejecutar el trabajo',
+  remCargada: 'Cargar la remedición al sistema CPT DELSUR', correoDT: 'Enviar el correo de cierre (DT)',
+};
 const dias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const junta = (...t) => t.filter(Boolean).join(', ');
@@ -52,7 +59,7 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   const limiteHito = { ejecutado: () => (x.inicio ? sumarDias(x.inicio, PLAZOS_CONTROL.diaEjecucion) : null), inspeccion: () => (reclamo && x.retiro ? sumarDias(x.retiro, PLAZOS_CONTROL.inspeccionReclamo) : null) };
   const hito = hh => {
     const v = h[hh.k]; const sin = !v && pasoSuperado(x, hh.k);
-    return { k: hh.k, clase: 'hito', titulo: hh.corto || hh.label, falta: hh.corto || hh.label, boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin,
+    return { k: hh.k, clase: 'hito', titulo: hh.corto || hh.label, falta: TAREA[hh.k], boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin,
       detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? 'Sin registrar' : lleva(f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
   };
   const hitos = hitosAplican(sol.trabajo);
@@ -78,7 +85,13 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   // Lo que sigue: el primer paso que falta y que el caso no haya dejado atrás; cerrado, solo quedan los del cierre
   const cerrado = x.cerrado || rem.normalizado === true;
   const sigue = (cerrado ? cierre.filter(p => p.clase === 'hito') : todos).find(p => !p.hecho && !p.sin && p.clase !== 'fijo' && !(h.correoDT && p.clase === 'hito')) || null;
-  if (sigue) sigue.actual = true;
+  if (sigue) {
+    sigue.actual = true;
+    // Explicación corta para el Inicio, las tarjetas y el caso
+    sigue.ayuda = { aviso: 'Lo antes posible', resumen: 'Es la gráfica que genera el sistema al subir el caso', ruta: 'Obras, transferencia de alimentador o CPT DELSUR y Planificación',
+      fotos: ri ? `La remedición ${ri.codigo} ya está ${ri.retirado ? 'retirada' : 'en campo'}` : 'Lo que se hizo para mejorar el voltaje' }[sigue.k] || (sigue.clase === 'rem' && ri ? `${ri.codigo} desde el ${dm(ri.fecha)}` : sigue.detalle);
+    sigue.urgente = sigue.k === 'fotos' && !!ri; // con la remedición instalada, las fotos no esperan
+  }
   // Pasos que ya se hicieron (el caso va más adelante) y no tienen fecha; la ejecución confirmada pide otra fecha y va aparte
   const sinRegistrar = todos.filter(p => p.sin && p.k !== 'ejecConfirmada');
 
@@ -97,4 +110,11 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
     e.pasos.splice(i + 1, 0, { k: `nota-${n.nota}`, clase: 'nota', titulo: n.texto, fecha: n.fecha, hecho: true, dia: dia(n.fecha), detalle: n.por ? `Nota de ${n.por}` : 'Nota' });
   });
   return { etapas, sigue, sinRegistrar, cerrado };
+}
+
+// Lo mismo en corto, para que el Inicio, el aviso al abrir y las tarjetas digan lo que dice el caso: el paso que sigue y
+// sus etapas después de la medición. ok: no le falta nada (lo que quedó sin registrar ya se hizo); actual: la que va
+export function resumenCaso(x, hoy) {
+  const { etapas, sigue } = lineaCaso(x, hoy);
+  return { sigue, etapas: etapas.slice(1).map(e => ({ k: e.k, titulo: e.titulo, ok: e.pasos.every(p => p.hecho || p.sin), actual: e.pasos.some(p => p.actual) })) };
 }

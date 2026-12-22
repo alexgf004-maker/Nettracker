@@ -3,7 +3,8 @@ import { isAdmin, userArea } from '../config.js';
 import { GRUPOS, calcularPendientes } from '../domain/pendientes.js';
 import { agruparCampanas, areaDeInstalacion, DIAS_AVISO, diasEntre, hoyLocal, registrosDeTipo, urgencia } from '../domain/trabajo.js';
 import { informesPorEntregar, listaExpedientes, todosFT } from '../domain/expedientes.js';
-import { DIAS_SOLUCION_FT, faltaAviso, pasosFT } from '../domain/ft.js';
+import { DIAS_SOLUCION_FT, faltaAviso } from '../domain/ft.js';
+import { resumenCaso } from '../domain/linea-caso.js';
 import { DIAS_INFORME_RECLAMO } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { calcSt, escapeHtml, eqEnCampo, eqSt, fmtDate, jsArg } from '../utils.js';
@@ -81,17 +82,16 @@ const GRUPOS_INICIO = [['vencido', 'Haz primero'], ['hoy', 'Para hoy'], ['proxim
 
 function itemsInicio(hoy, ft, informes, pend) {
   const items = [];
-  // Casos FT: un renglón por caso con su siguiente paso
+  // Casos FT: un renglón por caso con lo mismo que dice su pantalla en "Sigue ahora" y la etapa en que va
   ft.forEach(x => {
-    const pasos = pasosFT(x, hoy); const sig = pasos.find(p => !p.hecho) || null;
-    const hechos = pasos.filter(p => p.hecho).length;
+    const { sigue: sig, etapas } = resumenCaso(x, hoy); const va = etapas.find(e => e.actual)?.titulo || '';
     const urgente = faltaAviso(x) || sig?.urgente || x.vencido;
     const u = x.limite ? urgencia(x.limite, hoy) : 'ok';
     const grupo = x.vencido ? 'vencido' : urgente || u === 'hoy' ? 'hoy' : u === 'proximo' ? 'proximo' : 'sin_fecha';
     items.push({ grupo, fecha: x.limite || hoy, clase: `ft-caso ${urgente ? 'urgente' : ''}`, tipo: 'ft',
       onclick: `switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})`,
-      cuerpo: `<span class="ft-sig"><b>${esc(sig ? sig.texto : 'Revisar el caso')}</b><small>${esc(x.codigo)}${x.caso.nombre ? ' · ' + esc(x.caso.nombre) : ''}${sig?.detalle ? ' · ' + esc(sig.detalle) : ''}</small></span>
-        <span class="ft-pasos" title="${hechos} de ${pasos.length} pasos">${pasos.map(p => `<i class="${p.hecho ? 'ok' : p === sig ? 'act' : ''}" title="${esc(p.label)}"></i>`).join('')}<span>${hechos} de ${pasos.length}</span></span>`,
+      cuerpo: `<span class="ft-sig"><b>${esc(sig ? sig.falta : 'Revisar el caso')}</b><small>${esc(x.codigo)}${x.caso.nombre ? ' · ' + esc(x.caso.nombre) : ''}${sig?.ayuda ? ' · ' + esc(sig.ayuda) : ''}</small></span>
+        <span class="ft-pasos" title="Etapa: ${esc(va)}">${etapas.map(e => `<i class="${e.ok ? 'ok' : e.actual ? 'act' : ''}" title="${esc(e.titulo)}"></i>`).join('')}<span>${esc(va)}</span></span>`,
       plazo: x.limite ? `<span class="tg ${x.vencido ? 'rojo' : u === 'ok' ? 'azul' : 'ambar'}">${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`}</span>` : '' });
   });
   // Informes de reclamos: 8 días desde el retiro

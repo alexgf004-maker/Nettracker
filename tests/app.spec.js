@@ -2821,6 +2821,16 @@ test.describe('Precampaña', () => {
     await expect(caso.locator('.cft-av.rojo')).toHaveCount(1);
     await expect(caso.locator('.cft-av.rojo')).toContainText('Vencido hace 7 días');
     await expect(caso.locator('[data-paso="inspeccion"]')).toContainText('Sin registrar');
+    // Las tarjetas y el Inicio dicen lo mismo que el caso
+    const mismo = async paso => {
+      await expect(caso.locator('.cft-sigue h2')).toHaveText(paso);
+      await page.getByTitle('Volver').click();
+      await expect(page.locator('.ftc', { hasText: 'CR1O2026201' }).locator('.ftc-sigue b')).toHaveText(paso);
+      await nav(page, 'Inicio');
+      await expect(page.locator('.ft-caso', { hasText: 'CR1O2026201' }).locator('.ft-sig b')).toHaveText(paso);
+      await page.locator('.ft-caso', { hasText: 'CR1O2026201' }).click();
+    };
+    await mismo('Remedición en campo');
     // Pasos en orden, con su día y la nota intercalada por fecha
     expect(await caso.locator('.cft-p').evaluateAll(ps => ps.map(p => p.dataset.paso))).toEqual(['instalada', 'retirada', 'resultado', 'aviso', 'sistema', 'resumen', 'nota-0', 'ruta', 'inspeccion', 'memoFirmado', 'memoEnviado', 'memoAprobado', 'ejecSolicitada', 'ejecConfirmada', 'ejecutado', 'fotos', 'remedicion', 'normalizado', 'remCargada', 'correoDT']);
     await expect(caso.locator('[data-paso="aviso"]')).toContainText('día 9');
@@ -2843,6 +2853,11 @@ test.describe('Precampaña', () => {
     await verPaso(caso, 'ejecutado');
     await caso.getByRole('button', { name: 'Deshacer' }).click();
     expect((await app.escrituras()).at(-1).slice(0, 2)).toEqual(['remove', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/solucion/hitos/ejecutado']);
+    // Todos los pasos de la solución y del cierre tienen su nombre como tarea y su botón
+    const tareas = await page.evaluate(async () => { const c = await import('/js/domain/control.js'); const l = await import('/js/domain/linea-caso.js');
+      const x = { area: 'CPT MT', codigo: 'CR1O2026201', caso: {}, inicio: '2026-07-01', dias: 10, ft: { solucion: { trabajo: 'mayor' } } }; const pasos = l.lineaCaso(x, '2026-07-11').etapas.flatMap(e => e.pasos);
+      return [...c.HITOS_SOLUCION, ...c.HITOS_CIERRE].filter(h => { const p = pasos.find(y => y.k === h.k); return !p?.falta || !p.boton; }).map(h => h.k); });
+    expect(tareas).toEqual([]);
     // Datos: análisis de la medición, usuario, solución (el memo se escribe en MT) y cómo sale en los reportes
     await expect(caso.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', 'https://maps.google.com/?q=13.6%2C-89.2');
     await caso.getByRole('button', { name: 'Memo: número en la solución' }).click();
@@ -2877,14 +2892,14 @@ test.describe('Precampaña', () => {
     // Inicio: el primer paso es subirlo al sistema
     const caso = page.locator('.ft-caso', { hasText: 'CR1O2026001' });
     await expect(caso).toContainText('Subir el caso al sistema');
-    await expect(caso).toContainText('0 de 5');
+    await expect(caso.locator('.ft-pasos')).toHaveText('Registro en el sistema');
     await expect(page.locator('.ft-caso', { hasText: 'RE182026301' })).toContainText('Subir el caso al sistema');
     await expect(page.locator('#app')).not.toContainText('Avisar a DELSUR');
     // Seguimiento FT: tres pasos y el número de arriba son los que faltan subir
     await nav(page, 'Seguimiento FT');
     await expect(page.locator('.ftk-nums')).toContainText('Sin subir');
     await expect(page.locator('.ftk-nums')).not.toContainText('Sin avisar');
-    await expect(page.locator('.ftc', { hasText: 'CR1O2026001' }).locator('.ftc-p')).toHaveCount(3);
+    await expect(page.locator('.ftc', { hasText: 'CR1O2026001' }).locator('.ftc-p')).toHaveText(['SistemaFalta subir al sistema', 'ResumenFalta enviar Resumen punto medido', 'SoluciónFalta la solución', 'Remedición']);
     // La ventana del caso, de campaña y de reclamo, sin el aviso ni su correo
     for (const [clave, id] of [['2026-10_CPT-BT', 'CR1O2026001'], ['reclamo', 'RE-82026301']]) {
       await page.evaluate(([c, i]) => abrirFT(c, i), [clave, id]);
@@ -2903,8 +2918,8 @@ test.describe('Precampaña', () => {
     await expect(page.locator('#app')).not.toContainText('sin avisar');
     // Pendientes y datos del mapa: en MT sí, en BT no
     const r = await page.evaluate(async () => {
-      const f = await import('/js/domain/ft.js'); const x = area => ({ area, codigo: 'CR1O2026001', caso: {}, ft: {} });
-      return ['CPT MT', 'CPT BT'].map(a => [f.faltaAviso(x(a)), f.pasosFT(x(a))[0].k, f.datosPuntoFT(x(a)).some(([k]) => k === 'AVISO A DELSUR')]);
+      const f = await import('/js/domain/ft.js'); const l = await import('/js/domain/linea-caso.js'); const x = area => ({ area, codigo: 'CR1O2026001', caso: {}, ft: {} });
+      return ['CPT MT', 'CPT BT'].map(a => [f.faltaAviso(x(a)), l.resumenCaso(x(a), '2026-09-23').sigue.k, f.datosPuntoFT(x(a)).some(([k]) => k === 'AVISO A DELSUR')]);
     });
     expect(r).toEqual([[true, 'aviso', true], [false, 'sistema', false]]);
   });
@@ -3399,7 +3414,7 @@ test.describe('Precampaña', () => {
     // En Inicio, el caso FT va primero con el paso que sigue (el aviso ya está: toca subirlo al sistema)
     const ftInicio = page.locator('.ini-prioridades .ft-caso', { hasText: 'CR1O2026201' });
     await expect(ftInicio.locator('.ft-sig')).toContainText('Subir el caso al sistema');
-    await expect(ftInicio.locator('.ft-pasos')).toContainText('1 de 6');
+    await expect(ftInicio.locator('.ft-pasos')).toHaveText('Aviso');
     await nav(page, 'Seguimiento FT');
     const card = page.locator('.card', { hasText: 'CR1O2026201' });
     await expect(card).toContainText('Falta subir al sistema');
@@ -3451,7 +3466,8 @@ test.describe('Precampaña', () => {
     await expect(caso).toHaveClass(/urgente/);
     await expect(caso.locator('.ft-sig')).toContainText('Tomar fotos de los trabajos y subirlas a MEMOS');
     await expect(caso.locator('.ft-sig')).toContainText('La remedición CR2O2026201 ya está en campo');
-    await expect(caso.locator('.ft-pasos')).toContainText('4 de 6');
+    await expect(caso.locator('.ft-pasos')).toHaveText('Remedición y cierre');
+    await expect(caso.locator('.ft-pasos i.ok')).toHaveCount(3);
   });
 
   test('informes: el conteo de 8 días es solo de reclamos; la remedición de un caso FT no lleva informe', async ({ page }) => {
@@ -3483,7 +3499,7 @@ test.describe('Precampaña', () => {
     const caso = page.locator('.ft-caso', { hasText: 'CR1O2026201' });
     await expect(caso).toContainText('de 90');
     await expect(caso.locator('.ft-sig')).toContainText('Revisar la remedición: ¿se normalizó?');
-    await expect(caso.locator('.ft-pasos')).toContainText('5 de 6');
+    await expect(caso.locator('.ft-pasos')).toHaveText('Remedición y cierre');
   });
 
   test('caso FT de campaña BT: botón Estudio en el seguimiento, guardado en ft/estudio (Fase 3)', async ({ page }) => {

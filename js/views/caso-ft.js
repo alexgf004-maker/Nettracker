@@ -90,18 +90,17 @@ const elegirRuta = (x, a, id) => `<select id="${id}" aria-label="Ruta de soluci�
 function siguiente(c) {
   const { x, a, linea } = c; const p = linea.sigue;
   if (!p) return '';
-  let cuerpo = ''; let texto = '';
+  let cuerpo = ''; const texto = p.clase === 'rem' || p.k === 'fotos' ? p.detalle : p.ayuda;
   if (p.k === 'aviso') cuerpo = `<button type="button" class="inst-prim" onclick="abrirCorreoFT(${a})">${ic('correo')} Preparar correo a DELSUR</button><button type="button" class="inst-prim sec" onclick="${marcar(p, a)}">${p.boton}</button>`;
   else if (p.clase === 'ruta') cuerpo = elegirRuta(x, a, 'cft-ruta-sigue');
   else if (p.clase === 'rem') cuerpo = remedicion(c, p);
   else {
-    if (p.k === 'resumen') texto = 'Es la gráfica que genera el sistema al subir el caso.';
     if (p.k === 'fotos') cuerpo = avisoFotos(false);
     if (p.programada !== undefined) cuerpo = fechaProg('cft-prog-sigue');
     cuerpo += `<button type="button" class="inst-prim" onclick="${marcar(p, a, 'null', p.programada !== undefined ? valor('cft-prog-sigue') : '')}">${p.boton}</button>`;
   }
   const resp = x.ft?.solucion?.responsable;
-  const detalle = [texto || esc(p.detalle), p.limite ? `${p.limite.vencido ? 'Venció' : 'A más tardar'} el ${dm(p.limite.fecha)}` : '', resp ? `Responsable: ${esc(resp)}` : ''].filter(Boolean).map(t => t.replace(/\.$/, '')).join('. ');
+  const detalle = [esc(texto), p.limite ? `${p.limite.vencido ? 'Venció' : 'A más tardar'} el ${dm(p.limite.fecha)}` : '', resp ? `Responsable: ${esc(resp)}` : ''].filter(Boolean).join('. ');
   return `<div class="cft-sigue"><small>Sigue ahora</small><h2>${esc(p.falta)}</h2>${detalle ? `<p>${detalle}</p>` : ''}${cuerpo}</div>`;
 }
 

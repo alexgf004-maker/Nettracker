@@ -1,7 +1,8 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, pasosFT, mesFT, plazoFT, puntosFT } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, mesFT, plazoFT, puntosFT } from '../domain/ft.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
 import { todosFT } from '../domain/expedientes.js';
+import { resumenCaso } from '../domain/linea-caso.js';
 import { hoyLocal, nombreCampana } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
@@ -71,11 +72,12 @@ export function renderFT() {
   // Fotos del memo que siguen guardadas en un caso (se quitan al cerrar para liberar espacio)
   const nFotos = x => Object.keys(((x.clave === 'reclamo' ? state.reclamos?.[x.id]?.estudio : x.ft?.estudio)?.fotos?.items) || {}).length;
   // Tarjeta de cada caso (rediseño elegido por el equipo, "línea de pasos"): código y FebNoPer, etiqueta del plazo,
-  // los pasos del caso (aviso a DELSUR solo en MT, sistema, Resumen punto medido y remedición) unidos por una línea con el
+  // los pasos del caso (aviso a DELSUR solo en MT, sistema, Resumen punto medido, solución y remedición) unidos por una línea con el
   // paso actual marcado, barra de días hasta el 90 y lo que sigue
   const tarjeta = x => {
     const feb = x.caso.resultado?.febNoPer;
-    const sig = x.cerrado ? null : pasosFT(x, hoy).find(p => !p.hecho) || null;
+    const { sigue: sig, etapas } = resumenCaso(x, hoy);
+    const solucion = x.cerrado || etapas.filter(e => e.k === 'solucion' || e.k === 'ejecucion').every(e => e.ok);
     const porVencer = !x.vencido && x.dias !== null && x.dias >= PLAZOS_CONTROL.avisoDia;
     const estado = x.cerrado ? ['Cerrado', 've'] : x.vencido ? ['Vencido', 'rj'] : x.dias === null ? ['Sin fecha', 'gr'] : porVencer ? ['Por vencer', 'am'] : ['En plazo', 'az'];
     const rem = x.remedicionInstalada;
@@ -83,6 +85,7 @@ export function renderFT() {
       ...(llevaAviso(x) ? [['Aviso', !!x.ft.aviso, x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : 'Falta avisar a DELSUR']] : []),
       ['Sistema', !!x.ft.sistema || x.cerrado, x.ft.sistema || x.cerrado ? '' : 'Falta subir al sistema'],
       ['Resumen', !!x.ft.resumen || x.cerrado, x.ft.resumen || x.cerrado ? '' : 'Falta enviar Resumen punto medido'],
+      ['Solución', solucion, solucion ? '' : 'Falta la solución'],
       [x.cerrado ? 'Normalizado' : rem ? (rem.retirado ? 'Retirada' : 'En campo') : 'Remedición', !!x.cerrado, rem ? `Remedición ${esc(rem.codigo)} ${rem.retirado ? 'retirada' : 'en campo'}` : ''],
     ];
     const actual = pasos.findIndex(p => !p[1]);
@@ -96,7 +99,7 @@ export function renderFT() {
         : `<div class="ftc-plazo"><span>Día ${x.dias}</span><div class="ftc-barra"><i class="${estado[1]}" style="width:${pct}%"></i></div><span>${DIAS_SOLUCION_FT}</span></div>`}
       ${x.inicio ? `<div class="ftc-fecha">${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)}${x.limite ? ` · plazo ${fmtDate(x.limite)}` : ''}</div>` : ''}
       ${x.vencido ? '<div class="ftc-vencido">Más de 90 días: se penalizan los 90 días y la compensación sigue</div>' : ''}
-      ${sig || x.ft.ruta ? `<div class="ftc-sigue">${sig ? `Sigue: <b>${esc(sig.texto)}</b>` : ''}${x.ft.ruta ? `<span class="ftc-ruta">${sig ? ' · ' : ''}Ruta ${esc(x.ft.ruta)}</span>` : ''}</div>` : ''}
+      ${sig || x.ft.ruta ? `<div class="ftc-sigue">${sig ? `Sigue: <b>${esc(sig.falta)}</b>` : ''}${x.ft.ruta ? `<span class="ftc-ruta">${sig ? ' · ' : ''}Ruta ${esc(x.ft.ruta)}</span>` : ''}</div>` : ''}
       ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado(${jsArg(x.clave)}, ${jsArg(x.id)})">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
     </div>`;
   };
