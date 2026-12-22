@@ -1,89 +1,11 @@
-// Modales (retiro, descarga, importar, mantenimiento, condición, préstamo, selector, búsqueda, alerta)
-import { CONDICIONES, FALLAS_GRAVES, FALLAS_RETIRO, SEDES, TECNICOS, userArea } from '../config.js';
+// Modales (descarga, importar, mantenimiento, condición, préstamo, selector, búsqueda, alerta)
+import { CONDICIONES, TECNICOS, userArea } from '../config.js';
 import { state } from '../state.js';
 import { badgeSt } from '../ui.js';
 import { calcSt, daysUntil, eqSt, escapeHtml, jsArg } from '../utils.js';
 import { todosFT } from '../domain/expedientes.js';
 import { siguientePasoFT } from '../domain/ft.js';
 import { hoyLocal } from '../domain/trabajo.js';
-
-export function renderRetiroModal() {
-  let html = '';
-  const FAULT_TYPES = FALLAS_RETIRO;
-  const FAULT_GRAVES = FALLAS_GRAVES;
-  const allOpts = ['Sin problemas', ...FAULT_TYPES];
-  html += `<div class="modal-overlay" style="position:fixed;inset:0;background:#00000066;z-index:200;display:flex;align-items:flex-end">
-      <div style="background:#fff;border-radius:20px 20px 0 0;width:100%;max-height:90vh;overflow-y:auto;padding:20px;font-family:'DM Sans',sans-serif">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <div style="font-size:17px;font-weight:700;color:#1a1d27">Registrar retiro</div>
-          <button onclick="closeRetiroModal()" style="background:none;border:none;font-size:24px;color:#9ca3af;cursor:pointer;line-height:1">✕</button>
-        </div>
-        <div style="font-size:13px;color:#6b7280;margin-bottom:14px">¿El equipo presentó algún problema?</div>
-
-        <div onclick="toggleSinProblema()" style="padding:13px 16px;border:2px solid ${state.retiroForm.sinProblema ? '#3b6cf4' : '#e5e7eb'};border-radius:12px;margin-bottom:8px;cursor:pointer;font-size:15px;font-weight:600;color:${state.retiroForm.sinProblema ? '#3b6cf4' : '#374151'};background:${state.retiroForm.sinProblema ? '#eef2ff' : '#fff'};display:flex;align-items:center;gap:10px">
-          <span style="font-size:18px">${state.retiroForm.sinProblema ? '<i class=ic-cuadro-check></i>' : '<i class=ic-cuadro></i>'}</span> Sin problemas
-        </div>
-
-        ${FAULT_TYPES.map(f => `
-        <div onclick="toggleFalla(${jsArg(f)})" style="padding:13px 16px;border:2px solid ${state.retiroForm.fallas.includes(f) ? '#ef4444' : '#e5e7eb'};border-radius:12px;margin-bottom:8px;cursor:pointer;font-size:15px;font-weight:600;color:${state.retiroForm.fallas.includes(f) ? '#ef4444' : '#374151'};background:${state.retiroForm.fallas.includes(f) ? '#fef2f2' : '#fff'};display:flex;align-items:center;gap:10px">
-          <span style="font-size:18px">${state.retiroForm.fallas.includes(f) ? '<i class=ic-cuadro-check></i>' : '<i class=ic-cuadro></i>'}</span> ${f}
-        </div>`).join('')}
-        <div style="font-size:11px;font-weight:700;color:var(--red);letter-spacing:1px;text-transform:uppercase;margin:12px 0 8px;padding-top:8px;border-top:1px solid #fecaca"><i class=ic-alerta></i> Fallas graves — marcan equipo como Fuera de servicio</div>
-        ${FAULT_GRAVES.map(f => `
-        <div onclick="toggleFalla(${jsArg(f)})" style="padding:13px 16px;border:2px solid ${state.retiroForm.fallas.includes(f) ? '#991b1b' : '#e5e7eb'};border-radius:12px;margin-bottom:8px;cursor:pointer;font-size:15px;font-weight:600;color:${state.retiroForm.fallas.includes(f) ? '#991b1b' : '#374151'};background:${state.retiroForm.fallas.includes(f) ? '#fee2e2' : '#fff'};display:flex;align-items:center;gap:10px">
-          <span style="font-size:18px">${state.retiroForm.fallas.includes(f) ? '<i class=ic-cuadro-check></i>' : '<i class=ic-cuadro></i>'}</span> ${f}
-        </div>`).join('')}
-
-        <div style="margin-top:8px;margin-bottom:16px">
-          <div style="font-size:12px;font-weight:600;color:#6b7280;margin-bottom:6px">DESCRIPCIÓN ADICIONAL (OPCIONAL)</div>
-          <textarea placeholder="Describe el problema..." oninput="setRetiroDesc(this.value)" style="width:100%;padding:12px;border:1.5px solid #e5e7eb;border-radius:10px;font-family:'DM Sans',sans-serif;font-size:14px;outline:none;min-height:70px;resize:vertical">${state.retiroForm.descripcion}</textarea>
-        </div>
-
-        <div style="margin-bottom:16px">
-          <div style="font-size:12px;font-weight:600;color:#6b7280;margin-bottom:8px">¿YA DESCARGASTE LA MEDICIÓN?</div>
-          <div style="display:flex;gap:8px">
-            <div onclick="setRetiroDescarga(true)" style="flex:1;padding:11px;border-radius:10px;border:2px solid ${state.retiroForm.descargaConfirmada===true?'var(--green)':'#e5e7eb'};background:${state.retiroForm.descargaConfirmada===true?'var(--green-light)':'#fff'};text-align:center;cursor:pointer;font-size:13px;font-weight:700;color:${state.retiroForm.descargaConfirmada===true?'var(--green)':'#6b7280'}"><i class=ic-check></i> Sí, ya descargué</div>
-            <div onclick="setRetiroDescarga(false)" style="flex:1;padding:11px;border-radius:10px;border:2px solid ${state.retiroForm.descargaConfirmada===false?'var(--red)':'#e5e7eb'};background:${state.retiroForm.descargaConfirmada===false?'var(--red-light)':'#fff'};text-align:center;cursor:pointer;font-size:13px;font-weight:700;color:${state.retiroForm.descargaConfirmada===false?'var(--red)':'#6b7280'}"><i class=ic-alerta></i> No descargué</div>
-          </div>
-          ${state.retiroForm.descargaConfirmada===false?'<div style="margin-top:8px;padding:8px 12px;background:var(--red-light);border-radius:8px;font-size:12px;color:var(--red);font-weight:600"><i class=ic-alerta></i> El equipo quedará marcado con descarga pendiente</div>':''}
-        </div>
-        <div style="margin-bottom:12px">
-          ${(()=>{
-          const recR = state.records.find(x => x.id === state.retiroId);
-          if (!recR || (recR.areaInstalacion||'CPT MT') === 'Campos y Servicios') return '';
-          let eHtml = '<div class="field" style="margin-bottom:14px"><label>Hora de retiro (se tomó al abrir el retiro)</label><input type="time" value="'+(state.retiroForm.horaRetiro||'')+'" oninput="setRetiroCampo(\'horaRetiro\',this.value)"></div>';
-          eHtml += '<div style="margin-bottom:16px"><div style="font-size:12px;font-weight:600;color:#6b7280;margin-bottom:8px">LECTURAS DE ENERGÍA (RETIRO)</div>';
-          eHtml += '<div style="display:flex;gap:6px;margin-bottom:10px">';
-          ['ninguna','una','tres'].forEach(t => {
-            const sel = state.retiroForm.energiaTipo === t;
-            const lbl = t==='ninguna'?'Sin lectura':t==='una'?'Una lectura':'P / R / V';
-            eHtml += '<div onclick="setRetiroEnergia(\''+t+'\')" style="flex:1;padding:8px 4px;border-radius:8px;border:2px solid '+(sel?'#3b6cf4':'#e5e7eb')+';background:'+(sel?'#eef2ff':'#fff')+';text-align:center;cursor:pointer;font-size:11px;font-weight:700;color:'+(sel?'#3b6cf4':'#6b7280')+'">'+lbl+'</div>';
-          });
-          eHtml += '</div>';
-          if (state.retiroForm.energiaTipo==='una') eHtml += '<input type="number" placeholder="Energía (kWh)" value="'+state.retiroForm.energiaUna+'" oninput="setRetiroEnergiaVal(\'una\',this.value)" style="width:100%;padding:10px;border:1.5px solid #e5e7eb;border-radius:8px;font-family:var(--font);font-size:14px;margin-bottom:8px;box-sizing:border-box">';
-          if (state.retiroForm.energiaTipo==='tres') {
-            eHtml += '<div style="display:flex;gap:8px;margin-bottom:8px">';
-            [['Punta','punta'],['Resto','resto'],['Valle','valle']].forEach(([l,k]) => {
-              eHtml += '<div style="flex:1"><div style="font-size:10px;font-weight:600;color:#6b7280;margin-bottom:4px">'+l.toUpperCase()+'</div><input type="number" placeholder="kWh" value="'+(state.retiroForm['energia'+l]||'')+'" oninput="setRetiroEnergiaVal(\''+k+'\',this.value)" style="width:100%;padding:8px;border:1.5px solid #e5e7eb;border-radius:8px;font-family:var(--font);font-size:13px;box-sizing:border-box"></div>';
-            });
-            eHtml += '</div>';
-          }
-          // X del medidor (la misma de la instalación; se puede corregir)
-          if (state.retiroForm.energiaTipo !== 'ninguna') eHtml += '<div class="field"><label>X del medidor</label><input inputmode="decimal" placeholder="1" value="'+(state.retiroForm.xMedidor||'')+'" oninput="setRetiroCampo(\'xMedidor\',this.value)"></div>';
-          eHtml += '</div>';
-          return eHtml;
-        })()}
-          ${SEDES.length > 1 ? `<div style="font-size:12px;font-weight:600;color:#6b7280;margin-bottom:6px">¿A QUÉ SEDE REGRESA EL EQUIPO?</div>
-          <div style="display:flex;gap:8px">
-            ${SEDES.map(s => `<button onclick="setRetiroSede(${jsArg(s)})" style="flex:1;padding:10px 8px;border-radius:10px;border:2px solid ${state.retiroForm.sede===s?'#3b6cf4':'#e5e7eb'};background:${state.retiroForm.sede===s?'#eef2ff':'#fff'};color:${state.retiroForm.sede===s?'#3b6cf4':'#6b7280'};font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:pointer">${s}</button>`).join('')}
-          </div>` : `<div style="font-size:12px;color:#6b7280">El equipo regresa a ${SEDES[0]}.</div>`}
-        </div>
-        <button onclick="doRetiro()" style="width:100%;background:#3b6cf4;color:#fff;border:none;border-radius:10px;padding:14px;font-family:'DM Sans',sans-serif;font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px">Confirmar retiro</button>
-        <button onclick="closeRetiroModal()" style="width:100%;background:#fff;color:#6b7280;border:1px solid #e5e7eb;border-radius:10px;padding:13px;font-family:'DM Sans',sans-serif;font-size:15px;cursor:pointer">Cancelar</button>
-      </div>
-    </div>`;
-  return html;
-}
 
 export function renderDescargaModal() {
   let html = '';

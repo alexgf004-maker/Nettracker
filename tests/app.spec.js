@@ -515,10 +515,10 @@ test.describe('Instalaciones', () => {
     await app.ejecutar(() => openRetiroModal('r2'));
     await page.locator('.modal-overlay input[type=time]').fill('16:05');
     await app.ejecutar(() => setRetiroEnergia('una'));
-    await page.locator('.modal-overlay input[placeholder="Energía (kWh)"]').fill('500');
+    await page.getByLabel('Energía (kWh)').fill('500');
     await page.locator('.modal-overlay input[placeholder="1"]').fill('80');
-    await page.getByText('Sí, ya descargué').click();
-    await app.ejecutar(() => toggleSinProblema());
+    await page.getByRole('button', { name: 'Sí', exact: true }).click();
+    await app.ejecutar(() => setRetiroEstado(true));
     await page.getByText('Confirmar retiro').click();
     const retiro = (await app.escrituras()).find(([op, ruta]) => op === 'update' && ruta === 'analizadores/r2');
     expect(retiro[2]).toMatchObject({ horaRetiro: '16:05', xMedidor: '80', energiaRetiro: { tipo: 'una', una: '500' } });
@@ -540,8 +540,9 @@ test.describe('Instalaciones', () => {
   ]) {
     test(`retiro con "${falla}" deja el equipo como ${condicion}`, async ({ page }) => {
       await app.ejecutar(() => openRetiroModal('r2')); // SN-101, equipo e2 en condición "bueno"
-      await page.locator(`div[onclick='toggleFalla("${falla}")']`).click();
-      await page.getByText('Sí, ya descargué').click();
+      await page.getByRole('button', { name: 'Con falla' }).click();
+      await page.getByRole('button', { name: falla }).click();
+      await page.getByRole('button', { name: 'Sí', exact: true }).click();
       await page.getByText('Confirmar retiro').click();
       await expect.poll(async () => (await app.escrituras()).length).toBe(2);
       const [retiro, equipo] = await app.escrituras();
@@ -552,6 +553,27 @@ test.describe('Instalaciones', () => {
       expect(equipo[2].historialCondicion.at(-1)).toMatchObject({ condicionAnterior: 'bueno', condicionNueva: condicion });
     });
   }
+
+  test('retiro: pide cómo regresó, cuál falla y si se descargó, en ese orden', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await app.ejecutar(() => openRetiroModal('r2'));
+    const confirmar = page.getByRole('button', { name: 'Confirmar retiro' }); const aviso = page.locator('.toast');
+    await expect(page.locator('.ret-cab')).toContainText('Santa Tecla, C-002, equipo SN-101');
+    await confirmar.click(); await expect(aviso).toContainText('Indica cómo regresó el equipo');
+    await page.getByRole('button', { name: 'Con falla' }).click();
+    await confirmar.click(); await expect(aviso).toContainText('Marca cuál fue la falla');
+    await page.getByRole('button', { name: 'No agarra WiFi' }).click();
+    await page.getByPlaceholder('Describe el problema (opcional)').fill('Se cae a ratos');
+    await confirmar.click(); await expect(aviso).toContainText('Indica si ya descargaste');
+    await page.getByRole('button', { name: 'Todavía no' }).click();
+    await expect(page.locator('.ret')).toContainText('Queda en la agenda, en Falta descargar.');
+    expect(await page.locator('.ret').evaluate(x => [...x.querySelectorAll('*')].every(e => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === 'inline'))).toBe(true);
+    await confirmar.click();
+    await expect.poll(async () => (await app.escrituras())[0]?.[2]).toMatchObject({ retirado: true, sinProblema: false, fallas: ['No agarra WiFi'], descripcionFalla: 'Se cae a ratos', descargaPendiente: true });
+    // Al cambiar a "Sin problemas" se borran las fallas marcadas
+    await app.ejecutar(() => { openRetiroModal('r1'); toggleFalla('LED intermitente'); setRetiroEstado(true); setRetiroDescarga(true); doRetiro(); });
+    await expect.poll(async () => (await app.escrituras()).find(([, ruta]) => ruta === 'analizadores/r1')?.[2]).toMatchObject({ sinProblema: true, fallas: [], descargaConfirmada: true });
+  });
 
   test('eliminar una instalación', async ({ page }) => {
     await app.ejecutar(() => delInstall('r2'));
@@ -887,8 +909,8 @@ test.describe('Memos de préstamo y devolución', () => {
     app = await abrirApp(page, { datos: conAreas() });
     await cerrarAlerta(page);
     await app.ejecutar(() => { switchTab('instalaciones'); openRetiroModal('r5'); });
-    await page.locator(`div[onclick="toggleSinProblema()"]`).click();
-    await page.getByText('Sí, ya descargué').click();
+    await page.getByRole('button', { name: 'Sin problemas' }).click();
+    await page.getByRole('button', { name: 'Sí', exact: true }).click();
     await page.getByText('Confirmar retiro').click();
     await expect.poll(async () => (await app.escrituras()).length).toBe(2);
     const [, [, ruta, datos]] = await app.escrituras();
@@ -1152,8 +1174,8 @@ test.describe('Campos y Servicios', () => {
 
   test('el retiro individual regresa el equipo a Plantel Central', async ({ page }) => {
     await app.ejecutar(() => { switchTab('instalaciones'); openRetiroModal('r5'); });
-    await page.locator(`div[onclick="toggleSinProblema()"]`).click();
-    await page.getByText('Sí, ya descargué').click();
+    await page.getByRole('button', { name: 'Sin problemas' }).click();
+    await page.getByRole('button', { name: 'Sí', exact: true }).click();
     await page.getByText('Confirmar retiro').click();
     await expect.poll(async () => (await app.escrituras()).length).toBe(2);
     const [, equipo] = await app.escrituras();
@@ -3248,8 +3270,8 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     const retirar = async id => {
       await app.ejecutar(id => { switchTab('instalaciones'); openRetiroModal(id); }, id);
-      await page.locator(`div[onclick="toggleSinProblema()"]`).click();
-      await page.getByText('Sí, ya descargué').click();
+      await page.getByRole('button', { name: 'Sin problemas' }).click();
+      await page.getByRole('button', { name: 'Sí', exact: true }).click();
       await page.getByText('Confirmar retiro').click();
     };
     // La remedición del caso FT: retiro normal, sin conteo de informe
