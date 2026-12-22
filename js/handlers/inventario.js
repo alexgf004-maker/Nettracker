@@ -10,6 +10,7 @@ import { state } from '../state.js';
 import { abrirDoc, showToast } from '../ui.js';
 import { calcSt, emptyEF, fmtDate, today } from '../utils.js';
 import { render } from '../views/render.js';
+import { abrirFicha, cerrarFicha } from './ficha-lado.js';
 import { closeRevisionModal, confirmRevision, editarRevision, openRevisionModal, reimprimirMemoRevision } from '../actions/revision.js';
 
 window.exportHojaVida = eqId => {
@@ -225,14 +226,7 @@ window.toggleRegistrarEq = () => { state.invRegistrar = !state.invRegistrar; ren
 window.cerrarRegistrarEq = () => { state.invRegistrar = false; };
 window.newEquipo = () => { state.equipoForm = emptyEF(); state.editEqId = null; state.view = 'equipo_form'; render(); };
 window.saveEquipo = handleSaveEq;
-// En el celular la ficha reemplaza a la lista: se abre desde arriba y al volver la lista queda donde estaba
-const ladoALado = () => matchMedia('(min-width: 1024px)').matches;
-let alturaLista = 0;
-window.openEqDetalle = id => {
-  if (state.view === 'lista') alturaLista = window.scrollY;
-  state.editEqId = id; state.view = 'equipo_detalle'; state.eqDetalleTab = 'general'; state.eqHistTodo = false; render();
-  if (!ladoALado()) window.scrollTo(0, 0);
-};
+window.openEqDetalle = id => abrirFicha(() => { state.editEqId = id; state.view = 'equipo_detalle'; state.eqDetalleTab = 'general'; state.eqHistTodo = false; });
 
 window.editEquipo = id => {
   if (!isAdmin()) return showToast('Solo el administrador puede editar equipos');
@@ -290,9 +284,8 @@ window.setInvVista = v => { state.invVista = v; state.view = 'lista'; state.edit
 // Desde Liberación: abrir la instalación del equipo en campo
 window.abrirInstalacionLib = id => { window.switchTab('instalaciones'); window.openDetail(id); };
 window.volverEquipos = () => {
-  const deFicha = state.view === 'equipo_detalle';
-  state.view = 'lista'; state.editEqId = null; render();
-  if (deFicha && !ladoALado()) window.scrollTo(0, alturaLista);
+  const lista = () => { state.view = 'lista'; state.editEqId = null; };
+  if (state.view === 'equipo_detalle') cerrarFicha(lista); else { lista(); render(); }
 };
 window.setInvArea = a => { state.invArea = a; render(); };
 // Desde la ficha: el mismo flujo con el equipo ya elegido

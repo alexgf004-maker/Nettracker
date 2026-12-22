@@ -1,17 +1,22 @@
 // Handlers (onclick) de instalaciones, retiro y descarga
-import { addToGoogleCalendar, closeDescargaModal, closeRetiroModal, getGPS, handleDelInstall, handleDescarga, handleRetiro, handleSave, openDescargaModal, openRetiroModal, toggleFalla, toggleSinProblema } from '../actions/instalaciones.js';
+import { addToGoogleCalendar, closeDescargaModal, closeRetiroModal, getGPS, handleDelInstall, handleDescarga, handleRetiro, faltaEnFormulario, handleSave, openDescargaModal, openRetiroModal, toggleFalla, toggleSinProblema } from '../actions/instalaciones.js';
 import { abrirPlanilla, autocompletarPlanilla, setPlanillaCampo } from '../actions/planilla.js';
 import { abrirDescargaFecha, abrirDescargaInstalaciones, cerrarDescargaBloque, datoDescargaBloque, falloDescargaBloque, guardarDescargaBloque, todosDescargaBloque, toggleDescargaBloque } from '../actions/descargas.js';
-import { isAdmin } from '../config.js';
+import { isAdmin, userArea } from '../config.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { emptyForm, eqSt } from '../utils.js';
 import { render } from '../views/render.js';
+import { abrirFicha } from './ficha-lado.js';
 import { avisoRemedicionHTML } from '../views/ft.js';
 import { closeDanioModal, confirmDanio, editarDanio, openDanioModal, reimprimirMemoDanio } from '../actions/danio.js';
 
-window.setFilter = f => { state.filterStatus = f; render(); };
-window.setInstTab = t => { state.instTab = t; state.filterStatus = 'TODOS'; state.camposFiltro = 'TODOS'; render(); };
+window.setInstTab = t => { state.instTab = t; state.instDia = ''; state.instTerminadas = 0; state.camposFiltro = 'TODOS'; render(); };
+// Día de la agenda (tocar el mismo otra vez vuelve a toda la agenda)
+window.setInstDia = d => { state.instDia = state.instDia === d ? '' : d; render(); };
+window.verTerminadas = () => { state.instTerminadas += 20; render(); };
+// Pasos del formulario: para seguir se revisa lo que falta en los anteriores
+window.irPasoInst = n => { const falta = n > (state.formPaso || 1) ? faltaEnFormulario(state.form, n - 1) : null; if (falta) { state.formPaso = falta.paso; render(); return showToast(falta.texto); } state.formPaso = n; render(); window.scrollTo(0, 0); };
 window.setCamposFiltro = f => { state.camposFiltro = f; render(); };
 
 window.setSearch = v => {
@@ -44,12 +49,12 @@ window.openRetiroModal = openRetiroModal;
 window.newInstall = () => {
   if (state.equipos.filter(e => (eqSt(e) === 'disponible' || eqSt(e) === 'prestado') && (e.condicion||'bueno') !== 'fuera' && (e.condicion||'bueno') !== 'mantenimiento').length === 0) return showToast('No hay equipos disponibles en inventario');
   state.form = emptyForm();
-  state.form.areaInstalacion = state.instTab === 'cpt_mt' ? 'CPT MT' : state.instTab === 'cpt_bt' ? 'CPT BT' : 'Campos y Servicios';
-  state.editId = null; state.view = 'form'; render();
+  state.form.areaInstalacion = { cpt_mt: 'CPT MT', cpt_bt: 'CPT BT', campos: 'Campos y Servicios' }[state.instTab] || userArea();
+  state.editId = null; state.formPaso = 1; state.view = 'form'; render();
 };
 
 window.saveInstall = handleSave;
-window.openDetail = id => { state.editId = id; state.view = 'detalle'; render(); };
+window.openDetail = id => { abrirFicha(() => { state.editId = id; state.view = 'detalle'; }); };
 
 window.editInstall = id => {
   if (!isAdmin()) return showToast('Solo el administrador puede editar instalaciones');
@@ -66,7 +71,7 @@ window.editInstall = id => {
     Object.assign(state.form, { retirado: true, fechaRetiroReal: r.fechaRetiroReal || '', horaRetiro: r.horaRetiro || '', descripcionFalla: r.descripcionFalla || '',
       energiaTipoRet: er.tipo || 'ninguna', energiaRetUna: er.una || '', energiaRetPunta: er.punta || '', energiaRetResto: er.resto || '', energiaRetValle: er.valle || '' });
   }
-  state.editId = id; state.view = 'form'; render();
+  state.editId = id; state.formPaso = 1; state.view = 'form'; render();
 };
 
 window.delInstall = handleDelInstall;

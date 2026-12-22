@@ -386,15 +386,15 @@ test.describe('Instalaciones', () => {
     await nav(page, 'Instalaciones');
   });
 
-  test('filtra por área y por estado', async ({ page }) => {
+  test('filtra por área y por día de retiro', async ({ page }) => {
     await expect(app$(page)).toContainText('SN-100');
     await expect(app$(page)).not.toContainText('SN-102'); // es de CPT BT
     await app.ejecutar(() => setInstTab('cpt_bt'));
     await expect(app$(page)).toContainText('SN-102');
-    await app.ejecutar(() => { setInstTab('cpt_mt'); setFilter('PROXIMO'); });
+    await app.ejecutar(() => { setInstTab('cpt_mt'); setInstDia('2026-09-25'); });
     await expect(app$(page)).toContainText('SN-101');
     await expect(app$(page)).not.toContainText('SN-100');
-    await app.ejecutar(() => { setFilter('TODOS'); setInstTab('campos'); });
+    await app.ejecutar(() => { setInstTab('campos'); });
     await expect(app$(page)).toContainText('SN-104');
   });
 
@@ -403,8 +403,11 @@ test.describe('Instalaciones', () => {
     await expect(app$(page)).toContainText('#C-001');
     await expect(app$(page)).toContainText('Col. Escalón');
     await app.ejecutar(() => editInstall('r1'));
+    await app.ejecutar(() => goBack()); // de editar se vuelve al detalle
+    await expect(page.locator('.eqf')).toContainText('#C-001');
     await app.ejecutar(() => goBack());
-    await expect(app$(page)).toContainText(/total/i);
+    await expect(page.locator('.eqf')).toHaveCount(0);
+    await expect(page.locator('.ag-hero')).toContainText('Retiros');
   });
 
   test('el administrador corrige una instalación ya retirada y sigue retirada', async ({ page }) => {
@@ -423,11 +426,66 @@ test.describe('Instalaciones', () => {
 
   test('un registro que ya no existe vuelve a la lista', async ({ page }) => {
     await app.ejecutar(() => openDetail('no-existe'));
-    await expect(app$(page)).toContainText(/total/i);
+    await expect(page.locator('.ag-hero')).toContainText('Retiros');
+  });
+
+  test('agenda: grupos por fecha, cuántos por día y retirar desde la fila', async ({ page }) => {
+    const grupo = k => page.locator(`.ag-grupo.${k}`);
+    await app.ejecutar(() => setInstTab('todas'));
+    await expect(grupo('tarde')).toContainText('SN-102'); await expect(grupo('tarde')).toContainText('22 días de atraso');
+    await expect(grupo('semana')).toContainText('SN-101');
+    await expect(grupo('despues')).toContainText('SN-100');
+    await expect(grupo('descargar')).toContainText('SN-201');
+    await expect(grupo('programada')).toContainText('SN-104');
+    await expect(grupo('terminada')).not.toContainText('SN-202'); // cerradas hasta pedirlas
+    await grupo('terminada').getByRole('button', { name: 'Ver las últimas' }).click();
+    await expect(grupo('terminada')).toContainText('SN-202');
+    await page.getByRole('button', { name: 'Retiros atrasados: 1' }).click();
+    await expect(page.locator('.ag-fila')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Ver toda la agenda' }).click();
+    await expect(grupo('semana')).toBeVisible();
+    await grupo('tarde').getByRole('button', { name: 'Retirar', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Confirmar retiro' })).toBeVisible();
+    expect(await app.ejecutar(async () => (await import('/js/state.js')).state.retiroId)).toBe('r3');
+  });
+
+  test('en la compu el detalle se abre al lado de la agenda y el formulario muestra los tres pasos', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.locator('.ag-fila', { hasText: 'SN-101' }).locator('.ag-abrir').click();
+    await expect(page.locator('.eqf')).toContainText('#C-002');
+    await expect(page.locator('.ag-fila.sel')).toContainText('SN-101');
+    await app.ejecutar(() => newInstall());
+    for (const t of ['Equipo y caso', 'Lugar y fechas', 'Lecturas y notas']) await expect(page.locator('.inst-paso h2', { hasText: t })).toBeVisible();
+  });
+
+  test('formulario por pasos: no deja seguir si falta algo y al final registra', async ({ page }) => {
+    await page.getByRole('button', { name: 'Instalar', exact: true }).click();
+    const paso = page.locator('.inst-paso.actual'); const seguir = page.getByRole('button', { name: 'Seguir', exact: true });
+    await seguir.click();
+    await expect(paso).toContainText('Equipo y caso'); await expect(page.locator('.toast')).toBeVisible();
+    await app.ejecutar(() => { openSelector(); setSelectorSearch('105'); pickEquipo('e6'); });
+    await paso.getByPlaceholder('Ej: CR1D2025201').fill('C-998');
+    await seguir.click();
+    await expect(paso).toContainText('Lugar y fechas');
+    await paso.getByPlaceholder('Ej: Quezaltepeque, Edificio Central').fill('Lugar Y');
+    await paso.locator('input[type=date]').nth(1).fill('2026-10-30');
+    await seguir.click();
+    await expect(page.locator('.inst-resumen')).toContainText('SN-105 en Lugar Y');
+    await page.getByRole('button', { name: 'Registrar instalación' }).click();
+    await expect.poll(async () => (await app.escrituras()).some(([op, ruta, v]) => op === 'push' && ruta === 'analizadores' && v.caso === 'C-998' && v.lugar === 'Lugar Y')).toBe(true);
+  });
+
+  test('instalaciones no se desborda en celulares angostos', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 });
+    const cabe = () => page.evaluate(() => { const d = document.documentElement; return d.scrollWidth <= d.clientWidth && ![...document.querySelectorAll('.content .segmento, .content .row, .ag-caja, .eqf-caja')].some(x => x.scrollWidth > x.clientWidth + 1); });
+    await app.ejecutar(() => setInstTab('todas')); expect(await cabe()).toBe(true);
+    await app.ejecutar(() => openDetail('r4')); expect(await cabe()).toBe(true);
+    await app.ejecutar(() => { goBack(); newInstall(); openSelector(); pickEquipo('e6'); setField('caso', 'C-997'); setField('lugar', 'Lugar'); setField('fechaRetiro', '2026-10-30'); setField('conPlanilla', true); });
+    for (const n of [1, 2, 3]) { await app.ejecutar(k => irPasoInst(k), n); await expect(page.locator('.inst-prog [aria-current]')).toHaveAttribute('aria-label', new RegExp(`Paso ${n}`)); expect(await cabe()).toBe(true); }
   });
 
   test('registrar una instalación nueva guarda en Firebase', async ({ page }) => {
-    await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
+    await page.getByRole('button', { name: 'Instalar', exact: true }).click();
     await expect(app$(page)).toContainText('Nueva instalación');
     await app.ejecutar(() => {
       openSelector(); setSelectorSearch('105'); pickEquipo('e6');
@@ -440,7 +498,7 @@ test.describe('Instalaciones', () => {
   });
 
   test('hora de instalación y de retiro, X del medidor y tensión de servicio', async ({ page }) => {
-    await page.getByRole('button', { name: 'Nuevo', exact: true }).click();
+    await page.getByRole('button', { name: 'Instalar', exact: true }).click();
     await expect(page.locator('input[type=time]')).toHaveValue(/^\d\d:\d\d$/); // la hora de ahora
     await expect(app$(page)).toContainText('La hora de inicio se tomó al abrir este formulario');
     await app.ejecutar(() => {
@@ -1390,7 +1448,19 @@ test('planilla de instalación y retiro: reclamos y remediciones FT, con horas y
 
   // Un requerimiento cualquiera no lleva planilla
   await app.ejecutar(() => { switchTab('instalaciones'); openDetail('r31'); });
-  await expect(page.getByRole('button', { name: 'Planilla de instalación y retiro (PDF)' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Planilla de instalación y retiro (PDF)' })).toBeDisabled();
+});
+
+test('escribir un código de la base y tocar Seguir avanza con el primer toque', async ({ page }) => {
+  const datos = JSON.parse(JSON.stringify(fixture));
+  datos.campanas = { '2026-10_CPT-BT': { anio: 2026, mes: 10, area: 'CPT BT', casos: { CR1O2026001: { codigo: 'CR1O2026001', codigoEnte: 'CR1O2026001', tipo: 'CR', nc: '901', nombre: 'USUARIO BT', direccionEnte: 'CALLE BT 9', ct: 'CT9', medidor: 'M-9', tipoInstalacion: 'TRIFÁSICO' } } } };
+  app = await abrirApp(page, { datos });
+  await cerrarAlerta(page);
+  await app.ejecutar(() => { switchTab('instalaciones'); newInstall(); openSelector(); pickEquipo('e6'); });
+  await page.getByPlaceholder('Ej: CR1D2025201').fill('CR1O2026001');
+  await page.getByRole('button', { name: 'Seguir', exact: true }).click();
+  await expect(page.locator('.inst-paso.actual')).toContainText('Lugar y fechas');
+  await expect(page.getByPlaceholder('Ej: Quezaltepeque, Edificio Central')).toHaveValue('USUARIO BT');
 });
 
 test('planilla en cualquier instalación: se completa sola si el código está en la base y si no es opcional', async ({ page }) => {
@@ -6311,7 +6381,7 @@ test.describe('Expedientes de reclamo', () => {
     await page.getByRole('button', { name: 'Registrar instalación' }).click();
     await expect(page.locator('input[oninput*="\'caso\'"]')).toHaveValue('RE182026999');
     await expect(page.locator('input[oninput*="\'fechaRetiro\'"]')).toHaveValue('2026-10-01');
-    await expect(page.locator('input[oninput*="\'lugar\'"]:visible')).toHaveValue('USUARIO INVENTADO · CALLE INVENTADA 5, SAN SALVADOR');
+    await expect(page.locator('input[oninput*="\'lugar\'"]')).toHaveValue('USUARIO INVENTADO · CALLE INVENTADA 5, SAN SALVADOR');
   });
 
   test('las remediciones (RE2…) se ligan al mismo expediente y el FT se sigue como en campañas', async ({ page }) => {

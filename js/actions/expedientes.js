@@ -95,7 +95,7 @@ export function registrarInstalacionReclamo(id, codigo, punto = null) {
   aplicarDatosPlanilla(state.form); // los datos del reclamo ya van a la planilla
   state.volverA = { tab: 'reclamos', expedienteId: id };
   state.tab = 'instalaciones'; state.instTab = e.area === 'CPT BT' ? 'cpt_bt' : 'cpt_mt';
-  state.editId = null; state.view = 'form';
+  state.editId = null; state.formPaso = 1; state.view = 'form';
   render();
 }
 

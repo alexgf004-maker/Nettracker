@@ -24,12 +24,20 @@ export function getGPS() {
 }
 
 // ── SAVE DEPLOY ──
-export function handleSave() {
+// Lo primero que falta en el formulario y en qué paso está (null = completo). hasta: solo se revisan esos pasos
+export function faltaEnFormulario(f, hasta = 3) {
   // (al corregir una que se registró sin equipo del inventario, basta con su serie)
-  if (!state.form.equipoId && !(state.editId && state.form.serie)) return showToast('Selecciona un equipo del inventario');
-  if (!state.form.caso.trim()) return showToast('Ingresa el código de caso / campaña');
-  if (!state.form.fechaRetiro) return showToast('Ingresa la fecha de retiro');
-  if (!state.form.lugar.trim()) return showToast('Ingresa la ubicación del equipo');
+  if (!f.equipoId && !(state.editId && f.serie)) return { paso: 1, texto: 'Selecciona un equipo del inventario' };
+  if (!f.caso.trim()) return { paso: 1, texto: 'Ingresa el código de caso / campaña' };
+  if (hasta < 2) return null;
+  if (!f.lugar.trim()) return { paso: 2, texto: 'Ingresa la ubicación del equipo' };
+  if (!f.fechaRetiro) return { paso: 2, texto: 'Ingresa la fecha de retiro' };
+  return null;
+}
+
+export function handleSave() {
+  const falta = faltaEnFormulario(state.form);
+  if (falta) { state.formPaso = falta.paso; if (state.view === 'form') render(); return showToast(falta.texto); }
   // Validación de duplicados
   if (!state.editId) {
     const activa = state.records.find(r => r.equipoId === state.form.equipoId && !r.retirado);
