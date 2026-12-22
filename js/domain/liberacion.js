@@ -7,7 +7,7 @@ export const DIAS_PRONTO = 2; // naranja: se retira en 2 días o menos
 const fecha10 = f => String(f || '').slice(0, 10);
 
 // Un equipo en campo: su instalación, quién lo tiene, desde cuándo y cuándo se retira
-function enCampo(eq, est, hoy) {
+export function equipoEnCampo(eq, est, hoy) {
   const inst = est.inst;
   const ini = fecha10(inst.fechaInstalacion) || null;
   const ret = fecha10(inst.fechaRetiro) || null;
@@ -20,7 +20,7 @@ function enCampo(eq, est, hoy) {
 export function liberacionEquipos(equipos, registros, hoy, { area = '', dias = 14 } = {}) {
   const lista = equipos.filter(eq => !area || eq.area === area).map(eq => ({ eq, est: estadoEquipo(eq, registros) }));
   const disponibles = lista.filter(x => x.est.clave === 'disponible').length;
-  const campo = lista.filter(x => x.est.clave === 'campo').map(x => enCampo(x.eq, x.est, hoy))
+  const campo = lista.filter(x => x.est.clave === 'campo').map(x => equipoEnCampo(x.eq, x.est, hoy))
     .sort((a, b) => (a.ret || '9').localeCompare(b.ret || '9') || String(a.eq.serie).localeCompare(String(b.eq.serie)));
   // Disponibles cada día: los de hoy más los que se retiran hasta ese día (los atrasados no se cuentan: no se sabe cuándo)
   let acum = disponibles;

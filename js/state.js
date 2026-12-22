@@ -139,8 +139,10 @@ export const state = {
   locMode: 'gps',
   selectorSearch: '',
   inventarioSearch: '',
-  eqDetalleTab: 'general', // general | mantenimiento | instalaciones | movimientos
-  inventarioFiltro: 'TODOS',
+  eqDetalleTab: 'general', // filtro del historial: general (todo) | mantenimiento | instalaciones | movimientos
+  eqHistTodo: false, // historial de la ficha completo (si no, solo lo último)
+  inventarioFiltro: 'TODOS', // TODOS | disponible | instalado | prestado | mant
+  invRegistrar: false, // menú del botón Registrar de Equipos
   form: emptyForm(),
   equipoForm: emptyEF(),
   // ── TOAST ──

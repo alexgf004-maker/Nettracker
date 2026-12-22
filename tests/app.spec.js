@@ -515,14 +515,17 @@ test.describe('Inventario', () => {
     await nav(page, 'Equipos');
     await page.locator('.inv-vistas button', { hasText: 'Liberación' }).click();
     const kpis = page.locator('.lib-kpis div');
-    // Todas: disponibles BT-04 y MT-02 (BT-05 está fuera de servicio)
-    await expect(kpis).toHaveText(['2Disponibles hoy', '4En campo', '2Se liberan en 7 días', '1Retiro atrasado']);
+    // Todas: disponibles BT-04 y MT-02 (BT-05 está fuera de servicio); los conteos van arriba, en la barra
+    await expect(page.locator('.eqp-tramos b')).toHaveText(['2', '4', '0', '1']);
+    await expect(kpis).toHaveText(['2Se liberan en 7 días', '1Retiro atrasado']);
     const dias = page.locator('.lib-dia b');
     await expect(dias).toHaveCount(14);
     expect(await dias.allTextContents()).toEqual(['2', '3', '3', '4', '4', '4', '4', '5', '5', '5', '5', '5', '5', '5']);
     // Solo CPT BT
-    await page.locator('.lib-area button', { hasText: 'CPT BT' }).click();
-    await expect(kpis).toHaveText(['1Disponibles hoy', '3En campo', '2Se liberan en 7 días', '1Retiro atrasado']);
+    await page.locator('.area-sel button', { hasText: 'BT' }).click();
+    await expect(page.locator('.eqp-hero h1')).toHaveText('5 equipos');
+    await expect(page.locator('.eqp-tramos b')).toHaveText(['1', '3', '0', '1']);
+    await expect(kpis).toHaveText(['2Se liberan en 7 días', '1Retiro atrasado']);
     expect(await dias.allTextContents()).toEqual(['1', '2', '2', '3', '3', '3', '3', '3', '3', '3', '3', '3', '3', '3']);
     // Diagrama: atrasado primero, el de mañana en naranja
     const filas = page.locator('.lib-fila');
@@ -564,6 +567,45 @@ test.describe('Inventario', () => {
       await app.ejecutar(t => { openEqDetalle('e1'); setEqDetalleTab(t); }, t);
       await expect(app$(page)).toContainText('SN-100');
     }
+  });
+
+  test('ficha: un solo historial con instalaciones, préstamos y mantenimiento; en el celular reemplaza a la lista', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    Object.assign(datos.equipos.e4, { area: 'CPT MT', movimientos: [{ tipo: 'prestamo', de: 'CPT MT', a: 'CPT BT', fecha: '2026-08-15', nota: '<b>nota</b>' }],
+      historialCondicion: [{ condicionAnterior: 'bueno', condicionNueva: 'mantenimiento', fecha: '2026-03-02' }],
+      historialMantenimiento: [{ descripcion: 'Cambio de batería', resultado: 'resuelto', fechaInicio: '2026-03-03', envioRevision: { fechaIncidente: '2026-03-01' } }] });
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Equipos');
+    await page.locator('.eq-item', { hasText: 'SN-103' }).click();
+    await expect(page.locator('.eqp-lista')).toBeHidden();
+    // Del más reciente al más antiguo, con todo lo que antes estaba en cuatro pestañas
+    await expect(page.locator('.eqf-ev-t b')).toHaveText(['Prestado a CPT BT', 'Instalado en Apopa', 'Cambio de batería', 'Condición: En mantenimiento']);
+    await expect(page.locator('.eqf-linea')).toContainText('Falla física: LED intermitente, No agarra WiFi. Se apaga solo');
+    await expect(page.locator('.eqf-linea')).toContainText('<b>nota</b>'); // lo escrito por el usuario sale como texto
+    for (const n of ['Memo PDF', 'Correo', 'Memo de envío', 'Editar']) await expect(page.locator('.eqf-linea').getByRole('button', { name: n, exact: true })).toBeVisible();
+    await page.locator('.eqf-chips button', { hasText: 'Instalaciones' }).click();
+    await expect(page.locator('.eqf-ev')).toHaveCount(1);
+    await expect(page.locator('.eqf-fallas')).toContainText('1 con falla física y 0 con fallo de medición, de 1 retirada');
+    // Volver deja la lista
+    await page.locator('.back-btn').click();
+    await expect(page.locator('.eqp-lista')).toBeVisible();
+    // Nada se sale de su tarjeta en un celular angosto
+    await page.setViewportSize({ width: 360, height: 780 });
+    expect(await page.evaluate(() => [...document.querySelectorAll('.eqp-hero, .eq-item, .inv-buscar')].flatMap(c => [...c.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > c.getBoundingClientRect().right + 1.5)).length)).toBe(0);
+  });
+
+  test('ficha: un equipo en campo se puede prestar (regla confirmada); sin área dueña dice por qué no', async ({ page }) => {
+    await app.ejecutar(() => openEqDetalle('e1')); // en campo y sin área
+    await expect(page.getByRole('button', { name: 'Registrar préstamo' })).toBeDisabled();
+    await expect(page.locator('.eqf-motivo')).toContainText('No se puede prestar: sin área asignada');
+    const datos = JSON.parse(JSON.stringify(fixture)); datos.equipos.e1.area = 'CPT MT'; datos.equipos.e1.prestado = false; datos.equipos.e1.movimientos = [];
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    await nav(page, 'Equipos');
+    await app.ejecutar(() => openEqDetalle('e1'));
+    await page.getByRole('button', { name: 'Registrar préstamo' }).click();
+    await expect(page.locator('.memo-eq.sel')).toContainText('SN-100');
   });
 
   test('guardar mantenimiento y condición', async ({ page }) => {
@@ -613,9 +655,17 @@ test.describe('Memos de préstamo y devolución', () => {
     app = await abrirApp(page, { datos: conAreas() });
     await cerrarAlerta(page);
     await nav(page, 'Equipos');
-    await expect(page.locator('.eq-grupo').filter({ has: page.locator('.eq-grupo-t', { hasText: 'Con Campos y Servicios' }) })).toContainText('SN-108');
-    await expect(page.locator('.eq-grupo', { hasText: 'Prestados a otra área' })).toContainText('SN-103');
-    await expect(page.locator('.eq-grupo', { hasText: 'En campo' })).toContainText('SN-104');
+    // Prestados: juntos los de quien los tiene
+    await expect(page.locator('.eq-grupo.prestado .eq-item')).toHaveText([/SN-108.*Lo tiene Campos y Servicios/s, /SN-103.*Lo tiene CPT BT/s]);
+    // En campo: primero el que se retira antes, con su fecha; lo atrasado en rojo (hoy es 23/9)
+    await expect(page.locator('.eq-grupo.campo .eq-item')).toHaveText([/SN-102.*22 días tarde/s, /SN-101.*Retiro 25\/9/s, /SN-100.*Retiro 10\/10/s, /SN-104.*Retiro 20\/10/s]);
+    // Los números de arriba suman todos los equipos y filtran la lista; tocar el mismo otra vez quita el filtro
+    await expect(page.locator('.eqp-tramos b')).toHaveText(['3', '4', '2', '0']);
+    const total = await page.locator('.eq-item').count(); expect(total).toBe(9);
+    await page.locator('.eqp-tramos button', { hasText: 'Prestados' }).click();
+    await expect(page.locator('.eq-item')).toHaveCount(2);
+    await page.locator('.eqp-tramos button', { hasText: 'Prestados' }).click();
+    await expect(page.locator('.eq-item')).toHaveCount(9);
     // Buscar por viñeta
     await app.ejecutar(() => setInvSearch('V7'));
     await expect(page.locator('.eq-item')).toHaveCount(1);
@@ -633,6 +683,7 @@ test.describe('Memos de préstamo y devolución', () => {
     app = await abrirApp(page, { datos: conAreas() });
     await cerrarAlerta(page);
     await nav(page, 'Equipos');
+    await page.getByRole('button', { name: 'Registrar', exact: true }).click();
     await page.getByRole('button', { name: 'Nuevo préstamo' }).click();
     await expect(page.locator('.memo-nuevo h2')).toHaveText('Nuevo memo');
     // De CPT MT: disponibles SN-105 y SN-109 (Con detalles, se presta con aviso) y los instalados (en campo también se
@@ -700,6 +751,7 @@ test.describe('Memos de préstamo y devolución', () => {
     app = await abrirApp(page, { datos: conAreas() });
     await cerrarAlerta(page);
     await nav(page, 'Equipos');
+    await page.getByRole('button', { name: 'Registrar', exact: true }).click();
     await page.getByRole('button', { name: 'Nuevo préstamo' }).click();
     await expect(page.locator('.memo-eq', { hasText: 'SN-106' })).toHaveCount(0); // a CPT BT no: es de CPT BT
     await page.locator('.memo-chips').nth(1).getByRole('button', { name: 'Campos y Servicios' }).click();
@@ -976,7 +1028,7 @@ test.describe('Envío a revisión', () => {
   test('prellena con las fallas del último retiro, genera el memo y registra la entrega', async ({ page }) => {
     const docs = await capturarDocs(page);
     await app.ejecutar(() => openEqDetalle('e4'));
-    await page.getByText('Enviar a revisión').click();
+    await page.getByRole('button', { name: 'Enviar a revisión' }).click();
     await expect(page.locator('#rev-descripcion')).toHaveValue(/LED intermitente, No agarra WiFi\. Se apaga solo/);
     await expect(page.locator('#rev-descripcion')).toHaveValue(/caso C-004, Apopa/);
     await expect(page.locator('#rev-fecha')).toHaveValue('2026-07-21');
@@ -1008,7 +1060,8 @@ test.describe('Envío a revisión', () => {
     });
 
     // Ya no ofrece enviarlo otra vez, y el memo se puede reimprimir desde su ficha
-    await expect(app$(page)).not.toContainText('Enviar a revisión');
+    await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Registrar ficha de mantenimiento' })).toBeEnabled();
     await app.ejecutar(() => setEqDetalleTab('mantenimiento'));
     await page.getByText('Memo de envío').click();
     await expect.poll(async () => (await docs()).length).toBe(2);
@@ -1017,7 +1070,7 @@ test.describe('Envío a revisión', () => {
 
   test('sin historial queda en blanco y exige describir la falla', async ({ page }) => {
     await app.ejecutar(() => openEqDetalle('e6'));
-    await page.getByText('Enviar a revisión').click();
+    await page.getByRole('button', { name: 'Enviar a revisión' }).click();
     await expect(page.locator('#rev-descripcion')).toHaveValue('');
     await expect(page.locator('#rev-fecha')).toHaveValue('2026-09-23');
     await page.getByText('Enviar y generar memo').click();
@@ -1028,7 +1081,8 @@ test.describe('Envío a revisión', () => {
   test('no se ofrece para equipos instalados en campo', async ({ page }) => {
     await app.ejecutar(() => openEqDetalle('e1'));
     await expect(app$(page)).toContainText('SN-100');
-    await expect(app$(page)).not.toContainText('Enviar a revisión');
+    await expect(page.getByRole('button', { name: 'Enviar a revisión' })).toBeDisabled();
+    await expect(page.locator('.eqf-motivo')).toContainText('A revisión se envía cuando se retire de campo');
   });
 });
 
@@ -1167,7 +1221,7 @@ test.describe('Editar memos', () => {
   test('memo de envío a revisión: se corrige sin cambiar sede ni condición', async ({ page }) => {
     const docs = await capturarDocs(page);
     await app.ejecutar(() => { switchTab('inventario'); openEqDetalle('e6'); });
-    await page.getByText('Enviar a revisión').click();
+    await page.getByRole('button', { name: 'Enviar a revisión' }).click();
     await page.locator('#rev-descripcion').fill('No enciende');
     await page.getByText('Enviar y generar memo').click();
     await app.ejecutar(() => setEqDetalleTab('mantenimiento'));
@@ -1207,10 +1261,17 @@ test.describe('Vista de PC', () => {
     await expect(page.locator('nav.bottom-nav .nav-crear')).toBeHidden();
     await expect(page.locator('nav.bottom-nav button', { hasText: 'Más' })).toBeHidden();
     expect(nav.height).toBeGreaterThan(nav.width);
-    // Las tarjetas del inventario se reparten en columnas
+    // Equipos: las listas por estado en dos columnas y la ficha a la derecha, sin salir de la lista
     await page.locator('nav.bottom-nav button', { hasText: 'Equipos' }).click();
-    const [a, b] = await Promise.all(['SN-105', 'SN-106'].map(s => page.locator('.eq-lista > .eq-item', { hasText: s }).boundingBox()));
-    expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+    const [a, b] = await Promise.all(['.eq-grupo.disponible', '.eq-grupo.campo'].map(x => page.locator(x).boundingBox()));
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2); expect(b.x).toBeGreaterThan(a.x + a.width);
+    await page.locator('.eq-item', { hasText: 'SN-106' }).click();
+    await expect(page.locator('.eqf h2')).toHaveText('SN-106');
+    await expect(page.locator('.eq-item.sel')).toContainText('SN-106');
+    const [lista, ficha] = await Promise.all(['.eqp-lista', '.eqf'].map(x => page.locator(x).boundingBox()));
+    expect(ficha.x).toBeGreaterThanOrEqual(lista.x + lista.width);
+    await page.getByRole('button', { name: 'Cerrar la ficha' }).click();
+    await expect(page.locator('.eqf')).toHaveCount(0);
     // Los modales se muestran como ventana centrada
     await app.ejecutar(() => { openEqDetalle('e6'); openRevisionModal('e6'); });
     const modal = await page.locator('.modal-overlay > div').boundingBox();
@@ -1404,7 +1465,7 @@ test('memos firmados en pantalla: préstamo, despacho a Campos y equipo dañado;
 
   // 1. Préstamo: firma quien entrega; quien recibe queda en blanco
   await nav(page, 'Equipos');
-  await page.getByRole('button', { name: /^Memos/ }).click();
+  await page.getByRole('tab', { name: /^Memos/ }).click();
   await expect(page.locator('.memo-item .btn-firmas')).toHaveText('Firmas 0/2');
   await page.locator('.memo-item .btn-firmas').click();
   const ventana = page.locator('.modal', { hasText: 'Firmas del memo' });

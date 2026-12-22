@@ -144,7 +144,9 @@ export function render() {
 
   // La animación de entrada solo al cambiar de pantalla: si se redibuja la misma (llegan datos, cada letra de un
   // buscador, marcar algo) no se repite, para que no parpadee
-  const pantalla = [state.tab, state.view, state.valView, state.campanaClave, state.campanaVista, state.editEqId, state.invVista].join('|');
+  // En la compu, abrir la ficha de un equipo al lado de la lista no es otra pantalla (no se repite la animación)
+  const alLado = state.tab === 'inventario' && ['lista', 'equipo_detalle'].includes(state.view) && matchMedia('(min-width: 1024px)').matches;
+  const pantalla = [state.tab, alLado ? 'lista' : state.view, state.valView, state.campanaClave, state.campanaVista, alLado ? '' : state.editEqId, state.invVista].join('|');
   const mismaPantalla = pantalla === ultimaPantalla;
   el.classList.toggle('quieto', mismaPantalla);
   ultimaPantalla = pantalla;
