@@ -74,7 +74,9 @@ function pasosMedicion(e, m, sigue, hoy) {
   } else {
     const ds = m.puntos.find(p => p.inst.reclamo?.punto === PUNTO_DS)?.inst; const cs = i?.areaInstalacion === 'Campos y Servicios';
     // En BT el despacho cuenta como hecho al existir la instalación del usuario y la del DS, aunque sean a mano (confirmado)
-    if (bt) poner('despachado', 'Despachado', i && ds, i && ds ? i.fechaRegistro : null, i && ds ? `Usuario y DS${cs ? ', a Campos y Servicios' : ''}` : i ? 'Falta el equipo del DS' : 'Usuario y DS');
+    // La remedición va solo en el usuario, sin equipo en el DS (confirmado)
+    const solo = m.n > 1; const desp = i && (solo || ds);
+    if (bt) poner('despachado', 'Despachado', desp, desp ? i.fechaRegistro : null, desp ? `${solo ? 'Usuario' : 'Usuario y DS'}${cs ? ', a Campos y Servicios' : ''}` : i ? 'Falta el equipo del DS' : solo ? 'Usuario' : 'Usuario y DS');
     const programada = m.etapa === 'programada';
     poner('instalado', 'Instalado', i && !programada, i?.fechaInstalacion, !i ? '' : `${programada ? 'Programado, equipo' : 'Equipo'} ${i.serie || 'sin serie'}${ds?.serie ? ` y DS ${ds.serie}` : ''}`);
     const real = i?.retirado ? f10(i.fechaRetiroReal || i.fechaRetiro) : null; const prog = f10(i?.fechaRetiro || m.retiroSugerido);

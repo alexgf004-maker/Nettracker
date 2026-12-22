@@ -150,11 +150,12 @@ function punto(c, m, p) {
     ${abierto ? `<div class="exp-punto-det">${p.resultado?.tension ? `<small>${esc(textoTension(t, ft))}</small>` : ''}${otros(p.resultado)}${i.retirado && p.resultado ? '' : parcial(i)}<div class="exped-bot dos">${boton('Ver la instalación', `goToInstall(${jsArg(i.id)})`, true, 'Ver instalación')}${boton(an[0], `abrirAnalisisReclamo(${jsArg(i.id)}${an[1]})`, !!p.resultado || (!i.retirado && !cs))}</div>${p.sinNombre ? '' : link('Quitar del reclamo', `desvincularPuntoReclamo(${jsArg(i.id)})`)}</div>` : ''}</div>`;
 }
 
-// Hasta 6 mediciones: el mismo código con el número siguiente
+// Hasta 6 mediciones: el mismo código con el número siguiente. Se despacha a Campos y Servicios (también si salió DT: a
+// veces por los mínimos se mandan trabajos) o la registra CPT
 function remedir(c) {
   const u = c.r.mediciones[c.r.mediciones.length - 1]; if (!u || u.n >= 6 || !(u.inst?.retirado || u.externa)) return '';
   const codigo = `RE${u.n + 1}${u.codigo.slice(3)}`;
-  return `<div class="cft-par">${boton('Registrar remedición', `registrarInstalacionReclamo(${c.id}, ${jsArg(codigo)})`, true, `Registrar remedición ${codigo}`)}${fuera(c, u.n + 1, 'usuario', 'Medida fuera de la app', 'Remedición hecha fuera de la app', 'boton')}</div>`;
+  return `${boton('Despachar remedición', `despacharRemedicionReclamo(${c.id})`, true, `Despachar remedición ${codigo}`)}<div class="cft-par">${boton('Registrar remedición', `registrarInstalacionReclamo(${c.id}, ${jsArg(codigo)})`, true, `Registrar remedición ${codigo}`)}${fuera(c, u.n + 1, 'usuario', 'Medida fuera de la app', 'Remedición hecha fuera de la app', 'boton')}</div>`;
 }
 
 // ── A la derecha, en la compu ──

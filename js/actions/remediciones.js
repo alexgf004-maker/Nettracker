@@ -3,8 +3,8 @@ import { areaVista } from '../views/trabajo.js';
 import { db, ref, set } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { DIAS_RETIRO_RECLAMO } from '../domain/expedientes.js';
-import { escriturasCasoExterno, filaRemedicion, multiplicadorPropuesto, puntoRemedicion, remedicionesPorDespachar, retiroPropuesto, revisarCasoExterno, tipoCasoExterno } from '../domain/remediciones.js';
+import { DIAS_RETIRO_RECLAMO, listaExpedientes } from '../domain/expedientes.js';
+import { escriturasCasoExterno, filaRemedicion, multiplicadorPropuesto, puntoRemedicion, remedicionDeExpediente, remedicionesPorDespachar, retiroPropuesto, revisarCasoExterno, tipoCasoExterno } from '../domain/remediciones.js';
 import { hoyLocal, normalizarCodigo } from '../domain/trabajo.js';
 import { equipoDeBusqueda } from './expedientes.js';
 import { validarFilaCarga } from './carga.js';
@@ -12,11 +12,22 @@ import { listaFTVista } from '../views/ft.js';
 import { render } from '../views/render.js';
 
 export const llaveRemedicion = x => `${x.clave}~${x.id}`;
-export const remedicionesVista = () => remedicionesPorDespachar(listaFTVista(hoyLocal()), state.records);
+// Las de los casos FT o, si se abrió desde un reclamo, solo la de ese reclamo
+export const remedicionesVista = () => {
+  const id = state.despachoRemediciones?.reclamo;
+  if (id) return [remedicionDeExpediente(listaExpedientes({ [id]: state.reclamos?.[id] }, state.records, hoyLocal())[0])].filter(Boolean);
+  return remedicionesPorDespachar(listaFTVista(hoyLocal()), state.records);
+};
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
 // ── Despacho ──
 export function abrirDespachoRemediciones() { state.despachoRemediciones = { sel: {} }; render(); }
+// Desde un reclamo, DT o FT: la misma ventana con ese usuario ya elegido
+export function despacharRemedicionReclamo(id) {
+  state.despachoRemediciones = { sel: {}, reclamo: id };
+  const r = remedicionesVista()[0]; if (!r) { state.despachoRemediciones = null; return showToast('Primero retira la medición anterior'); }
+  marcarDespachoRemedicion(llaveRemedicion(r.x));
+}
 export function cerrarDespachoRemediciones() { state.despachoRemediciones = null; render(); }
 export function marcarDespachoRemedicion(llave) {
   const d = state.despachoRemediciones; if (!d) return;
