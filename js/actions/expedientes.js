@@ -13,6 +13,7 @@ import { validarFilaCarga } from './carga.js';
 import { coordenadaValida } from '../domain/listados.js';
 import { hoyLocal, normalizarCodigo, sumarDias } from '../domain/trabajo.js';
 import { buscarCoordenadas } from './campanas.js';
+import { abrirEstudio } from './estudio.js';
 import { render } from '../views/render.js';
 
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
@@ -47,11 +48,11 @@ export async function guardarNuevoReclamo() {
   const id = claveExpediente(datos.codigo);
   if (state.reclamos?.[id]) {
     showToast(`Ya existe el expediente de ${state.reclamos[id].codigo}`);
-    state.nuevoReclamo = null; state.expedienteId = id; render();
+    state.nuevoReclamo = null; abrirExpediente(id);
     return;
   }
   await set(ref(db, 'reclamos/' + id), { ...datos, area: n.area, recibido: n.recibido || hoyLocal(), creado: firma() });
-  state.nuevoReclamo = null; state.expedienteId = id; state.expedienteVista = 'datos';
+  Object.assign(state, { nuevoReclamo: null, expedienteId: id, expedienteVista: 'datos', expedientePunto: null, inspAbiertas: {} });
   showToast('Reclamo creado');
   render();
   if (datos.nc) completarCoordenadasReclamo(id, { silencioso: true });
@@ -59,9 +60,23 @@ export async function guardarNuevoReclamo() {
 
 // ── Expediente ──
 
-export function abrirExpediente(id) { state.expedienteId = id; state.expedienteVista = 'mediciones'; render(); }
-export function cerrarExpediente() { state.expedienteId = null; render(); }
+let alturaLista = 0;
+export function abrirExpediente(id) {
+  if (!state.expedienteId) alturaLista = window.scrollY;
+  Object.assign(state, { expedienteId: id, expedienteVista: 'recorrido', expedientePunto: null, inspAbiertas: {} });
+  render(); window.scrollTo(0, 0);
+}
+export function cerrarExpediente() { state.expedienteId = null; render(); window.scrollTo(0, alturaLista); }
 export function setExpedienteVista(vista) { state.expedienteVista = vista; render(); }
+export function verPuntoReclamo(instId) { state.expedientePunto = state.expedientePunto === instId ? null : instId; render(); }
+export function verSeccionInspeccion(k) { state.inspAbiertas = { ...state.inspAbiertas, [k]: !state.inspAbiertas[k] }; render(); }
+// Estudio del reclamo; ir: 'memo' o 'informe' lo abre ahí
+export function estudioReclamo(id, ir = '') {
+  const e = listaExpedientes({ [id]: state.reclamos?.[id] }, state.records, hoyLocal())[0]; if (!e) return;
+  abrirEstudio('reclamo', 'reclamo', id, { codigo: e.resumen.actual?.codigo || e.codigo, trafoCaso: e.ct || e.corte || '', ir });
+}
+// En la compu el reclamo va en columnas: al cambiar el ancho de la ventana se vuelve a acomodar
+['(min-width: 1024px)', '(min-width: 1380px)'].forEach(q => window.matchMedia?.(q).addEventListener?.('change', () => { if (state.tab === 'reclamos' && state.expedienteId) render(); }));
 
 export function guardarDatoExpediente(id, campo, valor) {
   let v = String(valor ?? '').trim();

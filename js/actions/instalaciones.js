@@ -85,7 +85,7 @@ export function handleSave() {
     const savedPayload = {...payload};
     state.view = 'lista'; state.form = emptyForm();
     // Registrada desde un expediente de reclamo: se vuelve al expediente
-    if (state.volverA?.expedienteId) { Object.assign(state, state.volverA, { volverA: null, expedienteVista: 'mediciones' }); render(); }
+    if (state.volverA?.expedienteId) { Object.assign(state, state.volverA, { volverA: null, expedienteVista: 'recorrido' }); render(); }
     push(installsRef, savedPayload).then(newRef => {
       showToast('Instalación registrado');
       setTimeout(() => {

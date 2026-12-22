@@ -1,4 +1,5 @@
 // Handlers globales (onclick): navegación, búsqueda, tema, calendario, reportes, login
+import { cerrarExpediente } from '../actions/expedientes.js';
 import { dejarAnalisis } from '../actions/analisis-reclamo.js';
 import { abrirRespaldo, cerrarRespaldo, descargarRespaldo } from '../actions/respaldo.js';
 import { abrirCuentasAutorizadas, autorizarCuenta, borrarPin, cerrarCuentasAutorizadas, cerrarSesion, copiarReglas, entrarComo, quitarAutorizacion, rechazarSolicitud, reintentarAutorizacion, teclaPin, toggleMenuPerfil, volverAPerfiles } from '../actions/auth.js';
@@ -109,7 +110,7 @@ window.goBack = () => {
   if (state.ftEdit) return window.cerrarFT();
   if (state.tab === 'carga' && state.cargaSubView !== 'historial') return window.volverDespachos();
   if (state.view === 'lista' && state.campanaClave) { state.campanaClave = null; render(); return; }
-  if (state.view === 'lista' && state.tab === 'reclamos' && state.expedienteId) { state.expedienteId = null; render(); return; }
+  if (state.view === 'lista' && state.tab === 'reclamos' && state.expedienteId) return cerrarExpediente();
   if ((state.view === 'detalle' || state.view === 'form') && state.volverA) { Object.assign(state, state.volverA, { view: 'lista', editId: null, volverA: null }); render(); return; }
   if (state.view === 'equipo_detalle') return window.volverEquipos();
   if (state.view === 'detalle') return cerrarFicha(() => { state.view = 'lista'; state.editId = null; });

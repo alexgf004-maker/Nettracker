@@ -1068,13 +1068,6 @@ header { background-image: var(--onda), var(--degradado); background-repeat: rep
 .insp-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 12px; margin-bottom: 10px; }
 .insp-check { display: flex; align-items: center; gap: 8px; padding: 7px 4px; font-size: 13.5px; cursor: pointer; }
 .insp-check input { width: 20px; height: 20px; flex: none; accent-color: var(--primary); }
-.insp-cabecera { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 14px; }
-.insp-cabecera small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--text3); }
-.insp-cabecera b { font-size: 14px; word-break: break-word; }
-.insp-equipos { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 14px; }
-.insp-equipos small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--text3); }
-.insp-equipos b { display: block; font-size: 14px; }
-.insp-equipos span { font-size: 12px; color: var(--text2); }
 .insp-lecturas { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 0 10px; }
 .insp-firmas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .insp-firma { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
@@ -1122,25 +1115,9 @@ header { background-image: var(--onda), var(--degradado); background-repeat: rep
 .exp-nombre { font-weight: 800; font-size: 14px; color: var(--text); }
 .exp-sub { font-size: 12px; color: var(--text2); margin: 2px 0 8px; }
 .camp-card-top.ft { background: linear-gradient(120deg, #7f1d1d, #dc2626); }
-.exp-pasos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.exp-pasos span { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: rgba(255,255,255,.12); color: rgba(255,255,255,.75); }
-.exp-pasos span.ok { background: rgba(255,255,255,.95); color: var(--navy); }
-.exp-fechas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.exp-fechas > div { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
-.exp-fechas small { display: block; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: var(--text3); }
-.exp-fechas b { display: block; font-size: 15px; color: var(--text); margin: 2px 0; }
-.exp-fechas span { font-size: 11.5px; color: var(--text2); }
 .exp-cerrados { margin-top: 14px; }
 .exp-cerrados summary { cursor: pointer; }
 #nr-correo { width: 100%; font-family: var(--mono); font-size: 12px; }
-.exp-punto-t { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px; color: var(--text3); margin: 2px 0 6px; }
-.exp-puntos { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
-.exp-punto { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
-.exp-punto-main { flex: 1 1 240px; min-width: 0; }
-.exp-punto-main b { display: block; font-size: 13.5px; color: var(--text); }
-.exp-punto-main > span { font-size: 11.5px; color: var(--text2); }
-.exp-punto-main .tags { margin-top: 6px; }
-.exp-punto-acc { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* Veredicto DT / FT del análisis (reclamos y Graficar) */
 .veredicto-dtft { display: flex; align-items: center; gap: 14px; border-radius: 14px; padding: 12px 16px; margin-bottom: 12px; color: #fff; }
@@ -1919,17 +1896,6 @@ td.mono > .b-chico { margin-top: 4px; }
 /* Análisis (Graficar y reclamos) ordenado: resultado fijo arriba, secciones que se abren y pestañas */
 /* Botones del análisis en una sola fila (se desliza si no caben) para que no tapen la pantalla en el teléfono */
 
-/* Línea de etapas del proceso (MT/BT × campaña/reclamo) */
-.proceso-linea { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 10px 0 12px; }
-.proceso-t { font-size: 10.5px; font-weight: 800; color: var(--text3); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 6px; }
-.proceso-etapas { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 2px; }
-.proceso-etapas .pe { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text3); background: var(--bg); }
-.proceso-etapas .pe em { font-style: normal; font-weight: 600; opacity: .75; }
-.proceso-etapas .pe small { font-size: 9.5px; font-weight: 600; opacity: .85; }
-.proceso-etapas .pe.hecho { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
-.proceso-etapas .pe.actual { background: var(--primary); border-color: var(--primary); color: #fff; }
-.proceso-etapas .pe.proximamente, .proceso-etapas .pe.no_aplica { border-style: dashed; opacity: .7; }
-.proceso-etapas .pe-flecha { color: var(--text3); font-weight: 400; padding: 0 1px; }
 .tap-tabla tr.tap-recom td { box-shadow: inset 0 -2px 0 #10b981; font-weight: 700; }
 
 /* Estudio de varios puntos (BT, Fase 3) */
@@ -3051,3 +3017,22 @@ button.des-fila, button.des-op { background: none; border-left: none; border-rig
 .graf-corte-l em { font-style: normal; } @media (max-width: 700px) { .graf-corte-l em { display: none; } }
 .cierre-ad td.ft { background: #fee2e2; color: #991b1b; font-weight: 800; } .cierre-ad td.dt { background: #dcfce7; color: #14532d; font-weight: 800; } .cierre-ad th, .cierre-ad td { padding: 7px 8px; text-align: center; }
 @media (max-width: 700px) { .cierre-ad { table-layout: fixed; font-size: 12px; } .cierre-ad th, .cierre-ad td { white-space: normal; padding: 7px 3px; overflow-wrap: anywhere; } .cierre-ad th:first-child { width: 29%; } }
+
+/* Reclamo ("Recorrido"): plazo, lo que sigue, los pasos de cada medición, sus puntos y la inspección por secciones */
+.exped .exped-pl { display: flex; align-items: center; gap: 12px; } .exped-pl > div { min-width: 0; } .exped-pl b { display: block; font-size: 21px; font-weight: 800; line-height: 1.12; } .exped-pl div span { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 600; color: #cbd5e1; }
+.exped-chip { flex: none; min-width: 44px; box-sizing: border-box; text-align: center; border-radius: 11px; padding: 10px 11px; font-size: 16.5px; font-weight: 800; line-height: 1.2; background: rgba(255,255,255,.16); } .exped-chip.ro { background: #dc2626; } .exped-chip.ve { background: #15803d; font-size: 21px; } .exped-chip .ic { display: block; margin: 0 auto; }
+.exped .cft-regla { margin-bottom: 6px; } .exped-puntas { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: #cbd5e1; }
+.exped .cft-vida { padding-top: 14px; } .exped .cft-vida > .eqf-t { margin-bottom: 13px; gap: 10px; } .exped .eqf-t small { margin-left: 7px; font-size: 12px; font-weight: 600; color: var(--text2); } .exped .eqf-t .pil { font-size: 11px; font-weight: 700; } .exped .eqf-t .pil.dis { color: #15803d; } .exped .eqf-t .pil.cam { color: #1d4ed8; } .exped .eqf-t .pil.man { color: #92400e; } .exped .eqf-t .pil.gris { color: #475569; }
+.exped .eqf-t > span:first-child { font-size: 13.5px; font-weight: 800; color: var(--text); text-align: left; } .exped .eqf-t > .eqf-link, .exped .cft-p > .eqf-link { flex: none; } .exped a.eqf-link { text-decoration: none; }
+.exped .cft-p > .eqf-link { padding: 3px 0 3px 8px; } .exped-mas { grid-column: 3 / -1; min-width: 0; margin-top: 5px; } .exped-mas > .eqf-link { display: block; padding: 4px 0 0; } .exped-mas > small { display: block; font-size: 12px; color: var(--text2); }
+.exped .cft-sigue > .eqf-link { justify-self: center; } .exped-bot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; } .exped-bot.dos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .exped a.inst-prim { display: grid; place-items: center; box-sizing: border-box; text-decoration: none; }
+.exped .exped-urge { color: #b91c1c; font-weight: 600; } .exped-pil { display: flex; flex-wrap: wrap; gap: 5px; } .exped-pil .pil { white-space: normal; } .exped-aviso { align-items: flex-start; }
+.exp-puntos .cft-nota { margin: -4px 0 0; } .exp-puntos > .eqf-link { margin-top: 8px; padding: 2px 0; } .exp-punto { margin: 0 -14px; border-top: 1px solid #edf1f6; } .exp-punto:last-of-type { border-bottom: 1px solid #edf1f6; }
+.exp-punto-main { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: none; border: none; text-align: left; font-family: var(--font); color: var(--text); cursor: pointer; } .exp-punto-main > span:first-child { flex: 1; min-width: 0; } .exp-punto-main b { display: block; font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; } .exp-punto-main small { display: block; font-size: 12px; color: var(--text2); } .exp-punto-main > .ic { flex: none; font-size: 16px; color: #94a3b8; }
+.exp-punto-det { display: grid; gap: 9px; padding: 0 14px 12px; } .exp-punto-det > small { font-size: 12px; color: var(--text2); } .exp-punto-det > .eqf-link { justify-self: start; color: #b91c1c; } .exp-punto .cft-av { margin: 0 14px 12px; align-items: flex-start; } .exp-punto .cft-av .eqf-link { display: block; }
+.exped-creado { text-align: center; } .insp-secs { padding: 0; overflow: hidden; } .insp-sec + .insp-sec { border-top: 1px solid #edf1f6; }
+.insp-sec-t { width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 14px; background: none; border: none; text-align: left; font-family: var(--font); color: var(--text); cursor: pointer; } .insp-sec-t > span:first-child { flex: 1; min-width: 0; } .insp-sec-t b { display: block; font-size: 14px; font-weight: 700; } .insp-sec-t small { display: block; font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .insp-sec.on .insp-sec-t small { white-space: normal; } .insp-sec-t > .ic { flex: none; font-size: 17px; color: #94a3b8; }
+.insp-sec-c { padding: 2px 14px 16px; } .insp-sec-c > .cft-nota:first-child { margin-bottom: 12px; } .insp-sec-c .eqf-datos + .insp-sub { margin-top: 14px; } .insp-sec-c .eqf-datos + .cft-nota { margin-top: 12px; }
+.exped .field label { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; color: var(--text2); } .exped .insp-sub { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 700; color: var(--text); } .exped .insp-check input { width: 20px; height: 20px; padding: 0; } .exped .insp-check { font-size: 13.5px; font-weight: 500; color: var(--text); }
+.exped textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd6e4; border-radius: 11px; background: var(--white); color: var(--text); font: 400 16px/1.4 var(--font); }
+@media (min-width: 1024px) { .content.exped { max-width: 1500px; } .exped textarea { font-size: 14px; } .exped-campos { grid-template-columns: repeat(4, minmax(0, 1fr)); } .exped .cft-tabs { max-width: 460px; width: 100%; } .exped .eqf-eliminar { justify-self: start; } .exped-creado { text-align: left; } .exped-pl b { font-size: 24px; } .exped .cft-izq > .inst-prim { width: auto; justify-self: start; padding: 6px 24px; } }

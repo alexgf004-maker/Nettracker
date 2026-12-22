@@ -165,7 +165,7 @@ function remedicion(c) {
   else html += `<button type="button" class="inst-prim sec" onclick="abrirDespachoRemediciones()">${ic('despachos')} Despachar remediciones</button>`;
   html += `<div class="cft-par"><label class="cft-campo"><span>Código</span><input id="cft-rem-codigo" value="${esc(rem.codigo || ri?.codigo || '')}" onchange="setRemedicionFT(${a}, 'codigo', this.value)"></label>
     <label class="cft-campo"><span>Fecha</span><input type="date" id="cft-rem-fecha" value="${esc(rem.fecha || '')}" onchange="setRemedicionFT(${a}, 'fecha', this.value)"></label></div>`;
-  html += x.tipo === 'reclamo' ? `<p class="cft-nota">La remedición del reclamo se analiza en su expediente, como las demás mediciones. <button type="button" class="eqf-link" onclick="expedienteCasoFT(${jsArg(x.id)}, 'mediciones')">Abrir el expediente</button></p>` : analisisRemedicion(c, an, sug);
+  html += x.tipo === 'reclamo' ? `<p class="cft-nota">La remedición del reclamo se analiza en su expediente, como las demás mediciones. <button type="button" class="eqf-link" onclick="expedienteCasoFT(${jsArg(x.id)}, 'recorrido')">Abrir el expediente</button></p>` : analisisRemedicion(c, an, sug);
   html += `<div class="cft-preg"><span>¿La remedición demuestra que el voltaje se normalizó?</span><div class="cft-par">
     <button type="button" class="inst-prim sec ${rem.normalizado === true ? 'on' : ''} ${marca(true)}" aria-pressed="${rem.normalizado === true}" onclick="setRemedicionFT(${a}, 'normalizado', true)">Sí, se normalizó</button>
     <button type="button" class="inst-prim sec ${rem.normalizado === false ? 'on' : ''} ${marca(false)}" aria-pressed="${rem.normalizado === false}" onclick="setRemedicionFT(${a}, 'normalizado', false)">No</button></div></div>`;

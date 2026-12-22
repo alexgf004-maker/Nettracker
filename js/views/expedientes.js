@@ -1,34 +1,18 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
-// Lista como tarjetas (igual que campañas) y el expediente con pestañas Datos / Mediciones / Seguimiento.
+// La lista y sus ventanas; la pantalla de cada reclamo está en expediente.js.
 import { userArea } from '../config.js';
-import { indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, ETAPAS_MEDICION, codigoDS, instaladaPorContratista, listaExpedientes, PASOS_RECLAMO, procesoExpediente, reclamosParaDespacho } from '../domain/expedientes.js';
+import { indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
+import { renderExpediente } from './expediente.js';
 import { equiposLibres } from './fechas.js';
-import { DIAS_SOLUCION_FT, llevaAviso } from '../domain/ft.js';
-import { inspeccionVacia } from '../domain/inspeccion.js';
-import { vistaInspeccion } from './inspeccion.js';
 import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
-import { areaHero, heroSeccion, htmlLineaProceso } from './componentes.js';
-import { areaVista, tagPlazo, textoPlazo } from './trabajo.js';
+import { areaHero, heroSeccion } from './componentes.js';
+import { areaVista, textoPlazo } from './trabajo.js';
 
 const esc = s => escapeHtml(s ?? '');
-const ETIQUETA = { codigo: 'Código', wo: 'Orden de trabajo (WO)', ct: 'CT', motivo: 'Motivo', zona: 'Zona', nc: 'ID de usuario (NC)', nombre: 'Nombre del usuario', direccion: 'Dirección', corte: 'Centro MT/BT o corte', medidor: 'Medidor', alimentador: 'Alimentador' };
-const CLASE_ETAPA = { sin_instalar: 'gris', externa: 'gris', programada: 'gris', en_campo: 'azul', descarga_pendiente: 'ambar', retirada: 'verde' };
-const pct = v => (typeof v === 'number' ? `${(v * 100).toFixed(2)} %` : '—');
+const ETIQUETA = { codigo: 'Código', wo: 'Orden de trabajo (WO)', ct: 'CT', motivo: 'Motivo', zona: 'Zona', nc: 'ID de usuario (NC)', nombre: 'Nombre del usuario', direccion: 'Dirección', corte: 'Centro MT/BT o corte', medidor: 'Medidor' };
 const delArea = e => !areaVista() || !e.area || e.area === areaVista();
-
-// Chip del estado del expediente para la tarjeta y el encabezado
-function chipEstado(e, hoy) {
-  const r = e.resumen;
-  if (r.estado === 'ft') return '<span class="hero-chip rojo"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>';
-  if (r.estado === 'cerrado') return '<span class="hero-chip verde"><i class="ic ic-check"></i> Cerrado</span>';
-  const inf = r.informePendiente[0];
-  if (inf) return `<span class="hero-chip ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: '' }[urgencia(inf.informeLimite, hoy)]}">Informe ${textoPlazo(inf.informeLimite, hoy)}</span>`;
-  const a = r.actual;
-  if (a?.etapa === 'en_campo' && a.retiroSugerido) return `<span class="hero-chip">Retiro ${fmtDate(a.retiroSugerido)}</span>`;
-  return `<span class="hero-chip">${esc(r.siguiente ? 'Sigue: ' + r.siguiente.label.toLowerCase() : '')}</span>`;
-}
 
 // Barra del FebNoPer de cada medición contra el límite de 5 % (la marca del medio); escala de 0 a 10 %
 function barrasResultado(r) {
@@ -120,7 +104,7 @@ function tarjetaReclamo(e, hoy) {
   ];
   const actual = r.estado === 'cerrado' ? -1 : pasos.findIndex(p => !p[2]);
   const fecha = (k, h, hecho) => (!h ? '—' : `${k === 'inf' && !hecho ? 'límite ' : ''}${fmtCorta(h.fecha)}`);
-  const linea = `<div class="rec-pasos">${pasos.map(([k, t, hecho, h], i) => `<div class="rec-p ${k} ${hecho ? 'ok' : i === actual ? 'act' : ''}"><span class="rec-c">${hecho ? '<i class="ic ic-check"></i>' : ''}</span><span class="rec-pt">${t}</span><small class="${h?.tentativo ? 'tent' : ''}" title="${h?.tentativo ? 'Estimado' : ''}">${fecha(k, h, hecho)}</small></div>`).join('')}</div>`;
+  const linea = `<div class="rec-pasos">${pasos.map(([k, t, hecho, h], i) => `<div class="rec-p p-${k} ${hecho ? 'ok' : i === actual ? 'act' : ''}"><span class="rec-c">${hecho ? '<i class="ic ic-check"></i>' : ''}</span><span class="rec-pt">${t}</span><small class="${h?.tentativo ? 'tent' : ''}" title="${h?.tentativo ? 'Estimado' : ''}">${fecha(k, h, hecho)}</small></div>`).join('')}</div>`;
   // Barra: días desde que se recibió hasta el límite del informe, con el color de su urgencia
   let barra = '';
   if (e.recibido && lim && !ok('informe') && r.estado !== 'cerrado') {
@@ -136,129 +120,6 @@ function tarjetaReclamo(e, hoy) {
     <div class="rec-res">${barrasResultado(r)}</div>
     <div class="rec-pie"><span>${med} de ${r.mediciones.length} ${r.mediciones.length === 1 ? 'medición' : 'mediciones'}${e.recibido ? '' : ' · sin fecha de recibido'}</span>${r.avisos.length ? `<div class="rec-aviso"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</div>` : ''}</div>
   </div>`;
-}
-
-function renderExpediente(e, hoy) {
-  const r = e.resumen;
-  let html = '<div class="content">';
-  html += `<div class="hero ${r.estado === 'ft' ? 'hero-rojo' : ''}"><div class="hero-top"><div><div class="hero-eyebrow">Reclamo · ${esc(e.area || '')}</div><h1 class="hero-titulo mono">${esc(r.actual?.codigo || e.codigo)}</h1>
-      <div class="hero-sub">${esc(e.nombre || '')}${e.motivo ? ' · ' + esc(e.motivo) : ''}</div></div>
-      <div class="hero-acciones">${chipEstado(e, hoy)}${e.area !== 'CPT BT' && r.mediciones.some(m => [m.inst, ...m.puntos.map(x => x.inst)].some(i => i?.analisisReclamo?.archivos)) ? `<button class="hero-btn btn-informe" onclick="exportarInformeExpediente(${esc(JSON.stringify(e.id))})"><i class="ic ic-archivo"></i> Informe Word</button>` : ''}${e.area === 'CPT BT' && r.mediciones.some(m => [m.inst, ...m.puntos.map(x => x.inst)].some(i => i?.analisisReclamo?.archivos)) ? `<button class="hero-btn btn-informe" onclick='abrirEstudio("reclamo", "reclamo", ${JSON.stringify(e.id)}, ${esc(JSON.stringify({ codigo: r.actual?.codigo || e.codigo, trafoCaso: e.ct || e.corte || '', ir: 'informe' }))})'><i class="ic ic-archivo"></i> Informe no procedente</button>` : ''}${e.area === 'CPT BT' ? `<button class="hero-btn btn-estudio" onclick='abrirEstudio("reclamo", "reclamo", ${JSON.stringify(e.id)}, ${esc(JSON.stringify({ codigo: r.actual?.codigo || e.codigo, trafoCaso: e.ct || e.corte || '' }))})'><i class="ic ic-grafica"></i> Estudio: comparar puntos y proponer solución${(n => (n ? ` (${n} ${n === 1 ? 'punto' : 'puntos'})` : ''))(Object.keys(e.estudio?.puntos || {}).length)}</button>` : ''}</div></div>
-    <div class="exp-pasos">${r.pasos.map(p => `<span class="${p.ok ? 'ok' : ''}"><i class="ic ic-${p.ok ? 'check' : 'reloj'}"></i>${p.label}</span>`).join('')}</div></div>`;
-  html += htmlLineaProceso(procesoExpediente(e));
-  const secciones = [
-    ['datos', 'Datos', 'usuarios', [e.wo, e.ct].filter(Boolean).join(' · ') || 'Del correo de DELSUR'],
-    ['inspeccion', 'Inspección', 'archivo-editar', inspeccionVacia(e.inspeccion) ? 'Sin llenar' : e.inspeccion.fecha ? 'Visita ' + fmtDate(e.inspeccion.fecha) : 'En curso'],
-    ['mediciones', 'Mediciones', 'instalaciones', `${r.mediciones.filter(m => m.inst).length} de ${r.mediciones.length} instaladas`],
-    ['seguimiento', 'Seguimiento', r.ft ? 'ft' : 'check', r.ft ? (r.ft.cerrado ? 'FT cerrado' : 'Fuera de tolerancia') : r.avisos.length ? 'Avisos al usuario' : 'Sin FT'],
-  ];
-  const vista = secciones.some(([k]) => k === state.expedienteVista) ? state.expedienteVista : 'mediciones';
-  html += '<div class="pasos-tabs" role="tablist">' + secciones.map(([k, label, icono, estado]) => {
-    const alerta = k === 'seguimiento' && r.estado === 'ft';
-    return `<button role="tab" class="paso-tab ${vista === k ? 'active' : ''} ${alerta ? 'alerta' : ''}" onclick="setExpedienteVista(${jsArg(k)})">
-      <span class="paso-tab-ic"><i class="ic ic-${icono}"></i></span><span class="paso-tab-tx"><b>${label}</b><small>${esc(estado)}</small></span></button>`;
-  }).join('') + '</div>';
-  if (vista === 'datos') html += vistaDatos(e);
-  if (vista === 'inspeccion') html += vistaInspeccion(e);
-  if (vista === 'mediciones') html += vistaMediciones(e, hoy);
-  if (vista === 'seguimiento') html += vistaSeguimiento(e, hoy);
-  return html + '</div>';
-}
-
-function vistaDatos(e) {
-  const campo = k => `<div class="field"><label>${ETIQUETA[k]}</label><input id="exp-${k}" value="${esc(e[k] ?? '')}" ${k === 'codigo' ? 'disabled' : ''} onchange="guardarDatoExpediente(${jsArg(e.id)}, ${jsArg(k)}, this.value)"></div>`;
-  let html = `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Datos del reclamo</div>${e.creado ? `<span class="page-sub">Creado el ${fmtDate(e.creado.fecha)} por ${esc(e.creado.por)}</span>` : ''}</div>
-    <div class="form-analisis">${[...CAMPOS_RECLAMO, 'alimentador'].map(campo).join('')}
-      <div class="field"><label>Fecha en que se recibió</label><input type="date" id="exp-recibido" value="${esc(e.recibido || '')}" onchange="guardarDatoExpediente(${jsArg(e.id)}, 'recibido', this.value)"></div>
-      <div class="field"><label>Área</label><select onchange="guardarDatoExpediente(${jsArg(e.id)}, 'area', this.value)">${['CPT MT', 'CPT BT'].map(a => `<option ${e.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div></div>`;
-  const ubicado = e.lat != null && e.lng != null && e.lat !== '' && e.lng !== '';
-  html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Ubicación del usuario</div>${ubicado ? '<span class="tg verde"><i class="ic ic-check"></i> Ubicado</span>' : '<span class="tg ambar">Sin coordenadas</span>'}</div>
-    <div class="form-analisis">
-      <div class="field"><label>Latitud</label><input id="exp-lat" inputmode="decimal" value="${esc(e.lat ?? '')}" onchange="guardarDatoExpediente(${jsArg(e.id)}, 'lat', this.value)"></div>
-      <div class="field"><label>Longitud</label><input id="exp-lng" inputmode="decimal" value="${esc(e.lng ?? '')}" onchange="guardarDatoExpediente(${jsArg(e.id)}, 'lng', this.value)"></div></div>
-    <div class="barra-acciones"><button class="b b-g" onclick="completarCoordenadasReclamo(${jsArg(e.id)})"><i class="ic ic-map-pin"></i> Buscar en la base por NC</button>
-      ${ubicado ? `<a class="b b-g" href="https://www.google.com/maps?q=${e.lat},${e.lng}" target="_blank" rel="noopener"><i class="ic ic-mapa"></i> Ver en Google Maps</a>` : ''}
-      <span class="sep"></span><button class="b b-l" onclick="eliminarExpediente(${jsArg(e.id)})">Eliminar expediente</button></div></div>`;
-  return html;
-}
-
-function vistaMediciones(e, hoy) {
-  const r = e.resumen;
-  let html = '';
-  r.mediciones.forEach(m => {
-    const i = m.inst; const res = m.resultado;
-    html += `<div class="bloque exp-medicion"><div class="bloque-head"><div class="bloque-titulo">${m.n === 1 ? 'Medición inicial' : `Remedición ${m.n - 1}`} · <span class="mono">${esc(m.codigo)}</span></div>
-      <span class="tg ${CLASE_ETAPA[m.etapa]}">${ETAPAS_MEDICION[m.etapa]}</span></div>`;
-    if (m.externa) {
-      html += `<div class="page-sub" style="margin-bottom:10px">Se midió antes de que el reclamo estuviera en la app: se registró como caso FT externo con su fecha de instalación y su FebNoPer.</div>
-        <div class="exp-fechas"><div><small>Instalación</small><b>${fmtDate(m.externa.inicio)}</b><span>Medición inicial</span></div></div>
-        <div class="tags" style="margin:10px 0 2px"><span class="tg rojo">FebNoPer ${pct(m.resultado.tension.febNoPer)} · fuera de tolerancia</span></div></div>`;
-      return;
-    }
-    if (!i) {
-      html += `<div class="page-sub" style="margin-bottom:10px">Todavía no hay una instalación con el código ${esc(m.codigo)} (punto principal). Al registrarla con ese código se liga sola a este expediente.</div>
-        <div class="barra-acciones"><button class="b b-p" onclick="registrarInstalacionReclamo(${jsArg(e.id)}, ${jsArg(m.codigo)})"><i class="ic ic-plus"></i> Registrar instalación</button>
-        <button class="b b-g" onclick="abrirMedicionFuera(${jsArg(e.id)}, ${m.n}, 'usuario')"><i class="ic ic-subir"></i> Agregar medición hecha fuera de la app</button></div>${bloquePuntos(e, m)}</div>`;
-      return;
-    }
-    html += `<div class="exp-punto-t">Punto principal · ${esc(i.serie || '')}</div><div class="exp-fechas">
-      <div><small>Instalación</small><b>${fmtDate(i.fechaInstalacion)}</b><span>${esc(i.serie || '')}</span></div>
-      <div><small>Retiro</small><b>${i.retirado ? fmtDate(i.fechaRetiroReal) : fmtDate(i.fechaRetiro || m.retiroSugerido)}</b><span>${i.retirado ? 'Retirado' : `Programado · 8.º día ${fmtDate(m.retiroSugerido)}`}</span></div>
-      <div><small>Informe</small><b>${m.informe ? fmtDate(m.informe.fecha) : m.informeLimite ? fmtDate(m.informeLimite) : '—'}</b><span>${m.informe ? 'Entregado' + (m.informe.por ? ' · ' + esc(m.informe.por) : '') : m.informeLimite ? 'Límite (8 días del retiro)' : 'Después del retiro'}</span></div>
-    </div>`;
-    if (res) {
-      html += '<div class="tags" style="margin:10px 0 2px">';
-      if (res.tension) html += `<span class="tg ${m.ft ? 'rojo' : 'verde'}">FebNoPer ${pct(res.tension.febNoPer)} · ${m.ft ? 'fuera de tolerancia' : 'dentro de tolerancia'}</span>`;
-      if (res.flicker) html += `<span class="tg ${res.flicker === 'CUMPLE' ? 'verde' : 'ambar'}">Flicker ${res.flicker === 'CUMPLE' ? 'cumple' : 'no cumple'}</span>`;
-      if (res.armonicos) html += `<span class="tg ${res.armonicos.tension === 'CUMPLE' && res.armonicos.corriente === 'CUMPLE' ? 'verde' : 'ambar'}">Armónicos: tensión ${res.armonicos.tension === 'CUMPLE' ? 'cumple' : 'no cumple'} · corriente ${res.armonicos.corriente === 'CUMPLE' ? 'cumple' : 'no cumple'}</span>`;
-      html += '</div>';
-    }
-    // Análisis parcial (con una descarga mientras el equipo sigue en campo): solo informativo
-    const rp = i.analisisParcial;
-    if (rp?.resultado && !(i.retirado && res)) {
-      html += `<div class="tags" style="margin:10px 0 2px"><span class="tg ambar">Parcial${rp.hasta ? ' hasta ' + esc(rp.hasta) : ''}</span>`;
-      if (rp.resultado.tension) html += `<span class="tg gris">FebNoPer ${pct(rp.resultado.tension.febNoPer)} (preliminar)</span>`;
-      if (rp.resultado.flicker) html += `<span class="tg gris">Flicker ${rp.resultado.flicker === 'CUMPLE' ? 'cumple' : 'no cumple'} (preliminar)</span>`;
-      html += '</div>';
-    }
-    html += '<div class="barra-acciones" style="margin-top:10px">';
-    // Instalada por Campos y Servicios: el análisis del TXT retira la medición con las fechas del primer y último registro
-    if (instaladaPorContratista(i)) html += `<button class="b b-p" onclick="abrirAnalisisReclamo(${jsArg(i.id)}, { parcial: false })"><i class="ic ic-grafica"></i> Analizar TXT del usuario</button><span class="tg azul">Campos y Servicios</span>`;
-    else if (i.retirado) html += `<button class="b ${res ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo(${jsArg(i.id)})"><i class="ic ic-grafica"></i> ${res ? 'Ver análisis' : 'Analizar TXT'}</button>`;
-    if ((!i.retirado && !instaladaPorContratista(i)) || rp) html += `<button class="b ${i.retirado ? 'b-l' : rp ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo(${jsArg(i.id)}, { parcial: true })"><i class="ic ic-grafica"></i> ${rp ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`;
-    if (i.retirado && !m.informe) html += `<button class="b b-p" onclick="marcarInformeEntregado(${jsArg(i.id)})"><i class="ic ic-check"></i> Informe entregado</button> ${m.informeLimite ? tagPlazo(m.informeLimite, hoy) : ''}`;
-    if (m.informe) html += `<button class="b b-l" onclick="desmarcarInformeEntregado(${jsArg(i.id)})">Quitar marca de informe</button>`;
-    html += `<span class="sep"></span><button class="b b-l" onclick="goToInstall(${jsArg(i.id)})">Ver instalación</button></div>${bloquePuntos(e, m)}</div>`;
-  });
-  const ultima = r.mediciones[r.mediciones.length - 1];
-  const siguiente = ultima && ultima.n < 6 && ultima.inst?.retirado ? `RE${ultima.n + 1}${ultima.codigo.slice(3)}` : null;
-  if (siguiente) html += `<div class="barra-acciones"><button class="b b-g" onclick="registrarInstalacionReclamo(${jsArg(e.id)}, ${jsArg(siguiente)})"><i class="ic ic-plus"></i> Registrar remedición ${esc(siguiente)}</button>
-    <button class="b b-l" onclick="abrirMedicionFuera(${jsArg(e.id)}, ${ultima.n + 1}, 'usuario')"><i class="ic ic-subir"></i> Remedición hecha fuera de la app</button></div>`;
-  return html;
-}
-
-// Puntos adicionales de la medición (medidor, trafo, tablero…): cada uno con su análisis
-const tagsResultado = res => {
-  if (!res) return '';
-  let t = '';
-  if (res.tension) t += `<span class="tg gris">FebNoPer ${pct(res.tension.febNoPer)}</span>`;
-  if (res.flicker) t += `<span class="tg ${res.flicker === 'CUMPLE' ? 'verde' : 'ambar'}">Flicker ${res.flicker === 'CUMPLE' ? 'cumple' : 'no cumple'}</span>`;
-  if (res.armonicos) t += `<span class="tg ${res.armonicos.tension === 'CUMPLE' && res.armonicos.corriente === 'CUMPLE' ? 'verde' : 'ambar'}">Armónicos ${res.armonicos.tension === 'CUMPLE' && res.armonicos.corriente === 'CUMPLE' ? 'cumplen' : 'no cumplen'}</span>`;
-  return t;
-};
-function bloquePuntos(e, m) {
-  let html = `<div class="exp-puntos"><div class="exp-punto-t">Otros puntos de esta medición${m.puntos.length ? ` (${m.puntos.length})` : ''}</div>`;
-  m.puntos.forEach(p => {
-    const i = p.inst;
-    html += `<div class="exp-punto"><div class="exp-punto-main"><b>${esc(p.nombre)}</b><span>${esc(i.serie || '')} · ${fmtDate(i.fechaInstalacion)} → ${i.retirado ? fmtDate(i.fechaRetiroReal) : fmtDate(i.fechaRetiro)}</span>
-      <div class="tags"><span class="tg ${CLASE_ETAPA[p.etapa]}">${ETAPAS_MEDICION[p.etapa]}</span>${instaladaPorContratista(i) ? '<span class="tg azul">Campos y Servicios</span>' : ''}${tagsResultado(p.resultado)}</div></div>
-      <div class="exp-punto-acc">${instaladaPorContratista(i) ? `<button class="b b-p" onclick="abrirAnalisisReclamo(${jsArg(i.id)}, { parcial: false })"><i class="ic ic-grafica"></i> Analizar TXT${p.nombre === 'DS' ? ' del DS' : ''}</button>` : i.retirado ? `<button class="b ${p.resultado ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo(${jsArg(i.id)})"><i class="ic ic-grafica"></i> ${p.resultado ? 'Ver análisis' : 'Analizar TXT'}</button>` : `<button class="b ${i.analisisParcial ? 'b-g' : 'b-p'}" onclick="abrirAnalisisReclamo(${jsArg(i.id)}, { parcial: true })"><i class="ic ic-grafica"></i> ${i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)'}</button>`}
-        <button class="b b-l" onclick="goToInstall(${jsArg(i.id)})">Ver</button>${p.sinNombre ? `<button class="b b-p" onclick="abrirPuntoReclamo(${jsArg(e.id)}, ${m.n}, ${jsArg(i.id)})">Ponerle nombre</button>` : `<button class="b b-l" onclick="desvincularPuntoReclamo(${jsArg(i.id)})">Quitar</button>`}</div></div>`;
-    if (p.sinNombre) html += `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> Se registró con el mismo código mientras el analizador principal estaba en campo: es otro punto de esta medición. Ponle nombre (medidor, trafo, tablero…).</div>`;
-  });
-  const sinDS = e.area === 'CPT BT' && !m.puntos.some(x => x.inst?.reclamo?.punto === 'DS');
-  return html + `<div class="barra-acciones"><button class="b b-g" onclick="abrirPuntoReclamo(${jsArg(e.id)}, ${m.n})"><i class="ic ic-plus"></i> Agregar punto (medidor, trafo, tablero…)</button>
-    <button class="b b-l" onclick="abrirMedicionFuera(${jsArg(e.id)}, ${m.n}, ${jsArg(sinDS ? 'ds' : 'otro')})"><i class="ic ic-subir"></i> Punto medido fuera de la app</button></div></div>`;
 }
 
 // Medición hecha fuera de la app: punto, serie, TXT y fechas (del TXT); no usa equipo del inventario
@@ -306,30 +167,6 @@ export function renderPuntoReclamo() {
       <button class="btn-accion" onclick="vincularPuntoReclamo(${jsArg(r.id)})">Vincular</button></div>`).join('') + '</div>'
     : '<div class="page-sub">No hay instalaciones sin código desde que se recibió el reclamo.</div>';
   return html + '</div></div>';
-}
-
-function vistaSeguimiento(e, hoy) {
-  const r = e.resumen;
-  let html = '';
-  if (r.avisos.length) {
-    html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Avisos al usuario</div></div>
-      <div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))} fuera de límite. Le compete al usuario corregirlo; no es un FT de la distribuidora.</div></div>`;
-  }
-  const f = r.ft;
-  if (!f) return html || `<div class="empty"><i class="empty-icon ic ic-check"></i><div class="empty-text">Sin casos fuera de tolerancia. Si el análisis de una medición da FebNoPer mayor a 5 %, aquí empieza el seguimiento FT (${llevaAviso(e) ? 'aviso a DELSUR, ' : ''}90 días y remedición).</div></div>`;
-  const p = f.dias === null ? 0 : Math.min(100, Math.round(f.dias * 100 / DIAS_SOLUCION_FT));
-  html += `<div class="ft-bloque"><div class="ft-head"><div class="ft-head-ic"><i class="ic ic-sirena"></i></div><div class="ft-head-tx">
-      <div class="ft-head-t">${f.cerrado ? 'FT cerrado por remedición normalizada' : 'Fuera de tolerancia'} · ${esc(f.medicion.codigo)}</div>
-      <div class="ft-head-s">Mismo tratamiento que un caso regulatorio: ${llevaAviso(e) ? 'avisar a DELSUR y ' : ''}normalizar con una remedición antes de ${DIAS_SOLUCION_FT} días desde la instalación.</div></div></div>
-    <div class="ft-item" onclick="abrirFT('reclamo', ${jsArg(e.id)})">
-      <div class="ft-pct">${pct(f.medicion.resultado?.tension?.febNoPer)}<small>FebNoPer</small></div>
-      <div class="ft-info"><b>${esc(f.medicion.codigo)}</b><div class="n">Instalación ${fmtDate(f.inicio)} · plazo ${fmtDate(f.limite)}</div>
-        <div class="tags">${f.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Normalizado</span>' : !llevaAviso(e) ? '' : f.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Avisado ${fmtDate(f.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
-          ${f.limite && !f.cerrado ? `<span class="tg ${f.vencido ? 'rojo' : 'gris'}"><i class="ic ic-reloj"></i> ${f.vencido ? 'Plazo vencido' : `Día ${f.dias} de ${DIAS_SOLUCION_FT}`}</span>` : ''}
-          ${f.remedicionInstalada ? `<span class="tg gris">Remedición ${esc(f.remedicionInstalada.codigo)} ${f.remedicionInstalada.retirado ? 'retirada' : 'en campo'}</span>` : ''}</div>
-        ${f.limite && !f.cerrado ? `<div class="ft-dias"><i class="${f.vencido || p >= 80 ? 'mal' : ''}" style="width:${p}%"></i></div>` : ''}</div>
-      <button class="b b-g" onclick="event.stopPropagation(); abrirFT('reclamo', ${jsArg(e.id)})">Seguimiento</button></div></div>`;
-  return html;
 }
 
 // Nuevo reclamo: pegar el correo y revisar los campos

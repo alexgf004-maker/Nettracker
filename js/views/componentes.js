@@ -26,16 +26,6 @@ export function areaHero() {
   return `<div class="segmento area-sel" role="group" aria-label="Área">${b('CPT MT', 'MT')}${b('CPT BT', 'BT')}${b('todas', 'Ambas')}</div>`;
 }
 
-// Línea de etapas del proceso del caso (MT/BT × campaña/reclamo) con la etapa actual; las que aún no existen salen
-// como "próximamente" y las de FT, si el caso no es FT, como "no aplica"
-export function htmlLineaProceso(p) {
-  if (!p?.etapas?.length) return '';
-  const tipo = { CR: 'Campaña', RE: 'Reclamo' }[p.tipo] || p.tipo;
-  const nota = { proximamente: 'próximamente', no_aplica: 'no aplica' };
-  return `<div class="proceso-linea" data-proceso="${p.clave}"><div class="proceso-t">Proceso: ${p.area} · ${tipo}</div><div class="proceso-etapas">${p.etapas.map(e =>
-    `<span class="pe ${e.estado}" title="${escapeHtml(e.label)}${nota[e.estado] ? ' · ' + nota[e.estado] : ''}">${e.estado === 'hecho' ? '<i class="ic ic-check"></i>' : ''}${escapeHtml(e.label)}${e.ft ? ' <em>(FT)</em>' : ''}${nota[e.estado] ? `<small>${nota[e.estado]}</small>` : ''}</span>`).join('<b class="pe-flecha">›</b>')}</div></div>`;
-}
-
 // Pistas para investigar de una medición (pistasMedicion): avisos de la medición y patrones con qué revisar
 export function htmlPistas(res, titulo = 'Pistas para investigar') {
   if (!res || (!res.avisos.length && !res.pistas.length)) return '';
