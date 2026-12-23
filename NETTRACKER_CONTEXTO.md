@@ -927,6 +927,9 @@ sesionUsuario = { nombre }  // null = pantalla de perfiles
 9. **Sin emojis** en la interfaz: usar íconos `<i class="ic ic-nombre"></i>` (o `<i class=ic-nombre></i>` dentro de textos JS). Para uno nuevo, agregarlo a `tools/gen-icons.js` y correr `npm run icons`. En avisos (`showToast`, `confirm`) y documentos generados (memos, Excel), solo texto
 10. **Reglas del trabajo** (plazos, tipos de caso) van en `js/domain/` como funciones puras, con su prueba en "Reglas del trabajo"
 
+## Lectura (revisión general)
+- Textos: `--text3` (#5b6b82), `--green` y `--yellow` cumplen contraste 4.5 sobre blanco; no usar #94a3b8 para texto sobre fondo claro. Mínimo 11 px. Botones chicos: agrandar la zona para tocar con `::after`, sin cambiar cómo se ven.
+
 ## Atrás, historial, papelera y listas compartidas (revisión general)
 - `js/actions/atras.js`: botón Atrás del teléfono (cierra la ventana de encima, luego el detalle, luego vuelve a Inicio y ahí avisa antes de salir), Esc cierra ventanas y recargar deja en la misma pantalla (`sessionStorage`). Una ventana nueva debe tener su botón con `modal-cerrar`, `aria-label="Cerrar"` o `title="Cerrar"`, o cerrarse al tocar afuera.
 - `js/actions/version.js`: franja "Hay una versión nueva" (compara `Last-Modified` de index.html). En iPhone se conserva `maximum-scale` (js/arranque.js); en los demás se puede ampliar con los dedos.
