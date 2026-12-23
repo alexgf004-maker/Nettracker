@@ -1,5 +1,6 @@
 // Práctica y permisos. practica/{perfil}/{leccion} = { hechos, buenos, seguidos, ultimo, aprobada } (el avance de cada
-// quien) y bloqueos/{perfil}/{permiso} = true (lo que el encargado tiene cerrado; sin nada, todo abierto).
+// quien) y bloqueos/{perfil}/{permiso} = true (lo que el encargado tiene cerrado; sin nada, todo abierto). Ahí mismo,
+// verPractica = true le muestra la sección Práctica a esa persona (sin nada, no la ve).
 import { ADMIN, isAdmin, USUARIOS } from '../config.js';
 import { db, ref, set, update } from '../firebase.js';
 import { avanzar, codigoNuevo, ejercicioDe, leccionDe, LECCIONES, resumenPractica, revisar } from '../domain/practica.js';
@@ -19,6 +20,8 @@ export const PERMISOS = {
 export const COMPANEROS = USUARIOS.filter(u => u.nombre !== ADMIN);
 const miClave = () => clavePerfil(state.sesionUsuario?.nombre || '');
 export const bloqueosDe = nombre => state.bloqueos?.[clavePerfil(nombre)] || {};
+// Las lecciones empiezan ocultas para los compañeros: el encargado les enseña primero y después se las muestra
+export const vePractica = (nombre = state.sesionUsuario?.nombre || '') => nombre === ADMIN || !!bloqueosDe(nombre).verPractica;
 export const puede = k => isAdmin() || !state.bloqueos?.[miClave()]?.[k];
 export const avanceDe = nombre => state.avancePractica?.[clavePerfil(nombre)] || {};
 export const miAvance = () => state.avancePractica?.[miClave()] || {};
@@ -29,7 +32,11 @@ export function setBloqueo(nombre, k, cerrado) {
 }
 export function setBloqueos(nombre, cerrado) {
   if (!isAdmin()) return;
-  set(ref(db, `bloqueos/${clavePerfil(nombre)}`), cerrado ? Object.fromEntries(Object.keys(PERMISOS).map(k => [k, true])) : null).then(() => showToast(`Todo ${cerrado ? 'cerrado' : 'abierto'} para ${nombre.split(' ')[0]}`));
+  update(ref(db, `bloqueos/${clavePerfil(nombre)}`), Object.fromEntries(Object.keys(PERMISOS).map(k => [k, cerrado ? true : null]))).then(() => showToast(`Todo ${cerrado ? 'cerrado' : 'abierto'} para ${nombre.split(' ')[0]}`));
+}
+export function setVePractica(nombre, si) {
+  if (!isAdmin()) return;
+  set(ref(db, `bloqueos/${clavePerfil(nombre)}/verPractica`), si ? true : null).then(() => showToast(`${nombre.split(' ')[0]} ${si ? 'ya ve' : 'no ve'} las lecciones de Práctica`));
 }
 // Envuelve una acción: si está cerrada para quien entró, sale la ventana que lo explica
 export const conPermiso = (de, accion) => (...args) => {

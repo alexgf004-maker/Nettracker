@@ -1,9 +1,9 @@
 // Práctica y permisos. Va después de los demás: envuelve las acciones que se pueden cerrar a cada compañero
-import { abrirLeccion, cerrarAvisoPermiso, cerrarLeccion, clasificarRegistro, conPermiso, descargarMedicionPractica, elegirRespuesta, marcarRegistro, otroEjercicio, practicarPermiso, revisarEjercicio, setBloqueo, setBloqueos, setRespuesta, siguienteLeccion, usarCodigoPractica, verExplicacion, verPractica, verSolucion } from '../actions/practica.js';
+import { abrirLeccion, cerrarAvisoPermiso, cerrarLeccion, clasificarRegistro, conPermiso, descargarMedicionPractica, elegirRespuesta, marcarRegistro, otroEjercicio, practicarPermiso, revisarEjercicio, setBloqueo, setBloqueos, setVePractica, setRespuesta, siguienteLeccion, usarCodigoPractica, verExplicacion, verPractica, verSolucion } from '../actions/practica.js';
 import { state } from '../state.js';
 import { render } from '../views/render.js';
 
-Object.assign(window, { abrirLeccion, cerrarAvisoPermiso, cerrarLeccion, clasificarRegistro, descargarMedicionPractica, elegirRespuesta, marcarRegistro, otroEjercicio, practicarPermiso, revisarEjercicio, setBloqueo, setBloqueos, setRespuesta, siguienteLeccion, usarCodigoPractica, verExplicacion, verPractica, verSolucion });
+Object.assign(window, { abrirLeccion, cerrarAvisoPermiso, cerrarLeccion, clasificarRegistro, descargarMedicionPractica, elegirRespuesta, marcarRegistro, otroEjercicio, practicarPermiso, revisarEjercicio, setBloqueo, setBloqueos, setVePractica, setRespuesta, siguienteLeccion, usarCodigoPractica, verExplicacion, verPractica, verSolucion });
 window.verPersonaPractica = nombre => { state.practica = { ...(state.practica || {}), persona: nombre }; render(); };
 window.pedirCodigoPractica = () => { state.practica.pideCodigo = !state.practica.pideCodigo; render(); document.getElementById('pra-codigo')?.focus(); };
 
