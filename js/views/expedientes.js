@@ -1,9 +1,6 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // La lista y sus ventanas; la pantalla de cada reclamo está en expediente.js.
-import { conPlazoVencido, limiteSubida, plazoPendiente, indicadoresReclamos, ftReclamos, inspeccionReclamo, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
-import { cuando, recorridoExpediente } from '../domain/recorrido.js';
-import { DIAS_SOLUCION_FT } from '../domain/ft.js';
-import { resumenCaso } from '../domain/linea-caso.js';
+import { conPlazoVencido, limiteSubida, plazoPendiente, indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
 import { renderExpediente } from './expediente.js';
 import { equiposLibres } from './fechas.js';
 import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
@@ -16,15 +13,17 @@ const esc = s => escapeHtml(s ?? '');
 const ETIQUETA = { codigo: 'Código', wo: 'Orden de trabajo (WO)', ct: 'CT', motivo: 'Motivo', zona: 'Zona', nc: 'ID de usuario (NC)', nombre: 'Nombre del usuario', direccion: 'Dirección', corte: 'Centro MT/BT o corte', medidor: 'Medidor' };
 const delArea = e => !areaVista() || !e.area || e.area === areaVista();
 
-// Resultado de cada medición, en una pastilla (FT o DT con su FebNoPer)
-function resultados(r) {
+// Barra del FebNoPer de cada medición contra el límite de 5 % (la marca del medio); escala de 0 a 10 %
+function barrasResultado(r) {
   const res = resultadosMediciones(r.mediciones);
+  const varias = res.length > 1;
   return res.map(x => {
-    const pre = res.length > 1 ? `M${x.n} ` : '';
-    if (x.estado === 'pend') return res.length > 1 ? `<span class="exp-res pend" data-n="${x.n}">${pre}Sin analizar</span>` : ''; // con una sola ya lo dice "Sigue"
-    if (x.estado === 'error') return `<span class="exp-res pend" data-n="${x.n}">${pre}Error de nivel de tensión</span>`;
-    const v = x.feb === null ? '' : ` ${(x.feb * 100).toFixed(2)} %`;
-    return `<span class="exp-res ${x.estado}" data-n="${x.n}" title="FebNoPer${v || ' —'} (límite 5 %)">${pre}${x.estado.toUpperCase()}${v}</span>`;
+    const pre = varias ? `M${x.n} ` : '';
+    if (x.estado === 'pend') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}Sin analizar</small></div>`;
+    if (x.estado === 'error') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}Error de nivel de tensión</small></div>`;
+    const v = x.feb === null ? null : x.feb * 100;
+    const marca = v === null ? '' : `<i style="left:${Math.max(1, Math.min(99, v * 10))}%"></i>`;
+    return `<div class="exp-res ${x.estado}" data-n="${x.n}" title="FebNoPer ${v === null ? '—' : v.toFixed(2) + ' %'} (límite 5 %)"><span class="exp-res-barra"><u></u>${marca}</span><b>${pre}${x.estado.toUpperCase()} ${v === null ? '' : v.toFixed(2) + ' %'}</b></div>`;
   }).join('');
 }
 
@@ -70,56 +69,57 @@ export function renderReclamos() {
 // Búsqueda: todas las palabras, sin tildes ni mayúsculas
 const coincideTexto = (texto, q) => q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean).every(p => texto.includes(p));
 
-// Tarjeta de cada reclamo (elegida por el equipo, "lo que sigue, en grande"): qué hay que hacer y cuánto falta (lo mismo
-// que "Sigue ahora" del expediente), los pasos como barra, lo último que se hizo y el resultado de cada medición.
-const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
-const TONO = { vencido: 'rj', hoy: 'rj', proximo: 'am', ok: 'az' };
-// Cuánto falta para el plazo de lo que sigue. Si el plazo que corre es de otro paso, va en una línea aparte con su nombre
-function plazoSigue(e, s, hoy) {
-  const r = e.resumen; const inf = plazoPendiente(e); const a = s?.m;
-  const act = r.actual; if (act?.etapa === 'en_campo' && act.retiroSugerido) return { fecha: act.retiroSugerido, verbo: ['toca', 'tocaba'], propio: s?.k === 'retirado', de: 'El retiro' };
-  if (s?.k === 'instalado' && a?.etapa === 'programada') return { fecha: a.inst.fechaInstalacion, verbo: ['toca', 'tocaba'], propio: true };
-  if (s?.k === 'trabajo' && s.trabajo.para) return { fecha: s.trabajo.para, verbo: ['vence', 'venció'], propio: true };
-  if (r.estado === 'ft' && s?.ft) return r.ft.limite ? { fecha: r.ft.limite, dia: r.ft.dias } : null;
-  if (inf) return { fecha: inf.fecha, verbo: ['vence', 'venció'], propio: s?.k === inf.k, de: inf.k === 'inspeccion' ? 'La inspección' : 'El informe' };
-  return null;
-}
-
-function pasosTarjeta(e, s, hoy) {
+// Estado del reclamo en la esquina de la tarjeta
+function insigniaReclamo(e, hoy) {
   const r = e.resumen;
-  if (s?.ft) { // el caso FT, con las etapas de su seguimiento
-    const x = ftReclamos({ [e.id]: e }, state.records, hoy)[0];
-    if (x) { const { etapas } = resumenCaso(x, hoy); const n = Math.max(0, etapas.findIndex(p => p.actual)); return { pasos: etapas.map(p => ({ t: p.titulo, ok: p.ok, act: p.actual })), pie: etapas[n]?.titulo || '', n, etapa: true }; }
-  }
-  const ok = k => !!r.pasos.find(p => p.k === k)?.ok; const a = r.actual; const i = a?.inst; const primera = a === r.mediciones[0]; const f10 = f => String(f || '').slice(0, 10);
-  const pasos = [
-    { t: 'Recibido', ok: true, fecha: f10(e.recibido) },
-    { t: 'Instalado', ok: ok('instalado'), fecha: f10(i?.fechaInstalacion || a?.externa?.inicio) },
-    { t: 'Retirado', ok: ok('retirado'), fecha: f10(i?.fechaRetiroReal || i?.fechaRetiro) },
-    { t: 'Analizado', ok: ok('analizado'), fecha: f10(i?.analisisReclamo?.fecha) },
-    ...(primera && !a?.externa ? [{ t: 'Inspección', ok: !!inspeccionReclamo(e), fecha: f10(inspeccionReclamo(e)?.fecha) }] : []),
-    { t: 'Informe', ok: ok('informe'), fecha: f10(a?.informe?.fecha) }];
-  const ultimo = pasos.reduce((u, p, k) => (p.ok ? k : u), 0); const toca = pasos.findIndex(p => !p.ok);
-  if (toca >= 0) pasos[toca].act = r.estado !== 'cerrado';
-  const u = pasos[ultimo]; return { pasos, n: toca < 0 ? pasos.length - 1 : toca, pie: `${u.t}${u.fecha ? ` el ${dm(u.fecha)}` : u.t === 'Recibido' ? ', sin fecha' : ''}`, completo: toca < 0 };
+  if (r.estado === 'ft') return '<span class="rec-bd ft"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>';
+  if (r.estado === 'cerrado') return '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>';
+  const inf = plazoPendiente(e); const sub = limiteSubida(e);
+  if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd rojo">Subir al sistema ${textoPlazo(sub, hoy)}</span>`;
+  if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.fecha, hoy)]}">${inf.k === 'inspeccion' ? 'Inspección' : 'Informe'} ${textoPlazo(inf.fecha, hoy)}</span>`;
+  const a = r.actual;
+  if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;
+  const t = r.trabajos;
+  if (t && !r.siguiente) return t.pendientes.length ? `<span class="rec-bd ${t.pendientes[0].para && t.pendientes[0].para < hoy ? 'rojo' : 'ambar'}">Trabajos ${t.hechos} de ${t.lista.length}</span>` : `<span class="rec-bd azul">${t.rem ? 'Falta el memo de cierre' : 'Falta remedir'}</span>`;
+  return r.siguiente ? `<span class="rec-bd gris">Sigue: ${esc(r.siguiente.label.toLowerCase())}</span>` : '';
 }
+const fmtCorta = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 
+// Tarjeta de cada reclamo (rediseño elegido por el equipo, "línea de pasos" como en Seguimiento FT): código, área y
+// estado; los pasos Recibido, Instalado, Retirado, Analizado e Informe unidos por una línea, cada uno con su fecha
+// (las estimadas en gris); barra de días desde que se recibió hasta el límite del informe; resultado y avisos.
+// Cada paso tiene su propio espacio, así que las fechas nunca se enciman.
 function tarjetaReclamo(e, hoy) {
-  const r = e.resumen; const cerrado = r.estado === 'cerrado'; const s = cerrado ? null : recorridoExpediente(e, state.records, hoy, state.minimosReclamo).sigue;
-  const p = cerrado ? null : plazoSigue(e, s, hoy); const u = p ? urgencia(p.fecha, hoy) : 'ok'; const vencido = p && p.fecha < hoy;
-  const tono = TONO[u]; const cuanto = p && (p.dia !== undefined ? `Día ${p.dia} de ${DIAS_SOLUCION_FT}` : cuando(p.fecha, hoy));
-  const { pasos, n, pie, etapa, completo } = pasosTarjeta(e, s, hoy);
-  const lim = limiteSubida(e); const sub = lim && lim < hoy ? lim : null; const t = r.trabajos; const esSubir = !!sub && /al sistema/.test(s?.titulo || ''); // si eso es lo que sigue, no se repite abajo
-  const caja = cerrado ? '' : `<div class="rec-sigue ${esSubir ? 'rj' : tono}"><div><small>${s?.decidir ? 'Para decidir' : 'Sigue'}</small><b>${esc(s?.titulo || r.siguiente?.label || 'Revisar el reclamo')}</b>${p && !p.propio && p.de ? `<small>${p.de} ${p.verbo[vencido ? 1 : 0]} ${cuanto}</small>` : ''}${esSubir ? `<small>${textoPlazo(sub, hoy).replace(/^v/, 'V')}</small>` : ''}</div>
-      ${p && (p.propio || p.dia !== undefined) ? `<strong>${p.verbo ? `<small>${p.verbo[vencido ? 1 : 0]}</small>` : ''}${cuanto}</strong>` : ''}</div>`;
-  return `<div class="exp-card rec-card ${r.estado}" role="button" tabindex="0" onclick="abrirExpediente(${jsArg(e.id)})">
-    <div class="rec-l1"><b class="mono">${esc(r.actual?.codigo || e.codigo)}</b><span class="rec-area-chip">${esc((e.area || '').replace('CPT ', ''))}</span><span class="rec-res">${cerrado ? '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>' : ''}${resultados(r)}</span></div>
-    <div class="rec-nom" title="${esc(e.nombre)}">${esc(e.nombre) || 'Sin nombre'}</div>
-    ${caja}
-    <div class="rec-seg" role="img" aria-label="${esc(pasos.map(x => `${x.t}${x.fecha ? ` ${dm(x.fecha)}` : ''}${x.ok ? ', hecho' : ''}`).join('. '))}">${pasos.map(x => `<i class="${x.ok ? 'ok' : x.act ? tono : ''}" title="${esc([x.t, dm(x.fecha)].filter(Boolean).join(' '))}"></i>`).join('')}</div>
-    <div class="rec-pie"><span>${esc(pie)}</span><span>${t ? `Trabajos ${t.hechos} de ${t.lista.length}` : completo ? '' : `${etapa ? 'Etapa' : 'Paso'} ${n + 1} de ${pasos.length}`}</span></div>
-    ${sub && !esSubir ? `<div class="rec-aviso rojo"><i class="ic ic-alerta"></i> Falta subirla al sistema, ${textoPlazo(sub, hoy)}</div>` : ''}
-    ${r.avisos.length ? `<div class="rec-aviso"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</div>` : ''}
+  const r = e.resumen; const l = lineaPlazosExpediente(e, hoy);
+  const med = r.mediciones.filter(m => m.inst || m.externa).length;
+  const hito = k => l.hitos.find(h => h.k === k) || null;
+  const ok = k => !!r.pasos.find(p => p.k === k)?.ok;
+  const lim = hito('lim');
+  const analizado = String(r.actual?.inst?.analisisReclamo?.fecha || '').slice(0, 10);
+  const pasos = [
+    ['rec', 'Recibido', ok('recibido'), hito('rec')],
+    ['inst', 'Instalado', ok('instalado'), hito('inst')],
+    ['ret', 'Retirado', ok('retirado'), hito('ret')],
+    ['ana', 'Analizado', ok('analizado'), analizado ? { fecha: analizado } : null],
+    ['inf', 'Informe', ok('informe'), lim],
+  ];
+  const actual = r.estado === 'cerrado' ? -1 : pasos.findIndex(p => !p[2]);
+  const fecha = (k, h, hecho) => (!h ? '—' : `${k === 'inf' && !hecho ? 'límite ' : ''}${fmtCorta(h.fecha)}`);
+  const linea = `<div class="rec-pasos">${pasos.map(([k, t, hecho, h], i) => `<div class="rec-p p-${k} ${hecho ? 'ok' : i === actual ? 'act' : ''}"><span class="rec-c">${hecho ? '<i class="ic ic-check"></i>' : ''}</span><span class="rec-pt">${t}</span><small class="${h?.tentativo ? 'tent' : ''}" title="${h?.tentativo ? 'Estimado' : ''}">${fecha(k, h, hecho)}</small></div>`).join('')}</div>`;
+  // Barra: días desde que se recibió hasta el plazo que corre (inspección o informe), con el color de su urgencia
+  let barra = '';
+  if (e.recibido && lim && !ok('informe') && r.estado !== 'cerrado') {
+    const meta = plazoPendiente(e)?.fecha || lim.fecha; const total = Math.max(1, diasEntre(e.recibido, meta)); const van = Math.max(0, diasEntre(e.recibido, hoy));
+    const u = urgencia(meta, hoy);
+    barra = `<div class="rec-plazo"><span>${van > total ? `${van - total} ${van - total === 1 ? 'día' : 'días'} de atraso` : `Día ${van} de ${total}`}</span><div class="rec-barra"><i class="${{ vencido: 'rj', hoy: 'rj', proximo: 'am', ok: 'az' }[u] || 'az'}" style="width:${Math.min(100, Math.round(van * 100 / total))}%"></i></div></div>`;
+  }
+  return `<div class="exp-card rec-card ${r.estado}" onclick="abrirExpediente(${jsArg(e.id)})">
+    <div class="rec-l1"><b class="mono">${esc(r.actual?.codigo || e.codigo)}</b><span class="rec-area-chip">${esc((e.area || '').replace('CPT ', ''))}</span>${insigniaReclamo(e, hoy)}</div>
+    <div class="rec-nom">${esc(e.nombre) || 'Sin nombre'}</div>
+    ${linea}
+    ${barra}
+    <div class="rec-res">${barrasResultado(r)}</div>
+    <div class="rec-pie"><span>${med} de ${r.mediciones.length} ${r.mediciones.length === 1 ? 'medición' : 'mediciones'}${e.recibido ? '' : ' · sin fecha de recibido'}</span>${r.avisos.length ? `<div class="rec-aviso"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</div>` : ''}</div>
   </div>`;
 }
 

@@ -3144,16 +3144,40 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
   body:not(:has(.dib-app)):not(:has(.lev-app)) .bottom-nav .nav-btn { height: 31px; }
 }
 
-/* ─── Tarjeta de reclamo: lo que sigue, en grande (elegida por el equipo) ─── */
-.rec-card { gap: 0; } .rec-card .rec-l1 { align-items: center; } .rec-card .rec-res { margin: 0 0 0 auto; display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
-.rec-card .exp-res { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 20px; padding: 2px 9px; background: #eef2f7; color: #475569; white-space: nowrap; } .rec-card .exp-res.ft { background: #fee2e2; color: #b91c1c; } .rec-card .exp-res.dt { background: #dcfce7; color: #166534; }
-.rec-nom { margin-top: 2px; }
-.rec-sigue { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 11px; padding: 10px 13px; border-radius: 12px; background: #eff4ff; color: #1e3a8a; } .rec-sigue.am { background: #fef3c7; color: #78350f; } .rec-sigue.rj { background: #fee2e2; color: #7f1d1d; }
-.rec-sigue > div { min-width: 0; } .rec-sigue small { display: block; font-size: 12px; font-weight: 500; line-height: 1.35; } .rec-sigue b { display: block; font-size: 15px; line-height: 1.25; } .rec-sigue strong { flex: none; font-size: 13.5px; text-align: right; white-space: nowrap; }
-.rec-seg { display: flex; gap: 4px; margin-top: 11px; } .rec-seg i { flex: 1; height: 6px; border-radius: 3px; background: #e2e8f0; } .rec-seg .ok { background: #1d4ed8; } .rec-seg .az { background: #93b4f8; } .rec-seg .am { background: #f59e0b; } .rec-seg .rj { background: #ef4444; }
-.rec-card.cerrado .rec-seg .ok { background: #10b981; }
-.rec-card .rec-pie { margin-top: 7px; padding: 0; border: 0; justify-content: space-between; flex-wrap: nowrap; font-size: 12.5px; }
-.rec-aviso { margin-top: 9px; } .rec-aviso.rojo { background: #fef2f2; color: #991b1b; }
+/* ─── Tarjeta de reclamo con línea de pasos (la que prefiere el equipo; se probó otra y se volvió a esta) ─── */
+.exp-res { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; }
+.exp-res-barra { position: relative; flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #dcfce7 0 50%, #fee2e2 50% 100%); }
+.exp-res-barra u { position: absolute; left: 50%; top: -4px; bottom: -4px; border-left: 1.5px dashed #94a3b8; }
+.exp-res-barra i { position: absolute; top: -3px; width: 4px; height: 14px; border-radius: 2px; background: var(--text); transform: translateX(-50%); }
+.exp-res b { font-size: 12.5px; font-weight: 800; white-space: nowrap; min-width: 90px; text-align: right; }
+.exp-res.dt b { color: #15803d; } .exp-res.ft b { color: #dc2626; }
+.exp-res.pend small { font-size: 11.5px; color: var(--text3); }
+.rec-card .exp-res { margin: 0; }
+.rec-pasos { display: flex; align-items: flex-start; margin: 12px 0 2px; }
+.rec-p { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; position: relative; font-size: 11px; color: var(--text2); gap: 3px; min-width: 0; }
+.rec-p::before { content: ''; position: absolute; top: 9px; left: -50%; right: 50%; height: 2px; background: #e2e8f0; }
+.rec-p:first-child::before { display: none; }
+.rec-p.ok::before { background: #1d4ed8; }
+.rec-c { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #cbd5e1; background: #fff; position: relative; z-index: 1; display: grid; place-items: center; flex: none; }
+.rec-c .ic { font-size: 11px; color: #fff; }
+.rec-p.ok .rec-c { background: #1d4ed8; border-color: #1d4ed8; }
+.rec-p.act .rec-c { border-color: #1d4ed8; box-shadow: 0 0 0 3px #dbeafe; }
+.rec-p.act .rec-pt { color: #1d4ed8; font-weight: 700; }
+.rec-pt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rec-p small { font-size: 11px; color: var(--text3); white-space: nowrap; }
+.rec-p small.tent { font-style: italic; }
+.rec-plazo { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11.5px; color: var(--text2); white-space: nowrap; }
+.rec-barra { flex: 1; min-width: 30px; height: 5px; border-radius: 3px; background: #e2e8f0; overflow: hidden; }
+.rec-barra i { display: block; height: 100%; background: #3b82f6; }
+.rec-barra i.rj { background: #dc2626; } .rec-barra i.am { background: #f59e0b; }
+.rec-res { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.rec-res:empty { display: none; }
+.rec-card .exp-res { display: inline-flex; margin: 0; }
+.rec-card .exp-res .exp-res-barra { display: none; }
+.rec-card .exp-res b, .rec-card .exp-res small { min-width: 0; text-align: left; font-size: 11.5px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: #f1f5f9; color: var(--text2); }
+.rec-card .exp-res.ft b { background: #fee2e2; color: #b91c1c; }
+.rec-card .exp-res.dt b { background: #dcfce7; color: #166534; }
+.rec-card .rec-pie { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; color: var(--text2); font-size: 12px; }
 
 /* ─── Inicio agrupado por tarea (elegido por el equipo) ─── */
 .ini-junto { border-top: 1px solid var(--border); } .ini-grupo .bloque-head + .ini-junto, .ini-grupo .bloque-head + .ini-item { border-top: none; }

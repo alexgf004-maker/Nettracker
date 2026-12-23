@@ -929,7 +929,7 @@ sesionUsuario = { nombre }  // null = pantalla de perfiles
 
 ## Menú, tarjeta de reclamo e Inicio (elegidos por el equipo en la revisión general)
 - Menú (`SECCIONES`, js/views/layout.js): Inicio y tres grupos, Casos, Campo y Análisis (los mismos en "Más" del celular). En la compu lleva los nombres desde 1280 px (214 px de ancho); de 1024 a 1279 y en Dibujar y Levantamiento, solo íconos. Las listas llegan a 1500 px de ancho y van centradas.
-- Tarjeta de reclamo (`tarjetaReclamo`, js/views/expedientes.js): recuadro con lo que sigue (el mismo texto que "Sigue ahora" del expediente, `recorridoExpediente`) y cuánto falta; si el plazo que corre es de otro paso, dice de cuál. Debajo, los pasos como barra (con la inspección en la medición inicial; en un FT, las etapas del caso) y lo último hecho.
+- Tarjeta de reclamo (`tarjetaReclamo`, js/views/expedientes.js): línea de pasos con sus fechas, barra de días y etiqueta del plazo. Se probó una versión con "lo que sigue, en grande" y el equipo prefirió volver a esta: no cambiarla sin preguntar.
 - Inicio: por urgencia (Atrasado, Para hoy, Próximos días, Por hacer) y, dentro, una fila por tipo de tarea (`JUNTOS`, js/views/dashboard.js). Con varios se abre (`state.inicioAbierto`) y Retirar o Descargar abren su ventana sin salir de Inicio.
 
 - Campaña en el celular (< 700 px): título, plazo y números en un encabezado bajo; las fechas y "Marcar como cargada" van en el menú ⋯ (`.camp-movil`); los pasos son una tira que se desliza (`.pasos-tabs`) y al cambiar de paso el abierto queda a la vista (js/handlers/campanas.js).
