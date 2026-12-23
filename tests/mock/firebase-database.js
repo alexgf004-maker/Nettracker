@@ -28,8 +28,17 @@ function revisar(v, ruta) {
 // Reglas: window.__DENEGAR__ = ['autorizados', …] hace que leer o escribir bajo esas rutas falle como en Firebase sin permiso
 const denegado = p => (window.__DENEGAR__ || []).some(x => p === x || p.startsWith(x + '/'));
 const sinPermiso = () => Promise.reject(Object.assign(new Error('PERMISSION_DENIED: Permission denied'), { code: 'PERMISSION_DENIED' }));
-export function push(r, v) { if (v !== undefined && denegado(r.path)) return Object.assign(sinPermiso(), { key: 'kx' }); if (v !== undefined) revisar(v, r.path); const key = 'k' + String(++seq).padStart(4, '0'); window.__WRITES__.push(['push', r.path, v]); if (v !== undefined) { setAt(r.path + '/' + key, v); fire(); } return Object.assign(enviar({ key }), { key }); }
+window.__CAMBIOS__ = [];
+export function push(r, v) { if (r.path.startsWith('cambios/')) { window.__CAMBIOS__.push(v); setAt(r.path + '/c' + (++seq), v); return Object.assign(Promise.resolve({}), { key: 'c' + seq }); } if (v !== undefined && denegado(r.path)) return Object.assign(sinPermiso(), { key: 'kx' }); if (v !== undefined) revisar(v, r.path); const key = 'k' + String(++seq).padStart(4, '0'); window.__WRITES__.push(['push', r.path, v]); if (v !== undefined) { setAt(r.path + '/' + key, v); fire(); } return Object.assign(enviar({ key }), { key }); }
 export function set(r, v) { if (denegado(r.path)) return sinPermiso(); revisar(v, r.path); window.__WRITES__.push(['set', r.path, v]); setAt(r.path, v); fire(); return enviar(); }
 export function update(r, v) { if (denegado(r.path)) return sinPermiso(); revisar(v, r.path); window.__WRITES__.push(['update', r.path, v]); for (const [k, x] of Object.entries(v)) setAt(r.path + '/' + k, x); fire(); return enviar(); }
 export function remove(r) { if (denegado(r.path)) return sinPermiso(); window.__WRITES__.push(['remove', r.path]); setAt(r.path, null); fire(); return enviar(); }
+// Transacción: en la lista de escrituras se junta con el update de la misma ruta (para la app es un solo cambio)
+export function runTransaction(r, fn) {
+  if (denegado(r.path)) return sinPermiso();
+  const antes = getAt(r.path); const v = fn(antes === undefined ? null : JSON.parse(JSON.stringify(antes))); revisar(v, r.path); setAt(r.path, v);
+  const ks = r.path.split('/'); const campo = ks.pop(); const padre = ks.join('/'); const ult = window.__WRITES__.at(-1);
+  if (ult && ult[0] === 'update' && ult[1] === padre) ult[2] = { ...ult[2], [campo]: v }; else window.__WRITES__.push(['update', padre, { [campo]: v }]);
+  fire(); return enviar({ committed: true });
+}
 export function get(r) { if (denegado(r.path)) return sinPermiso(); if (!r.path.startsWith('cuentas/')) window.__LECTURAS__.push(r.path); return Promise.resolve(snap(parts(r.path).at(-1), getAt(r.path))); }

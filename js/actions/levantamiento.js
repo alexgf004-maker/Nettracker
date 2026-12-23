@@ -12,6 +12,7 @@ import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { alRedibujar, render } from '../views/render.js';
 import { anclarTodo, cargarEnDibujo } from './dibujo.js';
+import { eliminarConCopia } from './papelera.js';
 
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
 // Huellas (SRI): si el archivo del CDN cambia, el navegador no lo ejecuta
@@ -39,7 +40,7 @@ export function cerrarLevantamiento() { state.levId = null; state.lev = null; de
 export function eliminarLevantamiento() {
   const l = lev(); if (!l) return;
   if (!confirm(`¿Eliminar el levantamiento "${l.nombre}"? Se borra para todo el equipo.`)) return;
-  remove(ref(db, ruta(state.levId)));
+  eliminarConCopia('Levantamiento', l.nombre, [ruta(state.levId)]).then(() => showToast('Levantamiento eliminado'));
   cerrarLevantamiento();
 }
 export function guardarDatoLev(campo, valor) { if (state.levId) update(ref(db, ruta(state.levId)), { [campo]: String(valor || '').trim() }); }

@@ -9,7 +9,7 @@ const NOMBRES = {
   archivosReclamo: 'Archivos de los reclamos', archivosRemedicion: 'Archivos de remedición', series: 'Series de medición', validaciones: 'Validaciones',
   historialCargas: 'Cargas al sistema', historialAccesorios: 'Historial de accesorios', coordenadas: 'Coordenadas', levantamientos: 'Levantamientos',
   dibujos: 'Dibujos', dibujosDatos: 'Datos de los dibujos', memosEquipos: 'Memos de equipos', config: 'Configuración', cuentas: 'Cuentas con PIN',
-  autorizados: 'Cuentas autorizadas', solicitudes: 'Solicitudes de cuentas',
+  autorizados: 'Cuentas autorizadas', solicitudes: 'Solicitudes de cuentas', papelera: 'Eliminados',
 };
 const peso = b => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
 const diasDesde = f => Math.round((new Date(hoyLocal()) - new Date(f)) / 86400000);

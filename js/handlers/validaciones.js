@@ -175,7 +175,8 @@ window.guardarValidacion = () => {
     const otros = escribirMultiplicador(camp.campana, u.casoId, mult, { red: redDeCaso(caso), validacion: true });
     aviso = ` · multiplicador de ${caso.codigo || caso.codigoEnte} Validado con usuario${otros.length ? ` (y ${otros.join(', ')})` : ''}`;
   }
-  update(ref(db, 'validaciones/' + state.valCampanaId), { usuarios }).then(() => {
+  // Solo este usuario: si otra persona valida otro de la misma lista al mismo tiempo, no se pisan
+  update(ref(db, `validaciones/${state.valCampanaId}/usuarios/${state.valUsuarioIdx}`), u).then(() => {
     showToast('Validación guardada' + aviso);
     state.valView = 'detalle'; state.valForm = {}; render();
   });

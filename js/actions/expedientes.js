@@ -1,6 +1,6 @@
 // Expedientes de reclamo: crear desde el correo de DELSUR, editar datos, ubicar al usuario
 // y registrar la instalación de cada medición.
-import { db, push, ref, remove, set, update } from '../firebase.js';
+import { db, push, ref, set, update } from '../firebase.js';
 import { aplicarDatosPlanilla } from './planilla.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -15,6 +15,7 @@ import { hoyLocal, normalizarCodigo, sumarDias } from '../domain/trabajo.js';
 import { buscarCoordenadas } from './campanas.js';
 import { abrirEstudio } from './estudio.js';
 import { render } from '../views/render.js';
+import { eliminarConCopia } from './papelera.js';
 
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
@@ -118,7 +119,7 @@ export function registrarInstalacionReclamo(id, codigo, punto = null) {
 export function eliminarExpediente(id) {
   const e = state.reclamos?.[id]; if (!e) return;
   if (!confirm(`¿Eliminar el expediente de ${e.codigo}? Las instalaciones y sus análisis no se borran.`)) return;
-  remove(ref(db, 'reclamos/' + id)).then(() => showToast('Expediente eliminado'));
+  eliminarConCopia('Reclamo', [e.codigo, e.nombre].filter(Boolean).join(', '), ['reclamos/' + id]).then(() => showToast('Expediente eliminado'));
   state.expedienteId = null; render();
 }
 

@@ -3149,3 +3149,8 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 .por-enviar h2 { font-size: 17px; margin: 0 0 8px; }
 .por-enviar p { font-size: 13.5px; line-height: 1.5; color: var(--text2); margin: 0 0 10px; }
 .ret-nota { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text2); }
+.franja.az { color: #1e3a8a; background: #dbeafe; align-items: center; }
+.franja button { margin-left: auto; padding: 7px 14px; border: 0; border-radius: 9px; background: #1d4ed8; color: #fff; font: 700 12.5px var(--font); cursor: pointer; }
+.dash-respaldo { flex-wrap: wrap; justify-content: space-between; }
+.hist-filtros { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; margin: 12px 0 4px; }
+.historial .hoja-lista { max-height: 60vh; overflow-y: auto; margin-top: 8px; } .historial > .cft-nota { margin-top: 14px; }

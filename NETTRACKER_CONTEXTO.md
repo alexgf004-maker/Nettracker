@@ -927,6 +927,14 @@ sesionUsuario = { nombre }  // null = pantalla de perfiles
 9. **Sin emojis** en la interfaz: usar íconos `<i class="ic ic-nombre"></i>` (o `<i class=ic-nombre></i>` dentro de textos JS). Para uno nuevo, agregarlo a `tools/gen-icons.js` y correr `npm run icons`. En avisos (`showToast`, `confirm`) y documentos generados (memos, Excel), solo texto
 10. **Reglas del trabajo** (plazos, tipos de caso) van en `js/domain/` como funciones puras, con su prueba en "Reglas del trabajo"
 
+## Atrás, historial, papelera y listas compartidas (revisión general)
+- `js/actions/atras.js`: botón Atrás del teléfono (cierra la ventana de encima, luego el detalle, luego vuelve a Inicio y ahí avisa antes de salir), Esc cierra ventanas y recargar deja en la misma pantalla (`sessionStorage`). Una ventana nueva debe tener su botón con `modal-cerrar`, `aria-label="Cerrar"` o `title="Cerrar"`, o cerrarse al tocar afuera.
+- `js/actions/version.js`: franja "Hay una versión nueva" (compara `Last-Modified` de index.html). En iPhone se conserva `maximum-scale` (js/arranque.js); en los demás se puede ampliar con los dedos.
+- Buscador de arriba: también reclamos y casos de campaña (código, NC, nombre, medidor, DS, dirección).
+- Listas que alargan varias personas (notas, descargas, movimientos, historiales): agregar siempre con `agregarA` (js/domain/listas.js); `update` las suma con una transacción. La validación de TAP escribe solo su usuario.
+- `js/actions/papelera.js`: borrar un registro completo va con `eliminarConCopia` (copia en `papelera/`); el administrador lo restaura en menú del perfil, Eliminados y cambios. `cambios/{día}` guarda quién, cuándo, ruta y valores cortos de cada escritura (nodos de `CON_REGISTRO`); no entra en el respaldo.
+- Recordatorio de respaldo en Inicio (administrador) si pasó más de un mes.
+
 ## Conexión, avisos y fechas (revisión general)
 - Fechas: `today()` (js/utils.js) y `hoyLocal()` dan la fecha local. Nunca `toISOString()` para "hoy": en El Salvador, después de las 6 p. m. da la de mañana.
 - `js/actions/conexion.js`: punto del encabezado y franja bajo él (`franjaConexion`) con la conexión real de Firebase (`.info/connected`), cambios por enviar, datos que faltan por llegar (`state.datosFaltan`) y nodos principales que las reglas no dejan leer (`state.datosNegados`). Todas las escrituras pasan por `seguir` (js/firebase.js), que las cuenta; sin señal quedan copiadas en `localStorage` (`cpt_por_enviar_*`, por cuenta) y, si la app se cierra antes de enviarlas, al volver pregunta si se envían.

@@ -8,6 +8,7 @@ import { showToast } from '../ui.js';
 import { today } from '../utils.js';
 import { render } from '../views/render.js';
 import { generateMemoDanio } from '../pdf/memos.js';
+import { agregarA } from '../domain/listas.js';
 
 // Condiciones que se pueden asignar al equipo dañado
 export const CONDICIONES_DANIO = CONDICIONES.filter(c => c.key === 'fuera' || c.key === 'detalles');
@@ -72,10 +73,10 @@ function guardarEdicionDanio(r) {
   if (eq && memo.condicion !== anterior.condicion && (eq.condicion || 'bueno') !== memo.condicion) {
     update(ref(db, 'equipos/' + eq.id), {
       condicion: memo.condicion,
-      historialCondicion: [...(eq.historialCondicion || []), {
+      historialCondicion: agregarA(eq.historialCondicion, {
         fecha: today(), condicionAnterior: eq.condicion || 'bueno', condicionNueva: memo.condicion,
         nota: 'Corrección del memo de equipo dañado (caso ' + memo.caso + ')', registradoPor: usuario,
-      }],
+      }),
     });
   }
   showToast('Memo actualizado');
@@ -120,10 +121,10 @@ export function confirmDanio() {
     const cond = CONDICIONES.find(c => c.key === memo.condicion);
     const eqUpdates = { sede: SEDE_PLANTEL, condicion: memo.condicion };
     if ((eq.condicion || 'bueno') !== memo.condicion) {
-      eqUpdates.historialCondicion = [...(eq.historialCondicion || []), {
+      eqUpdates.historialCondicion = agregarA(eq.historialCondicion, {
         fecha: memo.fecha, condicionAnterior: eq.condicion || 'bueno', condicionNueva: memo.condicion,
         nota: 'Dañado en campo por Campos y Servicios (caso ' + memo.caso + '): ' + memo.descripcion, registradoPor: usuario,
-      }];
+      });
     }
     update(ref(db, 'equipos/' + eq.id), eqUpdates)
       .then(() => showToast('Memo generado · Equipo ' + (cond ? cond.label : memo.condicion)));

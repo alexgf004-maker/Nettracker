@@ -689,6 +689,78 @@ test.describe('Conexión y avisos', () => {
     await expect(franja).toBeEmpty(); await expect.poll(async () => (await guardados()).length).toBe(0);
   });
 
+  const donde = page => page.evaluate(async () => { const { state: s } = await import('/js/state.js'); return [s.tab, s.expedienteId || '', document.querySelector('.modal-overlay') ? 'ventana' : ''].join(' ').trim(); });
+
+  test('botón Atrás: cierra la ventana, luego el detalle, luego vuelve a Inicio y ahí avisa antes de salir; Esc cierra ventanas', async ({ page }) => {
+    app = await abrirApp(page); await cerrarAlerta(page);
+    await nav(page, 'Reclamos'); await page.locator('.exp-card').first().click();
+    await app.ejecutar(() => toggleGlobalSearch()); expect(await donde(page)).toBe('reclamos RE-92026456 ventana');
+    await page.keyboard.press('Escape'); expect(await donde(page)).toBe('reclamos RE-92026456');
+    await app.ejecutar(() => toggleGlobalSearch());
+    for (const x of ['reclamos RE-92026456', 'reclamos', 'dashboard']) { await page.evaluate(() => history.back()); await expect.poll(() => donde(page)).toBe(x); }
+    await nav(page, 'Campañas'); await nav(page, 'Inicio'); await page.evaluate(() => history.back());
+    await expect(page.locator('.toast')).toContainText('Toca Atrás otra vez para salir'); expect(await donde(page)).toBe('dashboard');
+  });
+
+  test('recargar deja en la misma pantalla; abrir de nuevo, en Inicio', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(document, 'wasDiscarded', { get: () => window.name === 'recarga' })); // el reloj de prueba no da el tipo de navegación
+    app = await abrirApp(page); await cerrarAlerta(page);
+    await nav(page, 'Reclamos'); await page.locator('.exp-card').first().click();
+    await page.evaluate(() => { window.name = 'recarga'; }); await page.reload();
+    await expect(page.locator('.exped')).toBeVisible(); expect(await donde(page)).toContain('reclamos RE-92026456');
+    await page.evaluate(() => { window.name = ''; }); await page.goto('/'); await expect(app$(page)).toContainText('Hola, David');
+  });
+
+  test('buscador: encuentra reclamos y casos de campaña por NC, medidor, DS o nombre sin tildes, y los abre', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.campanas = { ...datos.campanas, '2026-07_CPT-BT': { anio: 2026, mes: 7, area: 'CPT BT', casos: { c1: { codigo: 'CR1N2026701', tipo: 'CR', nc: '777001', nombre: 'José Peña', medidor: 'MED-55', ct: 'DS30001' } } } };
+    app = await abrirApp(page, { datos }); await cerrarAlerta(page);
+    const b = page.locator('.buscador'); const buscar = async t => { if (!(await b.count())) await app.ejecutar(() => toggleGlobalSearch()); await page.locator('#gsearch').fill(t); };
+    for (const t of ['777001', 'med-55', 'ds30001', 'pena jose']) { await buscar(t); await expect(b.locator('.hoja-fila')).toHaveCount(1); await expect(b).toContainText('CR1N2026701'); }
+    await b.locator('.hoja-fila').click(); await expect(page.locator('.modal')).toContainText('NC 777001'); await app.ejecutar(() => cerrarCaso());
+    await buscar('900100'); await b.locator('.hoja-fila', { hasText: 'RE192026456' }).click(); expect(await donde(page)).toBe('reclamos RE-92026456');
+  });
+
+  test('versión nueva publicada: lo dice en la franja con el botón Actualizar', async ({ page }) => {
+    await page.route('**/index.html', r => (r.request().method() === 'HEAD' ? r.fulfill({ headers: { 'Last-Modified': 'Fri, 01 Jan 2100 00:00:00 GMT' } }) : r.continue()));
+    app = await abrirApp(page); await cerrarAlerta(page);
+    await page.evaluate(async () => (await import('/js/actions/version.js')).revisarVersion());
+    await expect(page.locator('#franja-conexion')).toContainText('Hay una versión nueva'); await expect(page.getByRole('button', { name: 'Actualizar' })).toBeVisible();
+  });
+
+  test('recordatorio de respaldo en Inicio: solo al administrador y si pasó más de un mes', async ({ page }) => {
+    const con = fecha => { const d = JSON.parse(JSON.stringify(fixture)); d.config = { ...(d.config || {}), respaldo: { fecha, por: 'X' } }; return d; };
+    app = await abrirApp(page, { datos: con('2026-08-01') }); await cerrarAlerta(page);
+    await expect(page.locator('.dash-respaldo')).toContainText('hace 53 días');
+    app = await abrirApp(page, { datos: con('2026-09-10') }); await cerrarAlerta(page); await expect(page.locator('.dash-respaldo')).toHaveCount(0);
+    app = await abrirApp(page, { datos: con('2026-08-01'), usuario: 'Samuel Villalobos' }); await cerrarAlerta(page); await expect(page.locator('.dash-respaldo')).toHaveCount(0);
+  });
+
+  test('dos personas agregan a la vez: la nota, el movimiento y la validación de una no borran los de la otra', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture)); datos.reclamos['RE-92026456'].ft = { notas: [{ fecha: '2026-09-20', por: 'A', texto: 'uno' }] };
+    app = await abrirApp(page, { datos }); await cerrarAlerta(page);
+    // La otra persona agregó algo que a este teléfono todavía no le llega
+    await page.evaluate(() => { window.__DB__.reclamos['RE-92026456'].ft.notas.push({ fecha: '2026-09-23', por: 'B', texto: 'dos' }); window.__DB__.validaciones.v1.usuarios[1].estado = 'otra persona'; });
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.ftNota = 'tres'; agregarNotaFT('reclamo', 'RE-92026456'); });
+    await expect.poll(() => page.evaluate(() => window.__DB__.reclamos['RE-92026456'].ft.notas.map(n => n.texto))).toEqual(['uno', 'dos', 'tres']);
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.valCampanaId = 'v1'; state.valUsuarioIdx = 0; state.valForm = { resultado: null }; guardarValidacion(); });
+    await expect.poll(() => page.evaluate(() => window.__DB__.validaciones.v1.usuarios.slice(0, 2).map(u => u.estado))).toEqual(['validado', 'otra persona']);
+  });
+
+  test('eliminados y cambios (administrador): lo borrado se restaura y queda quién cambió qué', async ({ page }) => {
+    app = await abrirApp(page); await cerrarAlerta(page);
+    const antes = await page.evaluate(() => window.__DB__.analizadores.r2);
+    await app.ejecutar(() => delInstall('r2')); expect(await page.evaluate(() => window.__DB__.analizadores.r2)).toBeUndefined();
+    await app.ejecutar(() => toggleMenuPerfil()); await page.getByRole('button', { name: 'Eliminados y cambios' }).click();
+    const m = page.locator('.historial'); await expect(m).toContainText('Instalación C-002, SN-101'); await expect(m).toContainText('Lo eliminó David García el 23/09/2026 a las 12:00');
+    await m.getByRole('button', { name: 'Restaurar' }).click();
+    await expect.poll(() => page.evaluate(() => window.__DB__.analizadores.r2)).toEqual(antes); await expect(m).toContainText('Nada eliminado');
+    await app.ejecutar(() => { cerrarHistorial(); openRetiroModal('r2'); setRetiroEstado(true); setRetiroDescarga(true); doRetiro(); });
+    await app.ejecutar(() => { abrirHistorial('cambios'); });
+    await expect(m.locator('.hoja-fila', { hasText: 'Cambió instalación C-002, SN-101' }).first()).toContainText('12:00, David García. retirado: sí, fecha retiro real: 2026-09-23');
+    await page.locator('#hist-buscar').fill('nadie'); await expect(m).toContainText('Ningún cambio con "nadie" ese día');
+  });
+
   test('cambios que quedaron sin enviar al cerrar la app: al volver pregunta y los envía', async ({ page }) => {
     await page.addInitScript(() => { if (window === window.top) localStorage.setItem('cpt_por_enviar_vieja', JSON.stringify([{ op: 'update', ruta: 'analizadores/r2', valor: { notas: 'Sin señal' }, t: new Date('2026-09-22T15:05:00').getTime(), uid: 'uid-david-garcia@usuarios.nettracker.app' }])); });
     app = await abrirApp(page); await cerrarAlerta(page);

@@ -3,11 +3,13 @@ import { FALLAS_GRAVES, TECNICOS, isAdmin, sedeRetorno } from '../config.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { DIAS_INFORME_REMEDICION, DIAS_INSPECCION_RECLAMO, normalizarCodigo, sumarDias, tipoDeTrabajo } from '../domain/trabajo.js';
 import { claveExpediente, partesCodigoRE } from '../domain/expedientes.js';
-import { db, installsRef, push, ref, remove, update } from '../firebase.js';
+import { db, installsRef, push, ref, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { emptyForm, fmtDate, horaActual, today } from '../utils.js';
 import { render } from '../views/render.js';
+import { agregarA } from '../domain/listas.js';
+import { eliminarConCopia } from './papelera.js';
 
 // ── GPS ──
 export function getGPS() {
@@ -159,7 +161,7 @@ export function handleRetiro() {
         if (condAnterior !== nuevaCondicion) {
           const cambio = { fecha, condicionAnterior: condAnterior, condicionNueva: nuevaCondicion, nota: 'Actualizado automáticamente al retirar' + (state.retiroForm.descripcion ? ': ' + state.retiroForm.descripcion : '') };
           eqUpdates.condicion = nuevaCondicion;
-          eqUpdates.historialCondicion = [...(eq.historialCondicion || []), cambio];
+          eqUpdates.historialCondicion = agregarA(eq.historialCondicion, cambio);
         }
       }
       update(ref(db, `equipos/${deployRec.equipoId}`), eqUpdates);
@@ -191,7 +193,7 @@ export function handleDescarga() {
     fallasMedicion: state.descargaForm.fallasMedicion,
     descripcionFalla: state.descargaForm.descripcionFalla
   };
-  const descargas = [...(rec.descargas || []), nueva];
+  const descargas = agregarA(rec.descargas, nueva);
   const id = state.descargaId;
   state.showDescargaModal = false; state.descargaId = null;
   // Mark descargaPendiente as resolved
@@ -205,7 +207,8 @@ export function handleDelInstall(id) {
   if (!isAdmin()) return showToast('Solo el administrador puede eliminar registros');
   if (!confirm('¿Eliminar esta instalación?')) return;
   state.view = 'lista';
-  remove(ref(db, `analizadores/${id}`)).then(() => showToast('Eliminado'));
+  const r = state.records.find(x => x.id === id) || {};
+  return eliminarConCopia('Instalación', [r.caso, r.serie].filter(Boolean).join(', '), [`analizadores/${id}`]).then(() => showToast('Instalación eliminada'));
 }
 
 // ── GOOGLE CALENDAR ──
