@@ -35,10 +35,14 @@ const leerArchivo = file => new Promise((resolve, reject) => {
   const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsText(file);
 });
 
-// tipo: 'campana' | 'reclamo'; clave: la de la campaña (o 'reclamo'); id: caso o expediente
+// tipo: 'campana' | 'reclamo'; clave: la de la campaña (o 'reclamo'); id: caso o expediente. datos.ir: 'memo', 'informe' o
+// 'cierre' para entrar directo a ese documento
+let alturaAntes = 0;
 export async function abrirEstudio(tipo, clave, id, datos = {}) {
-  state.estudio = { tipo, clave, id, codigo: datos.codigo || '', trafoCaso: datos.trafoCaso || '', lecturas: {}, cargando: true };
-  render();
+  if (!state.estudio) alturaAntes = window.scrollY;
+  const caso = tipo === 'reclamo' ? state.reclamos?.[id] : state.campanas?.[clave]?.casos?.[id];
+  state.estudio = { tipo, clave, id, tab: state.tab, codigo: datos.codigo || '', nombre: caso?.nombre || '', trafoCaso: datos.trafoCaso || '', lecturas: {}, cargando: true, ver: {} };
+  render(); window.scrollTo(0, 0);
   const est = datosEstudio();
   // El transformador del caso se toma del caso la primera vez (se puede corregir)
   if (!est.trafoCaso && datos.trafoCaso) update(ref(db, rutaEstudio(state.estudio)), { trafoCaso: datos.trafoCaso });
@@ -46,11 +50,26 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
   await Promise.all([...Object.entries(est.puntos || {}), ...Object.entries(nuevos)].map(([pid, p]) => cargarLectura(pid, p)));
   await cargarFotosEstudio(state.estudio);
   await cargarRemedicion();
-  if (state.estudio) state.estudio.cargando = false;
+  if (!state.estudio) return;
+  Object.assign(state.estudio, { cargando: false, ...pasoDeEntrada(datos.ir) });
   render();
-  // Desde "Informe no procedente" del expediente o "Memo" del caso FT: ir a su bloque
-  if (datos.ir) setTimeout(() => document.querySelector({ informe: '.est-informe', memo: '.est-memo', cierre: '.est-cierre' }[datos.ir])?.scrollIntoView({ block: 'start' }), 50);
 }
+// Entra al documento pedido, al memo de cierre si ya se remidió o, si no, al primer paso que falta
+function pasoDeEntrada(ir) {
+  if (ir) return { paso: 'memo', doc: ir };
+  const est = datosEstudio(); const puntos = puntosEstudio();
+  if (est.cierre?.codigo || remedicionEstudio()) return { paso: 'memo', doc: 'cierre' };
+  if (!puntos.length || puntos.some(p => !p.analisis)) return { paso: 'puntos' };
+  if (est.memo?.codigo) return { paso: 'memo', doc: 'memo' };
+  return { paso: 'comparar' };
+}
+export function irPasoEstudio(paso, doc = null) {
+  const e = state.estudio; if (!e) return;
+  const otro = e.paso !== paso; Object.assign(e, { paso, fotoMarcar: null }, doc ? { doc } : {});
+  render(); if (otro) window.scrollTo(0, 0);
+}
+// Abrir o cerrar una parte del paso (un punto, los valores por fase, la red y las placas…)
+export function verEstudio(k, si) { const e = state.estudio; if (!e) return; e.ver = { ...e.ver, [k]: si }; render(); }
 // Mediciones del reclamo ya analizadas que todavía no están en el estudio (ni se quitaron a propósito): se agregan solas
 function puntosNuevosDelReclamo(e, est) {
   const exp = state.reclamos?.[e.id]; if (!exp) return {};
@@ -62,7 +81,7 @@ function puntosNuevosDelReclamo(e, est) {
     .forEach((p, i) => { const r = push(ref(db, rutaEstudio(e) + '/puntos'), { ...p, orden: base + i }); out[r.key] = p; });
   return out;
 }
-export function cerrarEstudio() { state.estudio = null; render(); }
+export function cerrarEstudio() { state.estudio = null; render(); window.scrollTo(0, alturaAntes); }
 
 // Lee el TXT de tensión de un punto (el suyo o el de la medición del reclamo que usa)
 async function cargarLectura(pid, p) {
@@ -113,7 +132,7 @@ export async function subirTXTPunto(pid, files) {
   if (!d || tipoDeTXT(texto) === null) return showToast(`${f.name} no es un TXT de tensión del ECAMEC`);
   await set(ref(db, rutaArchivos(e, pid)), { nombre: f.name, gz: await comprimir(texto) });
   await update(ref(db, `${rutaEstudio(e)}/puntos/${pid}`), { archivo: f.name, instId: null });
-  e.lecturas[pid] = d;
+  e.lecturas[pid] = d; e.ver = { ...e.ver, [`p:${pid}`]: true }; // queda abierto para completar sus datos
   showToast(`${f.name}: ${d.n} registros`);
   render();
 }
@@ -124,6 +143,7 @@ export async function usarMedicionPunto(pid, instId) {
   await update(ref(db, `${rutaEstudio(e)}/puntos/${pid}`), { instId, archivo: null });
   remove(ref(db, rutaArchivos(e, pid)));
   await cargarLectura(pid, { instId });
+  if (state.estudio) state.estudio.ver = { ...state.estudio.ver, [`p:${pid}`]: true };
   if (!state.estudio?.lecturas[pid]) showToast('Esa medición no tiene guardado su TXT de tensión: analízala primero en el reclamo');
   render();
 }

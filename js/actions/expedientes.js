@@ -77,7 +77,7 @@ export function estudioReclamo(id, ir = '') {
   abrirEstudio('reclamo', 'reclamo', id, { codigo: e.resumen.actual?.codigo || e.codigo, trafoCaso: e.ct || e.corte || '', ir });
 }
 // En la compu el reclamo va en columnas: al cambiar el ancho de la ventana se vuelve a acomodar
-['(min-width: 1024px)', '(min-width: 1380px)'].forEach(q => window.matchMedia?.(q).addEventListener?.('change', () => { if (state.tab === 'reclamos' && state.expedienteId) render(); }));
+['(min-width: 1024px)', '(min-width: 1380px)'].forEach(q => window.matchMedia?.(q).addEventListener?.('change', () => { if ((state.tab === 'reclamos' && state.expedienteId) || state.estudio) render(); }));
 
 export function guardarDatoExpediente(id, campo, valor) {
   let v = String(valor ?? '').trim();

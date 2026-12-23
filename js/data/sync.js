@@ -5,11 +5,16 @@ import { render as renderAhora } from '../views/render.js';
 
 // Los datos que llegan se dibujan en la siguiente vuelta (una sola vez aunque lleguen varios nodos juntos).
 // Así, si al salir de un campo se guarda y llega el dato, el foco ya pasó al campo siguiente y render() lo conserva.
-let pendiente = false;
+// Si llegan con el dedo o el ratón todavía abajo (se escribe en un campo y se toca un botón), se espera a que se suelte:
+// al redibujar en ese momento el botón se reemplaza y el toque se pierde. Como mucho, segundo y medio.
+let pendiente = false; let abajo = false; let alSoltar = null;
+const dibujar = () => { alSoltar = null; pendiente = false; renderAhora(); };
+window.addEventListener('pointerdown', () => { abajo = true; }, true);
+['pointerup', 'pointercancel'].forEach(e => window.addEventListener(e, () => { abajo = false; if (alSoltar) { clearTimeout(alSoltar); alSoltar = setTimeout(dibujar, 30); } }, true));
 function render() {
   if (pendiente) return;
   pendiente = true;
-  setTimeout(() => { pendiente = false; renderAhora(); }, 0);
+  setTimeout(() => { if (abajo) alSoltar = setTimeout(dibujar, 1500); else dibujar(); }, 0);
 }
 
 // Cada listener actualiza su arreglo en el estado y vuelve a renderizar.
