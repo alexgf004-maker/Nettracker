@@ -54,6 +54,15 @@ export function teclaPin(d) {
   if (l[campo].length === LARGO_PIN) confirmarPin();
 }
 
+// En la compu el PIN también se escribe con el teclado (fila de números o teclado numérico): Retroceso borra y Esc
+// vuelve a los perfiles
+document.addEventListener('keydown', ev => {
+  if (!state.login || state.sesionUsuario || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const d = /^[0-9]$/.test(ev.key) ? ev.key : /^Numpad([0-9])$/.exec(ev.code)?.[1]; // el numérico sirve aunque Bloq Num esté apagado
+  if (d) { if (!ev.repeat) teclaPin(d); } else if (ev.key === 'Backspace') teclaPin('borrar'); else if (ev.key === 'Escape' && !state.login.cargando) volverAPerfiles(); else return;
+  ev.preventDefault();
+});
+
 // Mensajes de Firebase en palabras del equipo
 function mensajeError(err) {
   const c = err?.code || '';
