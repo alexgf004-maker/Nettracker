@@ -366,6 +366,7 @@ test.describe('Trabajo', () => {
     await page.locator('.camp-card', { hasText: 'Agosto 2026' }).click();
     await expect(app$(page)).toContainText('DA182026201');
     await expect(app$(page)).toContainText('1 con descarga pendiente');
+    await page.locator('.camp-movil summary').click(); // en el celular va en el menú ⋯
     await page.getByRole('button', { name: 'Marcar como cargada en CPT DELSUR' }).click();
     expect(await app.escrituras()).toContainEqual(['set', 'campanas/2026-08_CPT-MT/entrega', { fecha: '2026-09-23', por: 'David García' }]);
     await expect(app$(page)).toContainText('Entregada el 23/09/2026 · David García');
@@ -2838,6 +2839,17 @@ test.describe('Precampaña', () => {
   });
 
   // Campaña de BT: sin precampaña ni multiplicadores; cartas por Fecha
+  test('encabezado bajo y pasos en una tira: el abierto queda a la vista y deslizarla no se pierde al redibujar', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    app = await abrirApp(page, { datos: conCampana() }); await cerrarAlerta(page);
+    await app.ejecutar(() => abrirCampanaTrabajo('2026-10_CPT-MT'));
+    const tira = page.locator('.pasos-tabs'); const activo = page.locator('.paso-tab.active');
+    expect((await tira.boundingBox()).y).toBeLessThan(200); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    for (const v of ['precampana', 'mediciones', 'resultados']) { await app.ejecutar(x => setCampanaVista(x), v); await expect(activo).toBeInViewport({ ratio: 1 }); }
+    await tira.evaluate(x => { x.scrollLeft = 5; }); await app.ejecutar(async () => { (await import('/js/views/render.js')).render(); }); expect(await tira.evaluate(x => x.scrollLeft)).toBe(5);
+    await expect(page.locator('.camp-cab .hero-acciones')).toBeHidden(); await page.locator('.camp-movil summary').click(); await expect(page.locator('.camp-movil')).toContainText('Se entrega el');
+  });
+
   const conCampanaBT = () => {
     const datos = conCampana();
     datos.config = { ...datos.config, cartas: { firmante: 'Persona Firmante', distribuidora: 'DELSUR', ciudad: 'La Libertad', acuerdo: 'N°38-E-2015' } };

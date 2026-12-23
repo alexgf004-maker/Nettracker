@@ -174,17 +174,22 @@ function renderCampanaDetalle(c, hoy) {
     : `<span class="hero-chip ${CLASE_CHIP_PLAZO[urgencia(c.fechaEntrega, hoy)]}"><i class="ic ic-calendario"></i> Entrega ${fmtDate(c.fechaEntrega)} · ${textoPlazo(c.fechaEntrega, hoy)}</span>`;
   const enCurso = [enCampo ? `${enCampo} en campo o programadas` : '', pendientesDescarga ? `${pendientesDescarga} con descarga pendiente` : ''].filter(Boolean).join(' · ');
   const tipos = ['CR', 'DA', 'DF'].filter(t => n[t]).map(t => `${n[t]} ${t}`).join(' · ');
-  html += `<div class="hero camp-cab"><div class="hero-top"><div><h1 class="hero-titulo">${c.nombre} <span class="cc-area ${c.area === 'CPT BT' ? 'bt' : 'mt'}">${esc(c.area)}</span></h1>
-      <div class="hero-sub">${[tipos, enCurso].filter(Boolean).join(' · ') || `${c.resumen.total} ${c.resumen.total === 1 ? 'medición' : 'mediciones'}`}</div></div>
-      <div class="hero-acciones">${plazo}${entrega
-    ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada(${jsArg(c.clave)})">Quitar marca de entregada</button>`
-    : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada(${jsArg(c.clave)})"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`}</div></div>`;
+  // En el celular (elegido por el equipo, "pasos en una tira"): lo que falta para entregar en una línea y la acción en el menú ⋯
+  const faltaEntrega = diasEntre(hoy, c.fechaEntrega); const dias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
+  const plazoCorto = entrega ? 'Entregada' : faltaEntrega < 0 ? `Atraso de ${dias(-faltaEntrega)}` : faltaEntrega === 0 ? 'Entrega hoy' : `Entrega en ${dias(faltaEntrega)}`;
+  const detalle = [tipos, enCurso].filter(Boolean).join(' · ') || `${c.resumen.total} ${c.resumen.total === 1 ? 'medición' : 'mediciones'}`;
+  const accionEntrega = entrega ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada(${jsArg(c.clave)})">Quitar marca de entregada</button>`
+    : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada(${jsArg(c.clave)})"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`;
+  html += `<div class="hero camp-cab"><div class="camp-movil"><details class="ctl-reportes"><summary title="Más de esta campaña" aria-label="Más de esta campaña">⋯</summary><div class="ctl-reportes-menu"><p>${detalle}<br>${entrega ? `Entregada el ${firmado(entrega)}` : `Se entrega el ${fmtDate(c.fechaEntrega)}`}</p>${accionEntrega}</div></details></div>
+    <div class="hero-top"><div><h1 class="hero-titulo">${c.nombre} <span class="cc-area ${c.area === 'CPT BT' ? 'bt' : 'mt'}">${esc(c.area)}</span></h1>
+      <div class="hero-sub">${detalle}</div><div class="camp-plazo ${entrega ? 'ok' : faltaEntrega < 0 ? 'tarde' : faltaEntrega <= 3 ? 'pronto' : ''}">${plazoCorto}</div></div>
+      <div class="hero-acciones">${plazo}${accionEntrega}</div></div>`;
   if (c.casos.length) {
     html += `<div class="hero-kpis">
       <button class="hero-kpi" onclick="setCampanaVista('casos')"><b>${c.casos.length}</b><span>Casos</span></button>
       ${a.bt ? `<button class="hero-kpi" onclick="setCampanaVista('fechas')"><b>${a.conFecha}</b><span>Con fecha</span></button>` : `<button class="hero-kpi" onclick="setCampanaVista('multiplicadores')"><b>${a.listos}</b><span>Listos</span></button>`}
       <button class="hero-kpi" onclick="setCampanaVista('resultados')"><b>${a.res.valida}</b><span>Válidas</span></button>
-      <button class="hero-kpi ${a.ft.length ? 'alerta' : ''}" onclick="verFTCampana()"><b>${a.ft.length}</b><span>${a.ft.length ? (a.ftSinAviso ? `FT · ${a.ftSinAviso} sin avisar` : 'Fuera de tolerancia') : 'Fuera de tolerancia'}</span></button>
+      <button class="hero-kpi ${a.ft.length ? 'alerta' : ''}" onclick="verFTCampana()"><b>${a.ft.length}</b><span class="lg">${a.ft.length && a.ftSinAviso ? `FT · ${a.ftSinAviso} sin avisar` : 'Fuera de tolerancia'}</span><span class="ct" aria-hidden="true">FT</span></button>
     </div>`;
   }
   html += '</div>';
