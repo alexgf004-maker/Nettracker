@@ -7145,7 +7145,7 @@ test.describe('Expedientes de reclamo', () => {
     const caja = page.locator('.tdt');
     await expect(caja).toContainText('0 de 1 hecho'); await expect(caja.locator('.mal')).toHaveText('111.5 V'); await expect(caja).toContainText('Sin remedir');
     await app.ejecutar(() => goBack());
-    await expect(page.locator('.exp-card', { hasText: 'RE192026888' }).locator('.rec-pie')).toContainText('Trabajos 0 de 1');
+    await expect(page.locator('.exp-card', { hasText: 'RE192026888' }).locator('.rec-bd')).toHaveText('Trabajos 0 de 1');
     await app.ejecutar(() => abrirExpediente('RE-92026888'));
     // Hecho: toca remedir, y el trabajo ya está en el memo de cierre del estudio
     await sigue.getByRole('button', { name: 'Marcar hecho' }).click();
@@ -7293,9 +7293,11 @@ test.describe('Expedientes de reclamo', () => {
     const fuera = page.locator('.exp-card', { hasText: 'USUARIO FUERA' });
     await expect(fuera.locator('.exp-res')).toHaveCount(2);
     await expect(fuera.locator('.exp-res.ft')).toContainText('M1 FT 7.52 %');
+    await expect(fuera.locator('.exp-res.ft .exp-res-barra i')).toHaveAttribute('style', /left:\s*75\.2%/);
     await expect(fuera.locator('.exp-res.pend')).toContainText('M2 Sin analizar');
     const dentro = page.locator('.exp-card', { hasText: 'USUARIO DENTRO' });
     await expect(dentro.locator('.exp-res.dt')).toHaveText('DT 1.85 %');
+    await expect(dentro.locator('.exp-res.dt .exp-res-barra i')).toHaveAttribute('style', /left:\s*18\.5%/);
     await expect(page.locator('.exp-card', { hasText: 'USUARIO ERROR' }).locator('.exp-res')).toHaveText('Error de nivel de tensión');
   });
 
@@ -7347,15 +7349,18 @@ test.describe('Expedientes de reclamo', () => {
     await expect(page.locator('.hero-kpi')).toHaveText(['1Plazo vencido', '0Vence en 3 días', '1Retiro atrasado', '3Abiertos']);
     const tarjetas = page.locator('.rec-card');
     await expect(tarjetas.locator('.rec-l1 b')).toHaveText(['RE192026801', 'RE192026803', 'RE192026802']);
-    // Lo que sigue y su plazo. Si el que corre es de otro paso, se dice de cuál
-    await expect(tarjetas.nth(0).locator('.rec-sigue')).toHaveText(/Sigue\s*Analizar la medición\s*La inspección venció hace 5 días/); await expect(tarjetas.nth(0).locator('.rec-sigue')).toHaveClass(/rj/);
-    await expect(tarjetas.nth(0).locator('.rec-aviso.rojo')).toHaveText(/Falta subirla al sistema, venció hace 9 días/);
-    await expect(tarjetas.nth(1).locator('.rec-sigue')).toHaveText(/Retirar el equipo\s*tocaba\s*hace 5 días/);
-    await expect(tarjetas.nth(2).locator('.rec-sigue')).toHaveText(/Retirar el equipo\s*toca\s*en 5 días/);
-    // Los seis pasos como barra (con la inspección) y lo último que se hizo
-    await expect(tarjetas.nth(0).locator('.rec-seg i')).toHaveCount(6); await expect(tarjetas.nth(0).locator('.rec-seg i.ok')).toHaveCount(3);
-    await expect(tarjetas.nth(0).locator('.rec-seg i.rj')).toHaveAttribute('title', 'Analizado');
-    await expect(tarjetas.nth(0).locator('.rec-pie')).toHaveText(/Retirado el 9\/9\s*Paso 4 de 6/);
+    await expect(tarjetas.nth(0).locator('.rec-bd')).toHaveText('Inspección venció hace 5 días');
+    await expect(tarjetas.nth(1).locator('.rec-bd')).toHaveText('Retiro 18/9 (atrasado)');
+    await expect(tarjetas.nth(2).locator('.rec-bd')).toHaveText('Retiro 28/9');
+    // Línea de pasos con su fecha: recibido, instalación, retiro y límite del informe; lo hecho marcado y lo estimado en cursiva
+    const l = tarjetas.nth(0).locator('.rec-pasos');
+    await expect(l.locator('.rec-p small')).toHaveText(['1/9', '2/9', '9/9', '—', 'límite 28/9']);
+    await expect(l.locator('.rec-p.ok')).toHaveCount(3);
+    await expect(l.locator('.rec-p.act .rec-pt')).toHaveText('Analizado');
+    await expect(tarjetas.nth(2).locator('.rec-p small.tent')).toHaveCount(2);
+    // Barra de días desde que se recibió hasta el límite del informe (vencido: llena y en rojo)
+    await expect(tarjetas.nth(0).locator('.rec-plazo')).toContainText('5 días de atraso');
+    await expect(tarjetas.nth(0).locator('.rec-barra i.rj')).toHaveAttribute('style', /width:\s*100%/);
     // Filtro desde el conteo y buscador por el DS (corte)
     await page.locator('.hero-kpi', { hasText: 'Retiro atrasado' }).click();
     await expect(tarjetas).toHaveCount(1);
