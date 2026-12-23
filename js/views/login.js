@@ -124,7 +124,7 @@ export function renderCuentasAutorizadas() {
   const faltan = USUARIOS.filter(u => !con.has(u.nombre)).map(u => u.nombre);
   // Las reglas ya están publicadas: solo quién falta y, plegado, copiar las reglas por si hay que volver a pegarlas
   html += `<div class="bloque cuentas-reglas">
-    ${faltan.length ? `<div class="aviso aviso-azul">Sin cuenta autorizada todavía: <b>${e(faltan.join(', '))}</b>. Cuando entren con su PIN verán "Cuenta por autorizar" y su solicitud te llega aquí arriba.</div>` : '<div class="aviso aviso-verde">Todos los perfiles tienen su cuenta autorizada.</div>'}
+    ${faltan.length ? `<div class="aviso aviso-azul"><span>Sin cuenta autorizada todavía: <b>${e(faltan.join(', '))}</b>. Cuando entren con su PIN verán "Cuenta por autorizar" y su solicitud te llega aquí arriba.</span></div>` : '<div class="aviso aviso-verde">Todos los perfiles tienen su cuenta autorizada.</div>'}
     <details><summary>Reglas de Firebase</summary><ol class="cuentas-pasos"><li>Toca "Copiar reglas".</li><li>En la consola de Firebase: Realtime Database → Reglas.</li><li>Borra lo que hay, pega y toca Publicar.</li></ol>
     <button class="btn btn-primary" onclick="copiarReglas()">Copiar reglas</button></details></div>`;
   return html + '</div></div>';

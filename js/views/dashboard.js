@@ -36,13 +36,14 @@ export function renderDashboard() {
 
   let html = '<div class="content inicio">';
   const expedientes = listaExpedientes(state.reclamos, state.records, hoy).filter(e => (!area || e.area === area) && e.resumen.estado !== 'cerrado');
+  const midiendo = expedientes.filter(e => e.resumen.actual?.etapa === 'en_campo').length;
   const informe = expedientes.filter(e => e.resumen.informePendiente.length).length;
   const reqs = registrosDeTipo(state.records, 'requerimiento').filter(r => delArea(r) && !r.entregaRealizada).length;
   html += bienvenida(fechaLarga, nombre, items, [
     { v: enCampo, l: 'Mediciones en campo', onclick: "switchTab('instalaciones')" },
     { v: retirosSemana, l: 'Retiros esta semana', onclick: "switchTab('instalaciones')" },
     { v: campAbiertas, l: 'Campañas sin entregar', onclick: "switchTab('campanas')" },
-    { v: expedientes.length, l: 'Reclamos abiertos', sub: informe ? `${informe} con informe pendiente` : '', onclick: "switchTab('reclamos')" },
+    { v: expedientes.length, l: 'Reclamos abiertos', sub: [midiendo ? `${midiendo} en campo` : '', informe ? `${informe} con informe pendiente` : ''].filter(Boolean).join(' · '), onclick: "switchTab('reclamos')" },
     { v: reqs, l: 'Requerimientos por entregar', onclick: "switchTab('requerimientos')" },
     { v: ftAbiertos, l: 'Casos FT abiertos', alerta: ftAbiertos > 0, onclick: "switchTab('ft')" },
   ]);
