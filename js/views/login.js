@@ -43,6 +43,7 @@ function renderPin(el) {
       <div class="pin-puntos">${Array.from({ length: LARGO_PIN }, (_, i) => `<i class="${i < valor.length ? 'lleno' : ''}"></i>`).join('')}</div>
       <div class="pin-error" role="alert">${l.error || ''}</div>
       <div class="pin-teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'borrar'].map(d => (d ? tecla(d) : '<span></span>')).join('')}</div>
+      <small class="pin-ayuda">También puedes escribirlo con el teclado</small>
     </div>
     <button class="entrada-secundario" onclick="volverAPerfiles()"><i class="ic ic-chevron-left"></i> Otro perfil</button>
   </div>`;

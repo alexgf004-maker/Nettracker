@@ -179,6 +179,21 @@ test.describe('Perfiles', () => {
     await expect(page.locator('.cuentas-aut .aviso-rojo')).toContainText('No se pudieron leer las solicitudes');
   });
 
+  test('en la compu el PIN se escribe con el teclado: números, numérico, Retroceso y Esc', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    app = await abrirApp(page, { usuario: null, cuentas: { 'Samuel Villalobos': '432100' } });
+    const llenos = page.locator('.pin-puntos i.lleno');
+    await page.getByText('Samuel Villalobos').click(); await expect(page.locator('.pin-ayuda')).toBeVisible();
+    await page.keyboard.type('43x'); await expect(llenos).toHaveCount(2); // las letras no cuentan
+    await page.keyboard.press('Backspace'); await expect(llenos).toHaveCount(1);
+    await page.keyboard.press('Escape'); await expect(app$(page)).toContainText('¿Quién eres?');
+    await page.getByText('Samuel Villalobos').click(); await expect(llenos).toHaveCount(0);
+    await page.keyboard.type('111111'); await expect(page.locator('.pin-error')).toContainText('PIN incorrecto');
+    await page.keyboard.type('4321'); await page.keyboard.press('Numpad0'); await page.keyboard.press('Numpad0');
+    await expect(app$(page)).toContainText('Hola, Samuel');
+    await page.keyboard.type('123'); await expect(page.locator('.pin-puntos')).toHaveCount(0); // ya adentro no hace nada
+  });
+
   test('con cuenta: un PIN equivocado no deja entrar y el correcto sí', async ({ page }) => {
     app = await abrirApp(page, { usuario: null, cuentas: { 'Samuel Villalobos': '432100' } });
     await page.getByText('Samuel Villalobos').click();
