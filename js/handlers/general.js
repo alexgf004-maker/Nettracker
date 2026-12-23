@@ -24,6 +24,7 @@ window.toggleDarkMode = () => {
   render();
 };
 
+window.abrirGrupoInicio = k => { state.inicioAbierto = { ...state.inicioAbierto, [k]: !state.inicioAbierto?.[k] }; render(); };
 window.dashAction = el => { switchTab(el.dataset.action); };
 window.toggleGlobalSearch = () => { state.showGlobalSearch = !state.showGlobalSearch; state.globalSearch = ''; render(); setTimeout(() => { const el = document.getElementById('gsearch'); if (el) el.focus(); }, 50); };
 

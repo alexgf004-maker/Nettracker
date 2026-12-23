@@ -230,7 +230,7 @@ test.describe('Navegación', () => {
   test('todas las pestañas cargan sin errores', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
-    await expect(app$(page)).toContainText('Haz primero');
+    await expect(app$(page)).toContainText('Atrasado');
     for (const [pestana, texto] of [['Campañas', 'Agosto 2026'], ['Reclamos', 'USUARIO DE PRUEBA'], ['Requerimientos', 'C-001'], ['Seguimiento FT', 'No hay casos fuera de tolerancia']]) {
       await nav(page, pestana);
       await expect(app$(page)).toContainText(texto);
@@ -259,11 +259,23 @@ test.describe('Navegación', () => {
 });
 
 test.describe('Inicio', () => {
+  test('varios pendientes del mismo tipo van en una fila: se abre y se hacen ahí mismo', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture)); const inst = (serie, lugar, fin) => ({ serie, caso: 'C-' + serie, lugar, fechaInstalacion: '2026-09-05', fechaRetiro: fin, areaInstalacion: 'CPT MT', fechaRegistro: '2026-09-05' });
+    Object.assign(datos.analizadores, { v1: inst('SN-901', 'Hotel Uno', '2026-09-14'), v2: inst('SN-902', 'Hotel Dos', '2026-09-22') });
+    app = await abrirApp(page, { datos }); await cerrarAlerta(page);
+    const g = page.locator('.ini-junto[data-tarea="vencido-retiro"]'); const abrir = g.locator('> button');
+    await expect(abrir).toHaveText(/Retirar 2 equipos\s*El más atrasado, hace 9 días/); await expect(g.locator('.ini-sub')).toBeHidden();
+    await abrir.click(); await expect(g.locator('.ini-sub .ini-item')).toHaveText([/Hotel Uno\s*SN-901, hace 9 días\s*Retirar/, /Hotel Dos\s*SN-902, ayer\s*Retirar/]);
+    await g.locator('.ini-btn').first().click(); await expect(page.locator('.ret-cab')).toContainText('Hotel Uno'); // la ventana del retiro, sin salir de Inicio
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click(); await expect(g.locator('.ini-sub')).toBeVisible(); await expect(page.locator('.inicio')).toBeVisible();
+    await abrir.click(); await expect(g.locator('.ini-sub')).toBeHidden();
+  });
+
   test('muestra los pendientes del área agrupados por urgencia', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
     const grupo = titulo => page.locator('.grupo', { has: page.locator('.grupo-titulo', { hasText: titulo }) });
-    await expect(grupo('Haz primero')).toContainText('Cargar la campaña Agosto 2026 en el sistema CPT DELSUR');
+    await expect(grupo('Atrasado')).toContainText('Cargar la campaña Agosto 2026 en el sistema CPT DELSUR');
     // El informe del reclamo va en su propio bloque, con el plazo que corre: primero la inspección
     await expect(page.locator('.inf-caso', { hasText: 'RE192026456' })).toContainText('Hacer la inspección');
     await expect(page.locator('.pendiente', { hasText: 'Entregar informe' })).toHaveCount(0);
@@ -272,7 +284,7 @@ test.describe('Inicio', () => {
     // SN-102 es de CPT BT: solo aparece al ver todas las áreas
     await expect(app$(page)).not.toContainText('Retirar SN-102');
     await page.getByRole('button', { name: 'Ambas' }).click();
-    await expect(grupo('Haz primero')).toContainText('Retirar SN-102');
+    await expect(grupo('Atrasado')).toContainText('Retirar SN-102');
     await expect(app$(page)).toContainText('Validaciones de TAP (1)');
   });
 
@@ -280,7 +292,8 @@ test.describe('Inicio', () => {
     const datos = JSON.parse(JSON.stringify(fixture));
     datos.analizadores.largo = { serie: 'SN-900', caso: 'CR1O2026299', lugar: 'INMOBILIARIA DE PRUEBA SOCIEDAD ANONIMA DE CAPITAL VARIABLE CON UN NOMBRE MUY LARGO', fechaInstalacion: '2026-09-18', fechaRetiro: '2026-09-25', areaInstalacion: 'CPT MT' };
     app = await abrirApp(page, { datos });
-    await expect(page.locator('.pendiente', { hasText: 'Retirar SN-900' })).toBeVisible();
+    await page.evaluate(() => document.querySelectorAll('.ini-junto > button[aria-expanded="false"]').forEach(b => b.click())); // y con los grupos abiertos
+    await expect(page.locator('.ini-item:not(button)', { hasText: 'SN-900' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(400);
   });
 
@@ -308,7 +321,7 @@ test.describe('Inicio', () => {
     await page.locator('.pendiente', { hasText: 'Retirar SN-101' }).click();
     await expect(app$(page)).toContainText('Santa Tecla');
     await app.ejecutar(() => goBack());
-    await expect(app$(page)).toContainText('Haz primero');
+    await expect(app$(page)).toContainText('Atrasado');
     await page.locator('.pendiente', { hasText: 'Cargar la campaña' }).click();
     await expect(app$(page)).toContainText('Marcar como cargada en CPT DELSUR');
   });
@@ -1592,8 +1605,8 @@ test.describe('Vista de PC', () => {
     // El menú queda a la izquierda, en vertical
     const nav = await page.locator('nav.bottom-nav').boundingBox();
     expect(nav.x).toBe(0);
-    // En PC se ven todas las secciones como íconos (el nombre sale al pasar el mouse), sin "Más" ni el botón +
-    expect(nav.width).toBeLessThan(90);
+    // En PC se ven todas las secciones con su nombre, en grupos, sin "Más" ni el botón +
+    expect(nav.width).toBe(214); await expect(page.locator('nav.bottom-nav .nav-seccion')).toHaveText(['Casos', 'Campo', 'Análisis']); await expect(page.locator('nav.bottom-nav .nav-label', { hasText: 'Mapa' })).toBeVisible();
     await expect(page.locator('nav.bottom-nav button[title="Mapa"]')).toBeVisible();
     await expect(page.locator('nav.bottom-nav .nav-crear')).toBeHidden();
     await expect(page.locator('nav.bottom-nav button', { hasText: 'Más' })).toBeHidden();
@@ -7120,7 +7133,7 @@ test.describe('Expedientes de reclamo', () => {
     const caja = page.locator('.tdt');
     await expect(caja).toContainText('0 de 1 hecho'); await expect(caja.locator('.mal')).toHaveText('111.5 V'); await expect(caja).toContainText('Sin remedir');
     await app.ejecutar(() => goBack());
-    await expect(page.locator('.exp-card', { hasText: 'RE192026888' }).locator('.rec-bd')).toHaveText('Trabajos 0 de 1');
+    await expect(page.locator('.exp-card', { hasText: 'RE192026888' }).locator('.rec-pie')).toContainText('Trabajos 0 de 1');
     await app.ejecutar(() => abrirExpediente('RE-92026888'));
     // Hecho: toca remedir, y el trabajo ya está en el memo de cierre del estudio
     await sigue.getByRole('button', { name: 'Marcar hecho' }).click();
@@ -7268,11 +7281,9 @@ test.describe('Expedientes de reclamo', () => {
     const fuera = page.locator('.exp-card', { hasText: 'USUARIO FUERA' });
     await expect(fuera.locator('.exp-res')).toHaveCount(2);
     await expect(fuera.locator('.exp-res.ft')).toContainText('M1 FT 7.52 %');
-    await expect(fuera.locator('.exp-res.ft .exp-res-barra i')).toHaveAttribute('style', /left:\s*75\.2%/);
     await expect(fuera.locator('.exp-res.pend')).toContainText('M2 Sin analizar');
     const dentro = page.locator('.exp-card', { hasText: 'USUARIO DENTRO' });
     await expect(dentro.locator('.exp-res.dt')).toHaveText('DT 1.85 %');
-    await expect(dentro.locator('.exp-res.dt .exp-res-barra i')).toHaveAttribute('style', /left:\s*18\.5%/);
     await expect(page.locator('.exp-card', { hasText: 'USUARIO ERROR' }).locator('.exp-res')).toHaveText('Error de nivel de tensión');
   });
 
@@ -7324,18 +7335,15 @@ test.describe('Expedientes de reclamo', () => {
     await expect(page.locator('.hero-kpi')).toHaveText(['1Plazo vencido', '0Vence en 3 días', '1Retiro atrasado', '3Abiertos']);
     const tarjetas = page.locator('.rec-card');
     await expect(tarjetas.locator('.rec-l1 b')).toHaveText(['RE192026801', 'RE192026803', 'RE192026802']);
-    await expect(tarjetas.nth(0).locator('.rec-bd')).toHaveText('Inspección venció hace 5 días');
-    await expect(tarjetas.nth(1).locator('.rec-bd')).toHaveText('Retiro 18/9 (atrasado)');
-    await expect(tarjetas.nth(2).locator('.rec-bd')).toHaveText('Retiro 28/9');
-    // Línea de pasos con su fecha: recibido, instalación, retiro y límite del informe; lo hecho marcado y lo estimado en cursiva
-    const l = tarjetas.nth(0).locator('.rec-pasos');
-    await expect(l.locator('.rec-p small')).toHaveText(['1/9', '2/9', '9/9', '—', 'límite 28/9']);
-    await expect(l.locator('.rec-p.ok')).toHaveCount(3);
-    await expect(l.locator('.rec-p.act .rec-pt')).toHaveText('Analizado');
-    await expect(tarjetas.nth(2).locator('.rec-p small.tent')).toHaveCount(2);
-    // Barra de días desde que se recibió hasta el límite del informe (vencido: llena y en rojo)
-    await expect(tarjetas.nth(0).locator('.rec-plazo')).toContainText('5 días de atraso');
-    await expect(tarjetas.nth(0).locator('.rec-barra i.rj')).toHaveAttribute('style', /width:\s*100%/);
+    // Lo que sigue y su plazo. Si el que corre es de otro paso, se dice de cuál
+    await expect(tarjetas.nth(0).locator('.rec-sigue')).toHaveText(/Sigue\s*Analizar la medición\s*La inspección venció hace 5 días/); await expect(tarjetas.nth(0).locator('.rec-sigue')).toHaveClass(/rj/);
+    await expect(tarjetas.nth(0).locator('.rec-aviso.rojo')).toHaveText(/Falta subirla al sistema, venció hace 9 días/);
+    await expect(tarjetas.nth(1).locator('.rec-sigue')).toHaveText(/Retirar el equipo\s*tocaba\s*hace 5 días/);
+    await expect(tarjetas.nth(2).locator('.rec-sigue')).toHaveText(/Retirar el equipo\s*toca\s*en 5 días/);
+    // Los seis pasos como barra (con la inspección) y lo último que se hizo
+    await expect(tarjetas.nth(0).locator('.rec-seg i')).toHaveCount(6); await expect(tarjetas.nth(0).locator('.rec-seg i.ok')).toHaveCount(3);
+    await expect(tarjetas.nth(0).locator('.rec-seg i.rj')).toHaveAttribute('title', 'Analizado');
+    await expect(tarjetas.nth(0).locator('.rec-pie')).toHaveText(/Retirado el 9\/9\s*Paso 4 de 6/);
     // Filtro desde el conteo y buscador por el DS (corte)
     await page.locator('.hero-kpi', { hasText: 'Retiro atrasado' }).click();
     await expect(tarjetas).toHaveCount(1);

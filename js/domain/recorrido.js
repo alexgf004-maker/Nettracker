@@ -18,7 +18,7 @@ export const pct = v => (typeof v === 'number' ? `${(v * 100).toFixed(2)} %` : '
 export const cumple = v => v === 'CUMPLE';
 
 // "en 3 días", "mañana", "hoy", "hace 2 días"
-const cuando = (fecha, hoy) => { const n = diasEntre(hoy, fecha); return n > 1 ? `en ${dias(n)}` : n === 1 ? 'mañana' : n === 0 ? 'hoy' : `hace ${dias(-n)}`; };
+export const cuando = (fecha, hoy) => { const n = diasEntre(hoy, fecha); return n > 1 ? `en ${dias(n)}` : n === 1 ? 'mañana' : n === 0 ? 'hoy' : n === -1 ? 'ayer' : `hace ${dias(-n)}`; };
 const vence = (fecha, hoy) => `${fecha < hoy ? 'Venció' : 'Vence'} ${cuando(fecha, hoy)}`;
 
 // Resultado de la tensión en una línea
