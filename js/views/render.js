@@ -33,7 +33,7 @@ import { renderLevantamientos } from './levantamiento.js';
 import { renderControl, renderControlReclamo } from './control.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
 import { renderPermisoCerrado, renderPractica } from './practica.js';
-import { puede } from '../actions/practica.js';
+import { puede, vePractica } from '../actions/practica.js';
 
 export const TAB_VIEWS = {
   dashboard: renderDashboard,
@@ -46,7 +46,7 @@ export const TAB_VIEWS = {
   inventario: renderInventario,
   validaciones: renderValidaciones,
   mapa: renderMapa,
-  graficar: () => { const k = ['graficas', 'calculo'].find(x => !puede(x)); if (k) { state.tab = 'practica'; state.permisoCerrado = k; return null; } state.graficar ??= nuevoGraficar(); return renderGraficar(); },
+  graficar: () => { const k = ['graficas', 'calculo'].find(x => !puede(x)); if (k) { state.tab = vePractica() ? 'practica' : 'dashboard'; state.permisoCerrado = k; return null; } state.graficar ??= nuevoGraficar(); return renderGraficar(); },
   practica: renderPractica,
   carga: renderCarga,
   dibujar: renderDibujar,
@@ -99,6 +99,7 @@ export function render() {
   if (state.estudio && state.estudio.tab !== state.tab) state.estudio = null;
 
   // Si el encargado cierra algo que está abierto, se sale de ahí
+  if (state.tab === 'practica' && !vePractica()) state.tab = 'dashboard';
   if (state.estudio && !puede('estudio')) state.estudio = null;
   if (state.analisisReclamo && !puede('graficas') && !puede('calculo')) state.analisisReclamo = null;
 

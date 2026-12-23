@@ -3135,3 +3135,4 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 .ini-acciones .b-l { white-space: normal; text-align: left; padding-left: 2px; }
 .dib-app .b, .lev-app .b { min-height: 0; }
 @media (min-width: 1024px) { .bienv-anillo { width: 90px; height: 90px; } .bienv-anillo small { margin-top: 2px; } }
+.pra-ve { padding: 11px 0 !important; margin-top: 11px; border-top: 1px solid #edf1f6; }

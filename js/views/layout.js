@@ -3,6 +3,7 @@ import { isAdmin, userArea, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { iniciales } from './login.js';
 import { mostrarInstalar } from '../actions/instalar.js';
+import { vePractica } from '../actions/practica.js';
 import { jsArg } from '../utils.js';
 
 // Secciones del menú: [pestaña, nombre, ícono]
@@ -17,6 +18,8 @@ export const PRINCIPALES = ['dashboard', 'campanas', 'reclamos'];
 
 const LOGO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="2" width="18" height="20" rx="2" stroke="white" stroke-width="1.8" fill="none"/><path d="M8 7h8M8 10h5" stroke="white" stroke-width="1.5" stroke-linecap="round"/><path d="M12 14l-2 4h4l-2 4" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
+// Práctica solo la ve quien el encargado elija
+const visibles = items => items.filter(([t]) => t !== 'practica' || vePractica());
 const todasLasPestanas = () => SECCIONES.flatMap(s => s.items);
 
 export function renderHeader() {
@@ -67,7 +70,7 @@ export function renderBottomNav() {
   let html = '<nav class="bottom-nav">';
   SECCIONES.forEach(s => {
     if (s.titulo) html += `<div class="nav-seccion">${s.titulo}</div>`;
-    s.items.forEach(item => { html += navBtn(item, PRINCIPALES.includes(item[0]) ? '' : 'nav-extra'); });
+    visibles(s.items).forEach(item => { html += navBtn(item, PRINCIPALES.includes(item[0]) ? '' : 'nav-extra'); });
   });
   // Celular: botón + al centro de la barra flotante (crear algo nuevo desde cualquier pantalla)
   html += '<button class="nav-crear" onclick="toggleCrear()" title="Crear" aria-label="Crear"><i class="ic ic-plus"></i></button>';
@@ -95,7 +98,7 @@ function renderCrear() {
 function renderMas() {
   let html = '<div class="mas-overlay" onclick="toggleMas()"><div class="mas-hoja" onclick="event.stopPropagation()">';
   SECCIONES.forEach(s => {
-    const items = s.items.filter(([t]) => !PRINCIPALES.includes(t));
+    const items = visibles(s.items).filter(([t]) => !PRINCIPALES.includes(t));
     if (!items.length) return;
     html += `<div class="mas-titulo">${s.titulo}</div><div class="mas-grid">`;
     items.forEach(([tab, label, icono]) => {

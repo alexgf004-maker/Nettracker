@@ -8829,7 +8829,8 @@ test.describe('Práctica y permisos', () => {
   });
 
   test('un compañero practica: pistas, solución, el mismo código para todos y su avance guardado', async ({ page }) => {
-    app = await abrirApp(page, { usuario: 'Bryan Francia', excel: true });
+    const datos = JSON.parse(JSON.stringify(fixture)); datos.bloqueos = { 'bryan-francia': { verPractica: true } };
+    app = await abrirApp(page, { usuario: 'Bryan Francia', excel: true, datos });
     await cerrarAlerta(page); await nav(page, 'Práctica');
     await expect(page.getByRole('tab', { name: 'Mi equipo' })).toHaveCount(0); // solo el encargado
     await page.getByRole('button', { name: /Límites de tolerancia/ }).click();
@@ -8865,7 +8866,10 @@ test.describe('Práctica y permisos', () => {
     await bryan.getByRole('switch', { name: /Cálculo automático/ }).uncheck();
     await expect(bryan).toContainText('1 cerrado'); expect(await page.evaluate(() => window.__DB__.bloqueos['bryan-francia'])).toEqual({ calculo: true });
     await bryan.getByRole('button', { name: 'Cerrar todo' }).click(); await expect(bryan).toContainText('4 cerrados');
-    await bryan.getByRole('button', { name: 'Abrir todo' }).click(); await expect(bryan).toContainText('Todo abierto');
+    // Las lecciones empiezan ocultas; mostrarlas va aparte de cerrar o abrir todo
+    const ve = bryan.getByRole('switch', { name: /Mostrar las lecciones/ }); await expect(ve).not.toBeChecked(); await ve.check(); await expect(bryan).toContainText('4 cerrados');
+    await bryan.getByRole('button', { name: 'Abrir todo' }).click(); await expect(bryan).toContainText('Todo abierto'); await expect(ve).toBeChecked();
+    expect(await page.evaluate(() => window.__DB__.bloqueos['bryan-francia'])).toEqual({ verPractica: true });
     await nav(page, 'Graficar'); await expect(page.locator('.pra-candado')).toHaveCount(0); // al encargado nunca se le cierra
   });
 
@@ -8878,6 +8882,10 @@ test.describe('Práctica y permisos', () => {
     await nav(page, 'Reclamos'); await app.ejecutar(() => { setAreaFiltro('todas'); abrirExpediente('RE-92026456'); });
     await page.locator('.cft-sigue').getByRole('button', { name: 'Analizar TXT' }).click(); await entendido('Cálculo automático');
     await app.ejecutar(() => abrirExpediente('RE-92026777')); await page.getByRole('button', { name: /^Estudio/ }).click(); await entendido('Estudios de BT'); await expect(page.locator('.est')).toHaveCount(0);
+    // Sin mostrarle las lecciones no hay botón para practicar ni sección en el menú, tampoco entrando directo
+    await expect(page.locator('.nav-btn[data-tab="practica"]')).toHaveCount(0); await app.ejecutar(() => switchTab('practica')); await expect(page.locator('.inicio')).toBeVisible();
+    await app.ejecutar(() => exportarInformeExpediente('RE-92026777')); await expect(aviso).toContainText('El encargado te enseña'); await expect(aviso.getByRole('button', { name: 'Practicar' })).toHaveCount(0); await entendido('Memos e informes');
+    await page.evaluate(async () => { const { ref, set, db } = await import('/js/firebase.js'); await set(ref(db, 'bloqueos/bryan-francia/verPractica'), true); }); await expect(page.locator('.nav-btn[data-tab="practica"]')).toHaveCount(1);
     await app.ejecutar(() => exportarInformeExpediente('RE-92026777')); await expect(aviso).toContainText('Memos e informes');
     await aviso.getByRole('button', { name: 'Practicar' }).click(); await expect(page.locator('.pra .cft-tit')).toContainText('Plazos de un reclamo');
     // El encargado lo abre y ya puede

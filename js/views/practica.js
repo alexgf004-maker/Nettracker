@@ -1,7 +1,7 @@
 // Práctica: aprender a calcular a mano lo que hace la app. Cada quien ve sus lecciones; el encargado ve además el avance
 // de sus compañeros y abre o cierra lo que pueden usar (cálculo automático, gráficas, estudios y memos).
 import { isAdmin } from '../config.js';
-import { avanceDe, bloqueosDe, COMPANEROS, miAvance, PERMISOS, puede } from '../actions/practica.js';
+import { avanceDe, bloqueosDe, COMPANEROS, miAvance, PERMISOS, puede, vePractica } from '../actions/practica.js';
 import { ejercicioDe, estadoRegistro, leccionDe, LECCIONES, necesariosDe, resumenPractica } from '../domain/practica.js';
 
 import { ladoALado } from '../handlers/ficha-lado.js';
@@ -33,12 +33,13 @@ function equipo() {
     const detalle = LECCIONES.map(l => { const a = avanceDe(u.nombre)[l.k]; return `<div class="pra-fila"><span>${l.titulo}<small>${a?.hechos ? `${a.buenos} de ${a.hechos} bien${a.ultimo ? `, último ${dm(a.ultimo)}` : ''}` : 'Sin empezar'}</small></span>${a?.aprobada ? pil('dis', 'Aprobada') : a?.hechos ? pil('man', 'En proceso') : ''}</div>`; }).join('');
     return `<section class="eqf-caja pra-persona" data-persona="${esc(u.nombre)}"><div class="eqf-t"><span>${esc(u.nombre)}<small>${esc(u.area)}</small></span>${cerrados ? pil('man', `${cerrados} ${cerrados === 1 ? 'cerrado' : 'cerrados'}`) : pil('dis', 'Todo abierto')}</div>
       <div class="pra-avance"><b>${r.aprobadas} de ${r.total}</b><span>lecciones aprobadas${r.hechos ? `, ${r.buenos} de ${r.hechos} ejercicios bien` : ''}</span></div>${barra(r.aprobadas, r.total)}
+      <label class="pra-int pra-ve"><span><b>Mostrarle las lecciones</b><small>${vePractica(u.nombre) ? 'Ve la sección Práctica y puede practicar' : 'No ve la sección Práctica: primero le enseñas tú'}</small></span><input type="checkbox" role="switch" aria-label="Mostrar las lecciones a ${esc(u.nombre)}" ${vePractica(u.nombre) ? 'checked' : ''} onchange="setVePractica(${n}, this.checked)"></label>
       <p class="cft-nota">${r.ultimo ? `Practicó por última vez el ${dm(r.ultimo)}. ${r.sigue ? `Le sigue: ${r.sigue.titulo}.` : 'Ya terminó todas.'}` : 'Todavía no ha practicado.'}</p>
       ${link(abierta ? 'Ocultar lecciones' : 'Ver por lección', `verPersonaPractica(${abierta ? 'null' : n})`)}${abierta ? `<div class="pra-filas">${detalle}</div>` : ''}
       <div class="pra-ints"><small>Puede usar</small>${inter}</div><div class="exped-bot dos">${boton('Cerrar todo', `setBloqueos(${n}, true)`, true)}${boton('Abrir todo', `setBloqueos(${n}, false)`, true)}</div></section>`;
   };
   return `<div class="pra-equipo">${COMPANEROS.map(uno).join('')}</div>
-    <p class="cft-nota">Lo que cierres les avisa que toca hacerlo a mano y los lleva a la lección. Lo ya calculado se sigue viendo. A ti nunca se te cierra nada.</p>`;
+    <p class="cft-nota">Lo que cierres les avisa que por ahora toca hacerlo a mano; el botón para practicar solo le sale a quien le muestres las lecciones. Lo ya calculado se sigue viendo. A ti nunca se te cierra nada.</p>`;
 }
 
 // ── Lecciones ──
@@ -100,5 +101,6 @@ function final(p, l, ej) {
 export function renderPermisoCerrado() {
   const k = state.permisoCerrado; const x = PERMISOS[k];
   return `<div class="modal-overlay" onclick="if (event.target === this) cerrarAvisoPermiso()"><div class="modal hoja pra-candado" role="dialog" aria-labelledby="pra-candado-t"><span>${ic('candado')}</span><h2 id="pra-candado-t">${x.titulo}: por ahora a mano</h2>
-    <p>${x.mano} Cuando ya lo domines, el encargado te lo abre.</p><div class="exped-bot dos">${boton('Entendido', 'cerrarAvisoPermiso()', true)}${boton('Practicar', `practicarPermiso(${jsArg(k)})`)}</div></div></div>`;
+    ${vePractica() ? `<p>${x.mano} Cuando ya lo domines, el encargado te lo abre.</p><div class="exped-bot dos">${boton('Entendido', 'cerrarAvisoPermiso()', true)}${boton('Practicar', `practicarPermiso(${jsArg(k)})`)}</div>`
+    : `<p>El encargado te enseña cómo se hace y te lo abre cuando ya lo domines.</p><div class="exped-bot">${boton('Entendido', 'cerrarAvisoPermiso()')}</div>`}</div></div>`;
 }
