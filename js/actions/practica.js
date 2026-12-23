@@ -12,10 +12,10 @@ import { clavePerfil } from './auth.js';
 
 // ── Permisos ── lo que se puede cerrar a cada compañero mientras aprende a hacerlo a mano
 export const PERMISOS = {
-  calculo: { titulo: 'Cálculo automático', detalle: 'Subir el TXT y que la app dé el FebNoPer', mano: 'Haz la cuenta en Excel: registros válidos, los que quedan fuera y el FebNoPer.', leccion: 'febnoper' },
-  graficas: { titulo: 'Gráficas', detalle: 'Graficar y ver las gráficas de una medición', mano: 'Haz la gráfica en Excel con la tensión de cada fase y las líneas de los límites.', leccion: 'limites' },
-  estudio: { titulo: 'Estudios de BT', detalle: 'Comparar puntos, TAP y carga', mano: 'Compara tú al usuario con el transformador y decide dónde está el problema.', leccion: 'problema' },
-  memos: { titulo: 'Memos e informes', detalle: 'Generar el memo, el cierre y los informes en Word', mano: 'Escribe el memo o el informe en Word con los datos del caso.', leccion: 'plazos' },
+  calculo: { titulo: 'Cálculo automático', detalle: 'Subir el TXT y que la app dé el FebNoPer', leccion: 'febnoper' },
+  graficas: { titulo: 'Gráficas', detalle: 'Graficar y ver las gráficas de una medición', leccion: 'limites' },
+  estudio: { titulo: 'Estudios de BT', detalle: 'Comparar puntos, TAP y carga', leccion: 'problema' },
+  memos: { titulo: 'Memos e informes', detalle: 'Generar el memo, el cierre y los informes en Word', leccion: 'plazos' },
 };
 export const COMPANEROS = USUARIOS.filter(u => u.nombre !== ADMIN);
 const miClave = () => clavePerfil(state.sesionUsuario?.nombre || '');

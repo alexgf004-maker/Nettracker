@@ -39,7 +39,7 @@ function equipo() {
       <div class="pra-ints"><small>Puede usar</small>${inter}</div><div class="exped-bot dos">${boton('Cerrar todo', `setBloqueos(${n}, true)`, true)}${boton('Abrir todo', `setBloqueos(${n}, false)`, true)}</div></section>`;
   };
   return `<div class="pra-equipo">${COMPANEROS.map(uno).join('')}</div>
-    <p class="cft-nota">Lo que cierres les avisa que por ahora toca hacerlo a mano; el botón para practicar solo le sale a quien le muestres las lecciones. Lo ya calculado se sigue viendo. A ti nunca se te cierra nada.</p>`;
+    <p class="cft-nota">Si tocan algo que cerraste, les dice que no está habilitado para ellos; el botón para practicar solo le sale a quien le muestres las lecciones. Lo ya calculado se sigue viendo. A ti nunca se te cierra nada.</p>`;
 }
 
 // ── Lecciones ──
@@ -47,7 +47,7 @@ function lecciones() {
   const av = miAvance(); const r = resumenPractica(av); const cerrados = Object.keys(PERMISOS).filter(k => !puede(k));
   const fila = (l, i) => { const a = av[l.k]; const sigue = r.sigue?.k === l.k; return `<button type="button" class="pra-lec ${a?.aprobada ? 'ok' : sigue ? 'on' : ''}" onclick="abrirLeccion(${jsArg(l.k)})"><i>${a?.aprobada ? ic('check') : i + 1}</i><span><b>${l.titulo}</b><small>${l.corto}</small></span>${a?.aprobada ? pil('dis', 'Aprobada') : a?.hechos ? pil('man', `${a.seguidos} de ${necesariosDe(l)}`) : sigue ? pil('cam', 'Sigue') : ''}${ic('chevron-right')}</button>`; };
   return `<div class="cft-plazo"><div class="cft-pl"><div><b>${r.aprobadas} de ${r.total}</b><span>${r.sigue ? `Te sigue: ${r.sigue.titulo}` : 'Terminaste todas las lecciones'}</span></div></div>${barra(r.aprobadas, r.total)}</div>
-    ${cerrados.length ? `<div class="cft-av azul">${ic('candado')}<span>Por ahora te toca hacer a mano: ${cerrados.map(k => PERMISOS[k].titulo.toLowerCase()).join(', ')}.</span></div>` : ''}
+    ${cerrados.length ? `<div class="cft-av azul">${ic('candado')}<span>No están habilitadas para ti actualmente: ${cerrados.map(k => PERMISOS[k].titulo.toLowerCase()).join(', ')}.</span></div>` : ''}
     <section class="eqf-caja pra-lista">${LECCIONES.map(fila).join('')}</section>
     <p class="cft-nota">Una lección se aprueba con 3 ejercicios seguidos bien, en dos intentos o menos. Todos los datos son inventados.</p>`;
 }
@@ -97,10 +97,10 @@ function final(p, l, ej) {
     <div class="pra-bot">${boton('Otro ejercicio', 'otroEjercicio()', f.aprobo)}${f.aprobo ? boton('Siguiente lección', 'siguienteLeccion()') : ''}</div>`;
 }
 
-// Aviso de algo cerrado: qué toca hacer a mano y a qué lección ir
+// Aviso de algo cerrado; con las lecciones a la vista, también lleva a la suya
 export function renderPermisoCerrado() {
   const k = state.permisoCerrado; const x = PERMISOS[k];
-  return `<div class="modal-overlay" onclick="if (event.target === this) cerrarAvisoPermiso()"><div class="modal hoja pra-candado" role="dialog" aria-labelledby="pra-candado-t"><span>${ic('candado')}</span><h2 id="pra-candado-t">${x.titulo}: por ahora a mano</h2>
-    ${vePractica() ? `<p>${x.mano} Cuando ya lo domines, el encargado te lo abre.</p><div class="exped-bot dos">${boton('Entendido', 'cerrarAvisoPermiso()', true)}${boton('Practicar', `practicarPermiso(${jsArg(k)})`)}</div>`
-    : `<p>El encargado te enseña cómo se hace y te lo abre cuando ya lo domines.</p><div class="exped-bot">${boton('Entendido', 'cerrarAvisoPermiso()')}</div>`}</div></div>`;
+  const ve = vePractica();
+  return `<div class="modal-overlay" onclick="if (event.target === this) cerrarAvisoPermiso()"><div class="modal hoja pra-candado" role="dialog" aria-labelledby="pra-candado-t"><span>${ic('candado')}</span><h2 id="pra-candado-t">${x.titulo}</h2>
+    <p>Esta opción no está habilitada para ti actualmente.</p><div class="exped-bot ${ve ? 'dos' : ''}">${boton('Entendido', 'cerrarAvisoPermiso()', ve)}${ve ? boton('Practicar', `practicarPermiso(${jsArg(k)})`) : ''}</div></div></div>`;
 }
