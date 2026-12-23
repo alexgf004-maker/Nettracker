@@ -32,7 +32,7 @@ import * as fotosMemo from '../actions/fotos-memo.js';
 Object.assign(window, { abrirEstudio, irPasoEstudio, verEstudio, agregarPuntoEstudio, agregarTrabajoCierre, cerrarEstudio, descargarCierre, descargarMemo, quitarTrabajoCierre, setCierre, setTrabajoCierre, traerRecomendacionesCierre, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto, usarTapVecino, setIncluirPunto, setSimulacionMemo, setInformeNP, descargarInformeNoProcedente });
 import { state } from '../state.js';
 import { htmlCalculo } from '../views/multiplicadores.js';
-import { render } from '../views/render.js';
+import { alRedibujar, render } from '../views/render.js';
 
 Object.assign(window, {
   abrirImportListados, cerrarImportListados, leerListadosEnte, limpiarImportListados, procesarListados, guardarImportListados,
@@ -54,6 +54,13 @@ window.setCasoSistema = s => { state.casoForm.codigo = codigoConSistema(state.ca
 // Multiplicadores
 Object.assign(window, { ajustarCodigosSistema, crearValidacionTap, cambiarMultiplicador, abrirMultiplicador, cerrarMultiplicador, guardarMultiplicador, usarHistorico, exportarMultiplicadores, exportarListadoAMedir, exportarPorValidar, importarMultiplicadores, procesarMultiplicadores, guardarImportMultiplicadores, cerrarImportMultiplicadores });
 window.setCampanaVista = v => { state.campanaVista = v; render(); };
+// Pasos de la campaña en el celular: al cambiar de paso, el abierto queda a la vista en la tira (sin mover la que se deslizó a mano)
+let pasoALaVista = '';
+alRedibujar(() => {
+  const tira = document.querySelector('.pasos-tabs'); const act = tira?.querySelector('.paso-tab.active'); const k = act ? `${state.campanaClave}/${state.campanaVista}` : '';
+  if (k === pasoALaVista) return; pasoALaVista = k; if (!act || tira.scrollWidth <= tira.clientWidth) return;
+  tira.scrollLeft = Math.max(0, act.offsetLeft - tira.offsetLeft - (tira.clientWidth - act.offsetWidth) / 2);
+});
 window.setMultFiltro = f => { state.multFiltro = f; render(); };
 window.setResultadosFiltro = f => { state.resultadosFiltro = f; render(); };
 window.setResultadosTipo = t => { state.resultadosTipo = t; state.resultadosFiltro = 'todos'; render(); };

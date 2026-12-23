@@ -932,6 +932,8 @@ sesionUsuario = { nombre }  // null = pantalla de perfiles
 - Tarjeta de reclamo (`tarjetaReclamo`, js/views/expedientes.js): recuadro con lo que sigue (el mismo texto que "Sigue ahora" del expediente, `recorridoExpediente`) y cuánto falta; si el plazo que corre es de otro paso, dice de cuál. Debajo, los pasos como barra (con la inspección en la medición inicial; en un FT, las etapas del caso) y lo último hecho.
 - Inicio: por urgencia (Atrasado, Para hoy, Próximos días, Por hacer) y, dentro, una fila por tipo de tarea (`JUNTOS`, js/views/dashboard.js). Con varios se abre (`state.inicioAbierto`) y Retirar o Descargar abren su ventana sin salir de Inicio.
 
+- Campaña en el celular (< 700 px): título, plazo y números en un encabezado bajo; las fechas y "Marcar como cargada" van en el menú ⋯ (`.camp-movil`); los pasos son una tira que se desliza (`.pasos-tabs`) y al cambiar de paso el abierto queda a la vista (js/handlers/campanas.js).
+
 ## Lectura (revisión general)
 - Textos: `--text3` (#5b6b82), `--green` y `--yellow` cumplen contraste 4.5 sobre blanco; no usar #94a3b8 para texto sobre fondo claro. Mínimo 11 px. Botones chicos: agrandar la zona para tocar con `::after`, sin cambiar cómo se ven.
 
