@@ -8878,13 +8878,13 @@ test.describe('Práctica y permisos', () => {
     datos.reclamos['RE-92026777'] = { codigo: 'RE192026777', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20' };
     app = await abrirApp(page, { datos, usuario: 'Bryan Francia' }); await cerrarAlerta(page);
     const aviso = page.locator('.pra-candado'); const entendido = async t => { await expect(aviso).toContainText(t); await aviso.getByRole('button', { name: 'Entendido' }).click(); await expect(aviso).toHaveCount(0); };
-    await nav(page, 'Graficar'); await entendido('Gráficas: por ahora a mano');
+    await nav(page, 'Graficar'); await entendido('Gráficas');
     await nav(page, 'Reclamos'); await app.ejecutar(() => { setAreaFiltro('todas'); abrirExpediente('RE-92026456'); });
     await page.locator('.cft-sigue').getByRole('button', { name: 'Analizar TXT' }).click(); await entendido('Cálculo automático');
     await app.ejecutar(() => abrirExpediente('RE-92026777')); await page.getByRole('button', { name: /^Estudio/ }).click(); await entendido('Estudios de BT'); await expect(page.locator('.est')).toHaveCount(0);
     // Sin mostrarle las lecciones no hay botón para practicar ni sección en el menú, tampoco entrando directo
     await expect(page.locator('.nav-btn[data-tab="practica"]')).toHaveCount(0); await app.ejecutar(() => switchTab('practica')); await expect(page.locator('.inicio')).toBeVisible();
-    await app.ejecutar(() => exportarInformeExpediente('RE-92026777')); await expect(aviso).toContainText('El encargado te enseña'); await expect(aviso.getByRole('button', { name: 'Practicar' })).toHaveCount(0); await entendido('Memos e informes');
+    await app.ejecutar(() => exportarInformeExpediente('RE-92026777')); await expect(aviso).toContainText('Esta opción no está habilitada para ti actualmente.'); await expect(aviso.getByRole('button', { name: 'Practicar' })).toHaveCount(0); await entendido('Memos e informes');
     await page.evaluate(async () => { const { ref, set, db } = await import('/js/firebase.js'); await set(ref(db, 'bloqueos/bryan-francia/verPractica'), true); }); await expect(page.locator('.nav-btn[data-tab="practica"]')).toHaveCount(1);
     await app.ejecutar(() => exportarInformeExpediente('RE-92026777')); await expect(aviso).toContainText('Memos e informes');
     await aviso.getByRole('button', { name: 'Practicar' }).click(); await expect(page.locator('.pra .cft-tit')).toContainText('Plazos de un reclamo');
