@@ -12,6 +12,7 @@ import { calcSt, emptyEF, escapeHtml, fmtDate, today } from '../utils.js';
 import { render } from '../views/render.js';
 import { abrirFicha, cerrarFicha } from './ficha-lado.js';
 import { closeRevisionModal, confirmRevision, editarRevision, openRevisionModal, reimprimirMemoRevision } from '../actions/revision.js';
+import { agregarA } from '../domain/listas.js';
 
 // Copia con todos los textos escapados (lo que se escribió o vino de un Excel no debe leerse como HTML al imprimir)
 const textosSeguros = v => (typeof v === 'string' ? escapeHtml(v) : Array.isArray(v) ? v.map(textosSeguros) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [escapeHtml(k), textosSeguros(x)])) : v);
@@ -255,7 +256,7 @@ window.guardarMant = () => {
   if (!eq) return;
   if (!state.mantForm.descripcion.trim()) return showToast('Ingresa la descripción del problema');
   const ficha = { ...state.mantForm, registradoPor: state.sesionUsuario?.nombre || 'Desconocido', fecha: today() };
-  const historialMantenimiento = [...(eq.historialMantenimiento || []), ficha];
+  const historialMantenimiento = agregarA(eq.historialMantenimiento, ficha);
   const updates = { historialMantenimiento };
   if (state.mantForm.resultado === 'resuelto') updates.condicion = 'bueno';
   state.showMantModal = false; state.mantEqId = null;

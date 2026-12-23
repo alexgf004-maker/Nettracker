@@ -1,7 +1,7 @@
 // Conexión con la base: punto del encabezado, franja cuando no hay señal, cambios que faltan por enviar y aviso cuando
 // algo no se guarda. Los cambios sin enviar se guardan en el dispositivo; si la app se cierra antes de que salgan, al
 // volver a entrar pregunta si se envían.
-import { alCambiarEnvios, db, onValue, porEnviar, ref, remove, set, update } from '../firebase.js';
+import { agregar, alCambiarEnvios, db, onValue, porEnviar, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { alRedibujar, render } from '../views/render.js';
@@ -29,6 +29,7 @@ export function franjaConexion() {
   const no = (state.datosNegados || []).filter(r => PRINCIPALES.includes(r));
   if (no.length) return f('ro', `<b>Tu cuenta no puede leer ${lista(no.map(nombreRuta))}.</b> Avísale al administrador.`);
   if (state.datosFaltan?.length) return f('am', `<b>Faltan datos por llegar:</b> ${lista(state.datosFaltan.map(nombreRuta))}. Los conteos pueden estar incompletos.`);
+  if (state.versionNueva) return '<div class="franja az"><i class="ic ic-repetir"></i><span>Hay una versión nueva de la app.</span><button type="button" onclick="actualizarApp()">Actualizar</button></div>';
   return '';
 }
 
@@ -73,7 +74,7 @@ export function renderPorEnviar() {
 }
 export async function enviarAnteriores() {
   const { claves, datos } = state.porEnviarAntes; state.porEnviarAntes = null; render();
-  const hacer = { set, push: set, update, remove: r => remove(r) };
+  const hacer = { set, push: set, update, remove: r => remove(r), agregar };
   const r = await Promise.allSettled(datos.map(x => hacer[x.op](ref(db, x.ruta), x.valor)));
   olvidar(claves);
   const mal = r.filter(x => x.status === 'rejected').length;
@@ -108,6 +109,7 @@ export function iniciarConexion() {
     if (conectado === false || !porEnviar.size) guardarPendientes();
     pintar();
   });
+  addEventListener('cpt-franja', pintar);
   setInterval(pintar, 2000);
   alRedibujar(pintar);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarPendientes(); });

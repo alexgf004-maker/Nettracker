@@ -6,6 +6,7 @@
 // - Un equipo instalado también se presta o se devuelve (pedido del equipo: a veces se instala antes de hacer el memo):
 //   queda registrado el movimiento, sigue instalado en su caso y su ubicación no cambia hasta que se retire.
 import { areaToSede } from '../utils.js';
+import { agregarA } from './listas.js';
 
 export const AREAS_DUENAS = ['CPT MT', 'CPT BT'];
 export const AREAS_MOVIMIENTO = ['CPT MT', 'CPT BT', 'CPT DELSUR', 'Campos y Servicios'];
@@ -61,7 +62,7 @@ export function sedeDespues({ tipo, de, a }) {
 
 // Datos que cambian en el equipo al registrar el movimiento (instalado: la ubicación no cambia hasta que se retire)
 export function aplicarMovimiento(eq, mov, { instalado = false } = {}) {
-  const movimientos = [...(eq.movimientos || []), mov];
+  const movimientos = agregarA(eq.movimientos, mov);
   const sede = instalado ? {} : { sede: sedeDespues(mov) };
   return mov.tipo === 'prestamo'
     ? { prestado: true, prestadoFecha: mov.fecha, ...sede, movimientos }

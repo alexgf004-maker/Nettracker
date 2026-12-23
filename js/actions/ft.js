@@ -14,6 +14,7 @@ import { abrirEstudio } from './estudio.js';
 import { abrirExpediente, setExpedienteVista } from './expedientes.js';
 import { bajarTexto } from './resultados.js';
 import { fotosGuardadasCaso, quitarFotosCaso } from './fotos-memo.js';
+import { agregarA } from '../domain/listas.js';
 
 // clave 'reclamo': el FT es de un expediente de reclamo (reclamos/{id}/ft)
 const ruta = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/ft` : `campanas/${clave}/casos/${id}/ft`);
@@ -123,7 +124,7 @@ export function setCompensacionFT(clave, id, valor) {
 export function agregarNotaFT(clave, id) {
   const texto = String(state.ftNota || '').trim();
   if (!texto) return;
-  const notas = [...(ftActual(clave, id)?.notas || []), { ...firma(), texto }];
+  const notas = agregarA(ftActual(clave, id)?.notas, { ...firma(), texto });
   update(ref(db, ruta(clave, id)), { notas }).then(() => showToast('Nota agregada'));
   state.ftNota = '';
   render();

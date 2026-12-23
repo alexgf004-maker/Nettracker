@@ -29,6 +29,20 @@
         ".write": "auth != null && root.child('autorizados').child(auth.uid).exists() && (auth.token.email === $perfil + '@usuarios.nettracker.app' || root.child('autorizados').child(auth.uid).child('admin').val() === true)"
       }
     },
+    "papelera": {
+      ".read": "auth != null && root.child('autorizados').child(auth.uid).child('admin').val() === true",
+      "$id": {
+        ".write": "auth != null && root.child('autorizados').child(auth.uid).exists() && (!data.exists() || root.child('autorizados').child(auth.uid).child('admin').val() === true)"
+      }
+    },
+    "cambios": {
+      ".read": "auth != null && root.child('autorizados').child(auth.uid).child('admin').val() === true",
+      "$dia": {
+        "$id": {
+          ".write": "auth != null && root.child('autorizados').child(auth.uid).exists() && !data.exists()"
+        }
+      }
+    },
     "$otro": {
       ".read": "auth != null && root.child('autorizados').child(auth.uid).exists()",
       ".write": "auth != null && root.child('autorizados').child(auth.uid).exists()"

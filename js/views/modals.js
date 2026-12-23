@@ -5,7 +5,8 @@ import { badgeSt } from '../ui.js';
 import { calcSt, daysUntil, eqSt, escapeHtml, jsArg } from '../utils.js';
 import { todosFT } from '../domain/expedientes.js';
 import { resumenCaso } from '../domain/linea-caso.js';
-import { hoyLocal } from '../domain/trabajo.js';
+import { hoyLocal, MESES } from '../domain/trabajo.js';
+import { normBusqueda } from '../domain/control.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -59,12 +60,20 @@ export function renderGlobalSearch() {
   const con = campos => campos.some(v => String(v || '').toLowerCase().includes(q));
   const inst = q.length < 2 ? [] : state.records.filter(r => con([r.serie, r.caso, r.lugar])).slice(0, 6);
   const eqs = q.length < 2 ? [] : state.equipos.filter(e => con([e.serie, e.modelo, e.vineta])).slice(0, 6);
+  // Reclamos y casos de campaña: código, NC, nombre, medidor, DS y dirección, sin importar tildes ni el orden de las palabras
+  const palabras = normBusqueda(q).split(/\s+/).filter(Boolean); const dice = campos => { const t = normBusqueda(campos.filter(Boolean).join(' · ')); return palabras.every(p => t.includes(p)); };
+  const nada = q.length < 2; const datos = c => [c.codigo, c.codigoEnte, c.nc, c.nombre, c.medidor, c.ct, c.corte, c.direccion, c.direccionEnte, c.wo, c.estudio?.trafoCaso, c.estudio?.memo?.codigo, c.ft?.estudio?.trafoCaso, c.ft?.estudio?.memo?.codigo];
+  const rec = nada ? [] : Object.entries(state.reclamos || {}).filter(([, e]) => e?.codigo && dice(datos(e))).sort(([, a], [, b]) => String(b.recibido || '').localeCompare(String(a.recibido || ''))).slice(0, 6);
+  const casos = []; if (!nada) for (const [clave, g] of Object.entries(state.campanas || {}).sort(([a], [b]) => b.localeCompare(a))) for (const [id, c] of Object.entries(g?.casos || {})) if (casos.length < 6 && dice(datos(c))) casos.push([clave, id, c, g]);
+  const fila = (onclick, titulo, sub) => `<button type="button" class="hoja-fila" onclick="${onclick}"><span><b>${esc(titulo)}</b><small>${esc(sub.filter(Boolean).join(' · '))}</small></span><i class="ic ic-chevron-right"></i></button>`;
   const grupo = (titulo, filas) => (filas.length ? `<div class="hoja-sec">${titulo}</div>${filas.join('')}` : '');
-  const cuerpo = q.length < 2 ? '<p class="cft-nota">Escribe al menos 2 letras o números: serie, caso, lugar, viñeta o modelo.</p>'
-    : !inst.length && !eqs.length ? `<p class="cft-nota">No hay resultados para "${esc(state.globalSearch.trim())}".</p>`
-      : grupo('Instalaciones', inst.map(r => `<button type="button" class="hoja-fila" data-id="${esc(r.id)}" onclick="goToInstall(this.dataset.id)"><span><b>${esc(r.caso) || 'Sin caso'}</b><small>${esc([r.serie, r.lugar].filter(Boolean).join(' · '))}</small></span>${badgeSt(calcSt(r))}</button>`))
+  const cuerpo = q.length < 2 ? '<p class="cft-nota">Escribe al menos 2 letras o números: caso, nombre, NC, medidor, DS, dirección, serie o viñeta.</p>'
+    : !inst.length && !eqs.length && !rec.length && !casos.length ? `<p class="cft-nota">No hay resultados para "${esc(state.globalSearch.trim())}".</p>`
+      : grupo('Reclamos', rec.map(([id, e]) => fila(`irAReclamo(${jsArg(id)})`, e.codigo, [e.nombre, e.nc && `NC ${e.nc}`, e.area])))
+        + grupo('Casos de campaña', casos.map(([clave, id, c, g]) => fila(`irACaso(${jsArg(clave)}, ${jsArg(id)})`, c.codigo || c.codigoEnte || id, [c.nombre, c.nc && `NC ${c.nc}`, g.mes && `${MESES[g.mes - 1]} ${g.anio}`, g.area])))
+        + grupo('Instalaciones', inst.map(r => `<button type="button" class="hoja-fila" data-id="${esc(r.id)}" onclick="goToInstall(this.dataset.id)"><span><b>${esc(r.caso) || 'Sin caso'}</b><small>${esc([r.serie, r.lugar].filter(Boolean).join(' · '))}</small></span>${badgeSt(calcSt(r))}</button>`))
         + grupo('Equipos', eqs.map(e => `<button type="button" class="hoja-fila" data-id="${esc(e.id)}" onclick="goToEquipo(this.dataset.id)"><span><b>${esc(e.serie)}</b><small>${esc([e.modelo, e.vineta && `viñeta ${e.vineta}`].filter(Boolean).join(' · '))}</small></span><i class="ic ic-chevron-right"></i></button>`));
-  return `<div class="modal-overlay buscador"><div class="modal"><div class="buscador-cab"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="gsearch" autofocus autocomplete="off" placeholder="Serie, caso, lugar, viñeta…" value="${esc(state.globalSearch)}" oninput="setGlobalSearch(this.value)" aria-label="Buscar en la app"></div>
+  return `<div class="modal-overlay buscador"><div class="modal"><div class="buscador-cab"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="gsearch" autofocus autocomplete="off" placeholder="Caso, nombre, NC, medidor, serie…" value="${esc(state.globalSearch)}" oninput="setGlobalSearch(this.value)" aria-label="Buscar en la app"></div>
     <button class="modal-cerrar" onclick="toggleGlobalSearch()" title="Cerrar">✕</button></div><div class="hoja-lista">${cuerpo}</div></div></div>`;
 }
 

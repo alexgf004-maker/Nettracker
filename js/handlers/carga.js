@@ -2,17 +2,18 @@
 import { aplicarRetiroCarga, confirmarCargaMasiva, generarMemoCargaMasiva, procesarExcel } from '../actions/carga.js';
 import { faltaFechaRetiro } from '../actions/instalaciones.js';
 import { SEDE_PLANTEL, isAdmin, userArea } from '../config.js';
-import { db, get, historialAccesoriosRef, push, ref, remove, update } from '../firebase.js';
+import { db, get, historialAccesoriosRef, push, ref, update } from '../firebase.js';
 import { state } from '../state.js';
 import { abrirDoc, abrirMemo, showToast } from '../ui.js';
 import { buildMemoAccesorios } from '../pdf/memos.js';
 import { ESTILO_IMPRESION, ponerFirmas } from '../pdf/memo-base.js';
-import { horaActual, today } from '../utils.js';
+import { fmtDate, horaActual, today } from '../utils.js';
 import { abrirFicha, cerrarFicha } from './ficha-lado.js';
 import { quitarPrestamoDespacho } from '../domain/inventario.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { render } from '../views/render.js';
 import { correoDespacho } from '../domain/correo-despacho.js';
+import { eliminarConCopia } from '../actions/papelera.js';
 
 window.reimprimirMemoAcc = el => {
   const id = typeof el === 'string' ? el : el.dataset.id;
@@ -25,7 +26,7 @@ window.eliminarMemoAcc = el => {
   if (!isAdmin()) return showToast('Solo el administrador puede eliminar');
   const id = typeof el === 'string' ? el : el.dataset.id;
   if (!confirm('¿Eliminar este memo del historial?')) return;
-  remove(ref(db, 'historialAccesorios/' + id)).then(() => showToast('Memo eliminado'));
+  eliminarConCopia('Memo de accesorios', '', ['historialAccesorios/' + id]).then(() => showToast('Memo eliminado'));
 };
 
 window.handleFileUpload = e => { const f = e.target.files[0]; if (f) procesarExcel(f); };
@@ -71,7 +72,8 @@ window.eliminarDespacho = id => {
   if (!isAdmin()) return showToast('Solo el administrador puede eliminar');
   if (!confirm('¿Eliminar este despacho del historial? Sus instalaciones no se borran.')) return;
   cerrarDetalle();
-  remove(ref(db, 'historialCargas/' + id)).then(() => showToast('Despacho eliminado'));
+  const c = state.historialCargas.find(x => x.id === id);
+  eliminarConCopia('Despacho', c ? `del ${fmtDate(c.fecha)}` : '', ['historialCargas/' + id]).then(() => showToast('Despacho eliminado'));
 };
 
 // Deshacer un despacho mal hecho (pedido del equipo; solo el administrador): borra sus instalaciones, quita el préstamo
@@ -85,13 +87,12 @@ window.deshacerDespacho = async id => {
   if (conDatos.length) return showToast(`No se puede deshacer: ${conDatos.map(r => r.caso).join(', ')} ya ${conDatos.length === 1 ? 'tiene' : 'tienen'} retiro, descargas o análisis`);
   if (!confirm(`¿Deshacer este despacho?\n\nSe borran sus ${insts.length} instalaciones, los equipos dejan de estar prestados a Campos y Servicios y el despacho sale del historial. Después lo puedes generar de nuevo.`)) return;
   const por = state.sesionUsuario?.nombre || '';
+  await eliminarConCopia('Despacho deshecho', `del ${fmtDate(c.fecha)} (${insts.length} ${insts.length === 1 ? 'instalación' : 'instalaciones'})`, [...insts.map(r => 'analizadores/' + r.id), 'historialCargas/' + id]);
   for (const r of insts) {
-    await remove(ref(db, 'analizadores/' + r.id));
     const eq = r.equipoId && state.equipos.find(x => x.id === r.equipoId);
     const cambios = eq ? quitarPrestamoDespacho(eq, { caso: r.caso, fecha: today(), por }) : {};
     if (Object.keys(cambios).length) await update(ref(db, 'equipos/' + r.equipoId), { ...cambios, sede: SEDE_PLANTEL });
   }
-  await remove(ref(db, 'historialCargas/' + id));
   cerrarDetalle();
   showToast(`Despacho deshecho: ${insts.length} ${insts.length === 1 ? 'instalación borrada' : 'instalaciones borradas'}`);
 };

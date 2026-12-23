@@ -150,6 +150,9 @@ export const state = {
   descargaForm: { tecnico: '', notas: '', medicionOk: null, fallasMedicion: [], descripcionFalla: '' },
   showRetiroModal: false,
   retiroId: null,
+  historial: null, // eliminados y cambios (administrador): { vista, dia, buscar, lista }
+  versionNueva: false, // hay una versión publicada después de la que está abierta
+  ultimoRespaldo: undefined, // config/respaldo (solo se lee para el administrador)
   porEnviarAntes: null, // cambios que quedaron sin enviar al cerrar la app: { claves, datos }
   retiroBloque: null, // retirar los que faltan de un despacho: { id, ids, fecha }
   retiroForm: { sinProblema: null, fallas: [], descripcion: '', sede: 'Plantel Central' },

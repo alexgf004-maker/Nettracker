@@ -6,6 +6,7 @@ import { showToast } from '../ui.js';
 import { today } from '../utils.js';
 import { render } from '../views/render.js';
 import { generateMemoRevision } from '../pdf/memos.js';
+import { agregarA } from '../domain/listas.js';
 
 export const SEDE_REVISION = 'Plantel Central';
 const MOTIVO_DEFAULT = 'Revisión y diagnóstico del equipo por falla reportada';
@@ -105,7 +106,7 @@ export function confirmRevision() {
   const updates = {
     sede: SEDE_REVISION,
     condicion: 'mantenimiento',
-    historialMantenimiento: [...(eq.historialMantenimiento || []), {
+    historialMantenimiento: agregarA(eq.historialMantenimiento, {
       descripcion: envio.descripcion,
       accion: 'Enviado a revisión a ' + SEDE_REVISION,
       resultado: 'pendiente',
@@ -115,13 +116,13 @@ export function confirmRevision() {
       registradoPor: usuario,
       fecha: envio.fecha,
       envioRevision: envio,
-    }],
+    }),
   };
   if (envio.condicionAnterior !== 'mantenimiento') {
-    updates.historialCondicion = [...(eq.historialCondicion || []), {
+    updates.historialCondicion = agregarA(eq.historialCondicion, {
       fecha: envio.fecha, condicionAnterior: envio.condicionAnterior, condicionNueva: 'mantenimiento',
       nota: 'Enviado a revisión a ' + SEDE_REVISION + ': ' + envio.descripcion, registradoPor: usuario,
-    }];
+    });
   }
 
   state.showRevisionModal = false; state.revisionEqId = null;

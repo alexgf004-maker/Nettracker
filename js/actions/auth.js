@@ -146,6 +146,7 @@ async function entrar(nombre, uid = null) {
   if (uid) state.uidSesion = uid;
   state.sinAutorizacion = !(await revisarAutorizacion(uid, user.nombre));
   if (state.sesionUsuario?.nombre !== user.nombre) return;
+  if (!state.sinAutorizacion && isAdmin()) get(ref(db, 'config/respaldo')).then(s => { state.ultimoRespaldo = s.exists() ? s.val() : null; render(); }).catch(() => {}); // recordatorio en Inicio
   if (!state.sinAutorizacion) iniciarSync(); // los datos se leen solo con sesión autorizada (las reglas no dejan antes)
   render();
 }

@@ -9,6 +9,7 @@ import { TECNICOS } from '../config.js';
 import { casosDeFecha } from '../domain/fechas.js';
 import { instalacionDeCaso } from '../domain/resultados.js';
 import { render } from '../views/render.js';
+import { agregarA } from '../domain/listas.js';
 
 export const FALLAS_MEDICION = ['Pocas mediciones (incompleta)', 'Valores repetidos / pegados', 'No midio (archivo vacio)', 'Archivo demasiado pesado', 'Archivo demasiado liviano'];
 
@@ -56,7 +57,7 @@ export function guardarDescargaBloque() {
     const fallo = b.fallo[id];
     if (fallo) conFallo++;
     const nueva = { fecha: today(), tecnico: b.tecnico, notas: b.notas || '', registradoPor: por, medicionOk: !fallo, fallasMedicion: fallo ? [fallo] : [], descripcionFalla: '', enBloque: true };
-    update(ref(db, 'analizadores/' + id), { descargas: [...(rec.descargas || []), nueva], descargaPendiente: false });
+    update(ref(db, 'analizadores/' + id), { descargas: agregarA(rec.descargas, nueva), descargaPendiente: false });
   });
   state.descargaBloque = null;
   showToast(`${ids.length} ${ids.length === 1 ? 'descarga registrada' : 'descargas registradas'}${conFallo ? ` · ${conFallo} con fallo` : ''}`);

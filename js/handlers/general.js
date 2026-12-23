@@ -12,6 +12,9 @@ import { emptyEF, emptyForm, eqSt } from '../utils.js';
 import { cerrarFicha } from './ficha-lado.js';
 import { render } from '../views/render.js';
 import { darEstilo } from '../excel.js';
+import { todosFT } from '../domain/expedientes.js';
+import { hoyLocal } from '../domain/trabajo.js';
+import { areaVista } from '../views/trabajo.js';
 
 // ── GLOBAL HANDLERS ──
 window.toggleDarkMode = () => {
@@ -41,6 +44,15 @@ window.goToInstall = el => {
   const r = state.records.find(x => x.id === id);
   if (r) state.instTab = (r.areaInstalacion||'CPT MT')==='CPT BT'?'cpt_bt':(r.areaInstalacion==='Campos y Servicios'?'campos':'cpt_mt');
   render();
+};
+
+// Desde el buscador: al reclamo, o al caso de su campaña (los FT, a su seguimiento)
+const verArea = a => { if (state.areaFiltro !== 'todas' && a && areaVista() && areaVista() !== a) state.areaFiltro = 'todas'; };
+window.irAReclamo = id => { switchTab('reclamos'); verArea(state.reclamos?.[id]?.area); window.abrirExpediente(id); };
+window.irACaso = (clave, id) => {
+  const g = state.campanas?.[clave]; const c = g?.casos?.[id]; if (!c) return;
+  if (todosFT({ [clave]: g }, {}, state.records, hoyLocal()).some(x => x.id === id)) { switchTab('ft'); verArea(g.area); return window.abrirFT(clave, id); }
+  switchTab('campanas'); verArea(g.area); window.abrirCampanaTrabajo(clave); window.abrirCaso(clave, id);
 };
 
 window.goToEquipo = el => {

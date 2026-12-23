@@ -5,6 +5,7 @@ import { state } from '../state.js';
 import { abrirMemo, showToast } from '../ui.js';
 import { eqEnCampo, today } from '../utils.js';
 import { render } from '../views/render.js';
+import { agregarA } from '../domain/listas.js';
 
 // Normaliza un encabezado: sin tildes, minúsculas y sin espacios de más
 const norm = v => String(v ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
@@ -153,7 +154,7 @@ export function confirmarCargaMasiva() {
     const existeMov = (eq.movimientos||[]).some(m => m.tipo==='prestamo' && m.a==='Campos y Servicios' && m.fecha===today() && m.nota && m.nota.includes(r.caso));
     if (existeMov) { return; } // skip duplicate, don't decrement
     const mov = { tipo: 'prestamo', de: state.cargaAreaOrigen, a: 'Campos y Servicios', fecha: today(), nota: 'Asignación carga masiva - Caso #' + r.caso };
-    const movimientos = [...(eq.movimientos||[]), mov];
+    const movimientos = agregarA(eq.movimientos, mov);
     update(ref(db, 'equipos/' + r.equipoId), { prestado: true, prestadoFecha: today(), sede: 'Plantel Central', movimientos });
     count++;
   });

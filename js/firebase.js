@@ -1,6 +1,7 @@
 // Conexión a Firebase Realtime Database y referencias a los nodos
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, onValue, push as fbPush, update as fbUpdate, remove as fbRemove, get, set as fbSet } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getDatabase, ref, onValue, push as fbPush, update as fbUpdate, remove as fbRemove, get, set as fbSet, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { AGREGADO } from './domain/listas.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 export const firebaseConfig = {
@@ -48,21 +49,34 @@ export function limpiarParaBase(v) {
 export const porEnviar = new Map();
 let numero = 0; let alCambiar = () => {};
 export const alCambiarEnvios = fn => { alCambiar = fn; };
+let escrito = () => {}; // registro de cambios (js/actions/papelera.js)
+export const alEscribir = fn => { escrito = fn; };
 export const rutaDe = r => (typeof r.path === 'string' ? r.path : decodeURIComponent(new URL(String(r)).pathname.slice(1)));
 function seguir(op, r, valor, envio) {
   const n = ++numero;
-  porEnviar.set(n, { op, ruta: rutaDe(r) + (op === 'push' ? '/' + envio.key : ''), valor, t: Date.now() });
+  const cambio = { op, ruta: rutaDe(r) + (op === 'push' ? '/' + envio.key : ''), valor };
+  porEnviar.set(n, { ...cambio, t: Date.now() }); escrito(cambio);
   alCambiar();
   const fin = () => { porEnviar.delete(n); alCambiar(); };
   // Se devuelve la promesa encadenada: si falla y quien la llamó no lo maneja, el aviso general lo dice en pantalla
   return envio.then(x => { fin(); return x; }, e => { fin(); throw e; });
 }
 const set = (r, v) => { const d = limpiarParaBase(v); return seguir('set', r, d, fbSet(r, d)); };
-const update = (r, v) => { const d = limpiarParaBase(v); return seguir('update', r, d, fbUpdate(r, d)); };
+// Suma al final de una lista lo que se agregó, sin pisar lo que otra persona haya agregado mientras tanto
+const comoLista = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []).filter(x => x !== null && x !== undefined);
+export const agregar = (r, nuevos) => { const d = limpiarParaBase(nuevos); return seguir('agregar', r, d, runTransaction(r, v => [...comoLista(v), ...d])); };
+const update = (r, v) => {
+  const listas = Object.entries(v).filter(([, x]) => Array.isArray(x) && x[AGREGADO]);
+  const d = limpiarParaBase(Object.fromEntries(Object.entries(v).filter(([, x]) => !(Array.isArray(x) && x[AGREGADO]))));
+  const envios = Object.keys(d).length || !listas.length ? [seguir('update', r, d, fbUpdate(r, d))] : [];
+  listas.forEach(([k, x]) => envios.push(agregar(ref(db, `${rutaDe(r)}/${k}`), x[AGREGADO])));
+  return envios.length === 1 ? envios[0] : Promise.all(envios);
+};
 const remove = r => seguir('remove', r, null, fbRemove(r));
 const push = (r, v) => {
   if (v === undefined) return fbPush(r); // solo pide una clave nueva
   const d = limpiarParaBase(v); const nuevo = fbPush(r, d); const { key } = nuevo;
   return Object.assign(seguir('push', r, d, nuevo), { key });
 };
-export { ref, onValue, push, update, remove, get, set, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut };
+const pushSuelto = (r, v) => fbPush(r, limpiarParaBase(v)); // sin contarlo ni registrarlo (el propio registro de cambios)
+export { pushSuelto, ref, onValue, push, update, remove, get, set, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut };

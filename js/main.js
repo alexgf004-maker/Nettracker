@@ -9,14 +9,20 @@ import './handlers/dibujo.js';
 import './handlers/levantamiento.js';
 import './handlers/practica.js'; // al final: envuelve acciones de los otros
 import { initTheme } from './ui.js';
+import { iniciarAtras } from './actions/atras.js';
 import { iniciarConexion } from './actions/conexion.js';
+import { abrirHistorial, buscarHistorial, cerrarHistorial, diaHistorial, iniciarRegistro, restaurarEliminado, verHistorial } from './actions/papelera.js';
+import { vigilarVersion } from './actions/version.js';
 import { iniciarAuth } from './actions/auth.js';
 import { cerrarAyudaInstalar, iniciarInstalacion, instalarApp } from './actions/instalar.js';
 import { instalarArrastrar } from './arrastrar.js';
 
-Object.assign(window, { instalarApp, cerrarAyudaInstalar });
+Object.assign(window, { instalarApp, cerrarAyudaInstalar, abrirHistorial, buscarHistorial, cerrarHistorial, diaHistorial, restaurarEliminado, verHistorial });
 iniciarInstalacion(); // aviso de instalación y service worker
 iniciarAuth(); // con sesión, arranca la sincronización con la base
 initTheme();
 iniciarConexion(); // punto y franja de conexión, cambios por enviar y avisos de lo que no se guardó
+iniciarRegistro(); // quién cambió qué
+iniciarAtras(); // botón Atrás, Esc y recargar en la misma pantalla
+vigilarVersion();
 instalarArrastrar(); // arrastrar y soltar o pegar archivos donde se pide subir uno

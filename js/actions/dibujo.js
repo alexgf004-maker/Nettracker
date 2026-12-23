@@ -4,7 +4,7 @@
 // (la imagen en JPG y el dibujo en JSON, que se baja solo al abrirlo). Mientras se arrastra se repinta solo el SVG.
 import { altoCajetin, caja, girar, transformar, COLORES, coloresTramos, GROSORES, leerFilasTabla, medidaEtiqueta, medidaReducida, mover, nuevoId, redimensionar, siguienteEtiqueta, SIMBOLOS, svgExportable, svgLamina, tamano, TAM_TEXTO } from '../domain/dibujo.js';
 import { anclarTramo, anclas, COLORES_RED, escalaDe, ESTILOS_ETIQUETA, familiaTramo, redDe, seTocan, soltarTramo, TIPOS_TRAMO, fmtMetros, imanar, metrosTramo, nombrePunto, segmentosTramos } from '../domain/plano.js';
-import { db, get, push, ref, remove, set } from '../firebase.js';
+import { db, get, push, ref, set } from '../firebase.js';
 import { leerAltura } from '../domain/red.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -12,6 +12,7 @@ import { abrirDoc, showToast } from '../ui.js';
 import { svgComparacion, svgPropuesta } from '../domain/propuesta.js';
 import { esCorte, ladosDe, seccionar } from '../domain/seccionar.js';
 import { alRedibujar, render } from '../views/render.js';
+import { eliminarConCopia } from './papelera.js';
 
 const CLAVE = 'nettracker_dibujo';
 const HISTORIAL_MAX = 60;
@@ -1001,7 +1002,7 @@ export async function abrirProyectoDib(id) {
 export function eliminarProyectoDib(id) {
   const meta = state.dibujos?.[id]; if (!meta) return;
   if (!confirm(`¿Eliminar el proyecto "${meta.nombre}"? Se borra para todo el equipo.`)) return;
-  remove(ref(db, `dibujos/${id}`)); remove(ref(db, `dibujosDatos/${id}`));
+  eliminarConCopia('Dibujo', meta.nombre, [`dibujos/${id}`, `dibujosDatos/${id}`]).then(() => showToast('Proyecto eliminado'));
   const d = dib(); if (d?.proyecto?.id === id) { d.proyecto = null; d.sinGuardar = false; guardarBorrador(false); }
   render();
 }

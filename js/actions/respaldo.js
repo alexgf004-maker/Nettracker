@@ -10,7 +10,7 @@ import { isAdmin } from '../config.js';
 // Nodos de primer nivel que usa la app ('pines' era el PIN viejo de 4 dígitos y ya no se usa)
 export const NODOS_RESPALDO = ['analizadores', 'equipos', 'campanas', 'reclamos', 'archivosReclamo', 'archivosRemedicion', 'series',
   'validaciones', 'historialCargas', 'historialAccesorios', 'coordenadas', 'levantamientos', 'dibujos', 'dibujosDatos', 'memosEquipos',
-  'config', 'cuentas', 'autorizados', 'solicitudes'];
+  'config', 'cuentas', 'autorizados', 'solicitudes', 'papelera'];
 
 const bytes = v => (v === null || v === undefined ? 0 : new Blob([JSON.stringify(v)]).size);
 
@@ -50,7 +50,7 @@ export async function descargarRespaldo() {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   const marca = { fecha, por: state.sesionUsuario?.nombre || '' };
-  try { await set(ref(db, 'config/respaldo'), marca); if (state.respaldo) state.respaldo.ultimo = marca; } catch (e) { /* el archivo ya bajó */ }
+  try { await set(ref(db, 'config/respaldo'), marca); state.ultimoRespaldo = marca; if (state.respaldo) state.respaldo.ultimo = marca; } catch (e) { /* el archivo ya bajó */ }
   showToast('Respaldo descargado. Guárdalo en un lugar seguro: trae los datos de los clientes.');
   render();
 }

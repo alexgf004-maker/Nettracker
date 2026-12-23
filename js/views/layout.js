@@ -52,6 +52,7 @@ export function renderHeader() {
         <button onclick="cerrarSesion()"><i class="ic ic-chevron-left"></i> Cambiar de perfil</button>
         ${isAdmin() ? '<button onclick="abrirCuentasAutorizadas()"><i class="ic ic-check"></i> Cuentas autorizadas</button>' : ''}
         ${isAdmin() ? '<button onclick="abrirRespaldo()"><i class="ic ic-descargar"></i> Respaldo de datos</button>' : ''}
+        ${isAdmin() ? '<button onclick="abrirHistorial()"><i class="ic ic-reloj"></i> Eliminados y cambios</button>' : ''}
         ${isAdmin() ? `<div class="perfil-menu-t">Borrar PIN (si alguien lo olvidó)</div>${USUARIOS.filter(u => u.nombre !== nombre).map(u => `<button onclick="borrarPin(${jsArg(u.nombre)})">${u.nombre}</button>`).join('')}` : ''}
       </div>` : ''}
       </div>

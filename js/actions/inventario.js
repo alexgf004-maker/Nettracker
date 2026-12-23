@@ -1,10 +1,12 @@
 // Lógica de inventario: equipos, préstamos, condición, importación
 import { isAdmin } from '../config.js';
-import { db, equiposRef, push, ref, remove, update } from '../firebase.js';
+import { db, equiposRef, push, ref, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { emptyEF, today } from '../utils.js';
 import { render } from '../views/render.js';
+import { agregarA } from '../domain/listas.js';
+import { eliminarConCopia } from './papelera.js';
 
 // ── SAVE EQUIPO ──
 export function handleSaveEq() {
@@ -41,7 +43,7 @@ export function confirmCondicion() {
   const eq = state.equipos.find(x => x.id === state.condicionEqId);
   if (!eq) return;
   const cambio = { fecha: today(), condicionAnterior: eq.condicion || 'bueno', condicionNueva: state.condicionForm.condicion, nota: state.condicionForm.nota, registradoPor: state.sesionUsuario?.nombre || 'Desconocido' };
-  const historialCondicion = [...(eq.historialCondicion || []), cambio];
+  const historialCondicion = agregarA(eq.historialCondicion, cambio);
   const id = state.condicionEqId;
   state.showCondicionModal = false; state.condicionEqId = null;
   update(ref(db, `equipos/${id}`), { condicion: state.condicionForm.condicion, historialCondicion }).then(() => showToast('Condición actualizada'));
@@ -125,5 +127,5 @@ export function handleDelEq(id) {
   if (state.records.find(r => r.equipoId === id && !r.retirado)) return showToast('Equipo instalado actualmente');
   if (!confirm('¿Eliminar del inventario?')) return;
   state.view = 'lista';
-  remove(ref(db, `equipos/${id}`)).then(() => showToast('Eliminado'));
+  return eliminarConCopia('Equipo', state.equipos.find(x => x.id === id)?.serie, [`equipos/${id}`]).then(() => showToast('Equipo eliminado'));
 }

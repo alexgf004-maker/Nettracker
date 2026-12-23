@@ -179,8 +179,15 @@ function renderAcciones() {
   html += accion("switchTab('validaciones')", 'validacion', 'Validaciones de TAP' + (state.validaciones.length ? ` (${state.validaciones.length})` : ''));
   html += accion('abrirReporteModal()', 'excel', 'Reporte mensual');
   html += '</div>';
-  if (isAdmin()) html += `<button class="b b-l" style="margin-top:8px" onclick="toggleMantenimiento()"><i class="ic ic-ajustes"></i> ${state.modoMantenimiento ? 'Desactivar' : 'Activar'} modo mantenimiento de la app</button>`;
+  if (isAdmin()) html += `<button class="b b-l" style="margin-top:8px" onclick="toggleMantenimiento()"><i class="ic ic-ajustes"></i> ${state.modoMantenimiento ? 'Desactivar' : 'Activar'} modo mantenimiento de la app</button>${avisoRespaldo()}`;
   return html + '</div>';
+}
+
+// Recordatorio del respaldo (administrador): sin ninguno o de hace más de un mes
+function avisoRespaldo() {
+  const r = state.ultimoRespaldo; if (r === undefined) return '';
+  const d = r?.fecha ? diasEntre(r.fecha, hoyLocal()) : null; if (d !== null && d <= 31) return '';
+  return `<div class="aviso aviso-amarillo dash-respaldo"><span>${d === null ? 'Todavía no has bajado un respaldo de los datos.' : `El último respaldo es de hace ${d} días.`}</span><button type="button" class="eqf-link" onclick="abrirRespaldo()">Hacer respaldo</button></div>`;
 }
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
