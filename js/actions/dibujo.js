@@ -913,7 +913,7 @@ function pngDelDibujo() {
   });
 }
 // Nombre del archivo sin tildes (el navegador cambia por "download" los nombres con caracteres especiales)
-const nombreArchivo = d => `${String(d.lamina?.titulo || 'dibujo').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_') || 'dibujo'}-${new Date().toISOString().slice(0, 10)}.png`;
+const nombreArchivo = d => `${String(d.lamina?.titulo || 'dibujo').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_') || 'dibujo'}-${hoyLocal()}.png`;
 export async function descargarDib() {
   const d = dib(); if (!d) return;
   if (!d.fondo && !d.elementos.length) return showToast('Todavía no hay nada que descargar');

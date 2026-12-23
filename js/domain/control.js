@@ -49,7 +49,7 @@ export const HITOS_CIERRE = [
 // Reclamo que no salió FT (no procedente): subir la medición, inspección, informe (se marca en el expediente) y su
 // aprobación por DELSUR. Si el flicker o los armónicos salen mal a veces hay que hacer algo: se avisa, no se cierra solo
 export const HITOS_RECLAMO = [
-  { k: 'subida', label: 'Medición subida al sistema (con su resumen de punto medido)', avance: 'Medición subida al sistema' },
+  { k: 'subida', label: 'Medición subida al sistema', avance: 'Medición subida al sistema' },
   { k: 'inspeccion', label: 'Inspección realizada', avance: 'Inspección realizada' },
   { k: 'informeAprobado', label: 'Informe aprobado por CPT DELSUR', avance: 'Informe aprobado por CPT DELSUR' },
 ];
@@ -82,7 +82,7 @@ export function estadoAutomatico(x) {
     if (x.informe) return 'Aprobación de informe DELSUR';
     if (!x.inst || x.etapa === 'programada' || x.etapa === 'sin_instalar') return 'A instalar';
     if (x.etapa === 'en_campo' || x.etapa === 'descarga_pendiente' || !x.retiro) return 'Midiendo';
-    return 'Elaboración de informe';
+    return x.plazoInforme?.k === 'inspeccion' ? 'Inspección' : 'Elaboración de informe';
   }
   const rem = x.ft?.remedicion || {};
   if (h.correoDT) return 'Finalizado';

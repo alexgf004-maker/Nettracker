@@ -84,7 +84,7 @@ export function buildMemoCargaMasiva(filas) {
   // renglón y unas 20 mediciones caben en una hoja; pedido del equipo)
   const accesorios = [...new Set(filas.map(r => String(r.accesorios || '').trim()))];
   const mismosAccesorios = accesorios.length === 1;
-  const td = (v, mono, c) => `<td class="${[mono && 'mono', c && 'c'].filter(Boolean).join(' ')}">${v || '—'}</td>`;
+  const td = (v, mono, c) => `<td class="${[mono && 'mono', c && 'c'].filter(Boolean).join(' ')}">${v ? e(v) : '—'}</td>`;
   const rows = filas.map((r, i) => '<tr>'
     + `<td class="num">${i + 1}</td>`
     + td(r.caso, true)

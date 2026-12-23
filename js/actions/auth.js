@@ -15,6 +15,7 @@ import { auth, createUserWithEmailAndPassword, db, get, onAuthStateChanged, ref,
 import { detenerSync, iniciarSync } from '../data/sync.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
+import { today } from '../utils.js';
 import { render } from '../views/render.js';
 
 export const LARGO_PIN = 6; // Firebase pide contraseñas de 6 caracteres como mínimo
@@ -83,7 +84,7 @@ async function confirmarPin() {
       if (l.pin2 !== l.pin) { Object.assign(l, { cargando: false, paso: 'crear', pin: '', pin2: '', error: 'Los PIN no coinciden. Vuelve a crearlo.' }); render(); return; }
       const cred = await createUserWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin);
       l.uid = cred?.user?.uid || null;
-      await set(ref(db, 'cuentas/' + clavePerfil(l.nombre)), { creado: new Date().toISOString().slice(0, 10) });
+      await set(ref(db, 'cuentas/' + clavePerfil(l.nombre)), { creado: today() });
       remove(ref(db, 'pines/' + clavePerfil(l.nombre))).catch(() => {}); // PIN viejo de 4 dígitos (ya no se usa)
       showToast('PIN creado');
     } else {
@@ -106,7 +107,7 @@ async function confirmarPin() {
 
 // ¿La cuenta está autorizada? Si no está en autorizados, se intenta anotar (lo permiten las reglas anteriores, durante la
 // transición); si las reglas ya no lo permiten, deja la solicitud para el administrador. true: puede leer los datos.
-const hoyISO = () => new Date().toISOString().slice(0, 10);
+const hoyISO = today;
 export async function revisarAutorizacion(uid, nombre) {
   if (!uid) return true;
   try {
@@ -117,7 +118,10 @@ export async function revisarAutorizacion(uid, nombre) {
       if (nombre === ADMIN && ya.val()?.admin !== true) await update(ref(db, `autorizados/${uid}`), { admin: true }).catch(() => {});
       return true;
     }
-  } catch (e) { /* sin permiso: todavía no está autorizada */ }
+  } catch (e) {
+    // Sin señal no se sabe todavía: se deja seguir (los datos los cuidan las reglas de la base) y no se anota nada
+    if (!/permission/i.test(`${e?.code || ''} ${e?.message || ''}`)) return true;
+  }
   try {
     await set(ref(db, `autorizados/${uid}`), { perfil: nombre, fecha: hoyISO(), ...(nombre === ADMIN ? { admin: true } : {}) });
     return true;

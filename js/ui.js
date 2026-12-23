@@ -1,13 +1,14 @@
 // Utilidades de interfaz: toast, badges, abrir documentos, tema y monitor de conexión
 import { state } from './state.js';
 
-export function showToast(msg) {
+export function showToast(msg, { error = false } = {}) {
   clearTimeout(state.toastTimer);
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
   t.textContent = msg;
+  t.classList.toggle('toast-error', error);
   t.style.display = 'block';
-  state.toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+  state.toastTimer = setTimeout(() => { t.style.display = 'none'; }, error ? 9000 : 3500);
 }
 
 export function abrirMemo(html) {
@@ -54,17 +55,4 @@ export function initTheme() {
     const t = localStorage.getItem('cpt_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     document.documentElement.setAttribute('data-theme', t);
   } catch(e) {}
-}
-
-// Indicador de conexión (punto verde/rojo del header)
-export function iniciarMonitorConexion() {
-  function updateDot() {
-    const dot = document.getElementById('conn-dot');
-    if (!dot) return;
-    dot.style.background = navigator.onLine ? '#22c55e' : '#ef4444';
-    dot.title = navigator.onLine ? 'Conectado' : 'Sin conexión';
-  }
-  window.addEventListener('online', updateDot);
-  window.addEventListener('offline', updateDot);
-  setInterval(updateDot, 3000);
 }

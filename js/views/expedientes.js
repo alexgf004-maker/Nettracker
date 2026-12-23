@@ -1,6 +1,6 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // La lista y sus ventanas; la pantalla de cada reclamo está en expediente.js.
-import { plazoPendiente, indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
+import { conPlazoVencido, limiteSubida, plazoPendiente, indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
 import { renderExpediente } from './expediente.js';
 import { equiposLibres } from './fechas.js';
 import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
@@ -51,7 +51,7 @@ export function renderReclamos() {
     const cerrado = e.resumen.estado === 'cerrado'; const lim = plazoPendiente(e)?.fecha;
     if (f === 'cerrados') return cerrado;
     if (cerrado) return false;
-    if (f === 'vencido') return !!lim && lim < hoy;
+    if (f === 'vencido') return conPlazoVencido(e, hoy);
     if (f === 'pronto') return !!lim && lim >= hoy && diasEntre(hoy, lim) <= 3;
     if (f === 'retiro') return retiroAtrasado(e, hoy);
     if (f === 'ft') return e.resumen.estado === 'ft';
@@ -74,7 +74,8 @@ function insigniaReclamo(e, hoy) {
   const r = e.resumen;
   if (r.estado === 'ft') return '<span class="rec-bd ft"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>';
   if (r.estado === 'cerrado') return '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>';
-  const inf = plazoPendiente(e);
+  const inf = plazoPendiente(e); const sub = limiteSubida(e);
+  if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd rojo">Subir al sistema ${textoPlazo(sub, hoy)}</span>`;
   if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.fecha, hoy)]}">${inf.k === 'inspeccion' ? 'Inspección' : 'Informe'} ${textoPlazo(inf.fecha, hoy)}</span>`;
   const a = r.actual;
   if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;
@@ -94,11 +95,12 @@ function tarjetaReclamo(e, hoy) {
   const hito = k => l.hitos.find(h => h.k === k) || null;
   const ok = k => !!r.pasos.find(p => p.k === k)?.ok;
   const lim = hito('lim');
+  const analizado = String(r.actual?.inst?.analisisReclamo?.fecha || '').slice(0, 10);
   const pasos = [
     ['rec', 'Recibido', ok('recibido'), hito('rec')],
     ['inst', 'Instalado', ok('instalado'), hito('inst')],
     ['ret', 'Retirado', ok('retirado'), hito('ret')],
-    ['ana', 'Analizado', ok('analizado'), null],
+    ['ana', 'Analizado', ok('analizado'), analizado ? { fecha: analizado } : null],
     ['inf', 'Informe', ok('informe'), lim],
   ];
   const actual = r.estado === 'cerrado' ? -1 : pasos.findIndex(p => !p[2]);

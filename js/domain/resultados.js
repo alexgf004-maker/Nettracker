@@ -11,10 +11,25 @@ export const TOLERANCIA = { dentro: 'Dentro de tolerancia', fuera: 'Fuera de tol
 // Con varias del mismo código: la última es la que vale (una reinstalación reemplaza a la anterior), pero si hay varias
 // en campo a la vez (varios analizadores para el mismo caso) la principal es la primera que se instaló y las demás son
 // puntos adicionales (`instalacionesMismoCaso`). Las que ya se nombraron como punto de un reclamo no cuentan.
+// Instalaciones por código, una sola vez por lista: cada pantalla las busca caso por caso y con un año de datos se
+// notaba (con cada dato que llega, sync.js arma una lista nueva). Si se agregó algo a la misma lista, se rehace
+const indice = clave => {
+  const hechos = new WeakMap();
+  return registros => {
+    const g = hechos.get(registros); if (g && g.n === registros.length) return g.m;
+    const m = new Map();
+    for (const r of registros) { const c = clave(r); if (!c) continue; if (m.has(c)) m.get(c).push(r); else m.set(c, [r]); }
+    hechos.set(registros, { n: registros.length, m });
+    return m;
+  };
+};
+export const porCodigo = indice(r => normalizarCodigo(r.caso));
+export const porReclamo = indice(r => r.reclamo?.id); // las vinculadas a cada expediente
 const finInst = r => (r.retirado ? r.fechaRetiroReal || r.fechaRetiro : r.fechaRetiro) || '9999-12-31';
 export function instalacionesMismoCaso(caso, registros) {
   const codigos = [caso.codigo, caso.codigoEnte].filter(Boolean).map(normalizarCodigo);
-  const propias = registros.filter(r => codigos.includes(normalizarCodigo(r.caso)) && !r.reclamo?.punto)
+  const mapa = porCodigo(registros);
+  const propias = [...new Set(codigos)].flatMap(c => mapa.get(c) || []).filter(r => !r.reclamo?.punto)
     .sort((a, b) => (a.fechaInstalacion || '').localeCompare(b.fechaInstalacion || '') || String(a.id || '').localeCompare(String(b.id || '')));
   if (!propias.length) return { principal: null, otras: [] };
   const ultima = propias[propias.length - 1];

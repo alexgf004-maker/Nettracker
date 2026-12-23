@@ -24,8 +24,14 @@ export const DIAS_INFORME_REMEDICION = 8;
 // Día del mes siguiente en que vence la entrega de una campaña
 export const DIA_ENTREGA_CAMPANA = 10;
 
+const codigosVistos = new Map(); // los mismos códigos se normalizan miles de veces por pantalla
 export function normalizarCodigo(codigo) {
-  return String(codigo || '').trim().replace(/^[[#]+|\]+$/g, '').replace(/\s+/g, '').toUpperCase();
+  const t = String(codigo || ''); let c = codigosVistos.get(t);
+  if (c === undefined) {
+    if (codigosVistos.size > 20000) codigosVistos.clear();
+    c = t.trim().replace(/^[[#]+|\]+$/g, '').replace(/\s+/g, '').toUpperCase(); codigosVistos.set(t, c);
+  }
+  return c;
 }
 
 export function tipoDeTrabajo(codigo) {

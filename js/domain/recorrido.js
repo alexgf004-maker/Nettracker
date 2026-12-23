@@ -3,11 +3,12 @@
 // despacho (usuario + DS), el estudio y el memo CPT I (se emite aunque salga DT). La inspección va después del análisis y
 // antes del informe, salga DT o FT: de la visita salen las fotos y las soluciones. Si es FT: aviso (solo MT), solución,
 // remedición, si se normalizó y, en BT, el memo de cierre. Funciones puras.
-import { ftReclamos, inspeccionReclamo, instaladaPorContratista, lineaPlazosExpediente, plazoPendiente, PUNTO_DS } from './expedientes.js';
+import { ftReclamos, inspeccionReclamo, instaladaPorContratista, lineaPlazosExpediente, plazoPendiente, PUNTO_DS, subidaReclamo } from './expedientes.js';
+import { PLAZOS_CONTROL } from './control.js';
 import { DIAS_SOLUCION_FT, llevaAviso } from './ft.js';
 import { lineaCaso } from './linea-caso.js';
 import { mandarTrabajos, minimosMedicion, muchosMinimos, voltios } from './trabajos-dt.js';
-import { diasEntre, urgencia } from './trabajo.js';
+import { diasEntre, sumarDias, urgencia } from './trabajo.js';
 
 const f10 = f => (f ? String(f).slice(0, 10) : null);
 const f8 = f => (f ? f.split('-').reverse().join('/') : '');
@@ -98,6 +99,11 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
       : instaladaPorContratista(i) ? 'La fecha real sale del TXT' : `Programado${m.retiroSugerido && prog !== m.retiroSugerido ? `, el 8.º día es el ${f8(m.retiroSugerido)}` : ', 8.º día'}`);
     const res = m.resultado; const an = i?.analisisReclamo;
     poner('analizado', 'Analizado', res, res ? an?.fecha : null, res ? textoTension(res.tension, m.ft) : '', { mal: !!res && m.ft, minimos: m.ft ? null : minimosMedicion(m, leidos) });
+  }
+  // Subir la medición al sistema va en paralelo a lo demás: no detiene "Sigue ahora"
+  if (primera && !m.externa) {
+    const v = subidaReclamo(e); const lim = v || !i?.retirado || !i.fechaRetiroReal ? null : sumarDias(f10(i.fechaRetiroReal), PLAZOS_CONTROL.subidaReclamo);
+    poner('subida', 'Subida al sistema', v, v?.fecha || lim, v ? v.por || '' : lim && r.estado !== 'cerrado' ? vence(lim, hoy) : i?.retirado ? '' : '5 días después del retiro', { vencido: !!lim && r.estado !== 'cerrado' && lim < hoy });
   }
   if (primera && !m.externa) {
     const v = inspeccionReclamo(e); const lim = m.inspeccionLimite;

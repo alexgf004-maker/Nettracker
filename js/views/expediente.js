@@ -156,6 +156,11 @@ function paso(c, m, p, ultimo) {
   // Mandar trabajos aunque los mínimos no se hayan podido leer
   if (p.k === 'analizado' && m.resultado?.tension && !c.r.ft && !c.r.trabajos && m === c.r.actual && sigue?.k !== 'decidir') mas += link('Mandar a hacer trabajos', `abrirTrabajoDT(${id})`);
   if (p.k === 'estudio' && sigue?.k !== 'estudio') lado = link('Abrir', `estudioReclamo(${id})`, 'Abrir el estudio');
+  // En un reclamo FT es el paso "sistema" del caso; en los demás, el de Control de casos
+  if (p.k === 'subida' && i?.retirado) {
+    const marcar = c.r.ft ? `marcarPasoFT('reclamo', ${id}, 'sistema')` : `marcarHitoFT('reclamo', ${id}, 'subida')`; const quitar = e.ft?.sistema ? `quitarPasoFT('reclamo', ${id}, 'sistema')` : `quitarHitoFT('reclamo', ${id}, 'subida')`;
+    lado = p.hecho ? link('Quitar', quitar, 'Quitar la subida al sistema') : link('Marcar', marcar, 'Marcar la medición como subida al sistema');
+  }
   if (p.k === 'inspeccion') lado = p.hecho ? link('Quitar', `quitarHitoFT('reclamo', ${id}, 'inspeccion')`, 'Quitar la inspección como hecha') : sigue?.k !== 'inspeccion' && m.resultado ? link('Marcar', marcarInspeccion(c, m), 'Marcar la inspección como hecha') : '';
   if (p.k === 'memo' && p.hecho) lado = link('Ver', `estudioReclamo(${id}, 'memo')`, 'Ver el memo CPT I');
   if (p.k === 'informe' && i?.retirado) lado = p.hecho ? link('Quitar', `desmarcarInformeEntregado(${jsArg(i.id)})`, 'Quitar marca de informe') : sigue?.k === 'informe' && sigue.m === m ? '' : link('Marcar', `marcarInformeEntregado(${jsArg(i.id)})`, 'Marcar informe entregado');

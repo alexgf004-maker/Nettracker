@@ -1,4 +1,5 @@
 // Header y menú de navegación (barra inferior en celular, menú lateral en PC)
+import { franjaConexion } from '../actions/conexion.js';
 import { isAdmin, userArea, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { iniciales } from './login.js';
@@ -55,7 +56,7 @@ export function renderHeader() {
       </div>` : ''}
       </div>
     </div>
-  </header>`;
+  </header><div id="franja-conexion" role="status">${franjaConexion()}</div>`;
 }
 
 function navBtn([tab, label, icono], extra = '') {

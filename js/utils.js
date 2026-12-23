@@ -16,7 +16,9 @@ export function emptyEF() {
 
 // Hora actual "HH:MM" (hora de instalación y de retiro de la planilla)
 export function horaActual() { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
-export function today() { return new Date().toISOString().split('T')[0]; }
+// Hoy en hora local (toISOString da la fecha UTC: en El Salvador, después de las 6 p. m. ya es la de mañana)
+export const fechaLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function today() { return fechaLocal(new Date()); }
 export function fmtDate(d) { if (!d) return '—'; const [y,m,dd] = d.split('-'); return `${dd}/${m}/${y}`; }
 export function daysUntil(d) { if (!d || typeof d !== 'string') return 999; const [y,m,dd] = d.split('-').map(Number); if (!y||!m||!dd) return 999; const r = new Date(y, m-1, dd); const n = new Date(); n.setHours(0,0,0,0); r.setHours(0,0,0,0); return Math.round((r-n)/86400000); }
 

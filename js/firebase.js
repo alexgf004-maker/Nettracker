@@ -1,6 +1,6 @@
 // Conexión a Firebase Realtime Database y referencias a los nodos
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, onValue, push as fbPush, update as fbUpdate, remove, get, set as fbSet } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getDatabase, ref, onValue, push as fbPush, update as fbUpdate, remove as fbRemove, get, set as fbSet } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 export const firebaseConfig = {
@@ -43,7 +43,26 @@ export function limpiarParaBase(v) {
   }
   return v;
 }
-const set = (r, v) => fbSet(r, limpiarParaBase(v));
-const update = (r, v) => fbUpdate(r, limpiarParaBase(v));
-const push = (r, v) => (v === undefined ? fbPush(r) : fbPush(r, limpiarParaBase(v)));
+// Cambios que la base todavía no confirma (sin señal se quedan esperando): js/actions/conexion.js los cuenta, avisa y los
+// guarda en el dispositivo por si se cierra la app antes de que se envíen
+export const porEnviar = new Map();
+let numero = 0; let alCambiar = () => {};
+export const alCambiarEnvios = fn => { alCambiar = fn; };
+export const rutaDe = r => (typeof r.path === 'string' ? r.path : decodeURIComponent(new URL(String(r)).pathname.slice(1)));
+function seguir(op, r, valor, envio) {
+  const n = ++numero;
+  porEnviar.set(n, { op, ruta: rutaDe(r) + (op === 'push' ? '/' + envio.key : ''), valor, t: Date.now() });
+  alCambiar();
+  const fin = () => { porEnviar.delete(n); alCambiar(); };
+  // Se devuelve la promesa encadenada: si falla y quien la llamó no lo maneja, el aviso general lo dice en pantalla
+  return envio.then(x => { fin(); return x; }, e => { fin(); throw e; });
+}
+const set = (r, v) => { const d = limpiarParaBase(v); return seguir('set', r, d, fbSet(r, d)); };
+const update = (r, v) => { const d = limpiarParaBase(v); return seguir('update', r, d, fbUpdate(r, d)); };
+const remove = r => seguir('remove', r, null, fbRemove(r));
+const push = (r, v) => {
+  if (v === undefined) return fbPush(r); // solo pide una clave nueva
+  const d = limpiarParaBase(v); const nuevo = fbPush(r, d); const { key } = nuevo;
+  return Object.assign(seguir('push', r, d, nuevo), { key });
+};
 export { ref, onValue, push, update, remove, get, set, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut };

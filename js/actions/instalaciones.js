@@ -6,7 +6,7 @@ import { claveExpediente, partesCodigoRE } from '../domain/expedientes.js';
 import { db, installsRef, push, ref, remove, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { emptyForm, horaActual, today } from '../utils.js';
+import { emptyForm, fmtDate, horaActual, today } from '../utils.js';
 import { render } from '../views/render.js';
 
 // ── GPS ──
@@ -87,7 +87,7 @@ export function handleSave() {
     // Registrada desde un expediente de reclamo: se vuelve al expediente
     if (state.volverA?.expedienteId) { Object.assign(state, state.volverA, { volverA: null, expedienteVista: 'recorrido' }); render(); }
     push(installsRef, savedPayload).then(newRef => {
-      showToast('Instalación registrado');
+      showToast('Instalación registrada');
       setTimeout(() => {
         if (confirm('¿Quieres agregar el recordatorio de retiro a Google Calendar?')) {
           addToGoogleCalendar(savedPayload);
@@ -98,7 +98,7 @@ export function handleSave() {
 }
 
 // ── RETIRO ──
-export function openRetiroModal(id) { state.retiroId = id; state.retiroForm = { sinProblema: null, fallas: [], descripcion: '', sede: sedeRetorno(state.records.find(x => x.id === id)), energiaTipo: 'ninguna', energiaUna: '', energiaPunta: '', energiaResto: '', energiaValle: '', descargaConfirmada: null, horaRetiro: horaActual(), xMedidor: state.records.find(x => x.id === id)?.xMedidor || '' }; state.showRetiroModal = true; render(); }
+export function openRetiroModal(id) { state.retiroId = id; state.retiroForm = { sinProblema: null, fallas: [], descripcion: '', sede: sedeRetorno(state.records.find(x => x.id === id)), energiaTipo: 'ninguna', energiaUna: '', energiaPunta: '', energiaResto: '', energiaValle: '', descargaConfirmada: null, fechaRetiro: today(), horaRetiro: horaActual(), xMedidor: state.records.find(x => x.id === id)?.xMedidor || '' }; state.showRetiroModal = true; render(); }
 
 export function closeRetiroModal() { state.showRetiroModal = false; state.retiroId = null; render(); }
 
@@ -116,16 +116,26 @@ export function setRetiroEstado(bien) {
   render();
 }
 
+// Fecha en que se retiró: hoy, o la de antes si se registra después (de ella salen los plazos de inspección e informe)
+export function faltaFechaRetiro(fecha, instaladas) {
+  if (!fecha) return 'Escribe la fecha en que se retiró';
+  if (fecha > today()) return 'La fecha de retiro no puede ser futura';
+  const ini = instaladas.map(r => String(r?.fechaInstalacion || '').slice(0, 10)).sort().pop();
+  return ini && ini <= today() && fecha < ini ? `La fecha de retiro es anterior a la instalación (${fmtDate(ini)})` : '';
+}
+
 export function handleRetiro() {
+  const fecha = state.retiroForm.fechaRetiro; const mal = faltaFechaRetiro(fecha, [state.records.find(x => x.id === state.retiroId)]);
   if (state.retiroForm.sinProblema === null) return showToast('Indica cómo regresó el equipo');
   if (!state.retiroForm.sinProblema && !state.retiroForm.fallas.length) return showToast('Marca cuál fue la falla');
   if (state.retiroForm.descargaConfirmada === null) return showToast('Indica si ya descargaste la medición');
+  if (mal) return showToast(mal);
   const energiaRet = state.retiroForm.energiaTipo === 'una'
     ? { tipo: 'una', una: state.retiroForm.energiaUna }
     : state.retiroForm.energiaTipo === 'tres'
     ? { tipo: 'tres', punta: state.retiroForm.energiaPunta, resto: state.retiroForm.energiaResto, valle: state.retiroForm.energiaValle }
     : { tipo: 'ninguna' };
-  const payload = { retirado: true, fechaRetiroReal: today(), sinProblema: state.retiroForm.sinProblema || false, fallas: state.retiroForm.fallas, descripcionFalla: state.retiroForm.descripcion, retiradoPor: state.sesionUsuario?.nombre || 'Desconocido', energiaRetiro: energiaRet, descargaConfirmada: state.retiroForm.descargaConfirmada === true, descargaPendiente: state.retiroForm.descargaConfirmada === false, horaRetiro: state.retiroForm.horaRetiro || null, ...(String(state.retiroForm.xMedidor || '').trim() ? { xMedidor: String(state.retiroForm.xMedidor).trim() } : {}) };
+  const payload = { retirado: true, fechaRetiroReal: fecha, sinProblema: state.retiroForm.sinProblema || false, fallas: state.retiroForm.fallas, descripcionFalla: state.retiroForm.descripcion, retiradoPor: state.sesionUsuario?.nombre || 'Desconocido', energiaRetiro: energiaRet, descargaConfirmada: state.retiroForm.descargaConfirmada === true, descargaPendiente: state.retiroForm.descargaConfirmada === false, horaRetiro: state.retiroForm.horaRetiro || null, ...(String(state.retiroForm.xMedidor || '').trim() ? { xMedidor: String(state.retiroForm.xMedidor).trim() } : {}) };
   const id = state.retiroId;
   const sedeRetiro = state.retiroForm.sede;
   const deployRec = state.records.find(x => x.id === id);
@@ -143,11 +153,11 @@ export function handleRetiro() {
         nuevaCondicion = 'detalles';
       }
       // Si estaba con Campos y Servicios, la devolución a su área se registra sola
-      const eqUpdates = { sede: sedeRetiro, ...devolucionAlRetirar(eq, { caso: deployRec.caso, fecha: today(), por: state.sesionUsuario?.nombre }) };
+      const eqUpdates = { sede: sedeRetiro, ...devolucionAlRetirar(eq, { caso: deployRec.caso, fecha, por: state.sesionUsuario?.nombre }) };
       if (nuevaCondicion && eq) {
         const condAnterior = eq.condicion || 'bueno';
         if (condAnterior !== nuevaCondicion) {
-          const cambio = { fecha: today(), condicionAnterior: condAnterior, condicionNueva: nuevaCondicion, nota: 'Actualizado automáticamente al retirar' + (state.retiroForm.descripcion ? ': ' + state.retiroForm.descripcion : '') };
+          const cambio = { fecha, condicionAnterior: condAnterior, condicionNueva: nuevaCondicion, nota: 'Actualizado automáticamente al retirar' + (state.retiroForm.descripcion ? ': ' + state.retiroForm.descripcion : '') };
           eqUpdates.condicion = nuevaCondicion;
           eqUpdates.historialCondicion = [...(eq.historialCondicion || []), cambio];
         }
@@ -157,7 +167,7 @@ export function handleRetiro() {
     // Reclamos (FT o no): sigue la inspección (9 días); en una remedición, el informe (8 días)
     if (tipoDeTrabajo(deployRec?.caso) === 'reclamo' || deployRec?.reclamo?.id) {
       const rem = (Number(deployRec.reclamo?.n) || partesCodigoRE(deployRec.caso)?.n || 1) > 1; const dias = rem ? DIAS_INFORME_REMEDICION : DIAS_INSPECCION_RECLAMO;
-      showToast(`Retirado. Empieza el conteo: ${dias} días para ${rem ? 'entregar el informe' : 'hacer la inspección'} (vence el ${sumarDias(today(), dias).split('-').reverse().join('/')})`);
+      showToast(`Retirado. Empieza el conteo: ${dias} días para ${rem ? 'entregar el informe' : 'hacer la inspección'} (vence el ${sumarDias(fecha, dias).split('-').reverse().join('/')})`);
     } else showToast('Equipo marcado como retirado');
   });
 }
@@ -193,7 +203,7 @@ export function handleDescarga() {
 // ── DELETE DEPLOY ──
 export function handleDelInstall(id) {
   if (!isAdmin()) return showToast('Solo el administrador puede eliminar registros');
-  if (!confirm('¿Eliminar este instalación?')) return;
+  if (!confirm('¿Eliminar esta instalación?')) return;
   state.view = 'lista';
   remove(ref(db, `analizadores/${id}`)).then(() => showToast('Eliminado'));
 }

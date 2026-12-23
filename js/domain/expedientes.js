@@ -10,10 +10,10 @@
 //   (campo reclamo: { id, n, punto } en la instalación). Cada punto tiene su análisis; el informe es uno solo.
 // - FT (FebNoPer > 5 % en tensión): mismo tratamiento que un caso regulatorio FT (aviso, 90 días, remedición).
 // - Armónicos o flicker fuera de límite: solo se avisa; le compete al usuario corregirlo.
-import { instalacionesMismoCaso } from './resultados.js';
+import { instalacionesMismoCaso, porReclamo } from './resultados.js';
 import { casosFT, DIAS_SOLUCION_FT } from './ft.js';
 import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
-import { pasoSuperado } from './control.js';
+import { pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { DIAS_INSPECCION_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
 
 export const MAX_MEDICIONES = 6;
@@ -89,7 +89,7 @@ export function medicionesExpediente(exp, registros, hoy) {
     const res = inst?.analisisReclamo?.resultado || null;
     // Puntos adicionales de esta medición (medidor, trafo, tablero…): instalaciones vinculadas al expediente y las que
     // se registraron con el mismo código mientras la principal estaba en campo (sinNombre: falta decir qué punto es)
-    const vinculadas = registros.filter(r => exp.id && r.reclamo?.id === exp.id && Number(r.reclamo.n) === n && (r.reclamo.punto || normalizarCodigo(r.caso) !== codigo));
+    const vinculadas = ((exp.id && porReclamo(registros).get(exp.id)) || []).filter(r => Number(r.reclamo.n) === n && (r.reclamo.punto || normalizarCodigo(r.caso) !== codigo));
     const puntos = [...vinculadas, ...otras.filter(r => !vinculadas.includes(r))]
       .sort((a, b) => (a.fechaInstalacion || '').localeCompare(b.fechaInstalacion || ''))
       .map(r => {
@@ -127,6 +127,15 @@ export function medicionesExpediente(exp, registros, hoy) {
   }
   lista.forEach(x => { x.plazo = x.informe || !x.informeLimite ? null : x.inspeccionLimite ? { k: 'inspeccion', fecha: x.inspeccionLimite } : { k: 'informe', fecha: x.informeLimite }; });
   return lista;
+}
+
+// Subir la medición al sistema: 5 días desde el retiro (confirmado). En un reclamo FT es el paso "Caso subido al sistema";
+// en los demás, el que se marca en Control de casos. hecho: { fecha, por } o null
+export const subidaReclamo = exp => exp.ft?.sistema || exp.ft?.solucion?.hitos?.subida || null;
+// Subida que falta de un reclamo abierto (la misma medición que mira Control de casos): su fecha límite, o null
+export function limiteSubida(e) {
+  const m = e.resumen.ft?.medicion || e.resumen.actual;
+  return e.resumen.estado === 'cerrado' || subidaReclamo(e) || !m?.inst?.retirado || !m.inst.fechaRetiroReal ? null : sumarDias(m.inst.fechaRetiroReal, PLAZOS_CONTROL.subidaReclamo);
 }
 
 // Límite del informe de una medición retirada; informeTentativo: todavía no está marcada la inspección de la que se cuenta
@@ -359,12 +368,15 @@ export const retiroAtrasado = (e, hoy) => { const a = e.resumen.actual; return a
 export const plazoPendiente = e => e.resumen.informePendiente[0]?.plazo || null;
 const limitePendiente = e => plazoPendiente(e)?.fecha || null;
 
+// Con algún plazo vencido: la inspección, el informe o la subida al sistema
+export const conPlazoVencido = (e, hoy) => [limitePendiente(e), limiteSubida(e)].some(f => f && f < hoy);
+
 // Conteos de arriba (de los abiertos)
 export function indicadoresReclamos(lista, hoy) {
   const ab = lista.filter(e => e.resumen.estado !== 'cerrado');
   const lim = e => limitePendiente(e);
   return {
-    vencido: ab.filter(e => lim(e) && lim(e) < hoy).length,
+    vencido: ab.filter(e => conPlazoVencido(e, hoy)).length,
     pronto: ab.filter(e => lim(e) && lim(e) >= hoy && diasEntre(hoy, lim(e)) <= 3).length,
     retiro: ab.filter(e => retiroAtrasado(e, hoy)).length,
     ft: ab.filter(e => e.resumen.estado === 'ft').length,

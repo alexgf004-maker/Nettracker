@@ -637,9 +637,65 @@ test.describe('Instalaciones', () => {
     await expect.poll(async () => (await app.escrituras()).find(([, ruta]) => ruta === 'analizadores/r1')?.[2]).toMatchObject({ sinProblema: true, fallas: [], descargaConfirmada: true });
   });
 
+  test('retiro registrado días después: se escribe la fecha real, sin futuras ni anteriores a la instalación, y de ella salen los plazos', async ({ page }) => {
+    const ini = await page.evaluate(() => window.__DB__.analizadores.r2.fechaInstalacion);
+    await app.ejecutar(() => { openRetiroModal('r2'); setRetiroEstado(true); setRetiroDescarga(true); });
+    const fecha = page.getByLabel('Fecha de retiro'); const aviso = page.locator('.toast'); const confirmar = page.getByRole('button', { name: 'Confirmar retiro' });
+    await expect(fecha).toHaveValue('2026-09-23');
+    await fecha.fill('2026-09-25'); await confirmar.click(); await expect(aviso).toContainText('no puede ser futura');
+    await fecha.fill('2025-01-01'); await confirmar.click(); await expect(aviso).toContainText('anterior a la instalación');
+    await fecha.fill(ini); await confirmar.click();
+    await expect.poll(async () => (await app.escrituras()).find(([, r]) => r === 'analizadores/r2')?.[2].fechaRetiroReal).toBe(ini);
+  });
+
   test('eliminar una instalación', async ({ page }) => {
     await app.ejecutar(() => delInstall('r2'));
     expect(await app.escrituras()).toContainEqual(['remove', 'analizadores/r2']);
+  });
+});
+
+test.describe('Conexión y avisos', () => {
+  test('memo CPT I: sin medición del usuario no afirma que salió dentro de tolerancia', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => { const { textoApertura } = await import('/js/domain/memo-bt.js'); const con = dtft => textoApertura({ tipo: 'reclamo', caso: {}, est: {}, puntos: [{ rol: 'usuario', analisis: dtft ? { dtft } : null }] });
+      return [con(null), con('DT'), con('FT')].map(t => t.match(/resultó (.*?) de tolerancia/)[1]); });
+    expect(r).toEqual(['[completar]', 'dentro', 'fuera']);
+  });
+
+  test('después de las 6 p. m. la fecha sigue siendo la de hoy (hora de El Salvador)', async ({ page }) => {
+    app = await abrirApp(page); await page.clock.setFixedTime(new Date('2026-09-23T22:30:00'));
+    const r = await page.evaluate(async () => { const real = Date.prototype.toISOString; Date.prototype.toISOString = () => '2026-09-24T04:30:00.000Z'; const x = (await import('/js/utils.js')).today(); Date.prototype.toISOString = real; return x; });
+    expect(r).toBe('2026-09-23');
+  });
+
+  test('si la base rechaza un cambio, lo dice en pantalla', async ({ page }) => {
+    app = await abrirApp(page); await cerrarAlerta(page);
+    await page.evaluate(() => { window.__DENEGAR__ = ['analizadores']; });
+    await app.ejecutar(() => { openRetiroModal('r2'); setRetiroEstado(true); setRetiroDescarga(true); doRetiro(); });
+    await expect(page.locator('.toast.toast-error')).toContainText('No se guardó: tu cuenta no tiene permiso');
+    app.errores.length = 0; // el rechazo que se provocó
+  });
+
+  test('sin señal: franja con lo que falta enviar, se guarda en el dispositivo y al volver sale solo', async ({ page }) => {
+    app = await abrirApp(page); await cerrarAlerta(page);
+    const franja = page.locator('#franja-conexion'); await expect(franja).toBeEmpty();
+    await page.evaluate(() => window.__CONECTAR__(false)); await page.clock.setFixedTime(new Date('2026-09-23T12:00:30'));
+    await expect(franja).toContainText('Sin conexión'); await expect(page.locator('#conn-dot')).toHaveClass(/sin/);
+    await app.ejecutar(() => { openRetiroModal('r2'); setRetiroEstado(true); setRetiroDescarga(true); doRetiro(); });
+    await expect(franja).toContainText('Falta enviar 1 cambio');
+    const guardados = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('cpt_por_enviar_')).flatMap(([, v]) => JSON.parse(v)));
+    expect((await guardados()).map(x => [x.op, x.ruta])).toEqual([['update', 'analizadores/r2']]);
+    await page.evaluate(() => window.__CONECTAR__(true));
+    await expect(franja).toBeEmpty(); await expect.poll(async () => (await guardados()).length).toBe(0);
+  });
+
+  test('cambios que quedaron sin enviar al cerrar la app: al volver pregunta y los envía', async ({ page }) => {
+    await page.addInitScript(() => { if (window === window.top) localStorage.setItem('cpt_por_enviar_vieja', JSON.stringify([{ op: 'update', ruta: 'analizadores/r2', valor: { notas: 'Sin señal' }, t: new Date('2026-09-22T15:05:00').getTime(), uid: 'uid-david-garcia@usuarios.nettracker.app' }])); });
+    app = await abrirApp(page); await cerrarAlerta(page);
+    const m = page.locator('.por-enviar'); await expect(m).toContainText('Quedó 1 cambio sin enviar'); await expect(m).toContainText('22/09 a las 15:05. Es de instalaciones (1)');
+    await m.getByRole('button', { name: 'Enviar ahora' }).click();
+    await expect.poll(async () => await app.escrituras()).toContainEqual(['update', 'analizadores/r2', { notas: 'Sin señal' }]);
+    await expect(m).toHaveCount(0); expect(await page.evaluate(() => localStorage.getItem('cpt_por_enviar_vieja'))).toBeNull();
   });
 });
 
@@ -1148,8 +1204,8 @@ test.describe('Despachos y mapa', () => {
       await expect(app$(page)).toContainText('SN-104');
       await expect(page.getByRole('button', { name: 'Retirar el que falta' })).toBeVisible();
     }
-    page.once('dialog', d => d.accept());
     await page.getByRole('button', { name: 'Retirar el que falta' }).click();
+    await page.getByRole('button', { name: 'Confirmar retiro' }).click();
     await expect.poll(async () => (await app.escrituras()).some(([op, ruta, v]) => op === 'update' && ruta === 'analizadores/r5' && v.retirado === true)).toBe(true);
   });
 
@@ -1307,8 +1363,13 @@ test.describe('Campos y Servicios', () => {
     expect(equipo[2].sede).toBe('Plantel Central');
   });
 
-  test('el retiro masivo de un despacho de CPT MT regresa los equipos a Plantel Central', async ({ page }) => {
+  test('el retiro masivo de un despacho de CPT MT pide la fecha y regresa los equipos a Plantel Central', async ({ page }) => {
     await app.ejecutar(() => retiroMasivo('hc1'));
+    const fecha = page.getByLabel('Fecha de retiro'); await expect(fecha).toHaveValue('2026-09-23');
+    await fecha.fill('2026-09-24'); await page.getByRole('button', { name: 'Confirmar retiro' }).click();
+    await expect(page.locator('.toast')).toContainText('no puede ser futura'); expect(await app.escrituras()).toEqual([]);
+    await fecha.fill('2026-09-22'); await page.getByRole('button', { name: 'Confirmar retiro' }).click();
+    expect((await app.escrituras()).find(([op, ruta]) => op === 'update' && ruta.startsWith('analizadores/'))[2]).toMatchObject({ retirado: true, fechaRetiroReal: '2026-09-22', descargaPendiente: true });
     const datos = (await app.escrituras()).find(([op, ruta]) => op === 'update' && ruta === 'equipos/e5')[2];
     expect(datos).toMatchObject({ sede: 'Plantel Central', prestado: false });
     expect(datos.movimientos.at(-1)).toMatchObject({ tipo: 'devolucion', de: 'Campos y Servicios', auto: true });
@@ -3254,7 +3315,7 @@ test.describe('Precampaña', () => {
     await nav(page, 'Control de casos');
     await app.ejecutar(() => setAreaFiltro('todas'));
     const fila = page.locator('.ctl-fila[data-codigo="RE192026771"]');
-    await expect(fila.locator('.ctl-estado')).toHaveText('Elaboración de informe');
+    await expect(fila.locator('.ctl-estado')).toHaveText('Inspección'); // sin marcar la visita, eso es lo que toca
     await expect(fila).toContainText('Retirado el 15/9');
     await expect(fila).toContainText('Subir la medición al sistema: venció el 20/9 (5 días desde el retiro)');
     await expect(page.locator('.ctl-fila[data-codigo="RE192026772"] .ctl-estado')).toHaveText('Midiendo');
@@ -6909,20 +6970,20 @@ test.describe('Expedientes de reclamo', () => {
         btCierre: ver({ ...bt, estudio: { diagnostico: 'x', memo: { codigo: 'M-1' } }, ft: { remedicion: { normalizado: true, fecha: '2026-09-21' } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09), ...entregado }), ds]),
       };
     });
-    expect(r.nuevo).toEqual({ sigue: ['ubicado', 'Ubicar al usuario e instalar'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:act instalado:fal retirado:fal analizado:fal inspeccion:fal informe:fal'] });
+    expect(r.nuevo).toEqual({ sigue: ['ubicado', 'Ubicar al usuario e instalar'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:act instalado:fal retirado:fal analizado:fal subida:fal inspeccion:fal informe:fal'] });
     expect(r.campo.sigue).toEqual(['retirado', 'Retirar el equipo']); expect(r.campo.plazo).toBe('Retiro atrasado 3 días');
     expect(r.retirado.sigue).toEqual(['analizado', 'Analizar la medición']); expect(r.retirado.plazo).toBe('Inspección en 2 días');
     // La inspección va después del análisis y antes del informe (y del estudio en BT), salga DT o FT; se puede saltar
-    expect(r.inspeccion).toEqual({ sigue: ['inspeccion', 'Hacer la inspección'], plazo: 'Inspección en 2 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:act informe:fal'] });
+    expect(r.inspeccion).toEqual({ sigue: ['inspeccion', 'Hacer la inspección'], plazo: 'Inspección en 2 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:fal inspeccion:act informe:fal'] });
     expect(r.btVisita.sigue).toEqual(['inspeccion', 'Hacer la inspección']);
-    expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'Informe en 6 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:ok informe:act'] });
-    expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:sin informe:ok'] });
+    expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'Informe en 6 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:sin inspeccion:ok informe:act'] });
+    expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:sin inspeccion:sin informe:ok'] });
     expect(r.sinUbicar.sigue).toEqual(['ubicado', 'Ubicar al usuario']);
-    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal inspeccion:sin informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal'] });
+    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal subida:sin inspeccion:sin informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal'] });
     expect(r.ftAvisado.sigue).toEqual(['solucion', 'Subir el caso al sistema']);
-    expect(r.btNuevo).toEqual({ sigue: ['despachado', 'Despachar los equipos'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:ok despachado:act instalado:fal retirado:fal analizado:fal inspeccion:fal estudio:fal memo:fal informe:fal'] });
+    expect(r.btNuevo).toEqual({ sigue: ['despachado', 'Despachar los equipos'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:ok despachado:act instalado:fal retirado:fal analizado:fal subida:fal inspeccion:fal estudio:fal memo:fal informe:fal'] });
     expect(r.btEstudio.sigue).toEqual(['estudio', 'Hacer el estudio']);
-    expect(r.btEstudio.pasos[0]).toBe('recibido:ok ubicado:ok despachado:ok instalado:ok retirado:ok analizado:mal inspeccion:ok estudio:act memo:fal informe:fal solucion:fal remedicion:fal normalizado:fal cierre:fal'); // en BT no va el aviso
+    expect(r.btEstudio.pasos[0]).toBe('recibido:ok ubicado:ok despachado:ok instalado:ok retirado:ok analizado:mal subida:sin inspeccion:ok estudio:act memo:fal informe:fal solucion:fal remedicion:fal normalizado:fal cierre:fal'); // en BT no va el aviso
     expect(r.btMemo.sigue).toEqual(['memo', 'Hacer el memo CPT I']); // el memo se emite aunque salga DT
     expect(r.btCierre.sigue).toEqual(['cierre', 'Hacer el memo de cierre']);
     // En la compu: pasos, lo que sigue y, a la derecha, accesos, usuario e inspección

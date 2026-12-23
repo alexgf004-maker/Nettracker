@@ -353,7 +353,7 @@ export function setTrabajoCierre(tid, campo, valor) {
   update(ref(db, `${rutaCierre()}/trabajos/${tid}`), { [campo]: String(valor || '').trim() || null });
 }
 export function quitarTrabajoCierre(tid) {
-  if (!state.estudio) return;
+  if (!state.estudio || !confirm('¿Quitar este trabajo del cierre?')) return;
   remove(ref(db, `${rutaCierre()}/trabajos/${tid}`));
 }
 
