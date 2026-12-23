@@ -8773,3 +8773,82 @@ test.describe('Levantamiento en campo', () => {
     expect(errores).toEqual([]);
   });
 });
+
+test.describe('Práctica y permisos', () => {
+  test('las lecciones se resuelven con las mismas cuentas de la app, con cualquier código', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const p = await import('/js/domain/practica.js'); const rec = await import('/js/domain/reclamo.js'); const mal = []; const dt = new Set();
+      for (const l of p.LECCIONES) for (let c = 1000; c < 1000 + (l.k === 'caso' ? 25 : 150); c++) {
+        const ej = p.ejercicioDe(l.k, c); const resp = Object.fromEntries(ej.pide.map(x => [x.k, x.tipo === 'num' ? String(Number(x.ok.toFixed(2))) : x.ok]));
+        if (!p.revisar(ej, resp).bien || !ej.pasos.length || ej.pide.some(x => x.tipo !== 'filas' && (x.ok === undefined || x.ok === null || Number.isNaN(x.ok)))) mal.push([l.k, c]);
+        if (JSON.stringify(p.ejercicioDe(l.k, c)) !== JSON.stringify(ej)) mal.push([l.k, c, 'cambia']);
+        if (l.k === 'febnoper') { // contra el resumen de la app
+          const tol = ej.datos[0][1].startsWith('Rural') ? 0.08 : 0.07; const s = rec.resumenTension({ 1: { v: ej.filas.map(f => f.u[0]) }, 2: { v: ej.filas.map(f => f.u[1]) } }, 2, 120, tol); const de = k => ej.pide.find(x => x.k === k).ok; dt.add(de('dtft'));
+          if (s.validos !== de('validos') || s.ft !== de('fuera') || Math.abs(s.febNoPer * 100 - de('feb')) > 1e-9 || (s.febNoPer > 0.05 ? 'FT' : 'DT') !== de('dtft')) mal.push([c, s]);
+        }
+      }
+      const l = p.leccionDe('febnoper'); let a = {}; for (const b of [true, true, false, true, true, true]) a = p.avanzar(l, a, b, '2026-09-23');
+      return { mal, dt: [...dt].sort(), n: ['1,234.5', '12,5', '−2.4 %', ' 7 ', 'x', ''].map(p.numeroEscrito), a };
+    });
+    expect(r.mal).toEqual([]); expect(r.dt).toEqual(['DT', 'FT']);
+    expect(r.n).toEqual([1234.5, 12.5, -2.4, 7, null, null]);
+    expect(r.a).toEqual({ hechos: 6, buenos: 5, seguidos: 3, ultimo: '2026-09-23', aprobada: '2026-09-23' });
+  });
+
+  test('un compañero practica: pistas, solución, el mismo código para todos y su avance guardado', async ({ page }) => {
+    app = await abrirApp(page, { usuario: 'Bryan Francia', excel: true });
+    await cerrarAlerta(page); await nav(page, 'Práctica');
+    await expect(page.getByRole('tab', { name: 'Mi equipo' })).toHaveCount(0); // solo el encargado
+    await page.getByRole('button', { name: /Límites de tolerancia/ }).click();
+    await page.getByRole('button', { name: 'Usar otro código' }).click(); await page.locator('#pra-codigo').fill('1234'); await page.locator('#pra-codigo').press('Enter');
+    await expect(page.locator('.pra-ejercicio')).toContainText('Ejercicio 1234');
+    const ok = await page.evaluate(async () => { const p = await import('/js/domain/practica.js'); return Object.fromEntries(p.ejercicioDe('limites', 1234).pide.map(x => [x.k, x.ok.toFixed(1)])); });
+    await page.getByRole('button', { name: 'Revisar' }).click(); await expect(page.locator('.toast')).toContainText('Faltan respuestas');
+    await page.locator('#pra-sup').fill(ok.sup); await page.locator('#pra-inf').fill('1'); await page.getByRole('button', { name: 'Revisar' }).click();
+    await expect(page.locator('.pra-campo.bien')).toHaveCount(1); await expect(page.locator('.pra-campo.mal')).toContainText('Límite de abajo'); await expect(page.locator('.pra-resp .cft-av')).toContainText('Resta el');
+    await page.locator('#pra-inf').fill(ok.inf); await page.getByRole('button', { name: 'Revisar' }).click();
+    await expect(page.locator('.pra-fin')).toContainText('Bien hecho'); await expect(page.locator('.pra-fin')).toContainText('Te faltan 2 seguidos');
+    const db = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__DB__.practica || {})));
+    expect(await db()).toEqual({ 'bryan-francia': { limites: { hechos: 1, buenos: 1, seguidos: 1, ultimo: '2026-09-23' } } });
+    // Ver la solución cuenta como hecho, pero la cuenta de seguidos vuelve a empezar
+    await page.getByRole('button', { name: 'Otro ejercicio' }).click(); await page.locator('#pra-sup').fill('1'); await page.locator('#pra-inf').fill('1');
+    await expect(page.getByRole('button', { name: 'Ver cómo se hace' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Revisar' }).click(); await page.getByRole('button', { name: 'Revisar' }).click(); await page.getByRole('button', { name: 'Ver cómo se hace' }).click();
+    await expect(page.locator('.pra-fin')).toContainText('Así se hacía'); expect((await db())['bryan-francia'].limites).toMatchObject({ hechos: 2, buenos: 1, seguidos: 0 });
+    // Clasificar registros y la medición del caso completo en Excel
+    await app.ejecutar(() => abrirLeccion('registros', 1234));
+    const est = await page.evaluate(async () => (await import('/js/domain/practica.js')).ejercicioDe('registros', 1234).pide[0].ok); const nombre = { d: 'Dentro', f: 'Fuera', i: 'No vale' };
+    for (const [i, e] of est.entries()) await page.getByRole('button', { name: `Registro ${i + 1}: ${nombre[e]}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Revisar' }).click(); await expect(page.locator('.pra-fin')).toContainText('Bien hecho');
+    await app.ejecutar(() => abrirLeccion('caso', 1234)); const baja = page.waitForEvent('download'); await page.getByRole('button', { name: /Descargar la medición/ }).click();
+    const d = await baja; expect(d.suggestedFilename()).toBe('Practica_1234.xlsx');
+    const X = require('xlsx-js-style'); const filas = X.utils.sheet_to_json(X.read(require('fs').readFileSync(await d.path()), { type: 'buffer' }).Sheets['Práctica 1234'], { header: 1 }); expect(filas).toHaveLength(1009); expect(filas[0]).toEqual(['Fecha y hora', 'U1 [V]', 'U2 [V]']);
+    await page.locator('.back-btn').click(); await expect(page.locator('.pra-lista .pra-lec')).toHaveCount(10);
+  });
+
+  test('el encargado cierra y abre por persona; lo cerrado explica qué hacer a mano y lleva a la lección', async ({ page }) => {
+    app = await abrirApp(page); await cerrarAlerta(page); await nav(page, 'Práctica');
+    const bryan = page.locator('.pra-persona', { hasText: 'Bryan Francia' }); await expect(page.locator('.pra-persona')).toHaveCount(4);
+    await bryan.getByRole('switch', { name: /Cálculo automático/ }).uncheck();
+    await expect(bryan).toContainText('1 cerrado'); expect(await page.evaluate(() => window.__DB__.bloqueos['bryan-francia'])).toEqual({ calculo: true });
+    await bryan.getByRole('button', { name: 'Cerrar todo' }).click(); await expect(bryan).toContainText('4 cerrados');
+    await bryan.getByRole('button', { name: 'Abrir todo' }).click(); await expect(bryan).toContainText('Todo abierto');
+    await nav(page, 'Graficar'); await expect(page.locator('.pra-candado')).toHaveCount(0); // al encargado nunca se le cierra
+  });
+
+  test('con todo cerrado: ni graficar, ni analizar, ni estudio, ni memo; lo demás sigue igual', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture)); datos.bloqueos = { 'bryan-francia': { calculo: true, graficas: true, estudio: true, memos: true } };
+    datos.reclamos['RE-92026777'] = { codigo: 'RE192026777', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20' };
+    app = await abrirApp(page, { datos, usuario: 'Bryan Francia' }); await cerrarAlerta(page);
+    const aviso = page.locator('.pra-candado'); const entendido = async t => { await expect(aviso).toContainText(t); await aviso.getByRole('button', { name: 'Entendido' }).click(); await expect(aviso).toHaveCount(0); };
+    await nav(page, 'Graficar'); await entendido('Gráficas: por ahora a mano');
+    await nav(page, 'Reclamos'); await app.ejecutar(() => { setAreaFiltro('todas'); abrirExpediente('RE-92026456'); });
+    await page.locator('.cft-sigue').getByRole('button', { name: 'Analizar TXT' }).click(); await entendido('Cálculo automático');
+    await app.ejecutar(() => abrirExpediente('RE-92026777')); await page.getByRole('button', { name: /^Estudio/ }).click(); await entendido('Estudios de BT'); await expect(page.locator('.est')).toHaveCount(0);
+    await app.ejecutar(() => exportarInformeExpediente('RE-92026777')); await expect(aviso).toContainText('Memos e informes');
+    await aviso.getByRole('button', { name: 'Practicar' }).click(); await expect(page.locator('.pra .cft-tit')).toContainText('Plazos de un reclamo');
+    // El encargado lo abre y ya puede
+    await page.evaluate(async () => { const { ref, set, db } = await import('/js/firebase.js'); await set(ref(db, 'bloqueos/bryan-francia'), null); }); await nav(page, 'Graficar'); await expect(aviso).toHaveCount(0); await expect(page.locator('.pra')).toHaveCount(0);
+  });
+});

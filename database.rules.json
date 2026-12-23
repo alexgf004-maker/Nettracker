@@ -19,6 +19,16 @@
         ".validate": "newData.hasChildren(['perfil', 'fecha']) && newData.child('perfil').isString() && newData.child('perfil').val().length < 60"
       }
     },
+    "bloqueos": {
+      ".read": "auth != null && root.child('autorizados').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('autorizados').child(auth.uid).child('admin').val() === true"
+    },
+    "practica": {
+      ".read": "auth != null && root.child('autorizados').child(auth.uid).exists()",
+      "$perfil": {
+        ".write": "auth != null && root.child('autorizados').child(auth.uid).exists() && (auth.token.email === $perfil + '@usuarios.nettracker.app' || root.child('autorizados').child(auth.uid).child('admin').val() === true)"
+      }
+    },
     "$otro": {
       ".read": "auth != null && root.child('autorizados').child(auth.uid).exists()",
       ".write": "auth != null && root.child('autorizados').child(auth.uid).exists()"

@@ -107,6 +107,7 @@ window.generarReporteMensual = () => {
 
 window.goBack = () => {
   if (state.estudio) return window.cerrarEstudio();
+  if (state.tab === 'practica' && state.practica?.leccion) return window.cerrarLeccion();
   if (state.analisisReclamo) return dejarAnalisis() ? window.cerrarAnalisisReclamo() : undefined;
   if (state.ftEdit) return window.cerrarFT();
   if (state.tab === 'carga' && state.cargaSubView !== 'historial') return window.volverDespachos();

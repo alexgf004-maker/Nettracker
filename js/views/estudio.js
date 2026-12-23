@@ -2,6 +2,7 @@
 // está el problema), Solución (TAP, carga y qué se propone), Fotos y Memo (memo CPT I, informe no procedente y memo de
 // cierre). En la compu los pasos van a la izquierda y, con espacio, el resumen a la derecha. Todo editable.
 import { contextoMemo, diagnosticoDeEntrada } from '../actions/estudio.js';
+import { puede } from '../actions/practica.js';
 import { NOTIFICAR, recomendacionesMemo, recomendacionesSugeridas, recomendacionMarcada } from '../domain/memo-bt.js';
 import { avisosEstudio, baseDesbalance, desbalance, DIAGNOSTICOS, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, perfilesJuntos, repotenciacion, repotenciarPropuesto, ROLES_PUNTO, tamanosEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
@@ -67,6 +68,7 @@ export function renderEstudio() {
   const c = { e, ctx, est, puntos, analizados, orden: enOrden(analizados), trafos: analizados.filter(p => p.rol === 'transformador'), usuario: analizados.find(p => p.rol === 'usuario') };
   c.sug = diagnosticoEstudio(c.trafos[0]?.analisis, c.usuario?.analisis);
   if (c.sug && !est.diagnostico) queueMicrotask(() => diagnosticoDeEntrada(e)); // se guarda el sugerido de entrada
+  if (e.paso === 'memo' && !puede('memos')) e.paso = 'comparar';
   const pasos = pasosEstudio(ctx); const i = Math.max(0, pasos.findIndex(p => p.k === e.paso)); const paso = pasos[i];
   const lista = `<nav class="est-pasos" aria-label="Pasos del estudio">${pasos.map((p, n) => `<button type="button" class="${n === i ? 'on' : p.ok ? 'ok' : ''}" ${n === i ? 'aria-current="step"' : ''} onclick="irPasoEstudio(${jsArg(p.k)})"><span>${p.ok && n !== i ? ic('check') : n + 1}</span><b>${p.titulo}<small>${p.detalle}</small></b></button>`).join('')}</nav>`;
   const av = avisosEstudio(est, puntos);

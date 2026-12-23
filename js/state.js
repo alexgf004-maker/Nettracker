@@ -71,6 +71,10 @@ export const state = {
   medicionFuera: null, // { id, n, punto, nombre, serie, retirado, archivos, inicio, fin, retiro } medición hecha fuera de la app
   remLectura: null, // { clave, id, d } TXT de la remedición leído para su gráfica (Seguimiento FT)
   configMemoBT: null, // config/memoBT: { firmantes, ultimos: { [año]: n } } del memo CPT I
+  practica: null, // { vista: equipo|lecciones, persona, leccion, codigo, resp, marcas, intentos, rev, fin, explica } pestaña Práctica
+  avancePractica: {}, // practica/{perfil}: avance de cada quien en las lecciones
+  bloqueos: {}, // bloqueos/{perfil}/{permiso}: lo que el encargado tiene cerrado a cada compañero
+  permisoCerrado: null, // permiso que se quiso usar y está cerrado (ventana que lo explica)
   estudio: null, // { tipo, clave, id, codigo, lecturas, cargando } estudio de varios puntos de BT (Fase 3)
   planillasContr: null, // { clave } ventana Planillas del contratista (Resultados de la campaña)
   correoFT: null, // { clave, id, codigo, asunto, texto, png, cargando } correo de aviso a DELSUR de un caso FT

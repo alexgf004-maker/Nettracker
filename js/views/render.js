@@ -32,6 +32,8 @@ import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
 import { renderControl, renderControlReclamo } from './control.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
+import { renderPermisoCerrado, renderPractica } from './practica.js';
+import { puede } from '../actions/practica.js';
 
 export const TAB_VIEWS = {
   dashboard: renderDashboard,
@@ -44,7 +46,8 @@ export const TAB_VIEWS = {
   inventario: renderInventario,
   validaciones: renderValidaciones,
   mapa: renderMapa,
-  graficar: () => { state.graficar ??= nuevoGraficar(); return renderGraficar(); },
+  graficar: () => { const k = ['graficas', 'calculo'].find(x => !puede(x)); if (k) { state.tab = 'practica'; state.permisoCerrado = k; return null; } state.graficar ??= nuevoGraficar(); return renderGraficar(); },
+  practica: renderPractica,
   carga: renderCarga,
   dibujar: renderDibujar,
   levantamiento: renderLevantamientos,
@@ -95,6 +98,10 @@ export function render() {
   // Y la del estudio, encima de la del reclamo o del caso que la abrió
   if (state.estudio && state.estudio.tab !== state.tab) state.estudio = null;
 
+  // Si el encargado cierra algo que está abierto, se sale de ahí
+  if (state.estudio && !puede('estudio')) state.estudio = null;
+  if (state.analisisReclamo && !puede('graficas') && !puede('calculo')) state.analisisReclamo = null;
+
   let html = renderHeader();
   if (state.cuentasAut) html += renderCuentasAutorizadas();
   if (state.respaldo) html += renderRespaldo();
@@ -129,6 +136,7 @@ export function render() {
   if (state.puntoReclamo) html += renderPuntoReclamo();
   if (state.medicionFuera) html += renderMedicionFuera();
   if (state.trabajoDT) html += renderTrabajoDT();
+  if (state.permisoCerrado) html += renderPermisoCerrado();
   if (state.despachoReclamos) html += renderDespachoReclamos();
   if (state.despachoRemediciones) html += renderDespachoRemediciones();
   if (state.casoExterno) html += renderCasoExterno();
@@ -154,7 +162,7 @@ export function render() {
   // buscador, marcar algo) no se repite, para que no parpadee
   // En la compu, abrir la ficha de un equipo o de una instalación al lado de la lista no es otra pantalla (no se repite la animación)
   const alLado = ((state.tab === 'inventario' && ['lista', 'equipo_detalle'].includes(state.view)) || (state.tab === 'instalaciones' && ['lista', 'detalle'].includes(state.view))) && matchMedia('(min-width: 1024px)').matches;
-  const pantalla = [state.tab, state.estudio ? `estudio/${state.estudio.id}/${state.estudio.paso}/${state.estudio.doc}` : '', state.analisisReclamo?.id, alLado ? 'lista' : state.view, state.valView, state.campanaClave, state.campanaVista, alLado ? '' : state.editEqId, state.invVista, state.ftEdit ? `${state.ftEdit.id}/${matchMedia('(min-width: 1024px)').matches ? '' : state.ftEdit.vista}` : '', state.tab === 'reclamos' && state.expedienteId ? `${state.expedienteId}/${state.expedienteVista}` : ''].join('|');
+  const pantalla = [state.tab, state.tab === 'practica' ? `${state.practica?.vista}/${state.practica?.leccion}/${state.practica?.codigo}` : '', state.estudio ? `estudio/${state.estudio.id}/${state.estudio.paso}/${state.estudio.doc}` : '', state.analisisReclamo?.id, alLado ? 'lista' : state.view, state.valView, state.campanaClave, state.campanaVista, alLado ? '' : state.editEqId, state.invVista, state.ftEdit ? `${state.ftEdit.id}/${matchMedia('(min-width: 1024px)').matches ? '' : state.ftEdit.vista}` : '', state.tab === 'reclamos' && state.expedienteId ? `${state.expedienteId}/${state.expedienteVista}` : ''].join('|');
   const mismaPantalla = pantalla === ultimaPantalla;
   el.classList.toggle('quieto', mismaPantalla);
   ultimaPantalla = pantalla;
