@@ -63,7 +63,10 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
       detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? 'Sin registrar' : lleva(f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
   };
   const hitos = hitosAplican(sol.trabajo);
-  const solucion = [{ k: 'ruta', clase: 'ruta', titulo: 'Ruta de solución', falta: 'Definir la ruta de solución', fecha: null, hecho: !!ft.ruta, detalle: ft.ruta || '' }, ...hitos.filter(hh => !EJECUCION.has(hh.k)).map(hito)];
+  const solucion = hitos.filter(hh => !EJECUCION.has(hh.k)).map(hito);
+  // Con el memo aprobado se decide si el trabajo necesita presupuesto (trabajo: 'mayor' = sí, agrega sus tres pasos; 'menor' = no)
+  solucion.splice(solucion.findIndex(p => p.k === 'memoAprobado') + 1, 0, { k: 'presupuesto', clase: 'presupuesto', titulo: '¿Necesita presupuesto?', falta: '¿Necesita presupuesto?', fecha: null, hecho: !!sol.trabajo,
+    sin: !sol.trabajo && (!!h.pttoSolicitado || pasoSuperado(x, 'pttoSolicitado')), detalle: { mayor: 'Sí', menor: 'No' }[sol.trabajo] || '' });
   const ejecucion = hitos.filter(hh => EJECUCION.has(hh.k)).map(hito);
 
   // Remedición y cierre
@@ -88,12 +91,12 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   if (sigue) {
     sigue.actual = true;
     // Explicación corta para el Inicio, las tarjetas y el caso
-    sigue.ayuda = { aviso: 'Lo antes posible', resumen: 'Es la gráfica que genera el sistema al subir el caso', ruta: 'Obras, transferencia de alimentador o CPT DELSUR y Planificación',
+    sigue.ayuda = { aviso: 'Lo antes posible', resumen: 'Es la gráfica que genera el sistema al subir el caso', presupuesto: 'Si es que sí, se agregan los pasos: solicitado, recibido y aprobado por DELSUR',
       fotos: ri ? `La remedición ${ri.codigo} ya está ${ri.retirado ? 'retirada' : 'en campo'}` : 'Lo que se hizo para mejorar el voltaje' }[sigue.k] || (sigue.clase === 'rem' && ri ? `${ri.codigo} desde el ${dm(ri.fecha)}` : sigue.detalle);
     sigue.urgente = sigue.k === 'fotos' && !!ri; // con la remedición instalada, las fotos no esperan
   }
   // Pasos que ya se hicieron (el caso va más adelante) y no tienen fecha; la ejecución confirmada pide otra fecha y va aparte
-  const sinRegistrar = todos.filter(p => p.sin && p.k !== 'ejecConfirmada');
+  const sinRegistrar = todos.filter(p => p.sin && p.k !== 'ejecConfirmada' && p.clase !== 'presupuesto');
 
   // Días que tomó cada etapa
   etapas.forEach(e => {

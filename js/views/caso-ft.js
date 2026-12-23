@@ -7,7 +7,7 @@ import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { todosFT } from '../domain/expedientes.js';
 import { bitacoraControl, ESTADOS_CONTROL, estadoAutomatico, estadoControl, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
-import { DIAS_SOLUCION_FT, gpsFT, instalacionFT, RUTAS_FT, sugerenciaNormalizado } from '../domain/ft.js';
+import { DIAS_SOLUCION_FT, gpsFT, instalacionFT, sugerenciaNormalizado } from '../domain/ft.js';
 import { lineaCaso } from '../domain/linea-caso.js';
 import { estadoMCI } from '../domain/mci.js';
 import { TIPOS_RED } from '../domain/reclamo.js';
@@ -84,7 +84,9 @@ const abrirAnalisis = x => (x.tipo === 'reclamo' ? (x.instId ? `abrirAnalisisRec
 const marcar = (p, a, fecha = 'null', prog = '') => (p.k === 'aviso' ? `marcarAvisoFT(${a}, ${fecha})` : p.clase === 'paso' ? `marcarPasoFT(${a}, ${jsArg(p.k)}, ${fecha})` : `marcarHitoFT(${a}, ${jsArg(p.k)}, ${fecha}, ${prog ? `{ programada: ${prog} }` : '{}'})`);
 const valor = id => `document.getElementById(${jsArg(id)}).value`;
 const fechaProg = (id, v = '', cambio = '') => `<label class="cft-campo"><span>Fecha programada</span><input type="date" id="${id}" title="Fecha programada de la ejecución" value="${esc(v)}" ${cambio ? `onchange="${cambio}"` : ''}></label>`;
-const elegirRuta = (x, a, id) => `<select id="${id}" aria-label="Ruta de solución" onchange="setRutaFT(${a}, this.value)"><option value="">Sin definir</option>${RUTAS_FT.map(r => `<option ${x.ft.ruta === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`;
+// Se decide con el memo aprobado: con presupuesto se agregan sus pasos
+const PRESUPUESTO = { mayor: 'Sí', menor: 'No' };
+const elegirPresupuesto = (x, a) => `<div class="cft-par">${Object.entries(PRESUPUESTO).map(([k, t]) => { const on = x.ft?.solucion?.trabajo === k; return `<button type="button" class="inst-prim sec ${on ? 'on' : ''}" aria-pressed="${on}" onclick="setSolucionFT(${a}, 'trabajo', '${k}')">${t}</button>`; }).join('')}</div>`;
 
 // "Sigue ahora": el paso que toca, con todo lo necesario para hacerlo
 function siguiente(c) {
@@ -92,7 +94,7 @@ function siguiente(c) {
   if (!p) return '';
   let cuerpo = ''; const texto = p.clase === 'rem' || p.k === 'fotos' ? p.detalle : p.ayuda;
   if (p.k === 'aviso') cuerpo = `<button type="button" class="inst-prim" onclick="abrirCorreoFT(${a})">${ic('correo')} Preparar correo a DELSUR</button><button type="button" class="inst-prim sec" onclick="${marcar(p, a)}">${p.boton}</button>`;
-  else if (p.clase === 'ruta') cuerpo = elegirRuta(x, a, 'cft-ruta-sigue');
+  else if (p.clase === 'presupuesto') cuerpo = elegirPresupuesto(x, a);
   else if (p.clase === 'rem') cuerpo = remedicion(c, p);
   else {
     if (p.k === 'fotos') cuerpo = avisoFotos(false);
@@ -122,7 +124,7 @@ function historia(c, parte = '') {
   }).filter(e => e.pasos.length);
   if (!etapas.length) return '';
   const total = etapas.reduce((n, e) => n + e.pasos.length, 0); let i = 0;
-  const lado = e => (e.k === 'solucion' && !c.x.ft?.solucion?.trabajo ? '<button type="button" class="eqf-link" onclick="editarSolucionFT(true)">Trabajo menor o mayor</button>' : `<span>${e.dias}</span>`);
+  const lado = e => `<span>${e.dias}</span>`;
   return `<div class="eqf-caja cft-vida">${etapas.map(e => `${e.entera ? `<div class="cft-etapa"><h3>${e.titulo}</h3>${lado(e)}</div>` : ''}${e.pasos.map(p => pasoHTML(c, p, ++i === total)).join('')}`).join('')}</div>`;
 }
 
@@ -144,7 +146,7 @@ function pasoHTML(c, p, ultimo) {
 // Al tocar un paso: ponerle fecha y marcarlo o, si ya está, corregir la fecha o deshacerlo
 function editarPaso(c, p) {
   const { x, a, hoy } = c; const k = jsArg(p.k);
-  if (p.clase === 'ruta') return elegirRuta(x, a, 'cft-ruta');
+  if (p.clase === 'presupuesto') return elegirPresupuesto(x, a);
   if (p.clase === 'rem') return remedicion(c, p);
   const id = `cft-f-${p.k}`; const campo = (v, cambio) => `<label class="cft-campo"><span>Fecha</span><input type="date" id="${id}" title="Fecha" value="${esc(v)}" ${cambio ? `onchange="${cambio}"` : ''}></label>`;
   if (p.hecho) {
@@ -214,19 +216,17 @@ function usuario({ x, a, inst }) {
     `<div class="eqf-datos">${v('Nombre', c.nombre, true)}${v('Dirección', c.direccion || c.direccionEnte, true)}${v('NC', c.nc)}${v('Medidor', c.medidor)}${v('CT / DS', [...new Set([c.ct, c.corte].filter(Boolean))].join(' / '))}${v('Alimentador', c.alimentador)}${v('Urbanidad', { U: 'Urbano', R: 'Rural' }[urb] || urb)}${v('Instalación', tipoInst)}</div>`);
 }
 
-const TRABAJO = { menor: 'Menor', mayor: 'Mayor, con presupuesto' };
 function solucion({ x, a, ui }) {
   const sol = x.ft?.solucion || {}; const comp = x.ft?.compensacionDiaria; const cierre = estudioDe(x).cierre?.codigo; const ri = x.remedicionInstalada; const rem = x.ft?.remedicion || {};
   if (!ui.solucion) {
-    return caja('Solución', '<button type="button" class="eqf-link" onclick="editarSolucionFT(true)">Editar</button>', `<div class="eqf-datos">${dato('Trabajo', TRABAJO[sol.trabajo], false, 'Sin definir')}${dato('Responsable', sol.responsable, false, 'Sin asignar')}${dato('Ruta', x.ft?.ruta, true, 'Sin definir')}
+    return caja('Solución', '<button type="button" class="eqf-link" onclick="editarSolucionFT(true)">Editar</button>', `<div class="eqf-datos">${dato('¿Necesita presupuesto?', PRESUPUESTO[sol.trabajo], false, 'Sin definir')}${dato('Responsable', sol.responsable, false, 'Sin asignar')}
       ${dato('Memo', memoDe(x))}${dato('Estado en los reportes', sol.estado ? `${sol.estado} (a mano)` : 'Automático')}${dato('PPTO / RI', sol.ri)}${dato('Código FPE', sol.fpe)}${dato('Compensación diaria', comp ? `$${Number(comp).toFixed(2)}` : '', false, 'Sin dato')}${dato('Remedición', ri?.codigo || rem.codigo)}${cierre ? dato('Memo de cierre', cierre) : ''}</div>`, 'cft-solucion');
   }
   const campo = (t, h) => `<label class="cft-campo"><span>${t}</span>${h}</label>`; const guardar = k => `onchange="setSolucionFT(${a}, '${k}', this.value)"`;
   const op = (lista, v) => lista.map(o => `<option ${v === o ? 'selected' : ''}>${esc(o)}</option>`).join('');
   return caja('Solución', '<button type="button" class="eqf-link" onclick="editarSolucionFT(false)">Listo</button>', `<div class="cft-form">
-    <div class="cft-campo"><span>Trabajo</span><div class="segmento segmento-ancho">${['menor', 'mayor'].map(k => `<button type="button" class="${sol.trabajo === k ? 'active' : ''}" aria-pressed="${sol.trabajo === k}" onclick="setSolucionFT(${a}, 'trabajo', '${k}')">${TRABAJO[k]}</button>`).join('')}</div></div>
+    <div class="cft-campo"><span>¿Necesita presupuesto?</span>${elegirPresupuesto(x, a)}</div>
     ${campo('Responsable', `<select id="cft-responsable" ${guardar('responsable')}><option value="">Sin asignar</option>${op(USUARIOS.map(u => u.nombre), sol.responsable)}</select>`)}
-    ${campo('Ruta de solución', elegirRuta(x, a, 'cft-ruta-sol'))}
     ${campo('Estado en los reportes', `<select id="cft-estado" ${guardar('estado')}><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${op(ESTADOS_CONTROL, sol.estado)}</select>`)}
     ${esBT(x) ? '' : campo('Memo (Cód. CPT del MCI)', `<input id="cft-memo" value="${esc(memoDe(x))}" onchange="setMemoFT(${a}, this.value)">`)}
     <div class="cft-par">${campo('PPTO / RI', `<input id="cft-ri" value="${esc(sol.ri || '')}" ${guardar('ri')}>`)}${campo('Código FPE', `<input id="cft-fpe" value="${esc(sol.fpe || '')}" ${guardar('fpe')}>`)}</div>

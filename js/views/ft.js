@@ -99,7 +99,7 @@ export function renderFT() {
         : `<div class="ftc-plazo"><span>Día ${x.dias}</span><div class="ftc-barra"><i class="${estado[1]}" style="width:${pct}%"></i></div><span>${DIAS_SOLUCION_FT}</span></div>`}
       ${x.inicio ? `<div class="ftc-fecha">${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)}${x.limite ? ` · plazo ${fmtDate(x.limite)}` : ''}</div>` : ''}
       ${x.vencido ? '<div class="ftc-vencido">Más de 90 días: se penalizan los 90 días y la compensación sigue</div>' : ''}
-      ${sig || x.ft.ruta ? `<div class="ftc-sigue">${sig ? `Sigue: <b>${esc(sig.falta)}</b>` : ''}${x.ft.ruta ? `<span class="ftc-ruta">${sig ? ' · ' : ''}Ruta ${esc(x.ft.ruta)}</span>` : ''}</div>` : ''}
+      ${sig ? `<div class="ftc-sigue">Sigue: <b>${esc(sig.falta)}</b></div>` : ''}
       ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado(${jsArg(x.clave)}, ${jsArg(x.id)})">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
     </div>`;
   };
