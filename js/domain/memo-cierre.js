@@ -5,6 +5,9 @@
 // Sin fecha límite ni tabla de ejecución del TAP. Usa el mismo correlativo CPT I. Funciones puras.
 // Confirmado: si la remedición sale fuera de tolerancia solo se avisa (no se bloquea la descarga).
 import { ADJUNTOS_MEMO, FIRMANTES_VACIOS, anexosMemo, fechaMemo, textoApertura, textoResumen } from './memo-bt.js';
+import { trabajosCierre } from './trabajos-dt.js';
+
+export { trabajosCierre };
 
 export const ASUNTO_CIERRE = 'INFORME DE CIERRE';
 const C = '[completar]';
@@ -31,9 +34,6 @@ export function remedicionDeReclamo(mediciones = []) {
     dt: t?.estado ? t.estado !== 'FUERA DE TOLERANCIA' : null, valida: !!t, ...(rem.inst?.id ? { instId: rem.inst.id } : {}),
   };
 }
-
-// Trabajos ejecutados en orden: [{ id, texto, wo, fecha }]
-export const trabajosCierre = (cierre = {}) => Object.entries(cierre.trabajos || {}).map(([id, t]) => ({ id, ...t })).sort((a, b) => (a.orden || 0) - (b.orden || 0));
 
 // Párrafo de los trabajos ejecutados: "El día 17/04/2026, bajo la orden de trabajo WO-735955, se ejecutó: cambio de la
 // unidad… Se instaló nueva unidad de 15 KVA, dejando el TAP en posición 3."

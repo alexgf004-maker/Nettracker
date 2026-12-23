@@ -8,7 +8,7 @@ import { userArea } from '../config.js';
 import { emptyForm } from '../utils.js';
 import { CAMPOS_RECLAMO, claveExpediente, codigoDS, codigoMedicion, DIAS_RETIRO_RECLAMO, filasDespachoReclamo, leerCorreoReclamo, listaExpedientes, partesCodigoRE, PUNTO_DS, reclamosParaDespacho } from '../domain/expedientes.js';
 import { leerTension, tipoDeTXT } from '../domain/reclamo.js';
-import { abrirAnalisisReclamo, cargarTXTReclamo } from './analisis-reclamo.js';
+import { abrirAnalisisReclamo, cargarTXTReclamo, leerMinimosReclamo } from './analisis-reclamo.js';
 import { validarFilaCarga } from './carga.js';
 import { coordenadaValida } from '../domain/listados.js';
 import { hoyLocal, normalizarCodigo, sumarDias } from '../domain/trabajo.js';
@@ -65,6 +65,7 @@ export function abrirExpediente(id) {
   if (!state.expedienteId) alturaLista = window.scrollY;
   Object.assign(state, { expedienteId: id, expedienteVista: 'recorrido', expedientePunto: null, inspAbiertas: {} });
   render(); window.scrollTo(0, 0);
+  const e = listaExpedientes({ [id]: state.reclamos?.[id] }, state.records, hoyLocal())[0]; if (e) leerMinimosReclamo(e.resumen.mediciones);
 }
 export function cerrarExpediente() { state.expedienteId = null; render(); window.scrollTo(0, alturaLista); }
 export function setExpedienteVista(vista) { state.expedienteVista = vista; render(); }

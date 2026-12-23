@@ -4,6 +4,7 @@
 import { ETAPAS_MEDICION, instaladaPorContratista, PUNTO_DS } from '../domain/expedientes.js';
 import { inspeccionVacia, normalizarInspeccion, seccionesInspeccion } from '../domain/inspeccion.js';
 import { cumple, pct, recorridoExpediente, textoTension } from '../domain/recorrido.js';
+import { minimoBajo, minimosMedicion, voltios } from '../domain/trabajos-dt.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
@@ -24,7 +25,7 @@ const ubicado = e => e.lat != null && e.lat !== '' && e.lng != null && e.lng !==
 const mapa = e => `https://www.google.com/maps?q=${encodeURIComponent(`${e.lat},${e.lng}`)}`;
 
 export function renderExpediente(e, hoy) {
-  const r = e.resumen; const c = { e, hoy, r, id: jsArg(e.id), bt: e.area === 'CPT BT', ...recorridoExpediente(e, state.records, hoy) };
+  const r = e.resumen; const c = { e, hoy, r, id: jsArg(e.id), bt: e.area === 'CPT BT', ...recorridoExpediente(e, state.records, hoy, state.minimosReclamo) };
   c.archivos = r.mediciones.some(m => [m.inst, ...m.puntos.map(x => x.inst)].some(i => i?.analisisReclamo?.archivos));
   const vista = ['datos', 'inspeccion'].includes(state.expedienteVista) ? state.expedienteVista : 'recorrido';
   const codigo = r.actual?.codigo || e.codigo;
@@ -33,11 +34,11 @@ export function renderExpediente(e, hoy) {
   const tabs = `<div class="cft-tabs" role="tablist">${tab('recorrido', 'Recorrido')}${tab('datos', 'Datos')}${tab('inspeccion', 'Inspección')}</div>`;
   const forma = vista === 'datos' ? vistaDatos(e) : vista === 'inspeccion' ? vistaInspeccion(e) : '';
   if (ladoALado()) {
-    const pasos = r.mediciones.map((m, i) => medicion(c, i)).join(''); const lado = siguiente(c) + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c);
-    const cuerpo = forma ? tabs + forma : plazo(c) + (casoAncho() ? `<div class="cft-dos"><div class="cft-hechas">${pasos}</div><div class="cft-faltan">${lado}</div></div>` : siguiente(c) + pasos + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c));
+    const pasos = r.mediciones.map((m, i) => medicion(c, i)).join(''); const lado = siguiente(c) + trabajos(c) + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c);
+    const cuerpo = forma ? tabs + forma : plazo(c) + (casoAncho() ? `<div class="cft-dos"><div class="cft-hechas">${pasos}</div><div class="cft-faltan">${lado}</div></div>` : siguiente(c) + trabajos(c) + pasos + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c));
     return `<div class="content cft cft-pc exped"><div class="cft-izq">${cab}${cuerpo}</div><div class="cft-der">${acciones(c)}${vista === 'datos' ? '' : usuario(c)}${vista === 'inspeccion' ? '' : inspeccion(c)}</div></div>`;
   }
-  return `<div class="content cft exped">${cab}${forma ? tabs + forma : plazo(c) + acciones(c) + siguiente(c) + tabs + r.mediciones.map((m, i) => medicion(c, i)).join('') + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c)}</div>`;
+  return `<div class="content cft exped">${cab}${forma ? tabs + forma : plazo(c) + acciones(c) + siguiente(c) + trabajos(c) + tabs + r.mediciones.map((m, i) => medicion(c, i)).join('') + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c)}</div>`;
 }
 
 // ── Arriba ──
@@ -78,11 +79,32 @@ function siguiente(c) {
   else if (s.k === 'analizado') {
     const cs = instaladaPorContratista(i); const ds = m.puntos.find(p => p.nombre === PUNTO_DS && instaladaPorContratista(p.inst))?.inst;
     b = cs ? [...(ds ? [analizar(ds, 'Analizar TXT del DS', ', { parcial: false }', true)] : []), analizar(i, 'Analizar TXT del usuario', ', { parcial: false }')] : [analizar(i, 'Analizar TXT')];
+  } else if (s.k === 'trabajo') b = [boton('Marcar hecho', `marcarTrabajoDT(${id}, ${jsArg(s.trabajo.id)})`)];
+  else if (s.k === 'decidir') b = [boton('No hace falta', `sinTrabajosDT(${id}, ${s.n})`, true, 'No hace falta mandar trabajos'), boton('Mandar trabajos', `abrirTrabajoDT(${id})`)];
+  else if (s.k === 'remedir') {
+    const q = proxima(c); if (!q) return '';
+    b = [boton('Registrar remedición', `registrarInstalacionReclamo(${id}, ${jsArg(q.codigo)})`, true, `Registrar remedición ${q.codigo}`), boton('Despachar', `despacharRemedicionReclamo(${id})`, false, `Despachar remedición ${q.codigo}`)];
+    pie = fuera(c, q.n, 'usuario', 'Ya se midió, fuera de la app', 'Remedición hecha fuera de la app');
   } else if (s.k === 'estudio') b = [boton('Abrir el estudio', `estudioReclamo(${id})`)];
-  else if (s.k === 'memo' || s.k === 'cierre') b = [boton(s.k === 'memo' ? 'Abrir el memo' : 'Abrir el estudio', `estudioReclamo(${id}, ${jsArg(s.k)})`)];
+  else if (s.k === 'memo' || s.k === 'cierre') b = [boton(s.k === 'memo' ? 'Abrir el memo' : 'Abrir el memo de cierre', `estudioReclamo(${id}, ${jsArg(s.k)})`)];
   else if (s.k === 'informe') b = [...(!archivos ? [] : bt ? [boton('Abrir el memo', `estudioReclamo(${id}, 'memo')`, true)] : [boton('Informe Word', `exportarInformeExpediente(${id})`, true)]), boton('Marcar entregado', `marcarInformeEntregado(${jsArg(i.id)})`, false, 'Marcar el informe como entregado')];
   else if (s.ft) b = [boton('Seguir el caso FT', `abrirFT('reclamo', ${id})`)];
-  return `<div class="cft-sigue"><small>Sigue ahora</small><h2>${esc(s.titulo)}</h2>${s.detalle ? `<p class="${s.urge ? 'exped-urge' : ''}">${esc(s.detalle)}</p>` : ''}<div class="exped-bot ${b.length > 1 ? 'dos' : ''}">${b.join('')}</div>${pie}</div>`;
+  return `<div class="cft-sigue"><small>${s.decidir ? 'Para decidir' : 'Sigue ahora'}</small><h2>${esc(s.titulo)}</h2>${s.detalle ? `<p class="${s.urge ? 'exped-urge' : ''}">${esc(s.detalle)}</p>` : ''}<div class="exped-bot ${b.length > 1 ? 'dos' : ''}">${b.join('')}</div>${pie}</div>`;
+}
+
+// ── Trabajos de un reclamo DT ── los mínimos de antes y después y cada trabajo (son los mismos del memo de cierre)
+function trabajos(c) {
+  const { r, id, hoy, bt } = c; const t = r.trabajos; if (!t) return '';
+  const antes = minimosMedicion(r.mediciones.find(m => m.n === t.n), state.minimosReclamo); const x = minimosMedicion(t.rem, state.minimosReclamo);
+  const v = (l, m, q) => `<div><small>${l}</small><b class="${m ? (minimoBajo(m) ? 'mal' : 'bien') : 'q'}">${m ? voltios(m.min) : q}</b></div>`;
+  const minimos = antes || x ? `<div class="tdt-min">${v('Mínima antes', antes, 'Sin dato')}<div><small>Límite</small><b>${voltios((antes || x).limite)}</b></div>${v('Mínima después', x, t.rem ? 'Sin analizar' : 'Sin remedir')}</div>` : '';
+  const fila = y => {
+    const tarde = !y.fecha && y.para && y.para < hoy;
+    const estado = y.fecha ? pil('dis', 'Hecho') : tarde ? pil('roj', 'Atrasado') : pil('man', 'Pendiente');
+    return `<div class="exp-punto"><button type="button" class="exp-punto-main" onclick="abrirTrabajoDT(${id}, ${jsArg(y.id)})"><span><b>${esc(y.texto)}</b><small>${[esc(y.wo), esc(y.quien), y.fecha ? `hecho el ${dm(y.fecha)}` : y.para ? `para el ${dm(y.para)}` : ''].filter(Boolean).join(', ')}</small></span>${estado}${ic('chevron-right')}</button></div>`;
+  };
+  return `<section class="eqf-caja exp-puntos tdt"><div class="eqf-t"><span>Trabajos<small>${t.hechos} de ${t.lista.length} ${t.lista.length === 1 ? 'hecho' : 'hechos'}</small></span>${link('Agregar', `abrirTrabajoDT(${id})`, 'Agregar trabajo')}</div>${minimos}${t.lista.map(fila).join('')}
+    ${bt ? `<p class="tdt-pie"><span>${t.cierre ? `Memo de cierre ${esc(t.cierre)}` : 'Pasan solos al memo de cierre'}</span>${link(t.cierre ? 'Ver' : 'Abrir', `estudioReclamo(${id}, 'cierre')`, 'Abrir el memo de cierre')}</p>` : ''}</section>`;
 }
 
 const avisos = ({ r }) => (r.avisos.length ? `<div class="cft-av amarillo exped-aviso">${ic('alerta')}<span>${esc(r.avisos.join(', '))} fuera de límite. Le toca corregirlo al usuario; no es un FT.</span></div>` : '');
@@ -120,9 +142,12 @@ function paso(c, m, p, ultimo) {
     const abrir = (t, op, nombre) => link(t, `abrirAnalisisReclamo(${jsArg(i.id)}${op})`, nombre); const res = m.resultado;
     if (res) lado = abrir('Análisis', '', 'Ver análisis');
     else if (aqui !== 'analizado' && (i.retirado || cs)) lado = abrir('Analizar', cs ? ', { parcial: false }' : '', cs ? 'Analizar TXT del usuario' : 'Analizar TXT');
-    mas = otros(res) + (i.retirado && res ? '' : parcial(i));
+    const mn = p.minimos;
+    mas = (mn ? `<div class="exped-pil">${pil(minimoBajo(mn) ? 'man' : 'dis', `Mínima ${voltios(mn.min)}, límite ${voltios(mn.limite)}`)}</div>` : '') + otros(res) + (i.retirado && res ? '' : parcial(i));
     if (i.analisisParcial ? i.retirado || aqui !== 'retirado' : m.etapa === 'en_campo' && !cs && aqui !== 'retirado') mas += abrir(i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)', ', { parcial: true }');
   }
+  // Mandar trabajos aunque los mínimos no se hayan podido leer
+  if (p.k === 'analizado' && m.resultado?.tension && !c.r.ft && !c.r.trabajos && m === c.r.actual && sigue?.k !== 'decidir') mas += link('Mandar a hacer trabajos', `abrirTrabajoDT(${id})`);
   if (p.k === 'estudio' && sigue?.k !== 'estudio') lado = link('Abrir', `estudioReclamo(${id})`, 'Abrir el estudio');
   if (p.k === 'memo' && p.hecho) lado = link('Ver', `estudioReclamo(${id}, 'memo')`, 'Ver el memo CPT I');
   if (p.k === 'informe' && i?.retirado) lado = p.hecho ? link('Quitar', `desmarcarInformeEntregado(${jsArg(i.id)})`, 'Quitar marca de informe') : sigue?.k === 'informe' && sigue.m === m ? '' : link('Marcar', `marcarInformeEntregado(${jsArg(i.id)})`, 'Marcar informe entregado');
@@ -152,10 +177,13 @@ function punto(c, m, p) {
 
 // Hasta 6 mediciones: el mismo código con el número siguiente. Se despacha a Campos y Servicios (también si salió DT: a
 // veces por los mínimos se mandan trabajos) o la registra CPT
+function proxima(c) {
+  const u = c.r.mediciones[c.r.mediciones.length - 1]; if (!u || u.n >= 6 || !(u.inst?.retirado || u.externa)) return null;
+  return { n: u.n + 1, codigo: `RE${u.n + 1}${u.codigo.slice(3)}` };
+}
 function remedir(c) {
-  const u = c.r.mediciones[c.r.mediciones.length - 1]; if (!u || u.n >= 6 || !(u.inst?.retirado || u.externa)) return '';
-  const codigo = `RE${u.n + 1}${u.codigo.slice(3)}`;
-  return `${boton('Despachar remedición', `despacharRemedicionReclamo(${c.id})`, true, `Despachar remedición ${codigo}`)}<div class="cft-par">${boton('Registrar remedición', `registrarInstalacionReclamo(${c.id}, ${jsArg(codigo)})`, true, `Registrar remedición ${codigo}`)}${fuera(c, u.n + 1, 'usuario', 'Medida fuera de la app', 'Remedición hecha fuera de la app', 'boton')}</div>`;
+  const q = proxima(c); if (!q || c.sigue?.k === 'remedir') return '';
+  return `${boton('Despachar remedición', `despacharRemedicionReclamo(${c.id})`, true, `Despachar remedición ${q.codigo}`)}<div class="cft-par">${boton('Registrar remedición', `registrarInstalacionReclamo(${c.id}, ${jsArg(q.codigo)})`, true, `Registrar remedición ${q.codigo}`)}${fuera(c, q.n, 'usuario', 'Medida fuera de la app', 'Remedición hecha fuera de la app', 'boton')}</div>`;
 }
 
 // ── A la derecha, en la compu ──

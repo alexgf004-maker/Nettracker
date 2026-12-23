@@ -31,6 +31,7 @@ import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
 import { renderControl, renderControlReclamo } from './control.js';
+import { renderTrabajoDT } from './trabajo-dt.js';
 
 export const TAB_VIEWS = {
   dashboard: renderDashboard,
@@ -125,6 +126,7 @@ export function render() {
   if (state.nuevoReclamo) html += renderNuevoReclamo();
   if (state.puntoReclamo) html += renderPuntoReclamo();
   if (state.medicionFuera) html += renderMedicionFuera();
+  if (state.trabajoDT) html += renderTrabajoDT();
   if (state.despachoReclamos) html += renderDespachoReclamos();
   if (state.despachoRemediciones) html += renderDespachoRemediciones();
   if (state.casoExterno) html += renderCasoExterno();

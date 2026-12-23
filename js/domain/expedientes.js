@@ -11,6 +11,7 @@
 // - Armónicos o flicker fuera de límite: solo se avisa; le compete al usuario corregirlo.
 import { instalacionesMismoCaso } from './resultados.js';
 import { casosFT, DIAS_SOLUCION_FT } from './ft.js';
+import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
 import { DIAS_INFORME_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
 
 export const MAX_MEDICIONES = 6;
@@ -161,12 +162,14 @@ export function resumenExpediente(exp, registros, hoy) {
   const ft = ftExpediente(exp, mediciones, hoy);
   const informePendiente = mediciones.filter(m => m.inst?.retirado && !m.informe);
   const avisos = [...new Set(mediciones.flatMap(m => m.avisos))];
-  const completo = pasos.every(x => x.ok) && (!ft || ft.cerrado);
+  // DT con trabajos mandados: sigue abierto hasta que se hagan y se remida (si la remedición sale FT, manda el caso FT)
+  const trabajos = trabajosExpediente(exp, mediciones);
+  const completo = pasos.every(x => x.ok) && (ft ? ft.cerrado : !trabajos || trabajos.terminado);
   let estado = 'abierto';
   if (ft && !ft.cerrado) estado = 'ft';
   else if (completo) estado = 'cerrado';
   const siguiente = pasos.find(x => !x.ok) || null;
-  return { mediciones, actual, pasos, siguiente, ft, informePendiente, avisos, estado };
+  return { mediciones, actual, pasos, siguiente, ft, informePendiente, avisos, trabajos, estado };
 }
 
 // FT del expediente: la primera medición fuera de tolerancia; los 90 días corren desde su instalación
@@ -365,6 +368,7 @@ export function ordenReclamos(lista) {
 export function textoBusquedaExpediente(e) {
   const partes = Object.values(e).filter(v => typeof v === 'string' || typeof v === 'number');
   partes.push(e.estudio?.trafoCaso, e.estudio?.memo?.codigo);
+  trabajosCierre(e.estudio?.cierre).forEach(t => partes.push(t.texto, t.wo));
   (e.resumen?.mediciones || []).forEach(m => { partes.push(m.codigo, m.inst?.caso, m.inst?.lugar); (m.puntos || []).forEach(p => partes.push(p.nombre, p.inst?.caso, p.inst?.lugar)); });
   return partes.filter(v => v !== null && v !== undefined && v !== '').join(' · ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }

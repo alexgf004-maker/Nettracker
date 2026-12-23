@@ -57,6 +57,8 @@ export const state = {
   reclamos: {}, // reclamos/{id}: expedientes de reclamo creados a mano
   expedienteId: null, // expediente abierto en la pestaña Reclamos
   expedienteVista: 'recorrido', // recorrido | datos | inspeccion
+  minimosReclamo: {}, // { [instalación]: mínimos leídos del TXT } de los análisis que no los traen guardados
+  trabajoDT: null, // { id, tid, n, motivo, texto, wo, quien, para, fecha } ventana de un trabajo de un reclamo DT
   expedientePunto: null, // punto adicional abierto en el recorrido
   inspAbiertas: {}, // secciones abiertas de la inspección
   firmaInsp: null, // { id, rol, trazos } mientras se firma la inspección en pantalla (con memo: { base, sub, nombre } si es un memo)
