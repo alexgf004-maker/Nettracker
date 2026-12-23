@@ -2,7 +2,7 @@
 // correo de cierre, con fecha, quién y día del plazo; las notas de la bitácora van intercaladas por fecha. De aquí sale
 // también lo que sigue y los pasos que quedaron sin registrar aunque el caso ya avanzó. Funciones puras.
 import { bitacoraControl, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
-import { llevaAviso } from './ft.js';
+import { llevaAviso, llevaResumen } from './ft.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
 const EJECUCION = new Set(['ejecSolicitada', 'ejecConfirmada', 'ejecutado']);
@@ -48,7 +48,7 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   const registro = [
     ...(llevaAviso(x) ? [paso('aviso', 'Aviso a DELSUR', 'Avisar a DELSUR por correo')] : []),
     paso('sistema', 'Caso subido al sistema', 'Subir el caso al sistema', reclamo && x.retiro ? { limite: limite(sumarDias(x.retiro, PLAZOS_CONTROL.subidaReclamo)) } : {}),
-    paso('resumen', 'Resumen punto medido enviado', 'Enviar por correo el Resumen punto medido'),
+    ...(llevaResumen(x) ? [paso('resumen', 'Resumen punto medido enviado', 'Enviar por correo el Resumen punto medido')] : []),
   ];
 
   // Pasos de la solución y del cierre (ft/solucion/hitos)

@@ -15,6 +15,8 @@ export const DIAS_SOLUCION_FT = 90;
 // El aviso por correo a DELSUR es solo de los casos de MT (de campaña y de reclamo); en BT el primer paso es subirlo
 // al sistema. x: caso de casosFT/todosFT (o cualquier objeto con area y ft)
 export const llevaAviso = x => x?.area !== 'CPT BT';
+// El Resumen punto medido se manda por correo solo en campaña; en el reclamo no va (confirmado)
+export const llevaResumen = x => x?.tipo !== 'reclamo';
 export const faltaAviso = x => llevaAviso(x) && !x.ft?.aviso;
 
 // ── ANÁLISIS DE LA REMEDICIÓN (CR2…) ── Con los mismos criterios de Resultados y los datos del caso (MT: configuración,
@@ -153,7 +155,7 @@ export function datosPuntoFT(x, inst, lat, lng) {
     ['CAMPAÑA', x.tipo === 'reclamo' ? 'Reclamo' : x.mes ? `${MESES[x.mes - 1]} ${x.anio}` : ''], ['ÁREA', x.area || ''],
     ['FEBNOPER', feb === undefined || feb === '' ? '' : `${feb} %`], ['PLAZO', plazoFT(x).texto],
     [x.inicioTXT ? 'INICIO (SEGÚN EL TXT)' : 'INSTALACIÓN', fechaDMA(x.inicio)], ['FECHA LÍMITE', fechaDMA(x.limite)],
-    ...(llevaAviso(x) ? [['AVISO A DELSUR', paso(ft.aviso)]] : []), ['SUBIDO AL SISTEMA', paso(ft.sistema)], ['RESUMEN PUNTO MEDIDO', paso(ft.resumen)],
+    ...(llevaAviso(x) ? [['AVISO A DELSUR', paso(ft.aviso)]] : []), ['SUBIDO AL SISTEMA', paso(ft.sistema)], ...(llevaResumen(x) ? [['RESUMEN PUNTO MEDIDO', paso(ft.resumen)]] : []),
     ['RUTA DE SOLUCIÓN', ft.ruta || ''], ['REMEDICIÓN', rem ? `${rem.codigo} ${rem.retirado ? 'retirada' : 'en campo'} desde el ${fechaDMA(rem.fecha)}` : ''],
     ['LATITUD', lat], ['LONGITUD', lng],
   ];

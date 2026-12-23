@@ -62,6 +62,12 @@ function acciones({ e, id, r, bt, archivos }) {
   return `<div class="eqf-acc">${cuatro.join('')}</div>`;
 }
 
+// La fecha de la visita sale del formulario de inspección si es posterior al retiro (antes pudo ser el levantamiento); si no, hoy
+function marcarInspeccion({ e, id, hoy }, m) {
+  const f = e.inspeccion?.fecha || ''; const retiro = m.inst?.fechaRetiroReal || '';
+  return `marcarHitoFT('reclamo', ${id}, 'inspeccion'${retiro && f >= retiro && f <= hoy ? `, ${jsArg(f)}` : ''})`;
+}
+
 const fuera = (c, m, punto, texto, nombre, clase = 'link') => { const f = `abrirMedicionFuera(${c.id}, ${m}, ${jsArg(punto)})`; return clase === 'link' ? link(texto, f, nombre) : boton(texto, f, true, nombre); };
 
 // "Sigue ahora": lo que toca, con todo lo necesario para hacerlo
@@ -85,7 +91,8 @@ function siguiente(c) {
     const q = proxima(c); if (!q) return '';
     b = [boton('Registrar remedición', `registrarInstalacionReclamo(${id}, ${jsArg(q.codigo)})`, true, `Registrar remedición ${q.codigo}`), boton('Despachar', `despacharRemedicionReclamo(${id})`, false, `Despachar remedición ${q.codigo}`)];
     pie = fuera(c, q.n, 'usuario', 'Ya se midió, fuera de la app', 'Remedición hecha fuera de la app');
-  } else if (s.k === 'estudio') b = [boton('Abrir el estudio', `estudioReclamo(${id})`)];
+  } else if (s.k === 'inspeccion') b = [boton('Abrir el formulario', "setExpedienteVista('inspeccion')", true, 'Abrir el formulario de inspección'), boton('Marcar hecha', marcarInspeccion(c, m), false, 'Marcar la inspección como hecha')];
+  else if (s.k === 'estudio') b = [boton('Abrir el estudio', `estudioReclamo(${id})`)];
   else if (s.k === 'memo' || s.k === 'cierre') b = [boton(s.k === 'memo' ? 'Abrir el memo' : 'Abrir el memo de cierre', `estudioReclamo(${id}, ${jsArg(s.k)})`)];
   else if (s.k === 'informe') b = [...(!archivos ? [] : bt ? [boton('Abrir el memo', `estudioReclamo(${id}, 'memo')`, true)] : [boton('Informe Word', `exportarInformeExpediente(${id})`, true)]), boton('Marcar entregado', `marcarInformeEntregado(${jsArg(i.id)})`, false, 'Marcar el informe como entregado')];
   else if (s.ft) b = [boton('Seguir el caso FT', `abrirFT('reclamo', ${id})`)];
@@ -149,6 +156,7 @@ function paso(c, m, p, ultimo) {
   // Mandar trabajos aunque los mínimos no se hayan podido leer
   if (p.k === 'analizado' && m.resultado?.tension && !c.r.ft && !c.r.trabajos && m === c.r.actual && sigue?.k !== 'decidir') mas += link('Mandar a hacer trabajos', `abrirTrabajoDT(${id})`);
   if (p.k === 'estudio' && sigue?.k !== 'estudio') lado = link('Abrir', `estudioReclamo(${id})`, 'Abrir el estudio');
+  if (p.k === 'inspeccion') lado = p.hecho ? link('Quitar', `quitarHitoFT('reclamo', ${id}, 'inspeccion')`, 'Quitar la inspección como hecha') : sigue?.k !== 'inspeccion' && m.resultado ? link('Marcar', marcarInspeccion(c, m), 'Marcar la inspección como hecha') : '';
   if (p.k === 'memo' && p.hecho) lado = link('Ver', `estudioReclamo(${id}, 'memo')`, 'Ver el memo CPT I');
   if (p.k === 'informe' && i?.retirado) lado = p.hecho ? link('Quitar', `desmarcarInformeEntregado(${jsArg(i.id)})`, 'Quitar marca de informe') : sigue?.k === 'informe' && sigue.m === m ? '' : link('Marcar', `marcarInformeEntregado(${jsArg(i.id)})`, 'Marcar informe entregado');
   if (p.estado !== 'act' && ((p.k === 'aviso' && !p.hecho) || p.k === 'solucion')) lado = link('Caso FT', `abrirFT('reclamo', ${id})`, 'Ver el caso FT');
