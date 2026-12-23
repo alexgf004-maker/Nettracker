@@ -1,5 +1,6 @@
 // Handlers (onclick) de despachos y accesorios
 import { aplicarRetiroCarga, confirmarCargaMasiva, generarMemoCargaMasiva, procesarExcel } from '../actions/carga.js';
+import { faltaFechaRetiro } from '../actions/instalaciones.js';
 import { SEDE_PLANTEL, isAdmin, userArea } from '../config.js';
 import { db, get, historialAccesoriosRef, push, ref, remove, update } from '../firebase.js';
 import { state } from '../state.js';
@@ -177,13 +178,22 @@ window.gestionarRetiro = id => {
 window.retiroMasivo = id => {
   const c = state.historialCargas.find(x => x.id === id);
   if (!c) return;
-  const instDespacho = getInstDespacho(c).filter(r => !r.retirado);
-  if (instDespacho.length === 0) return showToast('No hay instalaciones pendientes');
-  if (!confirm('¿Marcar ' + instDespacho.length + ' equipos como retirados? Se marcarán con descarga pendiente.')) return;
+  const ids = getInstDespacho(c).filter(r => !r.retirado).map(r => r.id);
+  if (!ids.length) return showToast('No hay instalaciones pendientes');
+  state.retiroBloque = { id, ids, fecha: today() }; render();
+};
+window.setRetiroBloque = v => { state.retiroBloque.fecha = v; };
+window.cerrarRetiroBloque = () => { state.retiroBloque = null; render(); };
+window.guardarRetiroBloque = () => {
+  const { ids, fecha } = state.retiroBloque;
+  const instDespacho = state.records.filter(r => ids.includes(r.id) && !r.retirado);
+  const mal = faltaFechaRetiro(fecha, instDespacho);
+  if (mal) return showToast(mal);
+  state.retiroBloque = null; render();
   const usuario = state.sesionUsuario?.nombre || 'Desconocido';
   instDespacho.forEach(r => {
     update(ref(db, 'analizadores/' + r.id), {
-      retirado: true, fechaRetiroReal: today(),
+      retirado: true, fechaRetiroReal: fecha,
       sinProblema: true, fallas: [],
       retiradoPor: usuario,
       descargaConfirmada: false,
@@ -193,10 +203,10 @@ window.retiroMasivo = id => {
     if (r.equipoId) {
       const eq = state.equipos.find(x => x.id === r.equipoId);
       // Campos y Servicios los regresa a Plantel Central y la devolución a su área se registra sola
-      if (eq) update(ref(db, 'equipos/' + r.equipoId), { sede: SEDE_PLANTEL, ...devolucionAlRetirar(eq, { caso: r.caso, fecha: today(), por: usuario }) });
+      if (eq) update(ref(db, 'equipos/' + r.equipoId), { sede: SEDE_PLANTEL, ...devolucionAlRetirar(eq, { caso: r.caso, fecha, por: usuario }) });
     }
   });
-  showToast('' + instDespacho.length + ' equipos marcados como retirados · Descarga pendiente');
+  showToast(`${instDespacho.length === 1 ? 'Equipo marcado como retirado' : `${instDespacho.length} equipos marcados como retirados`}. Falta la descarga`);
 };
 
 window.regenerarMemo = id => {

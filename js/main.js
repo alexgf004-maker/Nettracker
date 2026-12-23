@@ -8,7 +8,8 @@ import './handlers/campanas.js';
 import './handlers/dibujo.js';
 import './handlers/levantamiento.js';
 import './handlers/practica.js'; // al final: envuelve acciones de los otros
-import { initTheme, iniciarMonitorConexion } from './ui.js';
+import { initTheme } from './ui.js';
+import { iniciarConexion } from './actions/conexion.js';
 import { iniciarAuth } from './actions/auth.js';
 import { cerrarAyudaInstalar, iniciarInstalacion, instalarApp } from './actions/instalar.js';
 import { instalarArrastrar } from './arrastrar.js';
@@ -17,5 +18,5 @@ Object.assign(window, { instalarApp, cerrarAyudaInstalar });
 iniciarInstalacion(); // aviso de instalación y service worker
 iniciarAuth(); // con sesión, arranca la sincronización con la base
 initTheme();
-iniciarMonitorConexion();
+iniciarConexion(); // punto y franja de conexión, cambios por enviar y avisos de lo que no se guardó
 instalarArrastrar(); // arrastrar y soltar o pegar archivos donde se pide subir uno

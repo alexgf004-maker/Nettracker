@@ -62,6 +62,8 @@ export const state = {
   expedientePunto: null, // punto adicional abierto en el recorrido
   inspAbiertas: {}, // secciones abiertas de la inspección
   firmaInsp: null, // { id, rol, trazos } mientras se firma la inspección en pantalla (con memo: { base, sub, nombre } si es un memo)
+  datosFaltan: null, // rutas de la base que no han llegado a los 8 s de entrar
+  datosNegados: null, // rutas que las reglas no dejan leer a esta cuenta
   datosListos: false, // ya llegaron todos los datos de la base al entrar (hasta entonces se ve "Cargando…")
   firmasMemo: null, // { tipo: 'equipos' | 'despacho' | 'danio', id } ventana de firmas de un memo
   puntoReclamo: null, // { id, n, nombre } agregar un punto de medición al reclamo
@@ -148,6 +150,8 @@ export const state = {
   descargaForm: { tecnico: '', notas: '', medicionOk: null, fallasMedicion: [], descripcionFalla: '' },
   showRetiroModal: false,
   retiroId: null,
+  porEnviarAntes: null, // cambios que quedaron sin enviar al cerrar la app: { claves, datos }
+  retiroBloque: null, // retirar los que faltan de un despacho: { id, ids, fecha }
   retiroForm: { sinProblema: null, fallas: [], descripcion: '', sede: 'Plantel Central' },
   locMode: 'gps',
   selectorSearch: '',

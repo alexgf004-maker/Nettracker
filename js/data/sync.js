@@ -1,5 +1,5 @@
 // Sincronización en tiempo real con Firebase
-import { campanasRef, reclamosRef, configCartasRef, levantamientosRef, seguimientoDesdeRef, equiposRef, historialAccesoriosRef, historialCargasRef, installsRef, mantenimientoRef, onValue as onValueFb, validacionesRef, db, ref } from '../firebase.js';
+import { campanasRef, reclamosRef, configCartasRef, levantamientosRef, seguimientoDesdeRef, equiposRef, historialAccesoriosRef, historialCargasRef, installsRef, mantenimientoRef, onValue as onValueFb, rutaDe, validacionesRef, db, ref } from '../firebase.js';
 import { state } from '../state.js';
 import { render as renderAhora } from '../views/render.js';
 
@@ -20,7 +20,8 @@ function render() {
 // Cada listener actualiza su arreglo en el estado y vuelve a renderizar.
 // Se inicia al entrar (las reglas de la base no dejan leer sin sesión) y se detiene al cerrar sesión.
 // Al entrar se espera a que llegue todo (cada nodo llega por su lado): antes la pantalla de inicio y el aviso se
-// dibujaban con lo que hubiera llegado y cambiaban varias veces (parpadeo). Si algo no llega en 8 s se muestra igual.
+// dibujaban con lo que hubiera llegado y cambiaban varias veces (parpadeo). Si a los 8 s falta algo, se muestra
+// lo que llegó y la franja de arriba dice qué falta; si no llegó nada, sigue el "Cargando…" (antes salía todo en cero).
 let activos = null;
 let esperaDatos = null;
 export function detenerSync() { (activos || []).forEach(off => off()); activos = null; clearTimeout(esperaDatos); }
@@ -29,12 +30,19 @@ export function iniciarSync() {
   activos = [];
   state.datosListos = false;
   let esperados = 0; let registrados = false; const llegaron = new Set();
+  const rutas = []; state.datosFaltan = null; state.datosNegados = null;
   const listos = () => { if (state.datosListos) return; state.datosListos = true; clearTimeout(esperaDatos); render(); };
-  const revisar = () => { if (registrados && llegaron.size === esperados) listos(); };
-  esperaDatos = setTimeout(listos, 8000);
+  let vencio = false;
+  const revisar = () => {
+    if (registrados && llegaron.size === esperados) { state.datosFaltan = null; if (state.datosListos) render(); else listos(); return; }
+    if (!vencio || !llegaron.size) return;
+    state.datosFaltan = rutas.filter((_, n) => !llegaron.has(n)); if (state.datosListos) render(); else listos();
+  };
+  esperaDatos = setTimeout(() => { vencio = true; revisar(); }, 8000);
   const onValue = (r, cb) => {
-    const n = esperados++;
-    activos.push(onValueFb(r, snap => { cb(snap); if (!state.datosListos) { llegaron.add(n); revisar(); } }));
+    const n = esperados++; rutas.push(rutaDe(r));
+    const llego = () => { if (!llegaron.has(n)) { llegaron.add(n); revisar(); } };
+    activos.push(onValueFb(r, snap => { cb(snap); llego(); }, e => { console.warn(e); state.datosNegados = [...(state.datosNegados || []), rutas[n]]; llego(); }));
   };
   onValue(installsRef, snap => {
     state.records = [];

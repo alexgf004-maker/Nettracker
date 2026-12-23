@@ -11,7 +11,8 @@ import { renderCuentasAutorizadas, renderEsperaAutorizacion, renderLogin, render
 import { renderMapa } from './mapa.js';
 import { modalFirma, renderFirmasMemo } from './firma.js';
 import { ftParaAviso, retirosParaAviso, renderAlertaRetiros, renderCondicionModal, renderGlobalSearch, renderImportModal, renderMantModal, renderDanioModal, renderRevisionModal, renderSelectorModal } from './modals.js';
-import { renderDescargaModal, renderRetiroModal } from './retiro.js';
+import { renderPorEnviar } from '../actions/conexion.js';
+import { renderDescargaModal, renderRetiroBloque, renderRetiroModal } from './retiro.js';
 import { renderCasoModal, renderConfigCartas, renderDocsModal, renderImportListados } from './casos.js';
 import { renderEquipoFechaModal, renderProgramacionModal } from './fechas.js';
 import { renderImportMultModal, renderMultModal } from './multiplicadores.js';
@@ -107,6 +108,8 @@ export function render() {
   if (state.cuentasAut) html += renderCuentasAutorizadas();
   if (state.respaldo) html += renderRespaldo();
   if (state.showRetiroModal) html += renderRetiroModal();
+  if (state.porEnviarAntes) html += renderPorEnviar();
+  if (state.retiroBloque) html += renderRetiroBloque();
   if (state.showDescargaModal) html += renderDescargaModal();
   if (state.descargaBloque) html += renderDescargaBloque();
   if (state.showImportModal) html += renderImportModal();

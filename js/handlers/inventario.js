@@ -8,15 +8,18 @@ import { db, ref, update } from '../firebase.js';
 import { generateMemoPDF } from '../pdf/memos.js';
 import { state } from '../state.js';
 import { abrirDoc, showToast } from '../ui.js';
-import { calcSt, emptyEF, fmtDate, today } from '../utils.js';
+import { calcSt, emptyEF, escapeHtml, fmtDate, today } from '../utils.js';
 import { render } from '../views/render.js';
 import { abrirFicha, cerrarFicha } from './ficha-lado.js';
 import { closeRevisionModal, confirmRevision, editarRevision, openRevisionModal, reimprimirMemoRevision } from '../actions/revision.js';
 
+// Copia con todos los textos escapados (lo que se escribió o vino de un Excel no debe leerse como HTML al imprimir)
+const textosSeguros = v => (typeof v === 'string' ? escapeHtml(v) : Array.isArray(v) ? v.map(textosSeguros) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [escapeHtml(k), textosSeguros(x)])) : v);
+
 window.exportHojaVida = eqId => {
-  const eq = state.equipos.find(x => x.id === eqId);
+  const eq = textosSeguros(state.equipos.find(x => x.id === eqId));
   if (!eq) return;
-  const historial = state.records.filter(r => r.equipoId === eqId).sort((a,b) => (b.fechaRegistro||'').localeCompare(a.fechaRegistro||''));
+  const historial = state.records.filter(r => r.equipoId === eqId).map(textosSeguros).sort((a,b) => (b.fechaRegistro||'').localeCompare(a.fechaRegistro||''));
   const conFallasFis = historial.filter(r => r.retirado && r.fallas && r.fallas.length > 0);
   const conFallasMed = historial.filter(r => r.descargas && r.descargas.some(d => d.medicionOk === false));
   const movimientos = eq.movimientos || [];

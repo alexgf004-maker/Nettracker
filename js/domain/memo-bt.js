@@ -84,14 +84,15 @@ export function asuntoSugerido({ tipo, usuario }) {
 
 // ctx: { tipo: 'campana'|'reclamo', caso: { codigo, nc, nombre, direccion, medidor, alimentador }, est, puntos, rt }
 // usuarioFT: del análisis del punto del usuario (si no hay, del resultado del caso)
-const usuarioFT = ctx => { const u = usuarioDe(ctx.puntos); return u ? esFT(u.analisis) : !!ctx.caso?.ft; };
+// null: no hay medición del usuario ni es un caso FT, así que no se puede decir si salió dentro o fuera
+const usuarioFT = ctx => { const u = usuarioDe(ctx.puntos); const x = u?.analisis?.dtft; return x === 'FT' ? true : x === 'DT' ? false : ctx.caso?.ft ? true : null; };
 
 export function textoApertura(ctx) {
   const { caso = {}, est = {} } = ctx; const memo = est.memo || {};
   const ft = usuarioFT(ctx); const t = trafoPrincipal(ctx.puntos, est);
   const origen = ctx.tipo === 'reclamo' ? 'requerimiento por estudio de variaciones de voltaje' : 'campaña por regulación de tensión';
   const region = String(memo.region || '').trim();
-  return `En atención a ${origen}, el usuario resultó ${ft ? 'fuera' : 'dentro'} de tolerancia respecto a los límites permisibles que se establecen por normativa SIGET. `
+  return `En atención a ${origen}, el usuario resultó ${ft === null ? C : ft ? 'fuera' : 'dentro'} de tolerancia respecto a los límites permisibles que se establecen por normativa SIGET. `
     + `El usuario${ft ? ' fuera de tolerancia' : ''} corresponde a ${o(caso.nombre).toUpperCase()} con número de contrato ${nc(caso.nc)} y medidor ${o(caso.medidor)}; ubicados en ${o(caso.direccion).toUpperCase()}. `
     + `Posteriormente, en levantamiento de campo se pudo corroborar que se encuentra conectado al centro de transformación, con código ${nombreTrafo(t, est)}, `
     + `alimentado por ${o(memo.alimentador || caso.alimentador)}, en la ${region ? (/^\d+$/.test(region) ? `REGION ${region}` : region.toUpperCase()) : `REGION ${C}`}.`;

@@ -4,6 +4,7 @@ import { db, get, push, ref, remove, set, update } from '../firebase.js';
 import { ANEXOS_FOTO, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
+import { fechaLocal, today } from '../utils.js';
 import { render } from '../views/render.js';
 import { rutaEstudio } from './estudio.js';
 
@@ -11,7 +12,7 @@ const MAX_LADO = 1600;
 const rutaFotos = e => `fotosEstudio/${e.tipo === 'reclamo' ? 'reclamo/' + e.id : e.clave + '/' + e.id}`;
 const rutaDatos = e => `${rutaEstudio(e)}/fotos`;
 const datos = (e = state.estudio) => (e.tipo === 'reclamo' ? state.reclamos?.[e.id]?.estudio : state.campanas?.[e.clave]?.casos?.[e.id]?.ft?.estudio)?.fotos || {};
-const hoyISO = () => new Date().toISOString().slice(0, 10);
+const hoyISO = today;
 
 // Al abrir el estudio: las imágenes (una sola lectura de la carpeta)
 export async function cargarFotosEstudio(e = state.estudio) {
@@ -84,7 +85,7 @@ export async function subirFotos(sid, files) {
   for (const f of [...files]) {
     try {
       const c = await comprimir(f);
-      const fecha = f.lastModified ? new Date(f.lastModified).toISOString().slice(0, 10) : hoyISO();
+      const fecha = f.lastModified ? fechaLocal(new Date(f.lastModified)) : hoyISO();
       const r = push(ref(db, `${rutaDatos(e)}/items`), { seccion: sid, orden: base++, pie: '', fecha, w: c.w, h: c.h });
       e.fotosSrc[r.key] = c.src;
       await set(ref(db, `${rutaFotos(e)}/${r.key}`), { src: c.src });

@@ -3136,3 +3136,16 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 @media (min-width: 1024px) { .bienv-anillo { width: 90px; height: 90px; } .bienv-anillo small { margin-top: 2px; } }
 .pra-ve { padding: 11px 0 !important; margin-top: 11px; border-top: 1px solid #edf1f6; }
 .pin-ayuda { display: none; margin-top: 6px; font-size: 12.5px; color: rgba(255,255,255,.7); } @media (hover: hover) and (pointer: fine) and (min-width: 700px) { .pin-ayuda { display: block; } }
+
+/* Conexión: franja bajo el encabezado, ayuda del "Cargando…" y avisos de lo que no se guardó */
+.conn-dot.sin { background: #ef4444; }
+.franja { display: flex; align-items: flex-start; gap: 8px; padding: 9px 16px; font-size: 12.5px; line-height: 1.4; color: #78350f; background: #fef3c7; }
+.franja .ic { flex: none; font-size: 15px; margin-top: 1px; }
+.franja.ro { color: #991b1b; background: #fee2e2; }
+.loading-ayuda { max-width: 320px; padding: 0 20px; text-align: center; font-size: 13.5px; line-height: 1.5; color: var(--text2); }
+.loading-ayuda b { display: block; font-size: 15px; color: var(--text); }
+.loading-ayuda p { margin: 6px 0 14px; }
+.toast.toast-error { background: #991b1b !important; border-left-color: #fca5a5; }
+.por-enviar h2 { font-size: 17px; margin: 0 0 8px; }
+.por-enviar p { font-size: 13.5px; line-height: 1.5; color: var(--text2); margin: 0 0 10px; }
+.ret-nota { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text2); }
