@@ -1,364 +1,295 @@
-// Pantalla del estudio de varios puntos de BT (Fase 3): puntos como tarjetas (cada uno con su análisis y su gráfica),
-// TAP para todos los puntos, traslado de carga, repotenciación, diagnóstico y avisos de coherencia. Todo editable.
-import { codigoPropuesto, contextoMemo, datosEstudio, diagnosticoDeEntrada, firmantesMemo, puntosEstudio, remedicionEstudio } from '../actions/estudio.js';
-import { antesDespues, modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
-import { ASUNTOS_MEMO, CIERRE_NO_PROCEDENTE, inspeccionSugerida, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, incluye, incluyeSimulacion, asuntoSugerido, fechaLimiteSugerida, NOTIFICAR, recomendacionMarcada, recomendacionesSugeridas, revisarMemo, textoApertura, textoResumen, modeloMemo } from '../domain/memo-bt.js';
-import { avisosEstudio, baseDesbalance, repotenciarPropuesto, tamanosEstudio, desbalance, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, repotenciacion, ROLES_PUNTO, tapEstudio, trasladoCarga } from '../domain/estudio-bt.js';
+// Pantalla del estudio de BT por pasos (diseño elegido por el equipo, propuesta 1): Puntos (qué se midió), Comparar (dónde
+// está el problema), Solución (TAP, carga y qué se propone), Fotos y Memo (memo CPT I, informe no procedente y memo de
+// cierre). En la compu los pasos van a la izquierda y, con espacio, el resumen a la derecha. Todo editable.
+import { contextoMemo, diagnosticoDeEntrada } from '../actions/estudio.js';
+import { NOTIFICAR, recomendacionesMemo, recomendacionesSugeridas, recomendacionMarcada } from '../domain/memo-bt.js';
+import { avisosEstudio, baseDesbalance, desbalance, DIAGNOSTICOS, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, perfilesJuntos, repotenciacion, repotenciarPropuesto, ROLES_PUNTO, tamanosEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
 import { pistasEstudio, pistasMedicion } from '../domain/pistas.js';
-import { ANEXOS_FOTO, FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
 import { PLACAS_TAP, POSICIONES, placaDe, tapPorVecino } from '../domain/tap.js';
 import { hoyLocal } from '../domain/trabajo.js';
+import { ladoALado } from '../handlers/ficha-lado.js';
 import { state } from '../state.js';
 import { escapeHtml, jsArg } from '../utils.js';
+import { casoAncho } from './caso-ft.js';
 import { htmlPistas } from './componentes.js';
+import { bloqueCierre, bloqueFotosMemo, bloqueInformeNP, bloqueMemo } from './estudio-memo.js';
 import { COLOR_FASE } from './medicion-bloques.js';
 import { fmt, graficaLinea } from './grafica-tiempo.js';
 
 const esc = s => escapeHtml(s ?? '');
-const pct = (v, dec = 2) => (v === null || v === undefined ? '—' : `${fmt(v * 100, dec)} %`);
+const pct = (v, dec = 2) => (v === null || v === undefined ? 'Sin dato' : `${fmt(v * 100, dec)} %`);
+const volt = v => (v === null || v === undefined ? 'Sin dato' : `${fmt(v, 1)} V`);
+const signo = (x, dec = 2) => `${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), dec)} %`;
+const numero = x => { const n = Number(String(x ?? '').replace(',', '.')); return String(x ?? '').trim() !== '' && Number.isFinite(n) ? n : null; };
+const ic = i => `<i class="ic ic-${i}"></i>`;
 const opcion = (v, label, sel) => `<option value="${esc(v)}" ${String(sel ?? '') === String(v) ? 'selected' : ''}>${esc(label)}</option>`;
-const aviso = (texto, color = 'amarillo') => `<div class="aviso aviso-${color}"><i class="ic ic-alerta"></i> ${texto}</div>`;
+const pil = (c, t) => `<span class="pil ${c}">${t}</span>`;
+const link = (texto, onclick, nombre = '') => `<button type="button" class="eqf-link" ${nombre ? `aria-label="${esc(nombre)}"` : ''} onclick="${onclick}">${texto}</button>`;
+const boton = (texto, onclick, sec = false) => `<button type="button" class="inst-prim ${sec ? 'sec' : ''}" onclick="${onclick}">${texto}</button>`;
+const caja = (titulo, lado, cuerpo, clase = '') => `<section class="eqf-caja ${clase}"><div class="eqf-t"><span>${titulo}</span>${lado}</div>${cuerpo}</section>`;
+const aviso = (texto, color = 'amarillo') => `<div class="cft-av ${color}">${ic(color === 'verde' ? 'check' : 'alerta')}<span>${texto}</span></div>`;
+const campo = (label, control, clase = '') => `<label class="cft-campo ${clase}"><span>${label}</span>${control}</label>`;
+const nombreDe = p => p.nombre || ROLES_PUNTO[p.rol];
+const dtft = a => (a?.dtft ? pil(a.dtft === 'DT' ? 'dis' : 'roj', a.dtft) : '');
+// Usuario, transformador y luego las muestras
+const ORDEN = { usuario: 0, transformador: 1, muestra: 2 };
+const enOrden = puntos => [...puntos].sort((a, b) => (ORDEN[a.rol] ?? 3) - (ORDEN[b.rol] ?? 3));
+const COLOR_MUESTRA = ['#7c3aed', '#a16207', '#be185d', '#15803d'];
+const colorPunto = (p, lista) => ({ usuario: '#c2410c', transformador: lista.filter(x => x.rol === 'transformador').indexOf(p) > 0 ? '#1e40af' : '#0e7490' }[p.rol] || COLOR_MUESTRA[lista.filter(x => x.rol === 'muestra').indexOf(p) % COLOR_MUESTRA.length]);
+// Lo que se abre y se cierra dentro de un paso
+const abierto = (k, porDefecto = false) => state.estudio.ver?.[k] ?? porDefecto;
+const alternar = (k, on) => `verEstudio(${jsArg(k)}, ${!on})`;
+const desplegable = (k, titulo, detalle, cuerpo, { lado = '', on = abierto(k) } = {}) => `<div class="exp-punto est-des ${on ? 'on' : ''}"><button type="button" class="exp-punto-main" aria-expanded="${on}" onclick="${alternar(k, on)}"><span><b>${titulo}</b>${detalle ? `<small>${detalle}</small>` : ''}</span>${lado}${ic(on ? 'chevron-down' : 'chevron-right')}</button>${on ? `<div class="est-des-c">${cuerpo()}</div>` : ''}</div>`;
 
-// Puntos del estudio con su análisis (en el orden en que se agregaron)
-export const puntosConAnalisis = puntosEstudio;
-const listaTamanos = est => tamanosEstudio(est);
+// ── Los pasos ── ok: ya tiene lo suyo; detalle: en qué va
+const CORTO_DIAG = { distribucion: 'Distribución de la carga', tap: 'Se corrige con el TAP', red_bt: 'Caída en la red de baja' };
+const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+export function pasosEstudio(ctx) {
+  const { est, puntos } = ctx; const sin = puntos.filter(p => !p.analisis).length;
+  const recs = recomendacionesMemo(ctx).length - 1; const fotos = Object.keys(est.fotos?.items || {}).length; const diag = String(est.diagnostico || '').trim();
+  const clave = Object.keys(DIAGNOSTICOS).find(k => DIAGNOSTICOS[k] === diag);
+  return [
+    { k: 'puntos', titulo: 'Puntos', ok: puntos.length > 0 && !sin, detalle: !puntos.length ? 'Sin puntos' : sin ? `${sin} sin TXT` : cuantos(puntos.length, 'punto', 'puntos') },
+    { k: 'comparar', titulo: 'Comparar', ok: !!diag, detalle: diag ? CORTO_DIAG[clave] || 'Diagnóstico escrito' : 'Falta el diagnóstico' },
+    { k: 'solucion', titulo: 'Solución', ok: puntos.length > sin && recs > 0, detalle: recs ? cuantos(recs, 'recomendación', 'recomendaciones') : 'Sin recomendaciones' },
+    { k: 'fotos', titulo: 'Fotos', ok: fotos > 0, detalle: fotos ? cuantos(fotos, 'foto', 'fotos') : 'Sin fotos' },
+    { k: 'memo', titulo: 'Memo', ok: !!est.memo?.codigo, detalle: est.memo?.codigo ? esc(est.memo.codigo) : 'Sin código' },
+  ];
+}
+const SEGUIR = { comparar: 'Comparar los puntos', solucion: 'Seguir con la solución', fotos: 'Seguir con las fotos', memo: 'Seguir con el memo' };
 
+export function renderEstudio() {
+  const e = state.estudio;
+  const cab = `<div class="cft-tit"><h1>Estudio</h1><p><b>${esc(e.codigo)}</b>${e.nombre ? `, ${esc(e.nombre)}` : ''}</p></div>`;
+  if (e.cargando) return `<div class="content cft exped est">${cab}<div class="eqf-caja"><p class="cft-nota">Cargando los TXT del estudio…</p></div></div>`;
+  const ctx = contextoMemo(e); const { est, puntos } = ctx; const analizados = puntos.filter(p => p.analisis);
+  const c = { e, ctx, est, puntos, analizados, orden: enOrden(analizados), trafos: analizados.filter(p => p.rol === 'transformador'), usuario: analizados.find(p => p.rol === 'usuario') };
+  c.sug = diagnosticoEstudio(c.trafos[0]?.analisis, c.usuario?.analisis);
+  if (c.sug && !est.diagnostico) queueMicrotask(() => diagnosticoDeEntrada(e)); // se guarda el sugerido de entrada
+  const pasos = pasosEstudio(ctx); const i = Math.max(0, pasos.findIndex(p => p.k === e.paso)); const paso = pasos[i];
+  const lista = `<nav class="est-pasos" aria-label="Pasos del estudio">${pasos.map((p, n) => `<button type="button" class="${n === i ? 'on' : p.ok ? 'ok' : ''}" ${n === i ? 'aria-current="step"' : ''} onclick="irPasoEstudio(${jsArg(p.k)})"><span>${p.ok && n !== i ? ic('check') : n + 1}</span><b>${p.titulo}<small>${p.detalle}</small></b></button>`).join('')}</nav>`;
+  const av = avisosEstudio(est, puntos);
+  const avisos = av.length ? `<div class="cft-av rojo avisos-lista">${ic('alerta')}<span>${av.map(esc).join('<br>')}</span></div>` : '';
+  const antes = pasos[i - 1]; const luego = pasos[i + 1];
+  const pie = `<div class="est-pie">${antes ? boton(antes.titulo, `irPasoEstudio(${jsArg(antes.k)})`, true) : ''}${luego ? boton(SEGUIR[luego.k], `irPasoEstudio(${jsArg(luego.k)})`) : ''}</div>`;
+  const cuerpo = `<div class="est-cuerpo" data-paso-est="${paso.k}">${avisos}${{ puntos: pasoPuntos, comparar: pasoComparar, solucion: pasoSolucion, fotos: pasoFotos, memo: pasoMemo }[paso.k](c)}${pie}</div>`;
+  const lado = ladoALado() && casoAncho() ? resumen(c, paso.k) : '';
+  return `<div class="content cft exped est ${lado ? 'con-lado' : ''}">${cab}${lista}${cuerpo}${lado}</div>`;
+}
+
+// A la derecha, en la compu: lo que ya se sabe, sin volver a los otros pasos
+function resumen(c, paso) {
+  const recs = recomendacionesMemo(c.ctx);
+  const html = (paso === 'comparar' ? '' : fichas(c)) + (paso === 'comparar' ? '' : caja('Dónde está el problema', link('Editar', "irPasoEstudio('comparar')", 'Editar el diagnóstico'), `<p class="est-texto">${esc(c.est.diagnostico) || 'Falta medir al usuario y al transformador.'}</p>`))
+    + (paso === 'solucion' ? '' : caja('Qué se propone', link('Editar', "irPasoEstudio('solucion')", 'Editar las recomendaciones'), `<ol class="est-texto">${recs.map(r => `<li>${esc(r)}</li>`).join('')}</ol>`));
+  return `<aside class="est-lado">${html}</aside>`;
+}
+
+// ── 1. Puntos ──
 // Mediciones del reclamo con su TXT guardado (para usarlas como punto)
 function medicionesDelReclamo(id) {
   const exp = state.reclamos?.[id]; if (!exp) return [];
   const out = [];
   medicionesExpediente({ ...exp, id }, state.records, hoyLocal()).forEach(m => {
     [m.inst, ...m.puntos.map(x => x.inst)].filter(Boolean).forEach(i => {
-      if (i.analisisReclamo?.archivos?.tension) out.push({ id: i.id, nombre: `${i.reclamo?.punto ? i.reclamo.punto + ' · ' : ''}${i.caso} · ${i.serie || ''}` });
+      if (i.analisisReclamo?.archivos?.tension) out.push({ id: i.id, nombre: `${i.reclamo?.punto ? i.reclamo.punto + ', ' : ''}${i.caso}, ${i.serie || ''}` });
     });
   });
   return out;
 }
 
+function pasoPuntos(c) {
+  const { est, puntos } = c;
+  return `${puntos.map(p => tarjetaPunto(p, c)).join('') || '<section class="eqf-caja"><p class="cft-nota">Agrega lo que se midió: el usuario, el transformador y los puntos de muestra.</p></section>'}
+    <div class="est-agregar"><small>Agregar</small>${Object.entries(ROLES_PUNTO).map(([k, l]) => boton(l, `agregarPuntoEstudio(${jsArg(k)})`, true)).join('')}</div>
+    ${caja('Transformador', '', `<div class="cft-par">${campo('Del caso', `<input id="est-trafo-caso" value="${esc(est.trafoCaso)}" onchange="setEstudio('trafoCaso', this.value)">`)}${campo('Verificado en campo', `<input id="est-trafo-verificado" value="${esc(est.trafoVerificado)}" onchange="setEstudio('trafoVerificado', this.value)">`)}</div>`)}`;
+}
+
+function tarjetaPunto(p, { e, est }) {
+  const a = p.analisis; const pid = jsArg(p.pid);
+  const poner = k => `onchange="setPuntoEstudio(${pid}, ${jsArg(k)}, this.value)"`;
+  const texto = (k, label, extra = '') => campo(label, `<input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} ${poner(k)}>`);
+  const k = `p:${p.pid}`; const on = abierto(k, !a);
+  const detalle = `${ROLES_PUNTO[p.rol] || ''}, ${a ? `${fmt(a.lectura.n)} registros` : 'sin TXT'}${a?.cargabilidad != null ? `, carga ${pct(a.cargabilidad)}` : ''}`;
+  const formulario = () => {
+    const meds = e.tipo === 'reclamo' ? medicionesDelReclamo(e.id) : [];
+    return `<div class="cft-form"><div class="cft-par">${campo('Tipo de punto', `<select ${poner('rol')}>${Object.entries(ROLES_PUNTO).map(([r, l]) => opcion(r, l, p.rol)).join('')}</select>`)}
+      ${campo('Nombre', `<input id="est-${p.pid}-nombre" class="est-nombre" value="${esc(p.nombre)}" placeholder="DS115966, P9…" ${poner('nombre')}>`)}</div>
+      <div class="est-fuente"><label class="inst-prim sec">${ic('subir')} ${p.archivo ? 'Cambiar TXT' : 'Subir TXT de tensión'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTPunto(${pid}, this.files); this.value=''"></label>
+        ${meds.length ? `<select aria-label="Usar una medición del reclamo" onchange="usarMedicionPunto(${pid}, this.value)"><option value="">O una medición del reclamo</option>${meds.map(m => opcion(m.id, m.nombre, p.instId)).join('')}</select>` : ''}
+        <small>${p.archivo ? esc(p.archivo) : p.instId ? 'Medición del reclamo' : 'Sin TXT'}</small></div>
+      <div class="cft-par est-tres">${campo('Tipo de instalación', `<select ${poner('fases')}>${opcion(1, 'Monofásico', p.fases)}${opcion(2, 'Bifásico', p.fases)}${opcion(3, 'Trifásico', p.fases)}</select>`)}
+        ${campo('Urbanidad', `<select ${poner('urbanidad')}>${opcion('U', 'Urbano (±7 %)', p.urbanidad)}${opcion('R', 'Rural (±8 %)', p.urbanidad)}</select>`)}
+        ${texto('kva', 'kVA de placa', 'inputmode="decimal"')}${texto('kvaSistema', 'kVA en el sistema', 'inputmode="decimal"')}${texto('vll', 'Voltaje L-L (V)', 'inputmode="decimal"')}
+        ${texto('distancia', 'Distancia a la fuente (m)', 'inputmode="decimal"')}${p.rol === 'usuario' ? texto('faseConexion', 'Fase de conexión') : ''}</div>
+      ${p.rol === 'transformador' ? `<label class="est-marca"><input type="checkbox" ${p.tapon ? 'checked' : ''} onchange="setPuntoEstudio(${pid}, 'tapon', this.checked)"><span>TAP con tapón o no visible</span></label>
+        <div class="cft-par">${p.tapon ? texto('tapDeducido', 'Posición deducida') + texto('tapReferencia', 'Tomada del trafo vecino') : texto('tapActual', 'Posición de TAP actual')}</div>${p.tapon ? calculoTapon(p, a, est) : ''}` : ''}
+      ${campo('Notas de inspección', `<input value="${esc(p.notas)}" ${poner('notas')}>`)}
+      <button type="button" class="eqf-link est-quitar" onclick="quitarPuntoEstudio(${pid})">Quitar punto</button></div>`;
+  };
+  return `<section class="eqf-caja est-punto" data-rol="${esc(p.rol)}">${desplegable(k, esc(nombreDe(p)), detalle, formulario, { on, lado: a?.dtft ? pil(a.dtft === 'DT' ? 'dis' : 'roj', `${a.dtft} ${pct(a.resumen.febNoPer)}`) : pil('man', 'Falta el TXT') })}</section>`;
+}
+
 // TAP con tapón: la posición sale del trafo vecino de la misma fase de MT (pedido del equipo, como en MT)
-function calculoTapon(p, a, e) {
-  const proy = datosEstudio(e).tap || {};
+function calculoTapon(p, a, est) {
+  const proy = est.tap || {}; const pid = jsArg(p.pid);
   const fases = a?.fases?.filter(f => a.U[f]?.prom != null) || [];
   const promDS = fases.length ? fases.reduce((s, f) => s + a.U[f].prom, 0) / fases.length : null;
-  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio(${jsArg(p.pid)}, ${jsArg(k)}, this.value)"></div>`;
-  let html = `<div class="est-tapon"><div class="est-tapon-tit">Cálculo con el trafo vecino</div><div class="form-analisis">
-    <div class="field"><label>TAP del vecino</label><select onchange="setPuntoEstudio(${jsArg(p.pid)}, 'tapVecinoPos', this.value)"><option value="">—</option>${POSICIONES.map(x => opcion(x, `TAP ${x}${placaDe(proy, x) ? ` (${placaDe(proy, x)} V)` : ''}`, p.tapVecinoPos)).join('')}</select></div>
-    ${campo('tapVecinoV', 'Tensión del vecino (V)', 'inputmode="decimal"')}
-    ${campo('tapDSV', 'Tensión de este trafo (V)', `inputmode="decimal" placeholder="${promDS ? `promedio medido ${fmt(promDS, 1)}` : ''}"`)}</div>`;
-  if (!POSICIONES.some(x => placaDe(proy, x))) return html + '<p class="nota-mini">Llena la red y las placas del TAP (Proyección de TAP) para calcular la posición.</p></div>';
+  const texto = (k, label, extra = '') => campo(label, `<input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio(${pid}, ${jsArg(k)}, this.value)">`);
+  let html = `<div class="est-tapon"><b>Cálculo con el trafo vecino</b><div class="cft-par est-tres">
+    ${campo('TAP del vecino', `<select onchange="setPuntoEstudio(${pid}, 'tapVecinoPos', this.value)"><option value="">Elige</option>${POSICIONES.map(x => opcion(x, `TAP ${x}${placaDe(proy, x) ? ` (${placaDe(proy, x)} V)` : ''}`, p.tapVecinoPos)).join('')}</select>`)}
+    ${texto('tapVecinoV', 'Tensión del vecino (V)', 'inputmode="decimal"')}
+    ${texto('tapDSV', 'Tensión de este trafo (V)', `inputmode="decimal" placeholder="${promDS ? `promedio medido ${fmt(promDS, 1)}` : ''}"`)}</div>`;
+  if (!POSICIONES.some(x => placaDe(proy, x))) return html + '<p class="cft-nota">Llena la red y las placas del TAP (paso Solución) para calcular la posición.</p></div>';
   const v = tapPorVecino(proy, { posVecino: p.tapVecinoPos, vVecino: numero(p.tapVecinoV), vDS: numero(p.tapDSV) ?? promDS });
-  if (!v) return html + '<p class="nota-mini">Pon el TAP y la tensión del vecino medidos en el mismo momento que este trafo.</p></div>';
-  html += `<p class="nota-mini">Primario = ${fmt(numero(p.tapVecinoV), 1)} × ${v.placaVecino} / ${v.secundario} = <b>${Math.round(v.primario)} V</b> · Placa de este trafo = ${Math.round(v.primario)} × ${v.secundario} / ${fmt(numero(p.tapDSV) ?? promDS, 1)} = <b>${Math.round(v.placa)} V</b> → la más cercana es <b>TAP ${v.pos}</b> (${v.placaPos} V)${v.otra ? `; luego TAP ${v.otra.pos} (${v.otra.placa} V)` : ''}.</p>
-    ${String(p.tapDeducido || '').trim() === v.pos ? '<span class="tg verde">En uso</span>' : `<button class="btn-accion" onclick="usarTapVecino(${jsArg(p.pid)}, ${jsArg(v.pos)})">Usar TAP ${v.pos}</button>`}`;
-  return html + '</div>';
-}
-const numero = x => { const n = Number(String(x ?? '').replace(',', '.')); return String(x ?? '').trim() !== '' && Number.isFinite(n) ? n : null; };
-
-function tarjetaPunto(p, e) {
-  const a = p.analisis;
-  const campo = (k, label, extra = '') => `<div class="field"><label>${label}</label><input id="est-${p.pid}-${k}" value="${esc(p[k])}" ${extra} onchange="setPuntoEstudio(${jsArg(p.pid)}, ${jsArg(k)}, this.value)"></div>`;
-  let html = `<div class="est-punto est-${p.rol}"><div class="est-punto-head"><select onchange="setPuntoEstudio(${jsArg(p.pid)}, 'rol', this.value)">${Object.entries(ROLES_PUNTO).map(([k, l]) => opcion(k, l, p.rol)).join('')}</select>
-    <input class="est-nombre" value="${esc(p.nombre)}" placeholder="Nombre (DS115966, P9…)" onchange="setPuntoEstudio(${jsArg(p.pid)}, 'nombre', this.value)">
-    ${a?.dtft ? `<span class="tg ${a.dtft === 'DT' ? 'verde' : 'rojo'}">${a.dtft} · ${pct(a.resumen.febNoPer)}</span>` : ''}
-    <button class="modal-cerrar" title="Quitar punto" onclick="quitarPuntoEstudio(${jsArg(p.pid)})">✕</button></div>`;
-  // Fuente de los datos
-  const meds = e.tipo === 'reclamo' ? medicionesDelReclamo(e.id) : [];
-  html += `<div class="est-fuente"><label class="btn-accion"><i class="ic ic-subir"></i> ${p.archivo ? 'Cambiar TXT' : 'Subir TXT de tensión'}<input type="file" accept=".txt,text/plain" hidden onchange="subirTXTPunto(${jsArg(p.pid)}, this.files); this.value=''"></label>
-    ${meds.length ? `<select onchange="usarMedicionPunto(${jsArg(p.pid)}, this.value)"><option value="">o usar una medición del reclamo…</option>${meds.map(m => opcion(m.id, m.nombre, p.instId)).join('')}</select>` : ''}
-    <span class="page-sub">${p.archivo ? esc(p.archivo) : p.instId ? 'Medición del reclamo' : 'Sin TXT'}${a ? ` · ${a.lectura.n} registros` : ''}</span></div>`;
-  html += `<div class="form-analisis">
-    <div class="field"><label>Tipo de instalación</label><select onchange="setPuntoEstudio(${jsArg(p.pid)}, 'fases', this.value)">${opcion(1, 'Monofásico', p.fases)}${opcion(2, 'Bifásico', p.fases)}${opcion(3, 'Trifásico', p.fases)}</select></div>
-    <div class="field"><label>Urbanidad</label><select onchange="setPuntoEstudio(${jsArg(p.pid)}, 'urbanidad', this.value)">${opcion('U', 'Urbano (±7 %)', p.urbanidad)}${opcion('R', 'Rural (±8 %)', p.urbanidad)}</select></div>
-    ${campo('kva', 'kVA de placa', 'inputmode="decimal"')}${campo('kvaSistema', 'kVA en el sistema', 'inputmode="decimal"')}${campo('vll', 'Voltaje L-L (V)', 'inputmode="decimal"')}
-    ${campo('distancia', 'Distancia a la fuente (m)', 'inputmode="decimal"')}${p.rol === 'usuario' ? campo('faseConexion', 'Fase de conexión') : ''}
-    </div>`;
-  if (p.rol === 'transformador') {
-    html += `<div class="form-analisis"><label class="check-primario"><input type="checkbox" ${p.tapon ? 'checked' : ''} onchange="setPuntoEstudio(${jsArg(p.pid)}, 'tapon', this.checked)"> TAP con tapón o no visible</label>
-      ${p.tapon ? campo('tapDeducido', 'Posición deducida') + campo('tapReferencia', 'Tomada del trafo vecino (misma fase MT)') : campo('tapActual', 'Posición de TAP actual')}</div>`;
-    if (p.tapon) html += calculoTapon(p, a, e);
-  }
-  html += `<div class="field"><label>Notas de inspección</label><input value="${esc(p.notas)}" onchange="setPuntoEstudio(${jsArg(p.pid)}, 'notas', this.value)"></div>`;
-  if (!a) return html + '</div>';
-  // Resultados del punto
-  const fases = a.fases;
-  const fila = (l, f) => `<tr><td>${l}</td>${fases.map(x => `<td>${f(x)}</td>`).join('')}</tr>`;
-  html += `<table class="tabla-est est-tabla"><thead><tr><th>Fase</th>${fases.map(x => `<th><i style="background:${COLOR_FASE[x]}"></i>${x}</th>`).join('')}</tr></thead><tbody>
-    ${fila('FebNoPer', x => pct(a.resumen.porFase?.[x]?.febNoPer))}
-    ${fila('U máx (V)', x => fmt(a.U[x]?.max, 1))}${fila('U prom (V)', x => fmt(a.U[x]?.prom, 1))}${fila('U mín (V)', x => fmt(a.U[x]?.min, 1))}
-    ${fila('I máx (A)', x => `<span class="${a.fasesSobreNominal.includes(x) ? 'mal' : ''}">${fmt(a.I[x]?.max, 1)}</span>`)}${fila('I prom (A)', x => fmt(a.I[x]?.prom, 1))}</tbody></table>`;
-  const cond = { sobretension: 'sobretensión', subtension: 'subtensión', normal: 'sin registros fuera' }[a.condicion];
-  html += `<div class="est-datos"><span>Condición: <b>${cond}</b></span><span>Demanda prom / máx: <b>${a.demanda ? `${fmt(a.demanda.prom, 2)} / ${fmt(a.demanda.max, 2)} kVA` : 'sin STOTAL'}</b></span>
-    <span>Cargabilidad: <b class="${a.cargabilidad > 1 ? 'txt-rojo' : ''}">${a.cargabilidad === null ? '—' : pct(a.cargabilidad)}</b></span>
-    <span>Corriente nominal: <b>${a.iNominal ? `${fmt(a.iNominal, 2)} A` : 'falta el kVA'}</b>${a.fasesSobreNominal.length ? ` <span class="tg rojo">fase ${a.fasesSobreNominal.join(', ')} la supera</span>` : ''}</span></div>`;
-  const des = desbalance(a.I, { base: baseDesbalance(p.rol) });
-  if (des && des.dif > 0) {
-    html += `<div class="page-sub est-desb">Desbalance${des.base === 'prom' ? ' (corrientes promedio)' : ''}: ${fmt(des.dif, 1)} A entre la fase ${des.faseAlta} y la ${des.faseBaja}${des.base === 'prom' ? (des.difMax !== null ? ` (con las máximas ${fmt(des.difMax, 1)} A)` : '') : des.difProm !== null ? ` (promedio ${fmt(des.difProm, 1)} A)` : ''}. Sugerencia: trasladar ${fmt(des.trasladar, 1)} A de la fase ${des.faseAlta} a la ${des.faseBaja}. ${p.rol === 'usuario' ? 'Es desbalance interno: lo corrige el usuario con personal acreditado por SIGET.' : 'Es balanceo de la red BT.'}</div>`;
-  }
-  html += htmlPistas(pistasMedicion(a.lectura, { fases: a.fases, nominal: NOMINAL_BT, tol: a.tol, rol: p.rol }));
-  const t0 = a.lectura.t;
-  html += `<details class="est-graf"><summary>Gráfica de tensión</summary>${graficaLinea({ id: 'est-' + p.pid, titulo: `Tensión promedio · ${p.nombre || ''}`, unidad: 'V', t: t0, fechas: a.lectura.fechas, series: fases.map(x => ({ nombre: `U${x}`, color: COLOR_FASE[x], v: a.lectura.U[x].v })), banda: { nominal: NOMINAL_BT, tol: a.tol, sup: NOMINAL_BT * (1 + a.tol), inf: NOMINAL_BT * (1 - a.tol) }, piso: NOMINAL_BT * 0.7 })}</details>`;
+  if (!v) return html + '<p class="cft-nota">Pon el TAP y la tensión del vecino medidos en el mismo momento que este trafo.</p></div>';
+  html += `<p class="cft-nota">Primario = ${fmt(numero(p.tapVecinoV), 1)} × ${v.placaVecino} / ${v.secundario} = <b>${Math.round(v.primario)} V</b>. Placa de este trafo = ${Math.round(v.primario)} × ${v.secundario} / ${fmt(numero(p.tapDSV) ?? promDS, 1)} = <b>${Math.round(v.placa)} V</b>. La más cercana es <b>TAP ${v.pos}</b> (${v.placaPos} V)${v.otra ? `; luego TAP ${v.otra.pos} (${v.otra.placa} V)` : ''}.</p>
+    ${String(p.tapDeducido || '').trim() === v.pos ? pil('dis', 'En uso') : boton(`Usar TAP ${v.pos}`, `usarTapVecino(${pid}, ${jsArg(v.pos)})`, true)}`;
   return html + '</div>';
 }
 
-export function renderEstudio() {
-  const e = state.estudio; const est = datosEstudio(e);
-  const puntos = puntosConAnalisis(est, e.lecturas);
-  let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha est-modal">';
-  html += `<div class="modal-head"><div><div class="modal-titulo">Estudio · <span class="mono">${esc(e.codigo)}</span></div><div class="page-sub">Todas las mediciones del caso: usuario, transformador y puntos de muestra</div></div><button class="modal-cerrar" onclick="cerrarEstudio()" title="Cerrar">✕</button></div>`;
-  if (e.cargando) return html + '<div class="graf-vacio">Cargando los TXT del estudio…</div></div></div>';
-  const avisos = avisosEstudio(est, puntos);
-  if (avisos.length) html += `<div class="aviso aviso-rojo avisos-lista"><i class="ic ic-alerta"></i><div>${avisos.map(esc).join('<br>')}</div></div>`;
-  html += `<div class="form-analisis"><div class="field"><label>Transformador del caso</label><input id="est-trafo-caso" value="${esc(est.trafoCaso)}" onchange="setEstudio('trafoCaso', this.value)"></div>
-    <div class="field"><label>Transformador verificado en campo</label><input id="est-trafo-verificado" value="${esc(est.trafoVerificado)}" onchange="setEstudio('trafoVerificado', this.value)"></div></div>`;
-  // Puntos
-  html += `<div class="section-title">Puntos medidos (${puntos.length})</div>`;
-  html += puntos.map(p => tarjetaPunto(p, e)).join('') || '<div class="page-sub">Agrega los puntos medidos del caso.</div>';
-  html += `<div class="barra-acciones">${Object.entries(ROLES_PUNTO).map(([k, l]) => `<button class="b b-g" onclick="agregarPuntoEstudio(${jsArg(k)})"><i class="ic ic-plus"></i> ${l}</button>`).join('')}</div>`;
-  const analizados = puntos.filter(p => p.analisis);
-  // TAP para todos los puntos
-  const tap = { red: '', placas: ['', '', '', '', ''], actual: '', ...(est.tap || {}) };
-  html += `<div class="bloque est-tap"><div class="bloque-head"><div class="bloque-titulo">TAP para todos los puntos</div></div>
-    <div class="form-analisis"><div class="field"><label>Red y transformador</label><select onchange="setTapEstudio('red', this.value)"><option value="">Elige la red</option>${Object.entries(PLACAS_TAP).map(([k, x]) => opcion(k, x.nombre, tap.red)).join('')}</select></div>
-    <div class="field"><label>Posición actual</label><select onchange="setTapEstudio('actual', this.value)"><option value="">—</option>${POSICIONES.map(pos => opcion(pos, `${pos}${placaDe(tap, pos) ? ` · ${fmt(placaDe(tap, pos))} V` : ''}`, tap.actual)).join('')}</select></div></div>
-    <div class="tap-placas"><small>Tensión de placa por posición (V)</small><div>${POSICIONES.map((pos, i) => `<label>${pos}<input inputmode="numeric" value="${esc(tap.placas?.[i] || '')}" onchange="setTapEstudio('placa', this.value, ${i})"></label>`).join('')}</div></div>`;
-  const rt = analizados.length && placaDe(tap, tap.actual) ? tapEstudio(analizados, tap) : null;
-  if (rt) {
-    const signo = x => `${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 2)} %`;
-    html += rt.recomendado
-      ? `<div class="aviso aviso-verde"><i class="ic ic-check"></i><div><b>Recomendado: menor cambio que deja DT a todos: ${rt.recomendado.pos === String(tap.actual) ? 'sin cambio' : `TAP ${esc(rt.recomendado.pos)} (${signo(rt.recomendado.cambio)})`}</b></div></div>`
-      : `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i><div><b>${esc(rt.motivo)}.</b>${rt.referencia ? ` La de menor FebNoPer máximo es TAP ${esc(rt.referencia.pos)} (${signo(rt.referencia.cambio)}).` : ''}</div></div>`;
-    const orden = [...rt.posiciones].sort((a, b) => Number(a.pos) - Number(b.pos));
-    html += `<div class="tabla-scroll"><table class="tabla-est est-tap-tabla"><thead><tr><th>Punto</th>${orden.map(x => `<th>TAP ${x.pos}<small>${signo(x.cambio)}</small></th>`).join('')}</tr></thead><tbody>
-      ${analizados.map((p, i) => `<tr><td>${esc(p.nombre)}</td>${orden.map(x => { const y = x.puntos[i]; return `<td class="${y.dt ? 'ok' : 'mal'} ${rt.recomendado?.pos === x.pos ? 'est-recom' : ''}">${y.dt ? 'DT' : 'FT'} ${pct(y.febNoPer)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
-    html += simulacionPerfiles(analizados, rt, tap);
-  } else html += '<div class="page-sub">Elige la red y la posición actual del TAP para comparar todas las posiciones con todos los puntos.</div>';
-  html += '</div>';
-  // Cargabilidad: traslado de carga y repotenciación
-  const trafos = analizados.filter(p => p.rol === 'transformador');
-  const esc0 = est.escenario || {};
-  html += '<div class="bloque est-carga"><div class="bloque-head"><div class="bloque-titulo">Carga del transformador</div></div>';
-  html += `<div class="form-analisis"><div class="field"><label>Objetivo de carga al repotenciar (%)</label><input inputmode="decimal" value="${esc(est.objetivo ?? PARAMETROS_ESTUDIO.objetivo * 100)}" onchange="setEstudio('objetivo', this.value)"></div>
-    <div class="field"><label>Tamaños estándar (kVA, separados por coma)</label><input id="est-tamanos" value="${esc(est.tamanos ?? PARAMETROS_ESTUDIO.tamanos.join(', '))}" onchange="setEstudio('tamanos', this.value)"></div></div>`;
-  trafos.forEach(p => {
-    const rep = repotenciacion(p.analisis, { objetivo: (Number(est.objetivo) || PARAMETROS_ESTUDIO.objetivo * 100) / 100, tamanos: listaTamanos(est) });
-    if (!rep?.necesaria) { html += `<div class="page-sub">${esc(p.nombre)}: no necesita repotenciación${p.analisis.cargabilidad !== null ? ` (cargabilidad ${pct(p.analisis.cargabilidad)})` : ''}.</div>`; return; }
-    html += aviso(`<b>${esc(p.nombre)}: repotenciar</b> (${esc(rep.motivos.join(' y '))}). ${rep.sugerido ? `Siguiente tamaño que deja la carga bajo el objetivo: <b>${fmt(rep.sugerido, 1)} kVA</b> (${pct(rep.cargaSugerido)}).` : rep.sinTamanos ? 'Escribe los tamaños estándar para sugerir uno.' : 'Ningún tamaño de la lista deja la carga bajo el objetivo.'}`);
-  });
-  html += `<label class="check-primario"><input type="checkbox" ${repotenciarPropuesto(est, analizados) ? 'checked' : ''} onchange="setEstudio('repotenciar', this.checked)"> Se propone repotenciar${typeof est.repotenciar === 'boolean' ? '' : ' <small class="page-sub">(sugerido por la carga)</small>'}</label>`;
-  // Escenario de traslado
-  const opcionesTrafo = sel => '<option value="">—</option>' + trafos.map(p => opcion(p.pid, p.nombre, sel)).join('');
-  const muestras = analizados.filter(p => p.rol !== 'transformador');
-  html += `<div class="insp-sub">Escenario de traslado de carga</div><div class="form-analisis">
-    <div class="field"><label>Carga de (punto)</label><select onchange="setEstudio('escenario/punto', this.value)"><option value="">—</option>${muestras.map(p => opcion(p.pid, p.nombre, esc0.punto)).join('')}</select></div>
-    <div class="field"><label>Se resta de (trafo)</label><select onchange="setEstudio('escenario/desde', this.value)">${opcionesTrafo(esc0.desde)}</select></div>
-    <div class="field"><label>Se suma a (trafo)</label><select onchange="setEstudio('escenario/hacia', this.value)">${opcionesTrafo(esc0.hacia)}</select></div></div>`;
-  const pM = muestras.find(p => p.pid === esc0.punto); const tD = trafos.find(p => p.pid === esc0.desde); const tH = trafos.find(p => p.pid === esc0.hacia);
-  if (pM && tD && tH && pM.analisis.demanda) {
-    const r = trasladoCarga({ desde: { demanda: tD.analisis.demanda?.max, kva: tD.analisis.kva }, hacia: { demanda: tH.analisis.demanda?.max, kva: tH.analisis.kva }, carga: pM.analisis.demanda.max });
-    html += `<table class="tabla-est est-traslado"><thead><tr><th>Transformador</th><th>Demanda máx (kVA)</th><th>Cargabilidad</th></tr></thead><tbody>
-      <tr><td>${esc(tD.nombre)} (− ${fmt(pM.analisis.demanda.max, 2)})</td><td>${fmt(r.desde.demanda, 2)}</td><td class="${r.desde.cargabilidad > 1 ? 'mal' : 'ok'}">${pct(r.desde.cargabilidad)}</td></tr>
-      <tr><td>${esc(tH.nombre)} (+ ${fmt(pM.analisis.demanda.max, 2)})</td><td>${fmt(r.hacia.demanda, 2)}</td><td class="${r.hacia.cargabilidad > 1 ? 'mal' : 'ok'}">${pct(r.hacia.cargabilidad)}</td></tr></tbody></table>`;
-  }
-  html += '</div>';
-  // Pistas que comparan el transformador con los otros puntos
-  html += htmlPistas(pistasEstudio(analizados, { nominal: NOMINAL_BT }), 'Pistas comparando los puntos');
-  // Diagnóstico
-  const usuario = analizados.find(p => p.rol === 'usuario'); const trafo = trafos[0];
-  const sug = diagnosticoEstudio(trafo?.analisis, usuario?.analisis);
-  if (sug && !est.diagnostico) queueMicrotask(() => diagnosticoDeEntrada(e)); // se guarda el sugerido de entrada
-  html += `<div class="bloque est-diag"><div class="bloque-head"><div class="bloque-titulo">Diagnóstico</div>${sug && est.diagnostico !== sug.texto ? `<button class="b b-g b-chico" onclick="setEstudio('diagnostico', ${esc(JSON.stringify(sug.texto))})">Usar el sugerido</button>` : ''}</div>
-    ${sug ? `<div class="page-sub">Sugerido: ${esc(sug.texto)}</div>` : '<div class="page-sub">Con el transformador y el usuario medidos se sugiere dónde está la caída.</div>'}
-    <textarea id="est-diagnostico" rows="4" onchange="setEstudio('diagnostico', this.value)" placeholder="Dónde está la caída y qué se recomienda">${esc(est.diagnostico || '')}</textarea></div>`;
-  html += bloqueFotosMemo(e, est);
-  html += bloqueMemo(e);
-  html += bloqueCierre(e);
-  if (e.tipo === 'reclamo') html += bloqueInformeNP(e);
-  return html + '</div></div>';
+// ── 2. Comparar ──
+const minimaDe = a => { const m = a.fases.map(f => a.U[f]?.min).filter(x => x !== null && x !== undefined); return m.length ? Math.min(...m) : null; };
+const extremo = (a, q, k, f) => { const m = a.fases.map(x => a[q][x]?.[k]).filter(x => x !== null && x !== undefined); return m.length ? f(m) : null; };
+const media = m => m.reduce((s, x) => s + x, 0) / m.length;
+function fichas({ orden }) {
+  return orden.length ? `<div class="est-fichas">${orden.map(p => { const a = p.analisis; return `<div class="eqf-caja"><div><b>${esc(nombreDe(p))}</b>${dtft(a)}</div><em>${pct(a.resumen.febNoPer)}</em><small>${a.cargabilidad !== null ? `Carga ${pct(a.cargabilidad, 0)}` : `Mínima ${volt(minimaDe(a))}`}</small></div>`; }).join('')}</div>` : '';
+}
+const sinPuntos = '<section class="eqf-caja"><p class="cft-nota">Primero sube el TXT de los puntos medidos.</p></section>';
+
+// Todos los puntos en el mismo tiempo, cada uno con el promedio de sus fases. sim: con otro TAP (la de hoy, en gris)
+function juntos({ orden }, id, sim = null) {
+  const j = perfilesJuntos(orden); if (!j) return '';
+  const tol = Math.min(...orden.map(p => p.analisis.tol));
+  const linea = (s, f = 1) => (f === 1 ? s.v : s.v.map(x => (x === null ? x : x * f)));
+  const series = [...(sim ? j.series.map(s => ({ nombre: 'Hoy', color: '#b6c0cd', v: s.v, fondo: true })) : []), ...j.series.map((s, i) => ({ nombre: esc(nombreDe(orden[i])), color: colorPunto(orden[i], orden), v: linea(s, sim?.factor) }))];
+  return `<div class="est-juntos">${graficaLinea({ id, titulo: sim ? `Tensión con TAP ${sim.pos}` : 'Tensión promedio', unidad: 'V', t: j.t, fechas: [j.inicio], series, banda: { nominal: NOMINAL_BT, tol, sup: NOMINAL_BT * (1 + tol), inf: NOMINAL_BT * (1 - tol) }, piso: NOMINAL_BT * 0.7 })}</div>${orden.length > 1 && !j.mismoTiempo ? '<p class="cft-nota">No se midieron al mismo tiempo.</p>' : ''}`;
 }
 
-// ── MEMO CPT I (Fase 5) ── Borrador editable del memorando; el Word se descarga con el diseño "Clásico sobrio"
-// Informe no procedente (formato del informe de MT, pedido del equipo): texto de la inspección, frase de cierre y Word
-function bloqueInformeNP(e) {
-  const ctx = contextoMemo(e); const inf = ctx.est.informeNP || {};
-  const u = ctx.puntos.find(p => p.rol === 'usuario' && p.analisis)?.analisis;
-  const volver = campo => `<button class="link-btn" onclick="setInformeNP(${jsArg(campo)}, '')">Volver al texto sugerido</button>`;
-  let html = `<div class="bloque est-informe"><div class="bloque-head"><div class="bloque-titulo">Informe no procedente (formato MT)</div></div>
-    <div class="page-sub">Con el formato del informe de MT: portada, generalidades, equipo, la inspección (este texto y luego las fotos de arriba, con los anexos), las mediciones del reclamo (usuario y DS), las interrupciones como dato, las conclusiones por atributo y el cierre.</div>`;
-  if (u?.dtft === 'FT') html += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> La medición del usuario está fuera de tolerancia: este informe es para los reclamos que no proceden.</div>';
-  html += `<div class="field"><label>Texto de la inspección (una idea por línea; las que empiezan con "-" van como viñetas) ${inf.inspeccion ? volver('inspeccion') : ''}</label><textarea id="np-inspeccion" rows="5" onchange="setInformeNP('inspeccion', this.value)">${esc(inf.inspeccion || inspeccionSugerida(ctx))}</textarea></div>
-    <div class="field"><label>Frase de cierre ${inf.cierre ? volver('cierre') : ''}</label><textarea id="np-cierre" rows="3" onchange="setInformeNP('cierre', this.value)">${esc(inf.cierre || CIERRE_NO_PROCEDENTE)}</textarea></div>
-    <div class="barra-acciones"><button class="b b-p" onclick="descargarInformeNoProcedente()"><i class="ic ic-descargar"></i> Descargar informe no procedente (Word)</button></div>`;
-  return html + '</div>';
+function pasoComparar(c) {
+  const { orden, est, sug } = c;
+  const pista = orden.length ? htmlPistas(pistasEstudio(c.analizados, { nominal: NOMINAL_BT }), 'Pistas comparando los puntos') : '';
+  const diag = caja('Dónde está el problema', sug && est.diagnostico !== sug.texto ? link('Usar el sugerido', `setEstudio('diagnostico', ${esc(JSON.stringify(sug.texto))})`) : '', `${!sug ? '<p class="cft-nota">Con el transformador y el usuario medidos se sugiere dónde está la caída.</p>' : est.diagnostico && est.diagnostico !== sug.texto ? `<p class="cft-nota">Sugerido: ${esc(sug.texto)}</p>` : ''}
+    <textarea id="est-diagnostico" rows="4" aria-label="Diagnóstico" onchange="setEstudio('diagnostico', this.value)" placeholder="Dónde está la caída y qué se recomienda">${esc(est.diagnostico || '')}</textarea>`, 'est-diag');
+  if (!orden.length) return sinPuntos + diag;
+  return `${fichas(c)}${caja(orden.length === 1 ? 'Perfil de tensión' : orden.length === 2 ? 'Los dos juntos' : 'Todos juntos', '', juntos(c, 'est-juntos'))}${diag}${valores(orden)}${pista}${porFase(orden)}`;
 }
 
-function bloqueMemo(e) {
-  const ctx = contextoMemo(e); const memo = ctx.est.memo || {};
-  const hoy = hoyLocal(); const fecha = memo.fecha || hoy;
-  const usuario = ctx.puntos.find(p => p.rol === 'usuario' && p.analisis)?.analisis;
-  const asunto = ASUNTOS_MEMO[memo.asunto] ? memo.asunto : asuntoSugerido({ tipo: ctx.tipo, usuario });
-  const prop = codigoPropuesto({ ...memo, fecha });
-  const m = modeloMemo(ctx, { fecha, codigoCPTI: memo.codigo || prop.codigo, firmantes: firmantesMemo() });
-  const revision = revisarMemo(ctx, m);
-  const restablecer = campo => `<button class="link-btn" onclick="setMemo('textos/${campo}', '')">Volver al texto sugerido</button>`;
-  let html = `<div class="bloque est-memo"><div class="bloque-head"><div class="bloque-titulo">Memo CPT I</div>
-    ${memo.codigo ? `<span class="tg verde">${esc(memo.codigo)}${memo.descargado ? ` · descargado ${esc(memo.descargado.fecha.split('-').reverse().join('/'))}` : ''}</span>` : ''}</div>`;
-  if (revision.length) html += `<div class="memo-revision">${revision.map(a => `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`).join('')}</div>`;
-  else html += '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Revisión de coherencia sin observaciones.</div>';
-  // Datos del encabezado
-  html += `<div class="form-analisis">
-    <div class="field"><label>Asunto</label><select id="memo-asunto" onchange="setMemo('asunto', this.value)">${Object.entries(ASUNTOS_MEMO).map(([k, l]) => opcion(k, l, asunto)).join('')}</select></div>
-    <div class="field"><label>Fecha del memo</label><input type="date" value="${esc(fecha)}" onchange="setMemo('fecha', this.value)"></div>
-    <div class="field"><label>Fecha límite de los trabajos</label><input id="memo-limite" type="date" value="${esc(memo.fechaLimite || fechaLimiteSugerida(fecha))}" onchange="setMemo('fechaLimite', this.value)"></div>
-    ${memo.codigo
-      ? `<div class="field"><label>Código</label><input id="memo-codigo" value="${esc(memo.codigo)}" onchange="setMemo('codigo', this.value)"></div>`
-      : `<div class="field"><label>Correlativo (se asigna al descargar)</label><input id="memo-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="setMemo('numero', this.value)"><small class="page-sub">${esc(prop.codigo)}</small></div>`}
-    <div class="field"><label>Alimentador</label><input id="memo-alimentador" value="${esc(memo.alimentador ?? ctx.caso.alimentador)}" placeholder="AL000-23KV" onchange="setMemo('alimentador', this.value)"></div>
-    <div class="field"><label>Región</label><input id="memo-region" value="${esc(memo.region)}" placeholder="2" onchange="setMemo('region', this.value)"></div>
-    </div>
-    <label class="check-primario"><input type="checkbox" ${memo.privada ? 'checked' : ''} onchange="setMemo('privada', this.checked)"> La red o el transformador son privados</label>`;
-  // Textos
-  html += `<div class="field"><label>Párrafo de apertura ${memo.textos?.apertura ? restablecer('apertura') : ''}</label><textarea id="memo-apertura" rows="5" onchange="setMemo('textos/apertura', this.value)">${esc(memo.textos?.apertura || textoApertura(ctx))}</textarea></div>
-    <div class="field"><label>Resumen (un párrafo por línea) ${memo.textos?.resumen ? restablecer('resumen') : ''}</label><textarea id="memo-resumen" rows="8" onchange="setMemo('textos/resumen', this.value)">${esc(memo.textos?.resumen || textoResumen(ctx).join('\n'))}</textarea></div>`;
-  // Recomendaciones
-  const sug = recomendacionesSugeridas(ctx);
-  html += `<div class="insp-sub">Recomendaciones</div><div class="memo-recs">${sug.map(r => `<div class="memo-rec">
-      <input type="checkbox" aria-label="Incluir recomendación" ${recomendacionMarcada(r, memo) ? 'checked' : ''} onchange="marcarRecMemo(${jsArg(r.clave)}, this.checked)">
-      <input class="memo-rec-tx" value="${esc(memo.rec?.[r.clave] ?? r.texto)}" onchange="textoRecMemo(${jsArg(r.clave)}, this.value)"></div>`).join('') || '<div class="page-sub">Con el estudio completo (TAP, carga, desbalance) se sugieren recomendaciones.</div>'}</div>
-    <div class="field"><label>Otras recomendaciones y trabajos de red (una por línea)</label><textarea id="memo-extras" rows="3" onchange="setMemo('extras', this.value)" placeholder="Trasladar al área de mantenimiento de redes…">${esc(memo.extras || '')}</textarea></div>
-    <div class="page-sub">"${NOTIFICAR}" va siempre al final.</div>`;
-  // Contenido de los anexos: qué va de cada punto (pedido del equipo); lo que no se marca no sale, ni su texto ni su gráfica
-  const conDatos = ctx.puntos.filter(p => p.analisis);
-  if (conDatos.length) {
-    const chip = (on, accion, texto) => `<button class="memo-chip ${on ? 'on' : ''}" aria-pressed="${on}" onclick="${accion}">${texto}</button>`;
-    html += `<div class="insp-sub">Contenido de los anexos</div><div class="page-sub">Marca lo que va en el memo de cada punto. Lo que no marques no sale (ni su texto ni su gráfica).</div><div class="memo-contenido">`;
-    conDatos.forEach(p => {
-      const items = CONTENIDO_PUNTO.filter(c => !c.soloConDemanda || p.analisis.demanda);
-      const grupos = [...new Set(items.map(c => c.grupo))];
-      html += `<div class="memo-cont-pt" data-pid="${esc(p.pid)}"><b>${esc(p.rol === 'usuario' ? `Usuario ${ctx.caso.nc ? `NC${String(ctx.caso.nc).replace(/^NC/i, '')}` : ''}` : p.nombre || ROLES_PUNTO[p.rol])}</b>${grupos.map(g => `<div class="memo-cont-g"><span>${g}</span>${items.filter(c => c.grupo === g).map(c => chip(incluye(p, c.clave), `setIncluirPunto('${p.pid}', '${c.clave}', ${!incluye(p, c.clave)})`, c.nombre)).join('')}</div>`).join('')}</div>`;
-    });
-    html += `<div class="memo-cont-pt"><b>Simulación del cambio de TAP</b><div class="memo-cont-g">${CONTENIDO_SIMULACION.map(c => chip(incluyeSimulacion(ctx.est, c.clave), `setSimulacionMemo('${c.clave}', ${!incluyeSimulacion(ctx.est, c.clave)})`, c.nombre)).join('')}</div></div></div>`;
-  }
-  // Firmantes
-  html += `<details class="memo-firmantes"><summary>Firmantes (se guardan para todos los memos)</summary><div class="form-analisis">${firmantesMemo().map((f, i) => `
-    <div class="field"><label>Firmante ${i + 1}</label><input id="memo-firmante-${i}" value="${esc(f.nombre)}" placeholder="Nombre" onchange="setFirmanteMemo(${i}, 'nombre', this.value)"></div>
-    <div class="field"><label>Unidad</label><input value="${esc(f.unidad)}" onchange="setFirmanteMemo(${i}, 'unidad', this.value)"></div>`).join('')}</div></details>`;
-  const rojos = revision.filter(a => a.nivel === 'rojo').length;
-  html += `<div class="barra-acciones"><button class="b b-p" onclick="descargarMemo()"><i class="ic ic-descargar"></i> Descargar memo (Word)</button>${rojos ? `<span class="txt-rojo">${rojos} ${rojos === 1 ? 'observación' : 'observaciones'} en rojo: revísalas antes de enviarlo</span>` : ''}</div>`;
-  return html + '</div>';
+function valores(orden) {
+  const fila = (l, f, mal = () => false) => `<tr><td>${l}</td>${orden.map(({ analisis: a }) => { const v = f(a); return `<td class="${v !== null && mal(a, v) ? 'mal' : ''}">${v === null ? 'Sin dato' : v}</td>`; }).join('')}</tr>`;
+  const V = (k, f) => a => { const v = extremo(a, 'U', k, f); return v === null ? null : volt(v); }; const A = (k, f) => a => { const v = extremo(a, 'I', k, f); return v === null ? null : `${fmt(v, 1)} A`; };
+  const n = parseFloat;
+  return caja('Valores por punto', '', `<div class="est-ancha"><table class="est-val"><thead><tr><th></th>${orden.map(p => `<th>${esc(nombreDe(p))}</th>`).join('')}</tr></thead><tbody>
+    ${fila('FebNoPer', a => pct(a.resumen.febNoPer), a => a.dtft === 'FT')}
+    ${fila('Tensión máxima', V('max', m => Math.max(...m)), (a, v) => n(v) > NOMINAL_BT * (1 + a.tol))}${fila('Tensión promedio', V('prom', media), (a, v) => Math.abs(n(v) - NOMINAL_BT) > NOMINAL_BT * a.tol)}${fila('Tensión mínima', V('min', m => Math.min(...m)), (a, v) => n(v) < NOMINAL_BT * (1 - a.tol))}
+    ${fila('Corriente máxima', A('max', m => Math.max(...m)), a => a.fasesSobreNominal.length > 0)}${fila('Corriente nominal', a => (a.iNominal ? `${fmt(a.iNominal, 2)} A` : null))}
+    ${fila('Demanda máxima', a => (a.demanda ? `${fmt(a.demanda.max, 2)} kVA` : null))}${fila('Demanda promedio', a => (a.demanda ? `${fmt(a.demanda.prom, 2)} kVA` : null))}${fila('Carga', a => (a.cargabilidad === null ? null : pct(a.cargabilidad)), a => a.cargabilidad > 1)}</tbody></table></div>`, 'est-valores');
 }
 
-// ── MEMO DE CIERRE (Fase 6) ── Cuando la remedición sale DT: trabajos ejecutados, frase de cierre y Word
-function bloqueCierre(e) {
-  const ctx = contextoMemo(e); const cierre = ctx.est.cierre || {}; const memo = ctx.est.memo || {};
-  const rem = remedicionEstudio(e);
-  const fecha = cierre.fecha || hoyLocal();
-  const prop = codigoPropuesto({ ...cierre, fecha });
-  const m = modeloCierre(ctx, rem, { fecha, codigoCPTI: cierre.codigo || prop.codigo, firmantes: firmantesMemo() });
-  const revision = revisarCierre(ctx, rem, m);
-  const restablecer = campo => `<button class="link-btn" onclick="setCierre('textos/${campo}', '')">Volver al texto sugerido</button>`;
-  let html = `<details class="bloque est-cierre" ${rem || cierre.codigo ? 'open' : ''}><summary class="bloque-head"><span class="bloque-titulo">Memo de cierre</span>
-    ${cierre.codigo ? `<span class="tg verde">${esc(cierre.codigo)}${cierre.descargado ? ` · descargado ${esc(cierre.descargado.fecha.split('-').reverse().join('/'))}` : ''}</span>` : ''}</summary>`;
-  // Remedición
-  html += rem
-    ? `<div class="rem-datos"><span>Remedición <b>${esc(rem.codigo)}</b></span>${rem.fecha ? `<span>Fecha <b>${esc(rem.fecha.split('-').reverse().join('/'))}</b></span>` : ''}<span>FebNoPer <b>${rem.febNoPer !== null ? `${esc(rem.febNoPer)} %` : '—'}</b> ${rem.dt === true ? '<span class="tg verde">DT</span>' : rem.dt === false ? '<span class="tg rojo">FT</span>' : ''}</span></div>`
-    : `<div class="page-sub">Todavía no hay remedición analizada: ${e.tipo === 'reclamo' ? 'analiza la medición RE2 en el expediente' : 'sube su TXT en el seguimiento FT del caso'}.</div>`;
-  html += revision.length ? `<div class="memo-revision">${revision.map(a => `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`).join('')}</div>` : '<div class="aviso aviso-verde"><i class="ic ic-check"></i> Revisión sin observaciones.</div>';
-  // Antes y después: lo mismo que lleva la primera hoja de los anexos del Word
-  const ad = antesDespues(ctx, rem);
-  const corto = v => esc({ 'FUERA DE TOLERANCIA': 'FT', 'DENTRO DE TOLERANCIA': 'DT' }[v] || v);
-  if (ad) html += `<div class="insp-sub">Antes y después</div><div class="tabla-scroll"><table class="an-tabla cierre-ad"><thead><tr><th>Parámetro</th><th>Antes</th><th>Después</th><th>Cambio</th></tr></thead><tbody>${ad.filas.map(f => `<tr><td>${esc(f.l)}</td><td class="${f.clave ? (ad.ftAntes ? 'ft' : 'dt') : ''}">${corto(f.a)}</td><td class="${f.clave ? (ad.ftDespues ? 'ft' : 'dt') : ''}">${corto(f.b)}</td><td>${esc(f.c)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="md-nota">Va al inicio de los anexos del Word, con los dos perfiles de tensión en la misma escala.</p>`;
-  // Trabajos ejecutados
-  const trabajos = trabajosCierre(cierre);
-  html += `<div class="insp-sub">Trabajos ejecutados</div><div class="cierre-trabajos">${trabajos.map(t => `<div class="cierre-trabajo">
-      <input class="ct-texto" aria-label="Trabajo" value="${esc(t.texto)}" placeholder="Cambio de la unidad…" onchange="setTrabajoCierre(${jsArg(t.id)}, 'texto', this.value)">
-      <input class="ct-wo" aria-label="Orden de trabajo" value="${esc(t.wo)}" placeholder="WO-000000" onchange="setTrabajoCierre(${jsArg(t.id)}, 'wo', this.value)">
-      <input class="ct-fecha" aria-label="Fecha del trabajo" type="date" value="${esc(t.fecha)}" onchange="setTrabajoCierre(${jsArg(t.id)}, 'fecha', this.value)">
-      <button class="modal-cerrar" title="Quitar trabajo" onclick="quitarTrabajoCierre(${jsArg(t.id)})">✕</button></div>`).join('') || '<div class="page-sub">Agrega los trabajos que se ejecutaron (o trae las recomendaciones del memo CPT I y deja las que se hicieron).</div>'}</div>
-    <div class="barra-acciones"><button class="b b-g" onclick="traerRecomendacionesCierre()"><i class="ic ic-clipboard"></i> Traer las recomendaciones del memo CPT I</button><button class="b b-g" onclick="agregarTrabajoCierre()"><i class="ic ic-plus"></i> Agregar trabajo</button></div>`;
-  html += `<div class="form-analisis">
-    <div class="field"><label>Unidad nueva (kVA, si se cambió)</label><input id="cierre-unidad" inputmode="decimal" value="${esc(cierre.unidadNueva)}" onchange="setCierre('unidadNueva', this.value)"></div>
-    <div class="field"><label>Posición final del TAP</label><input id="cierre-tap" value="${esc(cierre.tapFinal)}" onchange="setCierre('tapFinal', this.value)"></div>
-    <div class="field"><label>Fecha del memo</label><input type="date" value="${esc(fecha)}" onchange="setCierre('fecha', this.value)"></div>
-    ${cierre.codigo
-      ? `<div class="field"><label>Código</label><input id="cierre-codigo" value="${esc(cierre.codigo)}" onchange="setCierre('codigo', this.value)"></div>`
-      : `<div class="field"><label>Correlativo (se asigna al descargar)</label><input id="cierre-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="setCierre('numero', this.value)"><small class="page-sub">${esc(prop.codigo)}</small></div>`}</div>`;
-  // Textos (la apertura es la del memo CPT I)
-  html += `<div class="field"><label>Resumen del problema original (un párrafo por línea) ${cierre.textos?.resumen ? restablecer('resumen') : ''}</label><textarea id="cierre-resumen" rows="6" onchange="setCierre('textos/resumen', this.value)">${esc(cierre.textos?.resumen || m.resumen.join('\n'))}</textarea></div>
-    <div class="field"><label>Trabajos ejecutados (texto) ${cierre.textos?.trabajos ? restablecer('trabajos') : ''}</label><textarea id="cierre-trabajos-texto" rows="4" onchange="setCierre('textos/trabajos', this.value)">${esc(cierre.textos?.trabajos || textoTrabajos(cierre).join('\n'))}</textarea></div>
-    <div class="field"><label>Frase de cierre ${cierre.textos?.frase ? restablecer('frase') : ''}</label><textarea id="cierre-frase" rows="3" onchange="setCierre('textos/frase', this.value)">${esc(cierre.textos?.frase || textoFraseCierre(rem))}</textarea></div>`;
-  if (!memo.codigo) html += '<div class="page-sub">La apertura, la región y el alimentador se toman del memo CPT I del caso.</div>';
-  const rojos = revision.filter(a => a.nivel === 'rojo').length;
-  html += `<div class="barra-acciones"><button class="b b-p" onclick="descargarCierre()"><i class="ic ic-descargar"></i> Descargar memo de cierre (Word)</button>${rojos ? `<span class="txt-rojo">${rojos} ${rojos === 1 ? 'observación' : 'observaciones'} en rojo: revísalas antes de enviarlo</span>` : ''}</div>`;
-  return html + '</details>';
+// Cada punto por fase: valores, desbalance, pistas y su gráfica
+function porFase(orden) {
+  const cond = { sobretension: 'sobretensión', subtension: 'subtensión', normal: 'sin registros fuera' };
+  const cuerpo = p => {
+    const a = p.analisis; const fases = a.fases; const des = desbalance(a.I, { base: baseDesbalance(p.rol) });
+    const fila = (l, f) => `<tr><td>${l}</td>${fases.map(x => `<td>${f(x)}</td>`).join('')}</tr>`;
+    let html = `<div class="est-ancha"><table class="est-val"><thead><tr><th>Fase</th>${fases.map(x => `<th><i style="background:${COLOR_FASE[x]}"></i>${x}</th>`).join('')}</tr></thead><tbody>
+      ${fila('FebNoPer', x => pct(a.resumen.porFase?.[x]?.febNoPer))}${fila('Tensión máxima', x => volt(a.U[x]?.max))}${fila('Tensión promedio', x => volt(a.U[x]?.prom))}${fila('Tensión mínima', x => volt(a.U[x]?.min))}
+      ${fila('Corriente máxima', x => `<span class="${a.fasesSobreNominal.includes(x) ? 'mal' : ''}">${a.I[x] ? `${fmt(a.I[x].max, 1)} A` : 'Sin dato'}</span>`)}${fila('Corriente promedio', x => (a.I[x] ? `${fmt(a.I[x].prom, 1)} A` : 'Sin dato'))}</tbody></table></div>`;
+    if (a.fasesSobreNominal.length) html += aviso(`La fase ${a.fasesSobreNominal.join(', ')} supera la corriente nominal (${fmt(a.iNominal, 2)} A).`, 'rojo');
+    if (des && des.dif > 0) html += `<p class="cft-nota est-desb">Desbalance${des.base === 'prom' ? ' (corrientes promedio)' : ''}: ${fmt(des.dif, 1)} A entre la fase ${des.faseAlta} y la ${des.faseBaja}${des.base === 'prom' ? (des.difMax !== null ? ` (con las máximas ${fmt(des.difMax, 1)} A)` : '') : des.difProm !== null ? ` (promedio ${fmt(des.difProm, 1)} A)` : ''}. Sugerencia: trasladar ${fmt(des.trasladar, 1)} A de la fase ${des.faseAlta} a la ${des.faseBaja}. ${p.rol === 'usuario' ? 'Es desbalance interno: lo corrige el usuario con personal acreditado por SIGET.' : 'Es balanceo de la red BT.'}</p>`;
+    html += htmlPistas(pistasMedicion(a.lectura, { fases, nominal: NOMINAL_BT, tol: a.tol, rol: p.rol }));
+    return html + graficaLinea({ id: 'est-' + p.pid, titulo: `Tensión por fase, ${esc(nombreDe(p))}`, unidad: 'V', t: a.lectura.t, fechas: a.lectura.fechas, series: fases.map(x => ({ nombre: `U${x}`, color: COLOR_FASE[x], v: a.lectura.U[x].v })), banda: { nominal: NOMINAL_BT, tol: a.tol, sup: NOMINAL_BT * (1 + a.tol), inf: NOMINAL_BT * (1 - a.tol) }, piso: NOMINAL_BT * 0.7 });
+  };
+  return `<section class="eqf-caja est-fases"><div class="eqf-t"><span>Por fase</span></div>${orden.map(p => desplegable(`f:${p.pid}`, esc(nombreDe(p)), `Condición: ${cond[p.analisis.condicion]}`, () => cuerpo(p), { lado: dtft(p.analisis) })).join('')}</section>`;
+}
+
+// ── 3. Solución ──
+function pasoSolucion(c) { return `${c.orden.length ? '' : sinPuntos}${bloqueTap(c)}${propuestas(c)}${bloqueCarga(c)}`; }
+
+function bloqueTap(c) {
+  const { est, orden, analizados, ctx: { rt } } = c; const tap = { red: '', placas: ['', '', '', '', ''], actual: '', ...(est.tap || {}) };
+  const nombreRed = PLACAS_TAP[tap.red]?.nombre; const listo = !!rt;
+  const datos = () => `<div class="cft-form"><div class="cft-par">${campo('Red y transformador', `<select id="est-tap-red" onchange="setTapEstudio('red', this.value)"><option value="">Elige la red</option>${Object.entries(PLACAS_TAP).map(([k, x]) => opcion(k, x.nombre, tap.red)).join('')}</select>`)}
+    ${campo('Posición actual', `<select id="est-tap-actual" onchange="setTapEstudio('actual', this.value)"><option value="">Elige</option>${POSICIONES.map(pos => opcion(pos, `${pos}${placaDe(tap, pos) ? `, ${fmt(placaDe(tap, pos))} V` : ''}`, tap.actual)).join('')}</select>`)}</div>
+    <div class="est-placas"><small>Tensión de placa por posición (V)</small><div>${POSICIONES.map((pos, i) => campo(pos, `<input inputmode="numeric" value="${esc(tap.placas?.[i] || '')}" onchange="setTapEstudio('placa', this.value, ${i})">`)).join('')}</div></div></div>`;
+  let html = '';
+  if (rt && orden.length) {
+    const idx = orden.map(p => analizados.indexOf(p)); // rt trae los puntos en el orden en que se agregaron
+    const sim = rt.posiciones.find(x => x.pos === String(tap.simular ?? '')) || rt.recomendado || rt.referencia;
+    const pos = [...rt.posiciones].sort((a, b) => Number(a.pos) - Number(b.pos)); const actual = String(tap.actual);
+    html += `<div class="est-taps" role="group" aria-label="Probar un TAP">${pos.map(x => `<button type="button" class="${sim?.pos === x.pos ? 'on' : ''}" aria-pressed="${sim?.pos === x.pos}" data-tap="${x.pos}" onclick="setTapEstudio('simular', ${jsArg(x.pos)})"><b>TAP ${x.pos}</b><small>${x.pos === actual ? 'actual' : signo(x.cambio, 1)}</small>${idx.map(i => { const y = x.puntos[i]; return `<i class="${y.dt ? '' : 'f'}" title="${esc(nombreDe(analizados[i]))}: ${pct(y.febNoPer)}">${y.dt ? 'DT' : 'FT'}<em> ${pct(y.febNoPer, 1)}</em></i>`; }).join('')}</button>`).join('')}</div>
+      <p class="cft-nota">${orden.length > 1 ? `De arriba abajo: ${orden.map(p => esc(nombreDe(p))).join(', ')}.` : ''}</p>`;
+    html += rt.recomendado ? aviso(rt.recomendado.pos === actual ? '<b>Recomendado, sin cambio:</b> con el TAP actual todos quedan dentro de tolerancia.' : `<b>Recomendado, TAP ${esc(rt.recomendado.pos)} (${signo(rt.recomendado.cambio)}):</b> es el menor cambio que deja a todos dentro de tolerancia.`, 'verde')
+      : aviso(`<b>${esc(rt.motivo)}.</b>${rt.referencia ? ` La de menor FebNoPer máximo es TAP ${esc(rt.referencia.pos)} (${signo(rt.referencia.cambio)}).` : ''}`);
+    if (sim) html += simulacion(c, sim, actual, idx);
+  } else if (orden.length) html += '<p class="cft-nota">Elige la red y la posición actual del TAP para probar todas las posiciones con todos los puntos.</p>';
+  html += desplegable('red', 'Red y placas', listo ? `${esc(nombreRed || 'Placas a mano')}, TAP actual ${esc(tap.actual)}` : 'Falta la red o la posición actual', datos, { on: abierto('red', !listo) });
+  return caja('Probar el TAP', '', html, 'est-tap');
 }
 
 const GRIS_HOY = { 1: '#9aa5b4', 2: '#c3cbd6', 3: '#dde2e9' };
-// Perfiles con un cambio de TAP en todos los puntos a la vez (pedido del equipo: al mover el TAP hay que ver cómo quedan
-// el usuario y el transformador juntos; no se puede arreglar uno y dejar el otro fuera). La medida en gris de fondo y la
-// simulada en los colores de fase, con la banda de tolerancia. Por defecto la posición recomendada (o la de menor FebNoPer).
-function simulacionPerfiles(analizados, rt, tap) {
-  const sim = rt.posiciones.find(x => x.pos === String(tap.simular ?? '')) || rt.recomendado || rt.referencia;
-  if (!sim) return '';
-  const orden = [...rt.posiciones].sort((a, b) => Number(a.pos) - Number(b.pos));
-  const signo = x => `${x >= 0 ? '+' : '−'}${fmt(Math.abs(x), 2)} %`;
-  let html = `<div class="est-sim"><div class="form-analisis"><div class="field"><label>Ver perfiles con</label><select id="est-tap-simular" onchange="setTapEstudio('simular', this.value)">${orden.map(x => opcion(x.pos, `TAP ${x.pos}${x.pos === String(tap.actual) ? ' (actual)' : ` (${signo(x.cambio)})`}${x === rt.recomendado ? ' · recomendado' : ''}`, sim.pos)).join('')}</select></div></div>`;
-  if (sim.pos === String(tap.actual)) return html + '<div class="page-sub">Es la posición actual: elige otra para ver cómo quedarían los perfiles.</div></div>';
-  const rol = { usuario: 0, transformador: 1, muestra: 2 };
-  const lista = analizados.map((p, i) => ({ p, y: sim.puntos[i], antes: p.analisis.resumen })).sort((a, b) => (rol[a.p.rol] ?? 3) - (rol[b.p.rol] ?? 3));
-  const estado = (dt, feb) => `<span class="tg ${dt ? 'verde' : 'rojo'}">${dt ? 'DT' : 'FT'} ${pct(feb)}</span>`;
-  html += `<div class="est-sim-graf">${lista.map(({ p, y, antes }) => {
+// Con un cambio de TAP hay que ver cómo quedan todos los puntos a la vez (pedido del equipo): juntos y, si se quiere, cada
+// uno por fase con la medida en gris de fondo y la simulada en los colores de fase. Por defecto, la posición recomendada
+function simulacion(c, sim, actual, idx) {
+  const { rt } = c.ctx;
+  if (sim.pos === actual) return '<div class="est-sim"><p class="cft-nota">Es la posición actual: elige otra para ver cómo quedarían los puntos.</p></div>';
+  const lista = c.orden.map((p, n) => ({ p, y: sim.puntos[idx[n]], hoy: p.analisis.resumen }));
+  const estado = (dt, feb) => `<b class="${dt ? 'bien' : 'mal'}">${dt ? 'DT' : 'FT'} ${pct(feb)}</b>`; const mal = lista.filter(x => !x.y.dt);
+  const fases = ({ p }) => {
     const a = p.analisis; const l = a.lectura;
-    // Opción elegida por el equipo: la medición de hoy en gris de fondo y la del TAP encima con los colores de fase
-    const series = [
-      ...a.fases.map(f => ({ nombre: `U${f} hoy`, color: GRIS_HOY[f] || GRIS_HOY[1], v: l.U[f].v })),
-      ...a.fases.map(f => ({ nombre: `U${f} TAP ${sim.pos}`, color: COLOR_FASE[f], v: l.U[f].v.map(x => (x === null || x === undefined ? x : x * sim.factor)) })),
-    ];
-    return `<div class="est-sim-punto" data-punto="${esc(p.pid)}"><div class="est-sim-cab"><b>${esc(p.nombre || ROLES_PUNTO[p.rol])}</b><small>${esc(ROLES_PUNTO[p.rol] || '')}</small>
-        <span class="est-sim-estado">Hoy ${estado(antes.validos > 0 && antes.febNoPer <= 0.05, antes.febNoPer)} → TAP ${esc(sim.pos)} ${estado(y.dt, y.febNoPer)}</span></div>
-      ${graficaLinea({ id: `est-sim-${p.pid}`, titulo: `Tensión con TAP ${sim.pos} · ${p.nombre || ''}`, unidad: 'V', t: l.t, fechas: l.fechas, series, banda: { nominal: NOMINAL_BT, tol: a.tol, sup: NOMINAL_BT * (1 + a.tol), inf: NOMINAL_BT * (1 - a.tol) }, piso: NOMINAL_BT * 0.7 })}</div>`;
-  }).join('')}</div>`;
-  const todos = lista.every(x => x.y.dt);
-  html += `<div class="aviso ${todos ? 'aviso-verde' : 'aviso-amarillo'}"><i class="ic ${todos ? 'ic-check' : 'ic-alerta'}"></i><div>${todos ? `Con TAP ${esc(sim.pos)} todos los puntos quedan dentro de tolerancia.` : `Con TAP ${esc(sim.pos)} queda fuera: ${esc(lista.filter(x => !x.y.dt).map(x => x.p.nombre || ROLES_PUNTO[x.p.rol]).join(', '))}.`}</div></div>`;
-  return html + '</div>';
+    const series = [...a.fases.map(f => ({ nombre: `U${f} hoy`, color: GRIS_HOY[f] || GRIS_HOY[1], v: l.U[f].v })), ...a.fases.map(f => ({ nombre: `U${f} TAP ${sim.pos}`, color: COLOR_FASE[f], v: l.U[f].v.map(x => (x === null || x === undefined ? x : x * sim.factor)) }))];
+    return `<div class="est-sim-punto" data-punto="${esc(p.pid)}"><b>${esc(nombreDe(p))}</b>${graficaLinea({ id: `est-sim-${p.pid}`, titulo: `Tensión con TAP ${sim.pos}`, unidad: 'V', t: l.t, fechas: l.fechas, series, banda: { nominal: NOMINAL_BT, tol: a.tol, sup: NOMINAL_BT * (1 + a.tol), inf: NOMINAL_BT * (1 - a.tol) }, piso: NOMINAL_BT * 0.7 })}</div>`;
+  };
+  return `<div class="est-sim">${juntos(c, 'est-sim-juntos', sim)}
+    <table class="est-val est-sim-t"><thead><tr><th></th><th>Hoy</th><th>Con TAP ${esc(sim.pos)}</th></tr></thead><tbody>${lista.map(({ p, y, hoy }) => `<tr><td>${esc(nombreDe(p))}</td><td>${estado(hoy.validos > 0 && hoy.febNoPer <= 0.05, hoy.febNoPer)}</td><td>${estado(y.dt, y.febNoPer)}</td></tr>`).join('')}</tbody></table>
+    ${sim === rt.recomendado ? '' : mal.length ? aviso(`Con TAP ${esc(sim.pos)} queda fuera: ${esc(mal.map(x => nombreDe(x.p)).join(', '))}.`) : aviso(`Con TAP ${esc(sim.pos)} todos los puntos quedan dentro de tolerancia.`, 'verde')}</div>
+    ${desplegable('simfase', 'Cada punto por fase', 'Hoy en gris y la simulada en los colores de fase', () => lista.map(fases).join(''))}`;
 }
 
-// Fotografías del memo (opción B, ficha por punto): secciones con sus fotos, pie, números marcados y leyenda
-function bloqueFotosMemo(e, est) {
-  const secs = numerarFotos(seccionesFotos(est.fotos));
-  const src = e.fotosSrc || {};
-  let html = `<div class="bloque est-fotos"><div class="bloque-head"><div class="bloque-titulo">Fotografías del memo</div><button class="b b-g b-chico" onclick="agregarSeccionFoto()"><i class="ic ic-plus"></i> Sección</button></div>
-    <div class="page-sub">Una sección por punto (transformador, P13, medidor…). En el memo cada sección sale en la forma que elijas (1 grande + 2 chicas, una sola, dos a la mitad, cuatro chicas o tres en fila). Para poner un número sobre una foto toca "Marcar" y luego el lugar en la foto; el texto del número va en la leyenda.</div>`;
-  const faltanAnexos = ANEXOS_FOTO.filter(ax => !secs.some(x => x.anexo === ax.clave));
-  if (faltanAnexos.length) html += `<div class="fs-anexos"><span>Anexos con el mismo diseño:</span>${faltanAnexos.map(ax => `<button class="b b-g b-chico" onclick="agregarAnexoFoto(${jsArg(ax.clave)})"><i class="ic ic-plus"></i> ${ax.titulo}</button>`).join('')}</div>`;
-  if (est.fotosQuitadas && !secs.length) html += `<div class="aviso aviso-azul"><i class="ic ic-info"></i> Las ${esc(est.fotosQuitadas.n)} fotos del memo se quitaron de la app el ${esc(String(est.fotosQuitadas.fecha).split('-').reverse().join('/'))} al cerrar el caso: van en el Word del memo que se descargó.</div>`;
-  if (!secs.length) return html + '<div class="page-sub">Sin fotos: el memo deja el recuadro para pegarlas.</div></div>';
-  secs.forEach((sec, si) => {
-    const ley = leyendaSeccion(sec); const forma = formaSeccion(sec);
-    html += `<div class="fs-sec" data-sid="${esc(sec.sid)}"><div class="fs-sec-cab">
-        <input class="fs-titulo" value="${esc(sec.titulo || '')}" placeholder="Título (Transformador DS104107, Punto P13…)" ${sec.anexo ? 'readonly title="Anexo del memo"' : ''} onchange="setSeccionFoto(${jsArg(sec.sid)}, 'titulo', this.value)">
-        <input class="fs-dato" value="${esc(sec.dato || '')}" placeholder="Dato a la derecha (P1 · 75 kVA · TAP 3)" onchange="setSeccionFoto(${jsArg(sec.sid)}, 'dato', this.value)">
-        <span class="fs-sec-acc"><button class="b b-l b-chico" title="Subir" ${si ? '' : 'disabled'} onclick="moverSeccionFoto(${jsArg(sec.sid)}, -1)">↑</button><button class="b b-l b-chico" title="Bajar" ${si < secs.length - 1 ? '' : 'disabled'} onclick="moverSeccionFoto(${jsArg(sec.sid)}, 1)">↓</button><button class="b b-l b-chico" onclick="quitarSeccionFoto(${jsArg(sec.sid)})">Quitar sección</button></span></div>
-      <textarea class="fs-resumen" rows="2" placeholder="Resumen corto de lo encontrado (opcional)" onchange="setSeccionFoto(${jsArg(sec.sid)}, 'resumen', this.value)">${esc(sec.resumen || '')}</textarea>
-      <div class="fs-formas">${Object.entries(FORMAS_FOTOS).map(([k, f]) => `<button class="fs-forma ${forma === k ? 'on' : ''}" data-forma="${k}" onclick="setSeccionFoto(${jsArg(sec.sid)}, 'forma', ${jsArg(k)})"><span class="fs-ic fs-ic-${k}">${'<i></i>'.repeat({ grande2: 3, una: 1, dos: 2, cuatro: 4, tres: 3 }[k])}</span>${f.nombre}</button>`).join('')}</div>
-      <div class="fs-fotos fs-forma-${forma}">`;
-    sec.fotos.forEach((f, fi) => {
-      const marcando = e.fotoMarcar === f.fid;
-      const usados = [...new Set(sec.fotos.flatMap(x => x.marcas.map(m => Number(m.n))))].sort((a, b) => a - b);
-      const nuevo = siguienteMarca(sec);
-      const nSel = e.marcaN || nuevo;
-      html += `<div class="fs-foto ${forma === 'grande2' && fi % 3 === 0 ? 'grande' : ''}" data-fid="${esc(f.fid)}">
-        <div class="fs-img ${marcando ? 'marcando' : ''}" onclick="tocarFoto(event, ${jsArg(f.fid)})">${src[f.fid] ? `<img src="${src[f.fid]}" alt="Foto ${f.numero}">` : '<div class="fs-sin">Cargando…</div>'}
-          ${f.marcas.map(m => `<span class="fs-marca" style="left:${m.x * 100}%;top:${m.y * 100}%" ${marcando ? `title="Quitar" onclick="quitarMarca(event, ${jsArg(f.fid)}, ${jsArg(m.mid)})"` : ''}>${esc(m.n)}</span>`).join('')}</div>
-        <div class="fs-pie"><b>Foto ${f.numero}.</b><input value="${esc(f.pie || '')}" placeholder="Pie de la foto" onchange="setFoto(${jsArg(f.fid)}, 'pie', this.value)"></div>
-        <div class="fs-acc"><button class="b b-l b-chico" title="Antes" ${fi ? '' : 'disabled'} onclick="moverFoto(${jsArg(f.fid)}, -1)">◀</button><button class="b b-l b-chico" title="Después" ${fi < sec.fotos.length - 1 ? '' : 'disabled'} onclick="moverFoto(${jsArg(f.fid)}, 1)">▶</button>
-          <button class="b ${marcando ? 'b-p' : 'b-g'} b-chico" onclick="marcarFoto(${jsArg(f.fid)})">${marcando ? 'Listo' : 'Marcar'}</button><button class="b b-l b-chico" onclick="quitarFoto(${jsArg(f.fid)})">Quitar</button></div>
-        ${marcando ? `<div class="fs-numeros"><span>Número:</span>${usados.map(n => `<button class="lev-chip ${nSel === n ? 'on' : ''}" onclick="elegirNumeroMarca(${n})">${n}</button>`).join('')}<button class="lev-chip ${nSel === nuevo ? 'on' : ''}" onclick="elegirNumeroMarca(${nuevo})">Nuevo (${nuevo})</button><small>Toca la foto donde va; toca un número puesto para quitarlo.</small></div>` : ''}</div>`;
-    });
-    html += `<label class="fs-subir"><i class="ic ic-subir"></i> Agregar fotos<input type="file" accept="image/*" multiple hidden onchange="subirFotos(${jsArg(sec.sid)}, this.files); this.value=''"></label></div>`;
-    if (ley.length) html += `<div class="fs-leyenda"><div class="fs-leyenda-t">Leyenda</div>${ley.map(l => `<label><span class="fs-marca fija">${l.n}</span><input value="${esc(sec.leyenda?.[l.n] || '')}" placeholder="Qué señala el ${l.n}" onchange="setLeyendaFoto(${jsArg(sec.sid)}, ${l.n}, this.value)"></label>`).join('')}</div>`;
-    html += '</div>';
-  });
-  return html + '</div>';
+// Qué se propone: lo que detecta el estudio (se marca o se quita, y se edita) y lo que se agregue; pasa solo al memo
+function propuestas({ ctx }) {
+  const memo = ctx.est.memo || {}; const sug = recomendacionesSugeridas(ctx); const n = recomendacionesMemo(ctx).length - 1;
+  const fila = r => {
+    const on = recomendacionMarcada(r, memo); const texto = memo.rec?.[r.clave] ?? r.texto; const k = `r:${r.clave}`; const edita = abierto(k);
+    return `<div class="memo-rec ${on ? 'on' : ''}"><input type="checkbox" aria-label="Incluir recomendación" ${on ? 'checked' : ''} onchange="marcarRecMemo(${jsArg(r.clave)}, this.checked)">
+      ${edita ? `<textarea id="rec-${esc(r.clave)}" class="memo-rec-tx" rows="3" aria-label="Texto de la recomendación" onchange="textoRecMemo(${jsArg(r.clave)}, this.value)">${esc(texto)}</textarea>` : `<span class="memo-rec-tx">${esc(texto)}</span>`}${link(edita ? 'Listo' : 'Editar', alternar(k, edita), edita ? 'Terminar de editar' : 'Editar recomendación')}</div>`;
+  };
+  return caja('Qué se propone', pil(n ? 'cam' : 'gris', cuantos(n, 'elegida', 'elegidas')), `<div class="memo-recs">${sug.map(fila).join('') || '<p class="cft-nota">Con el estudio completo (TAP, carga, desbalance) se sugieren recomendaciones.</p>'}</div>
+    ${campo('Otras recomendaciones y trabajos de red (una por línea)', `<textarea id="memo-extras" rows="3" onchange="setMemo('extras', this.value)" placeholder="Trasladar al área de mantenimiento de redes…">${esc(memo.extras || '')}</textarea>`)}
+    <p class="cft-nota">Pasan solas al memo. "${NOTIFICAR}" va siempre al final.</p>`, 'est-prop');
+}
+
+// Carga del transformador: repotenciación y escenario de traslado
+function bloqueCarga({ est, analizados, trafos }) {
+  const objetivo = (Number(est.objetivo) || PARAMETROS_ESTUDIO.objetivo * 100) / 100; const s = est.escenario || {};
+  let html = trafos.map(p => {
+    const rep = repotenciacion(p.analisis, { objetivo, tamanos: tamanosEstudio(est) });
+    if (!rep?.necesaria) return `<p class="cft-nota">${esc(nombreDe(p))}: no necesita repotenciación${p.analisis.cargabilidad !== null ? ` (carga ${pct(p.analisis.cargabilidad)})` : ''}.</p>`;
+    return aviso(`<b>${esc(nombreDe(p))}: repotenciar</b> (${esc(rep.motivos.join(' y '))}). ${rep.sugerido ? `Siguiente tamaño que deja la carga bajo el objetivo: <b>${fmt(rep.sugerido, 1)} kVA</b> (${pct(rep.cargaSugerido)}).` : rep.sinTamanos ? 'Escribe los tamaños estándar para sugerir uno.' : 'Ningún tamaño de la lista deja la carga bajo el objetivo.'}`);
+  }).join('') || '<p class="cft-nota">Falta el TXT del transformador.</p>';
+  html += `<label class="est-marca"><input type="checkbox" ${repotenciarPropuesto(est, analizados) ? 'checked' : ''} onchange="setEstudio('repotenciar', this.checked)"><span>Se propone repotenciar${typeof est.repotenciar === 'boolean' ? '' : '<small>Sugerido por la carga</small>'}</span></label>`;
+  html += desplegable('tamanos', 'Objetivo y tamaños', `Dejar la carga bajo el ${esc(est.objetivo ?? PARAMETROS_ESTUDIO.objetivo * 100)} %`, () => `<div class="cft-form">${campo('Objetivo de carga al repotenciar (%)', `<input id="est-objetivo" inputmode="decimal" value="${esc(est.objetivo ?? PARAMETROS_ESTUDIO.objetivo * 100)}" onchange="setEstudio('objetivo', this.value)">`)}
+    ${campo('Tamaños estándar (kVA, separados por coma)', `<input id="est-tamanos" value="${esc(est.tamanos ?? PARAMETROS_ESTUDIO.tamanos.join(', '))}" onchange="setEstudio('tamanos', this.value)">`)}</div>`);
+  const muestras = analizados.filter(p => p.rol !== 'transformador'); const elegir = (k, l, lista) => campo(l, `<select id="est-esc-${k}" onchange="setEstudio('escenario/${k}', this.value)"><option value="">Elige</option>${lista.map(p => opcion(p.pid, nombreDe(p), s[k])).join('')}</select>`);
+  const traslado = () => {
+    const pM = muestras.find(p => p.pid === s.punto); const tD = trafos.find(p => p.pid === s.desde); const tH = trafos.find(p => p.pid === s.hacia);
+    let t = `<div class="cft-par est-tres">${elegir('punto', 'Carga de (punto)', muestras)}${elegir('desde', 'Se resta de (trafo)', trafos)}${elegir('hacia', 'Se suma a (trafo)', trafos)}</div>`;
+    if (pM && tD && tH && pM.analisis.demanda) {
+      const de = x => ({ demanda: x.analisis.demanda?.max, kva: x.analisis.kva }); const r = trasladoCarga({ desde: de(tD), hacia: de(tH), carga: pM.analisis.demanda.max });
+      const fila = (x, sg, y) => `<tr><td>${esc(nombreDe(x))} (${sg} ${fmt(pM.analisis.demanda.max, 2)})</td><td>${fmt(y.demanda, 2)} kVA</td><td class="${y.cargabilidad > 1 ? 'mal' : 'bien'}">${pct(y.cargabilidad)}</td></tr>`;
+      t += `<table class="est-val est-traslado"><thead><tr><th></th><th>Demanda máxima</th><th>Carga</th></tr></thead><tbody>${fila(tD, '−', r.desde)}${fila(tH, '+', r.hacia)}</tbody></table>`;
+    }
+    return t;
+  };
+  html += desplegable('traslado', 'Trasladar carga a otro transformador', trafos.length < 2 ? 'Hace falta medir otro transformador' : 'Cómo quedarían los dos', traslado, { on: abierto('traslado', !!s.punto) });
+  return caja('Carga del transformador', '', html, 'est-carga');
+}
+
+// ── 4 y 5. Fotos y memo ──
+const pasoFotos = ({ e, est }) => bloqueFotosMemo(e, est);
+function pasoMemo({ e, ctx }) {
+  const docs = [['memo', 'Memo CPT I'], ...(e.tipo === 'reclamo' ? [['informe', 'No procedente']] : []), ['cierre', 'Cierre']]; const doc = docs.some(([k]) => k === e.doc) ? e.doc : 'memo';
+  const tabs = `<div class="cft-tabs" role="tablist">${docs.map(([k, t]) => `<button type="button" role="tab" aria-selected="${doc === k}" class="${doc === k ? 'on' : ''}" onclick="irPasoEstudio('memo', ${jsArg(k)})">${t}</button>`).join('')}</div>`;
+  return tabs + { memo: bloqueMemo, informe: bloqueInformeNP, cierre: bloqueCierre }[doc](e, ctx);
 }

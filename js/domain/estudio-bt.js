@@ -4,6 +4,8 @@
 // Funciones puras (sin Firebase ni estado).
 import { analizarTension, corrienteMaxTrafo, estadisticas, fasesDe, LIMITE_INVALIDO, percentil, UMBRAL_FT } from './reclamo.js';
 import { tapRecomendado } from './tap.js';
+import { minutosDeFecha } from './analisis.js';
+import { pasoDe } from './cortes.js';
 
 export const NOMINAL_BT = 120;
 // Tolerancia de BT según la urbanidad (confirmado): 7 % urbano, 8 % rural
@@ -93,6 +95,26 @@ export function diagnosticoEstudio(trafo, usuario) {
   if (trafo.dtft === 'FT') return { clave: 'tap', texto: DIAGNOSTICOS.tap };
   if (trafo.dtft === 'DT' && usuario.dtft === 'FT') return { clave: 'red_bt', texto: DIAGNOSTICOS.red_bt };
   return null;
+}
+
+// Todos los puntos en un mismo tiempo, para verlos juntos: cada uno con el promedio de sus fases válidas en cada registro.
+// Devuelve { t, inicio, series: [{ v }], mismoTiempo } en el orden recibido; t, en minutos desde inicio
+export function perfilesJuntos(puntos) {
+  const lista = puntos.map(p => p.analisis).filter(a => a?.lectura?.n).map(a => {
+    const l = a.lectura; const t0 = minutosDeFecha(l.fechas[0]); const paso = pasoDe(l.t);
+    const v = l.t.map((_, i) => { const u = a.fases.map(f => l.U[f].v[i]).filter(x => x !== null && x !== undefined && x >= NOMINAL_BT * LIMITE_INVALIDO); return u.length ? u.reduce((s, x) => s + x, 0) / u.length : null; });
+    return { t: l.t.map(x => x + t0), v, paso, fecha: l.fechas[0], desde: t0, hasta: t0 + l.t[l.t.length - 1] };
+  });
+  if (!lista.length) return null;
+  const desde = Math.min(...lista.map(x => x.desde)); const hasta = Math.max(...lista.map(x => x.hasta));
+  const paso = Math.max(Math.min(...lista.map(x => x.paso)) || 1, Math.ceil((hasta - desde) / 4000)); const n = Math.floor((hasta - desde) / paso) + 1;
+  const t = Array.from({ length: n }, (_, i) => i * paso);
+  // En cada momento, el registro más cercano de cada punto (a menos de medio intervalo; si no, no hay dato)
+  const series = lista.map(x => {
+    let k = 0; const cerca = Math.max(x.paso, paso) / 2 + 0.01;
+    return { v: t.map(m => { const abs = desde + m; while (k < x.t.length - 1 && Math.abs(x.t[k + 1] - abs) <= Math.abs(x.t[k] - abs)) k++; return Math.abs(x.t[k] - abs) <= cerca ? x.v[k] : null; }) };
+  });
+  return { t, inicio: lista.find(x => x.desde === desde).fecha, series, mismoTiempo: lista.every(x => x.desde < Math.min(...lista.map(y => y.hasta))) };
 }
 
 // TAP con todos los puntos del estudio a la vez: recomendado y tabla punto × posición con DT/FT
