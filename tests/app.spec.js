@@ -6297,7 +6297,7 @@ test.describe('Análisis de reclamos', () => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'USUARIO DE PRUEBA' }).click();
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Informe Word' }).click();
+    await page.getByRole('button', { name: 'Descargar el informe' }).click();
     const d = await descarga;
     expect(d.suggestedFilename()).toBe('RE192026456_Informe_de_calidad.docx');
     const zip = XLSX.CFB.read(require('fs').readFileSync(await d.path()), { type: 'buffer' });
@@ -6787,31 +6787,35 @@ test.describe('Expedientes de reclamo', () => {
         const x = recorridoExpediente(e, regs, hoy);
         return { sigue: x.sigue && [x.sigue.k, x.sigue.titulo], plazo: x.plazo.titulo, pasos: x.mediciones.map(m => m.pasos.map(p => `${p.k}:${p.estado}`).join(' ')) };
       };
+      const visto = { ft: { solucion: { hitos: { inspeccion: { fecha: '2026-09-19', por: 'X' } } } } };
       const bt = { area: 'CPT BT' }; const cs = { areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', fechaRegistro: '2026-09-07' };
       const ds = { ...inst({ ...cs, ...ret }), id: 'd', caso: 'DS1', reclamo: { id: 'RE-92026900', n: 1, punto: 'DS' }, analisisReclamo: res(0.01) };
       const entregado = { informeEntregado: { fecha: '2026-09-20', por: 'X' } };
       return {
         nuevo: ver({ lat: null, lng: null }, []), campo: ver({}, [inst({ fechaInstalacion: '2026-09-12' })]), retirado: ver({}, [inst(ret)]),
-        informe: ver({}, [inst({ ...ret, analisisReclamo: res(0.01) })]), cerrado: ver({}, [inst({ ...ret, analisisReclamo: res(0.01), ...entregado })]),
+        inspeccion: ver({}, [inst({ ...ret, analisisReclamo: res(0.01) })]), informe: ver(visto, [inst({ ...ret, analisisReclamo: res(0.01) })]), cerrado: ver({}, [inst({ ...ret, analisisReclamo: res(0.01), ...entregado })]),
         sinUbicar: ver({ lat: null, lng: null }, [inst({ ...ret, analisisReclamo: res(0.01), ...entregado })]),
         ft: ver({}, [inst({ ...ret, analisisReclamo: res(0.09), ...entregado })]),
         ftAvisado: ver({ ft: { aviso: { fecha: '2026-09-18' } } }, [inst({ ...ret, analisisReclamo: res(0.09), ...entregado })]),
-        btNuevo: ver(bt, []), btEstudio: ver(bt, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]),
+        btNuevo: ver(bt, []), btVisita: ver(bt, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]), btEstudio: ver({ ...bt, ...visto }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]),
         btMemo: ver({ ...bt, estudio: { diagnostico: 'x', puntos: { a: {} } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.01) }), ds]),
         btCierre: ver({ ...bt, estudio: { diagnostico: 'x', memo: { codigo: 'M-1' } }, ft: { remedicion: { normalizado: true, fecha: '2026-09-21' } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09), ...entregado }), ds]),
       };
     });
-    expect(r.nuevo).toEqual({ sigue: ['ubicado', 'Ubicar al usuario e instalar'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:act instalado:fal retirado:fal analizado:fal informe:fal'] });
+    expect(r.nuevo).toEqual({ sigue: ['ubicado', 'Ubicar al usuario e instalar'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:act instalado:fal retirado:fal analizado:fal inspeccion:fal informe:fal'] });
     expect(r.campo.sigue).toEqual(['retirado', 'Retirar el equipo']); expect(r.campo.plazo).toBe('Retiro atrasado 3 días');
     expect(r.retirado.sigue).toEqual(['analizado', 'Analizar la medición']); expect(r.retirado.plazo).toBe('El informe vence mañana');
-    expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'El informe vence mañana', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok informe:act'] });
-    expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok informe:ok'] });
+    // La inspección va después del análisis y antes del informe (y del estudio en BT), salga DT o FT; se puede saltar
+    expect(r.inspeccion).toEqual({ sigue: ['inspeccion', 'Hacer la inspección'], plazo: 'El informe vence mañana', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:act informe:fal'] });
+    expect(r.btVisita.sigue).toEqual(['inspeccion', 'Hacer la inspección']);
+    expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'El informe vence mañana', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:ok informe:act'] });
+    expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:sin informe:ok'] });
     expect(r.sinUbicar.sigue).toEqual(['ubicado', 'Ubicar al usuario']);
-    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal'] });
+    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal inspeccion:sin informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal'] });
     expect(r.ftAvisado.sigue).toEqual(['solucion', 'Subir el caso al sistema']);
-    expect(r.btNuevo).toEqual({ sigue: ['despachado', 'Despachar los equipos'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:ok despachado:act instalado:fal retirado:fal analizado:fal estudio:fal memo:fal informe:fal'] });
+    expect(r.btNuevo).toEqual({ sigue: ['despachado', 'Despachar los equipos'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:ok despachado:act instalado:fal retirado:fal analizado:fal inspeccion:fal estudio:fal memo:fal informe:fal'] });
     expect(r.btEstudio.sigue).toEqual(['estudio', 'Hacer el estudio']);
-    expect(r.btEstudio.pasos[0]).toBe('recibido:ok ubicado:ok despachado:ok instalado:ok retirado:ok analizado:mal estudio:act memo:fal informe:fal solucion:fal remedicion:fal normalizado:fal cierre:fal'); // en BT no va el aviso
+    expect(r.btEstudio.pasos[0]).toBe('recibido:ok ubicado:ok despachado:ok instalado:ok retirado:ok analizado:mal inspeccion:ok estudio:act memo:fal informe:fal solucion:fal remedicion:fal normalizado:fal cierre:fal'); // en BT no va el aviso
     expect(r.btMemo.sigue).toEqual(['memo', 'Hacer el memo CPT I']); // el memo se emite aunque salga DT
     expect(r.btCierre.sigue).toEqual(['cierre', 'Hacer el memo de cierre']);
     // En la compu: pasos, lo que sigue y, a la derecha, accesos, usuario e inspección
@@ -6821,6 +6825,28 @@ test.describe('Expedientes de reclamo', () => {
     await page.locator('.cft-der').getByRole('button', { name: 'Abrir la inspección' }).click();
     await expect(page.locator('.cft-izq .insp-sec')).toHaveCount(8); await expect(page.locator('.cft-der')).toContainText('900100');
     await page.getByRole('tab', { name: 'Recorrido' }).click(); await expect(page.locator('.cft-dos')).toHaveCount(1);
+  });
+
+  test('inspección de un reclamo FT: se marca con la fecha del formulario, pasa al informe y el caso ya no pide el Resumen punto medido', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    datos.reclamos['RE-92026777'] = { codigo: 'RE192026777', nombre: 'USUARIO FT DE PRUEBA', area: 'CPT MT', recibido: '2026-09-01', lat: 13.6, lng: -89.2, inspeccion: { fecha: '2026-09-18' } };
+    datos.analizadores.ins = { serie: 'SN-777', caso: 'RE192026777', lugar: 'x', fechaInstalacion: '2026-09-08', fechaRetiro: '2026-09-16', retirado: true, fechaRetiroReal: '2026-09-16', areaInstalacion: 'CPT MT',
+      analisisReclamo: { fecha: '2026-09-17', archivos: { tension: 'x.txt' }, resultado: { tension: { febNoPer: 0.09, estado: 'FUERA DE TOLERANCIA' } } } };
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page); await nav(page, 'Reclamos');
+    await app.ejecutar(() => { setAreaFiltro('todas'); abrirExpediente('RE-92026777'); });
+    const sigue = page.locator('.cft-sigue'); const paso = page.locator('[data-paso="inspeccion"]');
+    const hitos = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__DB__.reclamos['RE-92026777'].ft?.solucion?.hitos || {})));
+    await expect(sigue).toContainText('Hacer la inspección'); await expect(paso).toHaveClass(/ act /);
+    await sigue.getByRole('button', { name: 'Marcar la inspección como hecha' }).click();
+    expect(await hitos()).toEqual({ inspeccion: { fecha: '2026-09-18', por: 'David García' } }); // la de la visita, no la de hoy
+    await expect(sigue).toContainText('Entregar el informe'); await expect(paso).toContainText('David García');
+    await paso.getByRole('button', { name: 'Quitar la inspección como hecha' }).click();
+    expect((await hitos()).inspeccion).toBeUndefined(); await expect(sigue).toContainText('Hacer la inspección');
+    await sigue.getByRole('button', { name: 'Abrir el formulario de inspección' }).click(); await expect(page.locator('.insp-sec', { hasText: 'Visita' })).toContainText('18/09/2026');
+    // En el caso FT de un reclamo no va el correo del Resumen punto medido (en campaña sí)
+    await app.ejecutar(() => abrirFT('reclamo', 'RE-92026777'));
+    await expect(page.locator('.cft [data-paso="sistema"]')).toHaveCount(1); await expect(page.locator('.cft [data-paso="resumen"]')).toHaveCount(0);
   });
 
   test('trabajos de un reclamo DT con mínimos bajos: avisa, se mandan, queda abierto, pasan al memo de cierre y se cierra al remedir', async ({ page }) => {

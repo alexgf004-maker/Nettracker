@@ -1,5 +1,5 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, mesFT, plazoFT, puntosFT } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, llevaResumen, mesFT, plazoFT, puntosFT } from '../domain/ft.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
 import { todosFT } from '../domain/expedientes.js';
 import { resumenCaso } from '../domain/linea-caso.js';
@@ -84,7 +84,7 @@ export function renderFT() {
     const pasos = [
       ...(llevaAviso(x) ? [['Aviso', !!x.ft.aviso, x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : 'Falta avisar a DELSUR']] : []),
       ['Sistema', !!x.ft.sistema || x.cerrado, x.ft.sistema || x.cerrado ? '' : 'Falta subir al sistema'],
-      ['Resumen', !!x.ft.resumen || x.cerrado, x.ft.resumen || x.cerrado ? '' : 'Falta enviar Resumen punto medido'],
+      ...(llevaResumen(x) ? [['Resumen', !!x.ft.resumen || x.cerrado, x.ft.resumen || x.cerrado ? '' : 'Falta enviar Resumen punto medido']] : []),
       ['Solución', solucion, solucion ? '' : 'Falta la solución'],
       [x.cerrado ? 'Normalizado' : rem ? (rem.retirado ? 'Retirada' : 'En campo') : 'Remedición', !!x.cerrado, rem ? `Remedición ${esc(rem.codigo)} ${rem.retirado ? 'retirada' : 'en campo'}` : ''],
     ];
