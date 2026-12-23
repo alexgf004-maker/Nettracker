@@ -10,7 +10,7 @@ export const SECCIONES = [
   { titulo: null, items: [['dashboard', 'Inicio', 'home']] },
   { titulo: 'Trabajo', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'validacion']] },
   { titulo: 'Recursos', items: [['inventario', 'Equipos', 'equipos']] },
-  { titulo: 'Herramientas', items: [['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['levantamiento', 'Levantamiento', 'map-pin'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['validaciones', 'Validación de TAP', 'validacion'], ['carga', 'Despachos', 'despachos'], ['mapa', 'Mapa', 'mapa']] },
+  { titulo: 'Herramientas', items: [['practica', 'Práctica', 'casco'], ['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['levantamiento', 'Levantamiento', 'map-pin'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['validaciones', 'Validación de TAP', 'validacion'], ['carga', 'Despachos', 'despachos'], ['mapa', 'Mapa', 'mapa']] },
 ];
 // En celular solo caben estas; el resto va en "Más"
 export const PRINCIPALES = ['dashboard', 'campanas', 'reclamos'];
@@ -20,7 +20,7 @@ const LOGO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect 
 const todasLasPestanas = () => SECCIONES.flatMap(s => s.items);
 
 export function renderHeader() {
-  const showBack = state.estudio || state.analisisReclamo || state.ftEdit || state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
+  const showBack = state.estudio || (state.tab === 'practica' && state.practica?.leccion) || state.analisisReclamo || state.ftEdit || state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
   const titulo = todasLasPestanas().find(([t]) => t === state.tab)?.[1] || '';
   const nombre = state.sesionUsuario?.nombre || '';
 

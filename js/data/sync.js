@@ -101,6 +101,10 @@ export function iniciarSync() {
     render();
   });
 
+  // Práctica: avance de cada quien y lo que el encargado tiene cerrado
+  onValue(ref(db, 'practica'), snap => { state.avancePractica = snap.exists() ? snap.val() : {}; render(); });
+  onValue(ref(db, 'bloqueos'), snap => { state.bloqueos = snap.exists() ? snap.val() : {}; render(); });
+
   onValue(validacionesRef, snap => {
     state.validaciones = [];
     snap.forEach(x => {
