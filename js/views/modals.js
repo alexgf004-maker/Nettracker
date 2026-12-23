@@ -7,179 +7,65 @@ import { todosFT } from '../domain/expedientes.js';
 import { resumenCaso } from '../domain/linea-caso.js';
 import { hoyLocal } from '../domain/trabajo.js';
 
+const esc = s => escapeHtml(s ?? '');
+
+// Ventana con título y cierre; el contenido va en una columna con el estilo de los formularios
+const hoja = (titulo, cerrar, cuerpo, sub = '') => `<div class="modal-overlay"><div class="modal hoja cft"><div class="modal-head"><div><div class="modal-titulo">${titulo}</div>${sub ? `<div class="page-sub">${sub}</div>` : ''}</div><button class="modal-cerrar" onclick="${cerrar}" title="Cerrar">✕</button></div>
+  <div class="cft-form">${cuerpo}</div></div></div>`;
+const campo = (label, control, ayuda = '') => `<label class="cft-campo"><span>${label}</span>${control}${ayuda ? `<small class="cft-nota">${ayuda}</small>` : ''}</label>`;
+const opciones = (lista, sel, accion) => `<div class="hoja-opc">${lista.map(([k, texto, icono = '']) => `<button type="button" class="${sel === k ? 'on' : ''}" aria-pressed="${sel === k}" onclick="${accion(k)}">${icono}${texto}</button>`).join('')}</div>`;
+const pie = (guardar, texto, cancelar) => `<button class="inst-prim" onclick="${guardar}">${texto}</button><button class="inst-prim sec" onclick="${cancelar}">Cancelar</button>`;
+
 export function renderImportModal() {
-  let html = '';
-  const nuevos = state.importData.filter(r => r.status === 'ok').length;
-  const dupes = state.importData.filter(r => r.status === 'duplicado').length;
-  const errores = state.importData.filter(r => r.status === 'error').length;
-  html += `<div class="modal-overlay" style="position:fixed;inset:0;background:#00000088;z-index:200;display:flex;align-items:flex-end">
-      <div style="background:#fff;border-radius:20px 20px 0 0;width:100%;max-height:85vh;display:flex;flex-direction:column;padding:20px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-shrink:0">
-          <div style="font-size:17px;font-weight:700;color:var(--text)">Importar inventario</div>
-          <button onclick="closeImportModal()" style="background:none;border:none;font-size:24px;color:var(--text3);cursor:pointer">✕</button>
-        </div>
-        <div style="display:flex;gap:8px;margin-bottom:14px;flex-shrink:0">
-          <div style="flex:1;background:var(--green-light);border:1px solid var(--green);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--green)">${nuevos}</div><div style="font-size:10px;color:var(--green);font-weight:600">NUEVOS</div></div>
-          <div style="flex:1;background:var(--yellow-light);border:1px solid var(--yellow);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--yellow)">${dupes}</div><div style="font-size:10px;color:var(--yellow);font-weight:600">DUPLICADOS</div></div>
-          <div style="flex:1;background:var(--border2);border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800;color:var(--text3)">${errores}</div><div style="font-size:10px;color:var(--text3);font-weight:600">ERRORES</div></div>
-        </div>
-        <div style="overflow-y:auto;flex:1;margin-bottom:12px">
-          ${state.importData.map(r => {
-          const bg = r.status==='ok'?'var(--white)':r.status==='duplicado'?'var(--yellow-light)':'var(--red-light)';
-          const border = r.status==='ok'?'var(--green)':r.status==='duplicado'?'var(--yellow)':'var(--red)';
-          const icon = r.status==='ok'?'<i class=ic-check></i>':r.status==='duplicado'?'<i class=ic-alerta></i>':'<i class=ic-x></i>';
-          return '<div style="background:'+bg+';border:1px solid '+border+';border-left:4px solid '+border+';border-radius:10px;padding:10px;margin-bottom:6px">'+
-            '<div style="display:flex;justify-content:space-between"><div style="font-family:var(--mono);font-size:13px;font-weight:700">'+r.serie+'</div><span>'+icon+'</span></div>'+
-            '<div style="font-size:11px;color:var(--text2)">'+r.modelo+(r.vineta?' · <i class=ic-etiqueta></i> '+r.vineta:'')+'</div>'+
-            '<div style="font-size:11px;color:var(--text3)">'+r.sede+'</div>'+
-            (r.problema?'<div style="font-size:11px;font-weight:600;color:'+border+';margin-top:3px">'+r.problema+'</div>':'')+
-            '</div>';
-        }).join('')}
-        </div>
-        <div style="flex-shrink:0">
-          ${nuevos > 0 ? `<button onclick="confirmarImport()" style="width:100%;background:var(--primary);color:#fff;border:none;border-radius:10px;padding:14px;font-family:var(--font);font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px"><i class=ic-check></i> Importar ${nuevos} equipos nuevos</button>` : ''}
-          <button onclick="closeImportModal()" style="width:100%;background:var(--white);color:var(--text3);border:1px solid var(--border);border-radius:10px;padding:13px;font-family:var(--font);font-size:14px;cursor:pointer">Cancelar</button>
-        </div>
-      </div>
-    </div>`;
-  return html;
+  const cuenta = st => state.importData.filter(r => r.status === st).length;
+  const nuevos = cuenta('ok');
+  const PIL = { ok: ['dis', 'Nuevo'], duplicado: ['man', 'Duplicado'], error: ['roj', 'Error'] };
+  return hoja('Importar inventario', 'closeImportModal()', `
+    <div class="tiles hoja-tiles"><div class="tile t-verde"><span class="v">${nuevos}</span><span class="l">Nuevos</span></div><div class="tile t-ambar"><span class="v">${cuenta('duplicado')}</span><span class="l">Duplicados</span></div><div class="tile t-gris"><span class="v">${cuenta('error')}</span><span class="l">Con error</span></div></div>
+    <div class="hoja-lista">${state.importData.map(r => `<div class="hoja-fila"><span><b>${esc(r.serie)}</b><small>${esc([r.modelo, r.vineta && `viñeta ${r.vineta}`, r.sede].filter(Boolean).join(' · '))}</small>${r.problema ? `<small class="txt-rojo">${esc(r.problema)}</small>` : ''}</span><span class="pil ${(PIL[r.status] || PIL.error)[0]}">${(PIL[r.status] || PIL.error)[1]}</span></div>`).join('')}</div>
+    ${nuevos ? `<button class="inst-prim" onclick="confirmarImport()">Importar ${nuevos} equipos nuevos</button>` : ''}<button class="inst-prim sec" onclick="closeImportModal()">Cancelar</button>`);
 }
 
 export function renderMantModal() {
-  let html = '';
-  html += `<div class="modal-overlay" style="position:fixed;inset:0;background:#00000066;z-index:200;display:flex;align-items:flex-end">
-      <div style="background:#fff;border-radius:20px 20px 0 0;width:100%;max-height:90vh;overflow-y:auto;padding:20px;font-family:var(--font)">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-          <div style="font-size:17px;font-weight:700;color:var(--text)"><i class=ic-llave></i> Ficha de mantenimiento</div>
-          <button onclick="closeMantModal()" style="background:none;border:none;font-size:24px;color:var(--text3);cursor:pointer">✕</button>
-        </div>
-        <div style="font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px">DESCRIPCIÓN DEL PROBLEMA</div>
-        <textarea placeholder="¿Qué falla presenta el equipo?" oninput="setMantForm('descripcion',this.value)" style="width:100%;padding:12px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:14px;outline:none;min-height:70px;margin-bottom:12px">${state.mantForm.descripcion}</textarea>
-        <div style="font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px">ACCIÓN REALIZADA</div>
-        <textarea placeholder="¿Qué se hizo para resolverlo?" oninput="setMantForm('accion',this.value)" style="width:100%;padding:12px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:14px;outline:none;min-height:70px;margin-bottom:12px">${state.mantForm.accion}</textarea>
-        <div style="font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px">OBSERVACIONES (SOPORTE ARGENTINA)</div>
-        <textarea placeholder="Indicaciones del soporte remoto..." oninput="setMantForm('observaciones',this.value)" style="width:100%;padding:12px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:14px;outline:none;min-height:60px;margin-bottom:12px">${state.mantForm.observaciones}</textarea>
-        <div style="font-size:12px;font-weight:600;color:var(--text3);margin-bottom:8px">RESULTADO</div>
-        <div style="display:flex;gap:8px;margin-bottom:12px">
-          <div onclick="setMantForm('resultado','pendiente')" style="flex:1;padding:9px 4px;border-radius:10px;border:2px solid ${state.mantForm.resultado==='pendiente'?'#f59e0b':'var(--border)'};background:${state.mantForm.resultado==='pendiente'?'#fffbeb':'#fff'};text-align:center;cursor:pointer;font-size:11px;font-weight:700;color:${state.mantForm.resultado==='pendiente'?'#f59e0b':'var(--text3)'}"><i class=ic-reloj></i> Pendiente</div>
-          <div onclick="setMantForm('resultado','resuelto')" style="flex:1;padding:9px 4px;border-radius:10px;border:2px solid ${state.mantForm.resultado==='resuelto'?'var(--green)':'var(--border)'};background:${state.mantForm.resultado==='resuelto'?'var(--green-light)':'#fff'};text-align:center;cursor:pointer;font-size:11px;font-weight:700;color:${state.mantForm.resultado==='resuelto'?'var(--green)':'var(--text3)'}"><i class=ic-check></i> Resuelto</div>
-          <div onclick="setMantForm('resultado','sin_solucion')" style="flex:1;padding:9px 4px;border-radius:10px;border:2px solid ${state.mantForm.resultado==='sin_solucion'?'var(--red)':'var(--border)'};background:${state.mantForm.resultado==='sin_solucion'?'var(--red-light)':'#fff'};text-align:center;cursor:pointer;font-size:11px;font-weight:700;color:${state.mantForm.resultado==='sin_solucion'?'var(--red)':'var(--text3)'}"><i class=ic-x></i> Sin solución</div>
-        </div>
-        <div style="display:flex;gap:10px;margin-bottom:16px">
-          <div style="flex:1"><div style="font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px">FECHA INICIO</div>
-            <input type="date" value="${state.mantForm.fechaInicio}" oninput="setMantForm('fechaInicio',this.value)" style="width:100%;padding:11px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:13px;outline:none">
-          </div>
-          <div style="flex:1"><div style="font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px">FECHA RESOLUCIÓN</div>
-            <input type="date" value="${state.mantForm.fechaResolucion}" oninput="setMantForm('fechaResolucion',this.value)" style="width:100%;padding:11px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:13px;outline:none">
-          </div>
-        </div>
-        <button onclick="guardarMant()" style="width:100%;background:linear-gradient(135deg,#7c3aed,#a78bfa);color:#fff;border:none;border-radius:10px;padding:14px;font-family:var(--font);font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px"><i class=ic-llave></i> Guardar ficha</button>
-        <button onclick="closeMantModal()" style="width:100%;background:#fff;color:var(--text3);border:1px solid var(--border);border-radius:10px;padding:13px;font-family:var(--font);font-size:15px;cursor:pointer">Cancelar</button>
-      </div>
-    </div>`;
-  return html;
+  const f = state.mantForm;
+  const texto = (k, label, ph) => campo(label, `<textarea rows="3" placeholder="${ph}" oninput="setMantForm('${k}', this.value)">${esc(f[k])}</textarea>`);
+  return hoja('Ficha de mantenimiento', 'closeMantModal()', `
+    ${texto('descripcion', 'Descripción del problema', '¿Qué falla presenta el equipo?')}${texto('accion', 'Acción realizada', '¿Qué se hizo para resolverlo?')}${texto('observaciones', 'Observaciones (soporte Argentina)', 'Indicaciones del soporte remoto…')}
+    <div class="cft-campo"><span>Resultado</span>${opciones([['pendiente', 'Pendiente'], ['resuelto', 'Resuelto'], ['sin_solucion', 'Sin solución']], f.resultado, k => `setMantForm('resultado', '${k}')`)}</div>
+    <div class="cft-par">${campo('Fecha de inicio', `<input type="date" value="${esc(f.fechaInicio)}" oninput="setMantForm('fechaInicio', this.value)">`)}${campo('Fecha de resolución', `<input type="date" value="${esc(f.fechaResolucion)}" oninput="setMantForm('fechaResolucion', this.value)">`)}</div>
+    ${pie('guardarMant()', 'Guardar ficha', 'closeMantModal()')}`);
 }
 
 export function renderCondicionModal() {
-  let html = '';
-  html += `<div class="modal-overlay" style="position:fixed;inset:0;background:#00000066;z-index:200;display:flex;align-items:flex-end">
-      <div style="background:#fff;border-radius:20px 20px 0 0;width:100%;padding:20px;font-family:var(--font)">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-          <div style="font-size:17px;font-weight:700;color:var(--text)">Actualizar condición</div>
-          <button onclick="closeCondicionModal()" style="background:none;border:none;font-size:24px;color:var(--text3);cursor:pointer">✕</button>
-        </div>
-        ${CONDICIONES.map(c => `
-          <div onclick="setCondicionField('condicion',${jsArg(c.key)})" style="padding:13px 16px;border:2px solid ${state.condicionForm.condicion===c.key?c.color:'var(--border)'};border-radius:12px;margin-bottom:8px;cursor:pointer;background:${state.condicionForm.condicion===c.key?c.bg:'#fff'};display:flex;align-items:center;gap:12px">
-            <span style="font-size:20px">${c.icon}</span>
-            <span style="font-size:15px;font-weight:700;color:${state.condicionForm.condicion===c.key?c.color:'var(--text2)'}">${c.label}</span>
-          </div>`).join('')}
-        <div style="margin:12px 0">
-          <div style="font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px">NOTA DEL CAMBIO (OPCIONAL)</div>
-          <textarea placeholder="Ej: Se reparó el conector de alimentación..." oninput="setCondicionNota(this.value)" style="width:100%;padding:12px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:14px;outline:none;min-height:60px">${state.condicionForm.nota}</textarea>
-        </div>
-        <button onclick="doCondicion()" style="width:100%;background:var(--primary);color:#fff;border:none;border-radius:10px;padding:14px;font-family:var(--font);font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px">Guardar condición</button>
-        <button onclick="closeCondicionModal()" style="width:100%;background:#fff;color:var(--text3);border:1px solid var(--border);border-radius:10px;padding:13px;font-family:var(--font);font-size:15px;cursor:pointer">Cancelar</button>
-      </div>
-    </div>`;
-  return html;
+  const f = state.condicionForm;
+  return hoja('Actualizar condición', 'closeCondicionModal()', `
+    <div class="hoja-cond">${CONDICIONES.map(c => `<button type="button" class="${f.condicion === c.key ? 'on' : ''}" aria-pressed="${f.condicion === c.key}" onclick="setCondicionField('condicion', ${jsArg(c.key)})"><span style="color:${c.color}">${c.icon}</span>${c.label}</button>`).join('')}</div>
+    ${campo('Nota del cambio (opcional)', `<textarea rows="3" placeholder="Ej: Se reparó el conector de alimentación…" oninput="setCondicionNota(this.value)">${esc(f.nota)}</textarea>`)}
+    ${pie('doCondicion()', 'Guardar condición', 'closeCondicionModal()')}`);
 }
 
 export function renderSelectorModal() {
-  let html = '';
-  const filteredEq = state.equipos.filter(eq =>
-    !state.selectorSearch || eq.serie.toLowerCase().includes(state.selectorSearch.toLowerCase()) || (eq.modelo||'').toLowerCase().includes(state.selectorSearch.toLowerCase())
-  );
-  html += `<div class="modal-overlay" style="align-items:flex-end">
-      <div class="modal" style="max-height:85vh;display:flex;flex-direction:column;border-radius:20px 20px 0 0;margin:0;max-width:100%;width:100%">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-          <div class="modal-title" style="margin:0">Elegir equipo</div>
-          <button onclick="closeSelector()" style="background:none;border:none;font-size:22px;color:var(--text3);cursor:pointer">✕</button>
-        </div>
-        <div style="position:relative;margin-bottom:12px;flex-shrink:0">
-          <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:16px;color:var(--text3)"><i class=ic-buscar></i></span>
-          <input id="sel-search" style="width:100%;padding:10px 10px 10px 36px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:14px;outline:none;box-shadow:var(--shadow)"
-            placeholder="Buscar por serie o modelo..." value="${state.selectorSearch}" oninput="setSelectorSearch(this.value)">
-        </div>
-        <div style="overflow-y:auto;flex:1">
-          ${state.equipos.length === 0 ? `<div style="text-align:center;color:var(--text3);padding:20px">Sin equipos en inventario</div>` : ''}
-          ${filteredEq.length === 0 && state.equipos.length > 0 ? `<div style="text-align:center;color:var(--text3);padding:20px">Sin resultados para "${state.selectorSearch}"</div>` : ''}
-          ${filteredEq.map(eq => {
-          const avail = (eqSt(eq) === 'disponible' || eqSt(eq) === 'prestado') && (eq.condicion || 'bueno') !== 'fuera' && (eq.condicion || 'bueno') !== 'mantenimiento';
-          return `<div class="selector-item ${!avail ? 'disabled' : ''}" onclick="${avail ? `pickEquipo(${jsArg(eq.id)})` : ''}">
-              <div>
-                <div style="font-weight:700;font-size:15px">${eq.serie}</div>
-                <div style="font-size:12px;color:var(--text3)">${eq.modelo}${!avail ? ' · <span style="color:var(--yellow)">En uso</span>' : ''}</div>
-              </div>
-              ${avail ? `<span style="color:var(--blue);font-size:13px;font-weight:600">Elegir →</span>` : `<span style="color:var(--text3);font-size:12px">En uso</span>`}
-            </div>`;
-        }).join('')}
-        </div>
-      </div>
-    </div>`;
-  return html;
+  const q = state.selectorSearch.toLowerCase();
+  const lista = state.equipos.filter(eq => !q || eq.serie.toLowerCase().includes(q) || (eq.modelo || '').toLowerCase().includes(q));
+  const libre = eq => ['disponible', 'prestado'].includes(eqSt(eq)) && !['fuera', 'mantenimiento'].includes(eq.condicion || 'bueno');
+  return hoja('Elegir equipo', 'closeSelector()', `
+    <div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="sel-search" autocomplete="off" placeholder="Buscar por serie o modelo…" value="${esc(state.selectorSearch)}" oninput="setSelectorSearch(this.value)"></div>
+    <div class="hoja-lista">${lista.map(eq => `<button type="button" class="hoja-fila" ${libre(eq) ? `onclick="pickEquipo(${jsArg(eq.id)})"` : 'disabled'}><span><b>${esc(eq.serie)}</b><small>${esc(eq.modelo)}</small></span><span class="pil ${libre(eq) ? 'cam' : 'gris'}">${libre(eq) ? 'Elegir' : 'En uso'}</span></button>`).join('')
+      || `<p class="cft-nota">${state.equipos.length ? `Ningún equipo coincide con "${esc(state.selectorSearch)}"` : 'No hay equipos en el inventario'}</p>`}</div>`);
 }
 
 export function renderGlobalSearch() {
-  let html = '';
   const q = state.globalSearch.toLowerCase().trim();
-  const instRes = q.length >= 2 ? state.records.filter(r => (r.serie||'').toLowerCase().includes(q) || (r.caso||'').toLowerCase().includes(q) || (r.lugar||'').toLowerCase().includes(q)).slice(0,6) : [];
-  const eqRes = q.length >= 2 ? state.equipos.filter(e => (e.serie||'').toLowerCase().includes(q) || (e.modelo||'').toLowerCase().includes(q) || (e.vineta||'').toLowerCase().includes(q)).slice(0,6) : [];
-  html += '<div class="modal-overlay" style="position:fixed;inset:0;background:#00000088;z-index:300;display:flex;flex-direction:column;padding:60px 16px 16px">';
-  html += '<div style="background:var(--white);border-radius:16px;overflow:hidden;max-height:80vh;display:flex;flex-direction:column">';
-  html += '<div style="padding:14px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center">';
-  html += '<input id="gsearch" autofocus placeholder="Buscar serie, caso, lugar, viñeta..." value="'+state.globalSearch+'" oninput="setGlobalSearch(this.value)" style="flex:1;background:var(--bg);border:1.5px solid var(--border);border-radius:10px;padding:10px 14px;font-family:var(--font);font-size:14px;outline:none">';
-  html += '<button onclick="toggleGlobalSearch()" style="background:none;border:none;font-size:22px;color:var(--text3);cursor:pointer">✕</button>';
-  html += '</div>';
-  html += '<div style="overflow-y:auto;padding:12px">';
-  if (q.length < 2) {
-    html += '<div style="text-align:center;color:var(--text3);padding:30px;font-size:14px">Escribe al menos 2 caracteres</div>';
-  } else if (instRes.length === 0 && eqRes.length === 0) {
-    html += '<div style="text-align:center;color:var(--text3);padding:30px;font-size:14px">Sin resultados para "'+q+'"</div>';
-  } else {
-    if (instRes.length > 0) {
-      html += '<div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px">Instalaciones</div>';
-      instRes.forEach(r => {
-        const st = calcSt(r);
-        const rid = r.id;
-        html += '<div onclick="goToInstall(this.dataset.id)" data-id="'+rid+'" style="padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;cursor:pointer">';
-        html += '<div style="display:flex;justify-content:space-between"><div style="font-family:var(--mono);font-weight:700">'+r.serie+'</div>'+badgeSt(st)+'</div>';
-        html += '<div style="font-size:12px;color:var(--text3)">#'+r.caso+' · '+(r.lugar||'')+'</div>';
-        html += '</div>';
-      });
-    }
-    if (eqRes.length > 0) {
-      html += '<div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin:8px 0">Inventario</div>';
-      eqRes.forEach(e => {
-        const eid = e.id;
-        html += '<div onclick="goToEquipo(this.dataset.id)" data-id="'+eid+'" style="padding:12px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;cursor:pointer">';
-        html += '<div style="font-family:var(--mono);font-weight:700">'+e.serie+(e.vineta?' <span style=&quot;font-size:11px;color:var(--text3)&quot;><i class=ic-etiqueta></i>'+e.vineta+'</span>':'')+'</div>';
-        html += '<div style="font-size:12px;color:var(--text3)">'+(e.modelo||'')+'</div>';
-        html += '</div>';
-      });
-    }
-  }
-  html += '</div></div></div>';
-  return html;
+  const con = campos => campos.some(v => String(v || '').toLowerCase().includes(q));
+  const inst = q.length < 2 ? [] : state.records.filter(r => con([r.serie, r.caso, r.lugar])).slice(0, 6);
+  const eqs = q.length < 2 ? [] : state.equipos.filter(e => con([e.serie, e.modelo, e.vineta])).slice(0, 6);
+  const grupo = (titulo, filas) => (filas.length ? `<div class="hoja-sec">${titulo}</div>${filas.join('')}` : '');
+  const cuerpo = q.length < 2 ? '<p class="cft-nota">Escribe al menos 2 letras o números: serie, caso, lugar, viñeta o modelo.</p>'
+    : !inst.length && !eqs.length ? `<p class="cft-nota">No hay resultados para "${esc(state.globalSearch.trim())}".</p>`
+      : grupo('Instalaciones', inst.map(r => `<button type="button" class="hoja-fila" data-id="${esc(r.id)}" onclick="goToInstall(this.dataset.id)"><span><b>${esc(r.caso) || 'Sin caso'}</b><small>${esc([r.serie, r.lugar].filter(Boolean).join(' · '))}</small></span>${badgeSt(calcSt(r))}</button>`))
+        + grupo('Equipos', eqs.map(e => `<button type="button" class="hoja-fila" data-id="${esc(e.id)}" onclick="goToEquipo(this.dataset.id)"><span><b>${esc(e.serie)}</b><small>${esc([e.modelo, e.vineta && `viñeta ${e.vineta}`].filter(Boolean).join(' · '))}</small></span><i class="ic ic-chevron-right"></i></button>`));
+  return `<div class="modal-overlay buscador"><div class="modal"><div class="buscador-cab"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="gsearch" autofocus autocomplete="off" placeholder="Serie, caso, lugar, viñeta…" value="${esc(state.globalSearch)}" oninput="setGlobalSearch(this.value)" aria-label="Buscar en la app"></div>
+    <button class="modal-cerrar" onclick="toggleGlobalSearch()" title="Cerrar">✕</button></div><div class="hoja-lista">${cuerpo}</div></div></div>`;
 }
 
 // Casos FT abiertos del área del usuario (van primero en el aviso al abrir la app)
@@ -229,75 +115,24 @@ export function renderRevisionModal() {
   if (!eq) return '';
   const f = state.revisionForm;
   const editando = state.revisionFichaIdx !== null;
-  const campo = 'width:100%;padding:12px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:14px;outline:none;background:var(--white);color:var(--text)';
-  const etiqueta = 'font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px';
-  return `<div class="modal-overlay" style="position:fixed;inset:0;background:#00000066;z-index:200;display:flex;align-items:flex-end">
-      <div style="background:#fff;border-radius:20px 20px 0 0;width:100%;max-height:90vh;overflow-y:auto;padding:20px;font-family:var(--font)">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-          <div style="font-size:17px;font-weight:700;color:var(--text)">${editando ? 'Editar envío a revisión' : 'Enviar a revisión'}</div>
-          <button onclick="closeRevisionModal()" style="background:none;border:none;font-size:24px;color:var(--text3);cursor:pointer">✕</button>
-        </div>
-        <div style="font-size:13px;color:var(--text3);margin-bottom:16px"><b style="font-family:var(--mono);color:var(--text)">${escapeHtml(eq.serie)}</b> · ${escapeHtml(eq.sede || 'Plantel Central')} · queda en revisión</div>
-        <div style="margin-bottom:12px">
-          <div style="${etiqueta}">MOTIVO DE LA ENTREGA</div>
-          <input id="rev-motivo" value="${escapeHtml(f.motivo)}" oninput="setRevisionField('motivo', this.value)" style="${campo}">
-        </div>
-        <div style="margin-bottom:12px">
-          <div style="${etiqueta}">¿QUÉ LE PASÓ AL EQUIPO? *</div>
-          <textarea id="rev-descripcion" placeholder="Ej: No enciende desde el retiro del caso C-001, LED intermitente..." oninput="setRevisionField('descripcion', this.value)" style="${campo};min-height:90px">${escapeHtml(f.descripcion)}</textarea>
-          <div style="font-size:11px;color:var(--text3);margin-top:4px">Prellenado con lo último registrado del equipo. Puedes corregirlo.</div>
-        </div>
-        <div style="margin-bottom:16px">
-          <div style="${etiqueta}">FECHA DEL INCIDENTE *</div>
-          <input id="rev-fecha" type="date" value="${escapeHtml(f.fechaIncidente)}" onchange="setRevisionField('fechaIncidente', this.value)" style="${campo}">
-        </div>
-        <div style="background:#f3f0ff;border-radius:10px;padding:10px 12px;font-size:12px;color:#5b21b6;margin-bottom:14px;line-height:1.5">
-          ${editando ? 'Se corrigen los datos del memo y de su ficha de mantenimiento. La sede y la condición del equipo no cambian.' : 'Al confirmar se genera el memo y el equipo queda en <b>Plantel Central</b> con condición <b>En mantenimiento</b> y una ficha pendiente.'}
-        </div>
-        <button onclick="doEnvioRevision()" style="width:100%;background:#7c3aed;color:#fff;border:none;border-radius:10px;padding:14px;font-family:var(--font);font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px">${editando ? '<i class=ic-descargar></i> Guardar cambios' : '<i class=ic-subir></i> Enviar y generar memo'}</button>
-        <button onclick="closeRevisionModal()" style="width:100%;background:#fff;color:var(--text3);border:1px solid var(--border);border-radius:10px;padding:13px;font-family:var(--font);font-size:15px;cursor:pointer">Cancelar</button>
-      </div>
-    </div>`;
+  return hoja(editando ? 'Editar envío a revisión' : 'Enviar a revisión', 'closeRevisionModal()', `
+    ${campo('Motivo de la entrega', `<input id="rev-motivo" value="${esc(f.motivo)}" oninput="setRevisionField('motivo', this.value)">`)}
+    ${campo('¿Qué le pasó al equipo? *', `<textarea id="rev-descripcion" rows="4" placeholder="Ej: No enciende desde el retiro del caso C-001, LED intermitente…" oninput="setRevisionField('descripcion', this.value)">${esc(f.descripcion)}</textarea>`, 'Trae lo último registrado del equipo; puedes corregirlo.')}
+    ${campo('Fecha del incidente *', `<input id="rev-fecha" type="date" value="${esc(f.fechaIncidente)}" onchange="setRevisionField('fechaIncidente', this.value)">`)}
+    <div class="cft-av azul"><i class="ic ic-info"></i><span>${editando ? 'Se corrigen los datos del memo y de su ficha de mantenimiento. La sede y la condición del equipo no cambian.' : 'Se genera el memo y el equipo queda en Plantel Central, En mantenimiento y con una ficha pendiente.'}</span></div>
+    ${pie('doEnvioRevision()', editando ? 'Guardar cambios' : 'Enviar y generar memo', 'closeRevisionModal()')}`, `${esc(eq.serie)} · ${esc(eq.sede || 'Plantel Central')}`);
 }
 
 export function renderDanioModal() {
   const r = state.records.find(x => x.id === state.danioId);
   if (!r) return '';
   const f = state.danioForm;
-  const campo = 'width:100%;padding:12px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:14px;outline:none;background:var(--white);color:var(--text)';
-  const etiqueta = 'font-size:12px;font-weight:600;color:var(--text3);margin-bottom:6px';
   const condiciones = CONDICIONES.filter(c => c.key === 'fuera' || c.key === 'detalles');
-  return `<div class="modal-overlay" style="position:fixed;inset:0;background:#00000066;z-index:200;display:flex;align-items:flex-end">
-      <div style="background:#fff;border-radius:20px 20px 0 0;width:100%;max-height:90vh;overflow-y:auto;padding:20px;font-family:var(--font)">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-          <div style="font-size:17px;font-weight:700;color:var(--text)">${state.danioEditando ? 'Editar memo de equipo dañado' : 'Equipo dañado en campo'}</div>
-          <button onclick="closeDanioModal()" style="background:none;border:none;font-size:24px;color:var(--text3);cursor:pointer">✕</button>
-        </div>
-        <div style="font-size:13px;color:var(--text3);margin-bottom:16px"><b style="font-family:var(--mono);color:var(--text)">${escapeHtml(r.serie)}</b> · Caso #${escapeHtml(r.caso)} · Campos y Servicios</div>
-        <div style="margin-bottom:12px">
-          <div style="${etiqueta}">¿QUÉ LE PASÓ AL EQUIPO? *</div>
-          <textarea id="danio-descripcion" placeholder="Ej: El equipo se recibió golpeado y no enciende..." oninput="setDanioField('descripcion', this.value)" style="${campo};min-height:90px">${escapeHtml(f.descripcion)}</textarea>
-          <div style="font-size:11px;color:var(--text3);margin-top:4px">Prellenado con las fallas marcadas al retirarlo. Puedes corregirlo.</div>
-        </div>
-        <div style="margin-bottom:12px">
-          <div style="${etiqueta}">FECHA DEL DAÑO *</div>
-          <input id="danio-fecha" type="date" value="${escapeHtml(f.fechaDanio)}" onchange="setDanioField('fechaDanio', this.value)" style="${campo}">
-        </div>
-        <div style="margin-bottom:12px">
-          <div style="${etiqueta}">¿EN QUÉ CONDICIÓN QUEDA EL EQUIPO?</div>
-          <div style="display:flex;gap:8px">
-            ${condiciones.map(c => `<div onclick="setDanioField('condicion',${jsArg(c.key)})" style="flex:1;padding:11px;border:2px solid ${f.condicion === c.key ? c.color : 'var(--border)'};border-radius:10px;cursor:pointer;background:${f.condicion === c.key ? c.bg : '#fff'};text-align:center;font-size:14px;font-weight:700;color:${f.condicion === c.key ? c.color : 'var(--text2)'}">${c.icon} ${c.label}</div>`).join('')}
-          </div>
-        </div>
-        <div style="margin-bottom:16px">
-          <div style="${etiqueta}">TÉCNICO DE CAMPOS Y SERVICIOS (OPCIONAL)</div>
-          <input id="danio-tecnico" value="${escapeHtml(f.tecnicoCampos)}" placeholder="Quién reportó o tenía el equipo" oninput="setDanioField('tecnicoCampos', this.value)" style="${campo}">
-        </div>
-        <div style="background:#fef2f2;border-radius:10px;padding:10px 12px;font-size:12px;color:#991b1b;margin-bottom:14px;line-height:1.5">
-          ${state.danioEditando ? 'Se corrige el memo. Si cambias la condición, el equipo también cambia y queda en su historial.' : 'Al confirmar se genera el memo con firmas de CPT y Campos y Servicios. El equipo queda en <b>Plantel Central</b> con la condición elegida.'}
-        </div>
-        <button onclick="doMemoDanio()" style="width:100%;background:#dc2626;color:#fff;border:none;border-radius:10px;padding:14px;font-family:var(--font);font-weight:700;font-size:15px;cursor:pointer;margin-bottom:8px">${state.danioEditando ? '<i class=ic-descargar></i> Guardar cambios' : '<i class=ic-archivo-editar></i> Generar memo'}</button>
-        <button onclick="closeDanioModal()" style="width:100%;background:#fff;color:var(--text3);border:1px solid var(--border);border-radius:10px;padding:13px;font-family:var(--font);font-size:15px;cursor:pointer">Cancelar</button>
-      </div>
-    </div>`;
+  return hoja(state.danioEditando ? 'Editar memo de equipo dañado' : 'Equipo dañado en campo', 'closeDanioModal()', `
+    ${campo('¿Qué le pasó al equipo? *', `<textarea id="danio-descripcion" rows="4" placeholder="Ej: El equipo se recibió golpeado y no enciende…" oninput="setDanioField('descripcion', this.value)">${esc(f.descripcion)}</textarea>`, 'Trae las fallas marcadas al retirarlo; puedes corregirlo.')}
+    ${campo('Fecha del daño *', `<input id="danio-fecha" type="date" value="${esc(f.fechaDanio)}" onchange="setDanioField('fechaDanio', this.value)">`)}
+    <div class="cft-campo"><span>¿En qué condición queda el equipo?</span>${opciones(condiciones.map(c => [c.key, c.label, `<span style="color:${c.color}">${c.icon}</span> `]), f.condicion, k => `setDanioField('condicion', ${jsArg(k)})`)}</div>
+    ${campo('Técnico de Campos y Servicios (opcional)', `<input id="danio-tecnico" value="${esc(f.tecnicoCampos)}" placeholder="Quién reportó o tenía el equipo" oninput="setDanioField('tecnicoCampos', this.value)">`)}
+    <div class="cft-av azul"><i class="ic ic-info"></i><span>${state.danioEditando ? 'Se corrige el memo. Si cambias la condición, el equipo también cambia y queda en su historial.' : 'Se genera el memo con firmas de CPT y Campos y Servicios. El equipo queda en Plantel Central con la condición elegida.'}</span></div>
+    ${pie('doMemoDanio()', state.danioEditando ? 'Guardar cambios' : 'Generar memo', 'closeDanioModal()')}`, `${esc(r.serie)} · caso ${esc(r.caso)} · Campos y Servicios`);
 }

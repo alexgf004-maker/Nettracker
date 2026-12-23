@@ -55,7 +55,7 @@ function bloqueFT(c, hoy) {
   html += `<div class="ft-head"><div class="ft-head-ic"><i class="ic ic-sirena"></i></div><div class="ft-head-tx">
     <div class="ft-head-t">${lista.length} ${lista.length === 1 ? 'caso fuera de tolerancia' : 'casos fuera de tolerancia'}</div>
     <div class="ft-head-s">Se penalizan. ${llevaAviso(c) ? 'Avisa a DELSUR de inmediato y normaliza' : 'Normaliza cada caso'} con una remedición antes de ${DIAS_SOLUCION_FT} días desde la instalación.</div></div>
-    ${sinAviso ? `<span class="hero-chip rojo" style="background:#fff;color:#b91c1c;border-color:#fff">${sinAviso} sin avisar</span>` : ''}</div>`;
+    ${sinAviso ? `<span class="pil roj">${sinAviso} sin avisar</span>` : ''}</div>`;
   lista.forEach(x => {
     const pct = x.dias === null ? 0 : Math.min(100, Math.round(x.dias * 100 / DIAS_SOLUCION_FT));
     const feb = x.caso.resultado?.febNoPer;

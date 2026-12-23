@@ -227,7 +227,7 @@ test.describe('Navegación', () => {
     await nav(page, 'Despachos');
     await expect(page.locator('.des')).toContainText('En campo');
     await nav(page, 'Mapa');
-    await expect(app$(page)).toContainText(/en mapa/i);
+    await expect(app$(page)).toContainText('En el mapa');
     await nav(page, 'Inicio');
     await expect(app$(page)).toContainText(/acciones rápidas/i);
   });
@@ -258,7 +258,7 @@ test.describe('Inicio', () => {
     await expect(app$(page)).not.toContainText('Retirar SN-102');
     await page.getByRole('button', { name: 'Ambas' }).click();
     await expect(grupo('Haz primero')).toContainText('Retirar SN-102');
-    await expect(app$(page)).toContainText('Validaciones de TAP (1 campañas)');
+    await expect(app$(page)).toContainText('Validaciones de TAP (1)');
   });
 
   test('en celular un nombre largo no hace la página más ancha que la pantalla', async ({ page }) => {
@@ -303,6 +303,25 @@ test.describe('Inicio', () => {
     await cerrarAlerta(page);
     await page.getByRole('button', { name: 'Reporte mensual' }).click();
     await expect(app$(page)).toContainText('Generar Excel');
+    // Lo elegido queda marcado y el mes y el año siguen siendo números (el Excel los compara así)
+    const marcado = page.locator('.hoja-opc .on');
+    await expect(marcado).toHaveText(['Septiembre', '2026', 'Todas']);
+    await page.getByRole('button', { name: 'Agosto', exact: true }).click(); await page.getByRole('button', { name: '2025', exact: true }).click(); await page.getByRole('button', { name: 'CPT BT', exact: true }).click();
+    await expect(marcado).toHaveText(['Agosto', '2025', 'CPT BT']);
+    expect(await page.evaluate(async () => { const { state } = await import('/js/state.js'); return [state.reporteMes, state.reporteAnio, state.reporteArea]; })).toEqual([8, 2025, 'CPT BT']);
+  });
+
+  test('los números del Inicio llevan a su pantalla y el calendario lista lo que pasó un día', async ({ page }) => {
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await expect(page.locator('.bienv-kpi')).toHaveCount(6);
+    await page.locator('.bienv-kpi', { hasText: 'Reclamos abiertos' }).click();
+    await expect(page.locator('.rec .hero-titulo')).toHaveText('Reclamos');
+    await nav(page, 'Inicio');
+    await page.getByRole('button', { name: 'Ver calendario' }).click();
+    await expect(page.locator('.cal-nav b')).toHaveText('Septiembre 2026');
+    await page.locator('.cal-dias button:has(i)').first().click();
+    await expect(page.locator('.cal-dia .hoja-fila').first()).toContainText(/Instalación|Retiro|Descarga/);
   });
 });
 
@@ -954,7 +973,7 @@ test.describe('Validaciones de TAP', () => {
     await cerrarAlerta(page);
     await app.ejecutar(() => { switchTab('validaciones'); abrirCampana('v1'); });
     await expect(app$(page)).toContainText('Usuario A');
-    await expect(app$(page)).toContainText('1 / 3');
+    await expect(app$(page)).toContainText('1 de 3 validados');
     for (const tipo of ['monofasico', 'bifasico', 'trifasico']) {
       await app.ejecutar(tipo => { abrirFormVal('0'); setValTipoUsuario(tipo); }, tipo);
       await expect(app$(page)).toContainText('Validación de TAP');
@@ -969,6 +988,19 @@ test.describe('Validaciones de TAP', () => {
     await page.locator('#vf-ref-vs').selectOption('120');
     await page.locator('#vf-cp-vs').selectOption('120');
     await expect(page.locator('#vf-ref-vs')).toHaveValue('120');
+  });
+
+  test('bifásico: calcula, conserva el voltaje primario de cada transformador y muestra "Otro" con su valor', async ({ page }) => {
+    app = await abrirApp(page);
+    await cerrarAlerta(page);
+    await app.ejecutar(() => { switchTab('validaciones'); abrirCampana('v1'); abrirFormVal('0'); setValTipoUsuario('bifasico'); });
+    const llenar = async o => { for (const [id, v] of Object.entries(o)) { const c = page.locator('#' + id); await ((await c.evaluate(e => e.tagName)) === 'SELECT' ? c.selectOption(v) : c.fill(v)); } };
+    await llenar({ 'vf-ref-vp': '13200', 'vf-ref-vs': '240', 'vf-ref-tap': '3', 'vf-ref-lec1': '236', 'vf-ref-lec2': '238', 'vf-cp-vp': '7620', 'vf-cp-vs': 'otro', 'vf-cp-vs-otro': '139', 'vf-cp-lec1': '236', 'vf-cp-lec2': '238' });
+    await expect(page.locator('#vf-taps')).toHaveValue('8001,7810,7620,7430,7240');
+    await page.getByRole('button', { name: 'Calcular TAP estimado' }).click();
+    await expect(page.locator('.val-res')).toContainText('TAP 3'); await expect(page.locator('.val-res')).toContainText('7620/139');
+    await expect(page.locator('#vf-ref-vp')).toHaveValue('13200'); await expect(page.locator('#vf-cp-vp')).toHaveValue('7620');
+    await expect(page.locator('#vf-cp-vs')).toHaveValue('otro'); await expect(page.locator('#vf-cp-vs-otro')).toHaveValue('139');
   });
 
   // Elegir "Otro" solo muestra el campo manual, sin redibujar: lo ya escrito no se borra
@@ -1293,7 +1325,7 @@ test.describe('Campos y Servicios', () => {
     await page.getByText('Memo de equipo dañado').click();
     await expect(page.locator('#danio-descripcion')).toHaveValue('No enciende / Sin señales de vida. Carcasa quebrada');
     await expect(page.locator('#danio-fecha')).toHaveValue('2026-09-12');
-    await expect(page.locator(`div[onclick*='setDanioField'][onclick*='"fuera"']`)).toHaveCSS('border-top-color', 'rgb(220, 38, 38)');
+    await expect(page.locator('.hoja-opc .on')).toContainText('Fuera de servicio');
     await page.locator('#danio-tecnico').fill('Juan Pérez');
     await page.getByText('Generar memo').click();
 
@@ -1355,7 +1387,7 @@ test.describe('Editar memos', () => {
     await expect(page.getByText('Editar memo de equipo dañado')).toBeVisible();
     await expect(page.locator('#danio-descripcion')).toHaveValue('No enciende / Sin señales de vida. Carcasa quebrada');
     await page.locator('#danio-descripcion').fill('Pantalla rota');
-    await page.locator(`div[onclick*='setDanioField'][onclick*='"detalles"']`).click();
+    await page.locator('.hoja-opc button', { hasText: 'Con detalles' }).click();
     await page.getByText('Guardar cambios').click();
 
     await expect.poll(async () => (await docs()).length).toBe(2);
@@ -2662,7 +2694,7 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => abrirCampanaTrabajo('2026-10_CPT-BT'));
     const tabs = page.locator('.paso-tab');
     await expect(tabs).toHaveText([/Casos/, /Fechas/, /Resultados/, /Mediciones/]);
-    await expect(page.locator('.hero-kpi').nth(1)).toContainText('2Programados');
+    await expect(page.locator('.hero-kpi').nth(1)).toContainText('2Con fecha');
 
     await app.ejecutar(() => setCampanaVista('fechas'));
     await expect(page.locator('.tabla-fechas thead')).toContainText('CT/DS');
@@ -3497,7 +3529,7 @@ test.describe('Precampaña', () => {
     await retirar('r22');
     await expect(page.locator('.toast')).toContainText('Empieza el conteo: 8 días para entregar el informe (vence el 01/10/2026)');
     await nav(page, 'Inicio');
-    await expect(page.locator('.inf-caso', { hasText: 'RE292026456' })).toContainText('Quedan 8 días · vence el 01/10/2026');
+    await expect(page.locator('.inf-caso', { hasText: 'RE292026456' })).toContainText('Quedan 8 días');
     await expect(page.locator('.inf-caso', { hasText: 'CR2O2026201' })).toHaveCount(0);
     // En el caso FT solo cuenta el plazo de 90 días; con la remedición retirada sigue confirmar si se normalizó
     const caso = page.locator('.ft-caso', { hasText: 'CR1O2026201' });
@@ -5075,7 +5107,7 @@ test.describe('Análisis de reclamos', () => {
     await app.ejecutar(() => { switchTab('reclamos'); setAreaFiltro('todas'); abrirExpediente('RE-92026777'); estudioReclamo('RE-92026777'); });
     const est = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__DB__.reclamos['RE-92026777'].estudio)));
     // El dedo tarda en levantarse: la pantalla no se redibuja hasta soltar y el toque no se pierde
-    const tocarBoton = async loc => { await loc.scrollIntoViewIfNeeded(); const b = await loc.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up(); };
+    const tocarBoton = async loc => { let b; await expect(async () => { await loc.scrollIntoViewIfNeeded({ timeout: 800 }); b = await loc.boundingBox(); await page.waitForTimeout(120); expect(b).toBeTruthy(); expect(await loc.boundingBox()).toEqual(b); }).toPass(); /* se apunta cuando la pantalla ya está quieta, como una persona */ await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up(); };
     await page.locator('#est-trafo-verificado').click(); await page.keyboard.type('DS1');
     await tocarBoton(page.getByRole('button', { name: 'Comparar los puntos' }));
     await expect(page.locator('.est-pasos .on')).toContainText('Comparar'); expect((await est()).trafoVerificado).toBe('DS1');

@@ -24,8 +24,8 @@ export function renderLevantamientos() {
   const lista = Object.entries(state.levantamientos || {}).map(([id, x]) => ({ id, ...x })).sort((a, b) => String(b.creado?.fecha || '').localeCompare(String(a.creado?.fecha || '')));
   let html = '<div class="content">';
   html += heroSeccion({
-    eyebrow: 'Herramientas', titulo: 'Levantamiento',
-    sub: 'Levanta la red en campo con el GPS del celular: marca cada poste donde estás parado y la app traza los vanos y calcula las distancias. Queda guardado para el equipo y se pasa a Dibujar como lámina o se exporta a Google Earth.',
+    titulo: 'Levantamiento',
+    sub: 'Marca cada poste donde estás parado: la app traza los vanos y mide. Después pasa a Dibujar o a Google Earth.',
   });
   html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Nuevo levantamiento</div></div>
     <div class="form-analisis"><div class="field"><label>Nombre</label><input id="lev-nombre" placeholder="Ej. Barrio San José, 5a calle oriente"></div>

@@ -41,8 +41,7 @@ function datosFila(x) {
 function filaMovil(x) {
   const d = datosFila(x);
   return `<button class="ctl-fila" data-codigo="${esc(d.c.codigo)}" onclick="${d.abrir}">
-    <span class="ctl-sem" style="background:${d.color}"></span>
-    <span class="ctl-l1"><b class="mono">${esc(d.c.codigo)}</b><span class="ctl-dias ${d.dt ? 'dt' : ''}" style="${d.dt ? `color:${d.color}` : `background:${d.color}`}">${esc(d.dias)}</span>${x.sinAvance ? '<span class="tg rojo">sin avance</span>' : ''}</span>
+    <span class="ctl-l1"><i class="ctl-sem" style="background:${d.color}" title="${GRUPO[x.semaforo] || ''}"></i><b class="mono">${esc(d.c.codigo)}</b><span class="ctl-dias ${d.dt ? 'dt' : ''}" style="${d.dt ? `color:${d.color}` : `background:${d.color}`}">${esc(d.dias)}</span>${x.sinAvance ? '<span class="tg rojo">sin avance</span>' : ''}</span>
     ${d.resp}
     <span class="ctl-caso">${esc(TIPO(d.c))}${d.memo ? ` · ${esc(d.memo)}` : ''} · ${esc(d.c.caso?.nombre || '')}</span>
     <span class="ctl-l3"><span class="ctl-estado tg">${esc(x.estado)}</span><span class="ctl-plazo ${d.nivel}" title="${esc(d.plazo)}">${esc(d.plazo)}</span></span>
@@ -52,7 +51,7 @@ function filaMovil(x) {
 function filaTabla(x) {
   const d = datosFila(x);
   return `<tr class="ctl-fila" data-codigo="${esc(d.c.codigo)}" onclick="${d.abrir}">
-    <td class="ctl-sem" style="background:${d.color}"></td>
+    <td class="ctl-punto"><i class="ctl-sem" style="background:${d.color}" title="${GRUPO[x.semaforo] || ''}"></i></td>
     <td class="ctl-caso"><b class="mono">${esc(d.c.codigo)}</b><small class="ctl-tipo-chico">${esc(TIPO(d.c))}</small>${d.memo ? `<small>${esc(d.memo)}</small>` : ''}</td>
     <td class="ctl-tipo">${esc(TIPO(d.c))}</td>
     <td class="ctl-cliente" title="${esc(d.c.caso?.nombre || '')}">${esc(d.c.caso?.nombre || '')}</td>
@@ -83,10 +82,9 @@ export function renderControl() {
   const reportes = `<label class="hero-btn blanco"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label>
       <label class="hero-btn"><i class="ic ic-subir"></i> Llenar cuadro de CPT DELSUR (sube el que mandaron)<input type="file" accept=".xlsx,.xls" hidden onchange="llenarCuadroDesdeArchivo(this.files); this.value=''"></label>`;
   let html = `<div class="content control ${pc ? 'ctl-pc' : ''}">`;
-  html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Control de casos</h1></div>
-    ${pc ? '' : `<details class="ctl-reportes"><summary title="MCI y cuadro de CPT DELSUR">⋯</summary><div class="ctl-reportes-menu">${reportes}</div></details>`}</div>
-    <div class="hero-kpis">${kpi('rojo', r.rojo, 'En rojo', r.rojo)}${kpi('amarillo', r.amarillo, 'En amarillo')}${kpi('verde', r.verde, 'En plazo')}${kpi('trabados', r.sinAvance, pc ? 'Sin avance en 7 días' : 'Sin avance', r.sinAvance)}</div>
-    ${pc ? `<div class="hero-acciones">${reportes}</div>` : ''}<div class="rec-area">${areaHero()}</div></div>`;
+  html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Control de casos</h1>${areaHero()}
+    <details class="ctl-reportes"><summary title="MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div>
+    <div class="hero-kpis">${kpi('rojo', r.rojo, 'En rojo', r.rojo)}${kpi('amarillo', r.amarillo, 'En amarillo')}${kpi('verde', r.verde, 'En plazo')}${kpi('trabados', r.sinAvance, pc ? 'Sin avance en 7 días' : 'Sin avance', r.sinAvance)}</div></div>`;
   html += `<div class="ctl-barra"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="ctl-buscar" type="text" autocomplete="off" placeholder="Buscar nombre, NC, medidor, DS, caso, memo…" value="${esc(state.controlBuscar || '')}" oninput="setControlBuscar(this.value)" aria-label="Buscar caso">${q ? '<button class="ctl-limpiar" onclick="setControlBuscar(\'\')" title="Limpiar">✕</button>' : ''}</div>`;
   html += q ? `<div class="ctl-resultados">${lista.length} caso${lista.length === 1 ? '' : 's'} con "${esc(q)}" (abiertos y cerrados)</div>`
     : `<div class="memo-chips ctl-filtros">${chip('abiertos', `Abiertos <b>${r.abiertas}</b>`)}${chip('mios', 'Míos')}${responsables.filter(n => n !== yo).map(n => chip('p:' + n, esc(n.split(' ')[0]))).join('')}${chip('sinAsignar', 'Sin asignar')}${chip('campanas', 'Campañas')}${chip('reclamos', 'Reclamos')}${chip('cerrados', 'Cerrados')}</div>`;
