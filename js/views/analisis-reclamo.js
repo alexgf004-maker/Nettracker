@@ -3,7 +3,7 @@
 // (se guarda) y Graficar (no se guarda). Las gráficas salen de grafica-tiempo.js y medicion-bloques.js.
 import {
   analizarArmonicos, analizarTension, ARMONICAS, catalogoSeries, LIMITE_INVALIDO, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, NIVELES, PERC_MAX,
-  campoDeMinutos, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, resumenGuardado, textoP95Corriente, TIPOS_RED, UMBRAL_FT, VDAT_LIM,
+  campoDeMinutos, minimosTension, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, resumenGuardado, textoP95Corriente, TIPOS_RED, UMBRAL_FT, VDAT_LIM,
 } from '../domain/reclamo.js';
 import { diagnosticarArmonicos } from '../domain/diagnostico.js';
 import { minutosDeFecha } from '../domain/analisis.js';
@@ -60,6 +60,12 @@ export function calculoReclamo(a = analisisActivo()) {
   const primario = d && t ? calculoPrimario(p, d, t) : null;
   const cuentaPrimario = !!(p.primarioValida && primario?.r);
   return { d, t, arm, tol, recortada, completa, preguntaCarga, tensionDe10: !!d && !a.tension, primario, cuentaPrimario, resumenCuenta: cuentaPrimario ? primario.r : t?.resumen || null };
+}
+// Mínimos de la medición (en el primario si ahí se valida)
+export function minimosReclamo(c, p) {
+  if (!c?.d || !c.t) return null;
+  if (c.cuentaPrimario) return minimosTension(c.primario.P.U, Object.keys(c.primario.P.U), c.primario.nomP, c.primario.tolP);
+  return minimosTension(c.d.U, c.t.fases, Number(p?.nominal) || 0, c.tol);
 }
 function calculoPrimario(p, d, t) {
   const factor = factorMultiplicador(p.primarioV);

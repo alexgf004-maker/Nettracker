@@ -81,6 +81,8 @@ function insigniaReclamo(e, hoy) {
   if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.informeLimite, hoy)]}">Informe ${textoPlazo(inf.informeLimite, hoy)}</span>`;
   const a = r.actual;
   if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;
+  const t = r.trabajos;
+  if (t && !r.siguiente) return t.pendientes.length ? `<span class="rec-bd ${t.pendientes[0].para && t.pendientes[0].para < hoy ? 'rojo' : 'ambar'}">Trabajos ${t.hechos} de ${t.lista.length}</span>` : `<span class="rec-bd azul">${t.rem ? 'Falta el memo de cierre' : 'Falta remedir'}</span>`;
   return r.siguiente ? `<span class="rec-bd gris">Sigue: ${esc(r.siguiente.label.toLowerCase())}</span>` : '';
 }
 const fmtCorta = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');

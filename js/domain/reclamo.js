@@ -404,10 +404,27 @@ export function textoP95Corriente(f, x, dec = 3) {
 // El P95 que se muestra pasa del límite (en % con carga o en A sin carga)
 export const p95CorrienteFuera = (f, x) => (x.cargados && x.p95 > f.limite) || (!f.dati && x.sinCarga && x.p95A > f.limiteA);
 
+// Mínimos de la medición (pedido del equipo: a veces sale DT pero por los mínimos se mandan trabajos). Con la columna de
+// tensión mínima del TXT y sin cortes ni huecos (bajo el 70 % del nominal), igual que en el memo de cierre.
+// min: la menor y su fase; bajos: registros en que alguna fase bajó del límite. null si el TXT no trae mínimos.
+export function minimosTension(U, fases, nominal, tol) {
+  const fs = fases.filter(p => U?.[p]?.v && U[p].min); if (!fs.length || !(nominal > 0) || !(tol > 0)) return null;
+  const inv = nominal * LIMITE_INVALIDO; const limite = nominal * (1 - tol); let min = null; let fase = ''; let bajos = 0; let validos = 0;
+  U[fs[0]].v.forEach((_, i) => {
+    if (fs.some(p => U[p].v[i] === null || U[p].v[i] < inv)) return;
+    validos++; let bajo = false;
+    fs.forEach(p => { const v = U[p].min[i]; if (v === null || v === undefined || v < inv) return; if (v < limite) bajo = true; if (min === null || v < min) { min = v; fase = p; } });
+    if (bajo) bajos++;
+  });
+  const r1 = v => Math.round(v * 10) / 10;
+  return min === null ? null : { min: r1(min), fase, limite: r1(limite), bajos, validos };
+}
+
 // Resumen corto que se guarda en el reclamo (para la lista y el Inicio)
 // cuenta: el resumen que decide el DT/FT (el del primario si la medición se valida en el primario)
-export function resumenGuardado(tension, arm, { cuenta = null, enPrimario = false } = {}) {
+export function resumenGuardado(tension, arm, { cuenta = null, enPrimario = false, minimos = null } = {}) {
   const out = {};
+  if (minimos) out.minimos = minimos;
   const r = cuenta || tension?.resumen;
   if (r) out.tension = { febNoPer: r.febNoPer, estado: r.estado, ...(enPrimario ? { evaluadoEn: 'primario', secundario: tension?.resumen ? { febNoPer: tension.resumen.febNoPer, estado: tension.resumen.estado } : null } : {}) };
   // Flicker: no cumple si el percentil 95 del PST de alguna fase pasa de 1 (tabla de la macro)

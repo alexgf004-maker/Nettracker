@@ -10,7 +10,7 @@ import { bajarTexto } from './resultados.js';
 import { campoDeMinutos, minutosDeCampo, recortarTXT, catalogoSeries, factorMultiplicador, fasesConTension, fasesDe, leerTension, MAX_UNIDADES_COMBO, resumenGuardado, sugerirNominal, tipoDeTXT } from '../domain/reclamo.js';
 import { hoyLocal, normalizarCodigo } from '../domain/trabajo.js';
 import { minutosDeFecha } from '../domain/analisis.js';
-import { analisisActivo, calculoReclamo, fechasContratista, periodoParcial, VARIABLES_INICIALES } from '../views/analisis-reclamo.js';
+import { analisisActivo, calculoReclamo, minimosReclamo, fechasContratista, periodoParcial, VARIABLES_INICIALES } from '../views/analisis-reclamo.js';
 import { instaladaPorContratista } from '../domain/expedientes.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { SEDE_PLANTEL } from '../config.js';
@@ -57,6 +57,20 @@ export async function abrirAnalisisReclamo(id, opciones = {}) {
     if (state.analisisReclamo?.id === id) state.analisisReclamo.error = err.message;
   }
   if (state.analisisReclamo?.id === id) state.analisisReclamo.cargando = false;
+  render();
+}
+// Mínimos de los análisis DT guardados antes de que se guardaran con el resultado: se leen de su TXT al abrir el reclamo
+// (solo para verlos; quedan guardados la próxima vez que se guarde el análisis)
+export async function leerMinimosReclamo(mediciones) {
+  const faltan = mediciones.filter(m => m.inst?.analisisReclamo?.archivos?.tension && m.resultado?.tension && !m.ft && !m.resultado.minimos && !(m.inst.id in state.minimosReclamo)).map(m => m.inst);
+  if (!faltan.length) return;
+  await Promise.all(faltan.map(async i => {
+    state.minimosReclamo[i.id] = null;
+    try {
+      const snap = await get(ref(db, `${rutaArchivos(i.id)}/tension`)); const gz = snap.exists() ? snap.val()?.gz : null; if (!gz) return;
+      const params = i.analisisReclamo.params || {}; state.minimosReclamo[i.id] = minimosReclamo(calculoReclamo({ params, tension: { texto: await descomprimir(gz) } }), params);
+    } catch (err) { console.warn('No se leyeron los mínimos', err.message); }
+  }));
   render();
 }
 // La pantalla del análisis reemplaza a la que la abrió: al cerrarla se vuelve ahí, donde estaba
@@ -226,7 +240,7 @@ export async function guardarAnalisisReclamo() {
     const guardado = {
       params: a.params,
       archivos: Object.fromEntries(Object.entries(archivos).map(([k, v]) => [k, v.nombre])),
-      resultado: resumenGuardado(c.t, c.arm, { cuenta: c.resumenCuenta, enPrimario: c.cuentaPrimario }),
+      resultado: resumenGuardado(c.t, c.arm, { cuenta: c.resumenCuenta, enPrimario: c.cuentaPrimario, minimos: minimosReclamo(c, a.params) }),
       fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '',
     };
     // Parcial: hasta cuándo llegan los datos de la descarga

@@ -5,6 +5,7 @@
 import { ftReclamos, instaladaPorContratista, lineaPlazosExpediente, PUNTO_DS } from './expedientes.js';
 import { DIAS_SOLUCION_FT, llevaAviso } from './ft.js';
 import { lineaCaso } from './linea-caso.js';
+import { mandarTrabajos, minimoBajo, minimosMedicion, voltios } from './trabajos-dt.js';
 import { diasEntre, urgencia } from './trabajo.js';
 
 const f10 = f => (f ? String(f).slice(0, 10) : null);
@@ -28,7 +29,7 @@ export const nombreMedicion = m => (m.n === 1 ? 'Medición inicial' : `Remedici�
 
 // Lo que falta hacer primero. Va en orden por mediciones: con la remedición en campo, un informe pendiente de la
 // medición inicial sigue primero. Devuelve { k, m, titulo, detalle, urge } o null si no falta nada
-function loQueSigue(e, linea, hoy) {
+function loQueSigue(e, linea, hoy, leidos) {
   const r = e.resumen; const bt = e.area === 'CPT BT'; const ubicado = r.pasos.find(p => p.k === 'ubicado')?.ok;
   for (const m of r.mediciones) {
     if (m.externa) continue;
@@ -55,12 +56,23 @@ function loQueSigue(e, linea, hoy) {
     const p = linea?.sigue; const ri = r.ft.remedicionInstalada;
     return { k: ['aviso', 'remedicion'].includes(p?.k) ? p.k : ri ? 'normalizado' : 'solucion', ft: true, m: r.ft.medicion, titulo: p?.falta || 'Seguir el caso FT', detalle: p?.ayuda || '' };
   }
+  // DT con trabajos: primero hacerlos, luego remedir, decidir si con eso basta y, en BT, el memo de cierre
+  const t = r.ft ? null : r.trabajos; const pend = t?.pendientes[0];
+  if (pend) {
+    const urge = !!pend.para && pend.para < hoy;
+    return { k: 'trabajo', trabajo: pend, titulo: pend.texto, detalle: [pend.wo, pend.para ? `${urge ? 'era para el' : 'para el'} ${f8(pend.para)}, ${cuando(pend.para, hoy)}` : '', pend.quien ? `lo hace ${pend.quien}` : ''].filter(Boolean).join(', '), urge };
+  }
+  if (t && !t.rem) return { k: 'remedir', titulo: 'Remedir', detalle: 'Los trabajos ya están hechos' };
+  const d = mandarTrabajos(e, leidos);
+  if (d) return { k: 'decidir', decidir: true, n: d.m.n, titulo: d.m.n === 1 ? 'Salió DT, pero con mínimos bajos' : 'Los mínimos siguen bajos',
+    detalle: `La mínima llegó a ${voltios(d.x.min)} y el límite es ${voltios(d.x.limite)}. Bajó del límite en ${d.x.bajos.toLocaleString('en-US')} de ${d.x.validos.toLocaleString('en-US')} registros. ¿Se mandan a hacer trabajos?` };
+  if (t && bt && !t.cierre) return { k: 'cierre', titulo: 'Hacer el memo de cierre', detalle: 'Ya se hicieron los trabajos y se remidió' };
   if (r.ft && bt && !e.estudio?.cierre?.codigo) return { k: 'cierre', m: r.ft.medicion, titulo: 'Hacer el memo de cierre', detalle: 'El voltaje ya se normalizó' };
   if (!ubicado) return { k: 'ubicado', m: r.mediciones[0], titulo: 'Ubicar al usuario', detalle: 'Es lo único que falta para cerrar el reclamo' };
   return null;
 }
 
-function pasosMedicion(e, m, sigue, hoy) {
+function pasosMedicion(e, m, sigue, hoy, leidos) {
   const r = e.resumen; const bt = e.area === 'CPT BT'; const i = m.inst; const primera = m === r.mediciones[0];
   const pasos = []; const poner = (k, titulo, hecho, fecha, detalle, mas = {}) => pasos.push({ k, titulo, hecho: !!hecho, fecha: f10(fecha), detalle: detalle || '', ...mas });
   if (primera) {
@@ -83,7 +95,7 @@ function pasosMedicion(e, m, sigue, hoy) {
     poner('retirado', 'Retirado', i?.retirado, real || prog, !i ? '' : i.retirado ? [i.fechaInstalacion && real ? `A los ${dias(diasEntre(i.fechaInstalacion, real))}` : '', i.descargaPendiente ? 'falta la descarga' : ''].filter(Boolean).join(', ')
       : instaladaPorContratista(i) ? 'La fecha real sale del TXT' : `Programado${m.retiroSugerido && prog !== m.retiroSugerido ? `, el 8.º día es el ${f8(m.retiroSugerido)}` : ', 8.º día'}`);
     const res = m.resultado; const an = i?.analisisReclamo;
-    poner('analizado', 'Analizado', res, res ? an?.fecha : null, res ? textoTension(res.tension, m.ft) : '', { mal: !!res && m.ft });
+    poner('analizado', 'Analizado', res, res ? an?.fecha : null, res ? textoTension(res.tension, m.ft) : '', { mal: !!res && m.ft, minimos: m.ft ? null : minimosMedicion(m, leidos) });
   }
   if (bt && primera) {
     const est = e.estudio || {}; const n = Object.keys(est.puntos || {}).length;
@@ -109,7 +121,7 @@ function pasosMedicion(e, m, sigue, hoy) {
 }
 
 // Tarjeta del plazo: { chip, chipTono, titulo, detalle, pct, tono, desde, hasta } (pct null: sin barra)
-function plazoExpediente(e, hoy) {
+function plazoExpediente(e, hoy, leidos) {
   const r = e.resumen; const a = r.actual; const rec = f10(e.recibido);
   const barra = (de, a2, van = hoy) => (de && a2 ? Math.min(100, Math.max(0, Math.round((diasEntre(de, van) * 100) / Math.max(1, diasEntre(de, a2))))) : null);
   const dia = rec ? `Día ${Math.max(0, diasEntre(rec, hoy))}` : '';
@@ -119,6 +131,10 @@ function plazoExpediente(e, hoy) {
       pct: n === null ? null : barra(f.inicio, f.limite), tono: f.vencido ? 'ro' : 'am', desde: ['Instalado', f.inicio], hasta: ['Límite', f.limite] };
   }
   if (r.estado === 'cerrado') {
+    if (r.trabajos && !r.ft) {
+      const a1 = minimosMedicion(r.mediciones.find(x => x.n === r.trabajos.n), leidos); const b1 = minimosMedicion(r.trabajos.rem, leidos);
+      return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: a1 && b1 && !minimoBajo(b1) ? `Los mínimos mejoraron, de ${voltios(a1.min)} a ${voltios(b1.min)}` : 'Trabajos hechos y remedidos', pct: null };
+    }
     const m = [...r.mediciones].reverse().find(x => x.informe && !x.externa); const lim = m?.informeLimite; const ent = f10(m?.informe?.fecha);
     const dif = lim && ent ? diasEntre(ent, lim) : null;
     return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: r.ft ? 'El voltaje se normalizó con la remedición' : !ent ? '' : `Informe entregado el ${f8(ent)}${dif === null ? '' : dif > 0 ? `, ${dias(dif)} antes` : dif === 0 ? ', el último día' : `, ${dias(-dif)} después`}`,
@@ -134,14 +150,17 @@ function plazoExpediente(e, hoy) {
     const f = a.retiroSugerido; const n = diasEntre(hoy, f); const lim = lineaPlazosExpediente(e, hoy).hitos.find(h => h.k === 'lim')?.fecha;
     return { chip: dia, titulo: n < 0 ? `Retiro atrasado ${dias(-n)}` : `Retiro ${cuando(f, hoy)}`, detalle: `El 8.º día ${n < 0 ? 'fue' : 'es'} el ${f8(f)}`, pct: barra(rec, lim), tono: n < 0 ? 'ro' : '', desde: ['Recibido', rec], hasta: ['Informe', lim] };
   }
+  if (r.trabajos && a?.inst?.retirado && a.resultado) {
+    const t = r.trabajos; return { chip: `${t.hechos}/${t.lista.length}`, titulo: t.pendientes.length ? 'Trabajos en proceso' : 'Trabajos hechos', detalle: `Reclamo DT${t.motivo ? `, ${t.motivo.charAt(0).toLowerCase()}${t.motivo.slice(1)}` : ''}`, pct: null };
+  }
   const titulo = a?.etapa === 'programada' ? `Se instala ${cuando(a.inst.fechaInstalacion, hoy)}` : a && !a.inst && !a.externa ? 'Sin instalar' : `Falta: ${(r.siguiente?.label || 'revisar').toLowerCase()}`;
   return { chip: dia, titulo, detalle: rec ? `Recibido el ${f8(rec)}` : 'Sin fecha de recibido', pct: null };
 }
 
-// e: expediente de listaExpedientes (con su resumen)
-export function recorridoExpediente(e, registros, hoy) {
+// e: expediente de listaExpedientes (con su resumen); leidos: mínimos que no están guardados en el análisis
+export function recorridoExpediente(e, registros, hoy, leidos = {}) {
   const r = e.resumen; let linea = null;
   if (r.ft) { const x = ftReclamos({ [e.id]: e }, registros, hoy)[0]; linea = x ? lineaCaso(x, hoy, { inst: r.ft.medicion.inst, memo: x.memo }) : null; }
-  const sigue = loQueSigue(e, linea, hoy);
-  return { sigue, plazo: plazoExpediente(e, hoy), mediciones: r.mediciones.map(m => ({ m, titulo: nombreMedicion(m), pasos: pasosMedicion(e, m, sigue, hoy) })) };
+  const sigue = loQueSigue(e, linea, hoy, leidos);
+  return { sigue, plazo: plazoExpediente(e, hoy, leidos), mediciones: r.mediciones.map(m => ({ m, titulo: nombreMedicion(m), pasos: pasosMedicion(e, m, sigue, hoy, leidos) })) };
 }
