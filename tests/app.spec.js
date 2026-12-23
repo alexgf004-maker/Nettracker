@@ -5939,6 +5939,50 @@ test.describe('Análisis de reclamos', () => {
     expect((await app.escrituras()).length).toBe(0);
   });
 
+  test('máximos y mínimos: DT con 0 % avisa de muchos mínimos bajos y la gráfica se separa en tres (reclamos, Graficar y campaña)', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture));
+    app = await abrirApp(page, { datos });
+    await cerrarAlerta(page);
+    // El promedio queda siempre dentro; la mínima baja del límite (111.6 V) en 36 de 144 registros
+    const lineas = txtBT().split('\r\n'); const enc = lineas[0].split(','); const k = enc.indexOf('U1Min [V]');
+    const txt = [lineas[0], ...lineas.slice(1).map((l, i) => { const f = l.split(','); if (i < 36) f[k] = i === 7 ? '103.4' : '108'; return f.join(','); })].join('\r\n');
+    await page.evaluate(t => { abrirAnalisisReclamo('r9'); cargarTXTReclamo([{ nombre: 'RE192026456.txt', texto: t }]); }, txt);
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); Object.assign(state.analisisReclamo.params, { fases: 2, nominal: '120', red: 'urbano_bt' }); (await import('/js/views/render.js')).render(); });
+    const ver = page.locator('.an-ver');
+    await expect(ver).toContainText('DT0.00 %');
+    await expect(ver.locator('[data-ext="min"]')).toHaveText('Mínimos25 %'); await expect(ver.locator('[data-ext="min"]')).toHaveClass('mal');
+    await expect(ver.locator('[data-ext="max"]')).toHaveText('Máximos0 %'); await expect(ver.locator('[data-ext="v"]')).toHaveText('Promedio0 %');
+    await expect(ver.locator('.md-ext-av')).toHaveText(['Muchos mínimos bajos: 36 de 144 registros bajo 111.6 V']);
+    // Juntos: la de las sombras; separados: una gráfica por cada una, con lo que quedó fuera
+    const titulos = page.locator('[data-gt="an"] .graf-titulo b');
+    await expect(titulos.first()).toHaveText('Tensión'); await expect(page.locator('[data-gt="an"] .graf-bloque').first().locator('.graf-sombra')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Separados' }).click();
+    await expect(titulos).toContainText(['Máximos de tensión', 'Promedio de tensión', 'Mínimos de tensión', 'Corriente']);
+    const minimos = page.locator('[data-gt="an"] .graf-bloque').nth(2);
+    await expect(minimos).toContainText('25 % bajo el límite'); await expect(minimos).toContainText('103.4 V'); await expect(minimos.locator('.graf-fuera')).toHaveCount(1); await expect(minimos.locator('.graf-sombra')).toHaveCount(0);
+    // El cursor lee las tres en una sola línea por fase
+    await minimos.scrollIntoViewIfNeeded(); const q = await minimos.locator('.graf-area').boundingBox(); await page.mouse.move(q.x + q.width / 2, q.y + q.height / 2);
+    await expect(page.locator('[data-gt="an"] .graf-tooltip')).toContainText('120.0 V, 30.0 A fase 1máx 121.0 V, mín 119.0 V, pico 50.0 A');
+    await page.getByRole('button', { name: 'Juntos' }).click();
+    await expect(titulos.first()).toHaveText('Tensión');
+    // Sin columnas de máximos y mínimos no hay nada que separar
+    const r = await page.evaluate(async () => {
+      const { extremosTension } = await import('/js/domain/reclamo.js'); const v = [120, 129, 110, 50];
+      const x = extremosTension({ 1: { v, max: [129, 130, 111, 60], min: [119, 120, 0, 40] } }, ['1'], 120, 0.07); const y = extremosTension({ 1: { v, max: [...v], min: null } }, ['1'], 120, 0.07);
+      return { validos: x.validos, max: [x.max.fuera, x.max.peor.v, x.max.estados.join('')], v: [x.v.fuera, x.v.estados.join('')], min: [x.min.fuera, x.min.estados.join('')], sin: [y.max, y.min], nada: extremosTension({ 1: { v } }, ['1'], 0, 0.07) };
+    });
+    expect(r).toEqual({ validos: 3, max: [2, 130, 'ffdx'], v: [2, 'dffx'], min: [0, 'dddx'], sin: [null, null], nada: null }); // los huecos (0 V) no cuentan como mínimo bajo
+    // Campaña: las mismas barras y el mismo interruptor
+    await app.ejecutar(() => cerrarAnalisisReclamo());
+    await page.evaluate(async t => {
+      const { state } = await import('/js/state.js'); const { extraerSeries } = await import('/js/domain/series.js'); const clave = Object.keys(state.campanas)[0] || 'x';
+      state.graficas = { clave, id: 'x', datos: { ...extraerSeries(t), nominal: 120, tolerancia: 0.07 } }; (await import('/js/views/render.js')).render();
+    }, txt);
+    await expect(page.locator('.an-camp .md-ext-av')).toContainText('Muchos mínimos bajos: 36 de 144');
+    await page.locator('.an-camp').getByRole('button', { name: 'Separados' }).click();
+    await expect(page.locator('[data-gt="camp"] .graf-titulo b')).toContainText(['Máximos de tensión', 'Promedio de tensión', 'Mínimos de tensión']);
+  });
+
   test('análisis del reclamo: salir con cambios sin guardar pregunta antes; al guardar ya no', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
@@ -6791,8 +6835,8 @@ test.describe('Expedientes de reclamo', () => {
     await nav(page, 'Reclamos');
     await app.ejecutar(() => { setAreaFiltro('todas'); abrirExpediente('RE-92026888'); });
     const sigue = page.locator('.cft-sigue');
-    await expect(sigue).toContainText('Salió DT, pero con mínimos bajos');
-    await expect(sigue).toContainText('La mínima llegó a 111.5 V y el límite es 111.6 V. Bajó del límite en 20 de 144 registros');
+    await expect(sigue).toContainText('Salió DT, pero con muchos mínimos bajos');
+    await expect(sigue).toContainText('La mínima llegó a 111.5 V y el límite es 111.6 V. Bajó del límite en 20 de 144 registros (14 %)');
     await expect(page.locator('.cft-plazo')).toContainText('Cerrado');
     // Mandar un trabajo: el reclamo se vuelve a abrir, sin ser caso FT
     await sigue.getByRole('button', { name: 'Mandar trabajos', exact: true }).click();
@@ -6833,7 +6877,7 @@ test.describe('Expedientes de reclamo', () => {
     const r = await page.evaluate(async () => {
       const { listaExpedientes } = await import('/js/domain/expedientes.js'); const { recorridoExpediente } = await import('/js/domain/recorrido.js'); const { minimosTension } = await import('/js/domain/reclamo.js');
       const inst = (n, min, mas = {}) => ({ id: 'i' + n, serie: 'S' + n, caso: `RE${n}92026900`, fechaInstalacion: '2026-09-0' + n, retirado: true, fechaRetiroReal: '2026-09-1' + n, areaInstalacion: 'CPT MT', informeEntregado: { fecha: '2026-09-15', por: 'X' },
-        analisisReclamo: { resultado: { tension: { febNoPer: 0, estado: 'DENTRO DE TOLERANCIA' }, minimos: { min, fase: '1', limite: 111.6, bajos: 5, validos: 100 } } }, ...mas });
+        analisisReclamo: { resultado: { tension: { febNoPer: 0, estado: 'DENTRO DE TOLERANCIA' }, minimos: { min, fase: '1', limite: 111.6, bajos: min < 110 ? 20 : 5, validos: 100 } } }, ...mas });
       const ver = (area, cierre, regs, mas = {}) => {
         const e = listaExpedientes({ 'RE-92026900': { codigo: 'RE192026900', area, recibido: '2026-08-30', lat: 1, lng: 1, estudio: { diagnostico: 'x', memo: { codigo: 'M' }, cierre: { trabajos: { a: { texto: 'T', n: 1, fecha: '2026-09-20' } }, ...cierre } }, trabajosDT: { mandados: { motivo: 'm' } }, ...mas } }, regs, '2026-09-23')[0];
         const x = recorridoExpediente(e, regs, '2026-09-23'); return [e.resumen.estado, x.sigue?.k || null, x.plazo.titulo, x.plazo.detalle];
@@ -6841,7 +6885,7 @@ test.describe('Expedientes de reclamo', () => {
       const ft = { analisisReclamo: { resultado: { tension: { febNoPer: 0.2, estado: 'FUERA DE TOLERANCIA' } } } };
       return { bt: ver('CPT BT', {}, [inst(1, 104), inst(2, 114.2)]), btFin: ver('CPT BT', { codigo: 'C' }, [inst(1, 104), inst(2, 114.2)]), mtFin: ver('CPT MT', {}, [inst(1, 104), inst(2, 114.2)]),
         bajos: ver('CPT BT', {}, [inst(1, 104), inst(2, 106)]), otraVez: ver('CPT MT', { trabajos: { a: { texto: 'T', n: 1, fecha: '2026-09-20' }, b: { texto: 'Otro', n: 2 } } }, [inst(1, 104), inst(2, 106)]),
-        remFT: ver('CPT BT', {}, [inst(1, 104), inst(2, 0, ft)]), sinMandar: ver('CPT BT', {}, [inst(1, 114)], { trabajosDT: null }),
+        remFT: ver('CPT BT', {}, [inst(1, 104), inst(2, 0, ft)]), sinMandar: ver('CPT BT', {}, [inst(1, 114)], { trabajosDT: null }), pocos: ver('CPT MT', {}, [inst(1, 110.5)], { trabajosDT: null }),
         min: minimosTension({ 1: { v: [120, 120, 50, null], min: [104.04, 0, 40, null] }, 2: { v: [120, 113, 120, 120], min: [118, 110, 118, 118] } }, ['1', '2'], 120, 0.07), sinColumna: minimosTension({ 1: { v: [120], min: null } }, ['1'], 120, 0.07) };
     });
     expect(r.bt.slice(0, 2)).toEqual(['abierto', 'cierre']);
@@ -6851,6 +6895,7 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.otraVez.slice(0, 3)).toEqual(['abierto', 'trabajo', 'Trabajos en proceso']);
     expect(r.remFT[0]).toBe('ft');
     expect(r.sinMandar.slice(0, 2)).toEqual(['cerrado', null]); // trabajos escritos solo en el memo de cierre no lo abren
+    expect(r.pocos.slice(0, 2)).toEqual(['cerrado', null]); // hasta el 5 % de los registros no pregunta
     expect(r.min).toEqual({ min: 104, fase: '1', limite: 111.6, bajos: 2, validos: 2 }); // sin cortes ni huecos
     expect(r.sinColumna).toBeNull();
   });

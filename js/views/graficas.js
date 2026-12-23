@@ -1,12 +1,12 @@
 // Gráficas de voltaje y corriente de un caso de campaña (a partir del TXT analizado), con la misma gráfica de tiempo del
 // análisis: días para acercar, cortes, horas en que falla, día típico y lista de cortes y huecos.
 import { completar, fasesActivas, resumenFase } from '../domain/series.js';
-import { LIMITE_INVALIDO } from '../domain/reclamo.js';
+import { extremosTension, LIMITE_INVALIDO } from '../domain/reclamo.js';
 import { pistasMedicion } from '../domain/pistas.js';
 import { state } from '../state.js';
 import { htmlPistas } from './componentes.js';
 import { fmt, graficaTiempo } from './grafica-tiempo.js';
-import { chipsDias, COLOR_FASE, interruptorCortes, lecturaTiempo, tarjetaHoras, tarjetaTipico, tramoVisto, vistaCortes } from './medicion-bloques.js';
+import { barrasExtremos, chipsDias, COLOR_FASE, interruptorSeparar, separarPanel, interruptorCortes, lecturaTiempo, tarjetaHoras, tarjetaTipico, tramoVisto, vistaCortes } from './medicion-bloques.js';
 import { escapeHtml, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -39,10 +39,12 @@ export function renderGraficasModal() {
     const x = resumenFase({ v: d.U[p].v.map((v, i) => (lec.estados[i] === 'x' ? null : v)), min: (d.U[p].min || d.U[p].v).map((v, i) => (lec.estados[i] === 'x' ? null : v)), max: (d.U[p].max || d.U[p].v) }, banda);
     return `<div class="graf-dato"><span class="graf-fase"><i style="background:${COLOR_FASE[p]}"></i>V${p}</span><b>${fmt(x.prom, dec)} V</b><small>de ${fmt(x.min, dec)} a ${fmt(x.max, dec)}${banda ? `, <span class="${x.fueraPct > 0.05 ? 'txt-rojo' : ''}">${fmt(x.fueraPct * 100, 1)} % fuera</span>` : ''}</small></div>`;
   }).join('') + '</div>';
+  // Sin máximos ni mínimos en el TXT, la columna repite el promedio
+  const ex = extremosTension(d.U, fU, nominal, tol); const barras = barrasExtremos(ex, nominal); if (barras) html += `<section class="an-ver md-solo">${barras}</section>`;
   const base = d.U[fU[0]].v;
   const serie = (gr, p) => ({ nombre: `V${p}`, leyenda: `Fase ${p}`, fila: p, filaNombre: `fase ${p}`, color: COLOR_FASE[p], ...gr[p] });
-  html += `<section class="eqf-caja md-grafica"><div class="md-barra">${lec.eventos.some(e => e.tipo !== 'registro') ? interruptorCortes(g.sinCortes) : ''}</div>${chipsDias(zoom, lec.dias)}${tramoVisto(zoom, lec.dias, d.inicio)}${graficaTiempo({ id: 'camp', t: d.t, inicio: d.inicio, ventana: zoom, eventos: lec.eventos, acercar: true, navegador: base.map((v, i) => Math.min(...fU.map(p => d.U[p].v[i] ?? Infinity))), paneles: [
-    { id: 'u', titulo: 'Tensión', unidad: 'V', series: fU.map(p => serie(d.U, p)), banda, piso: banda ? nominal * LIMITE_INVALIDO : null, conCortes, nombraCortes: conCortes, marcaFuera: lec.estados, minimo: banda ? { lejos: v => Math.abs(v / nominal - 1) } : null, alto: 1.35, divisiones: 7, decValor: dec },
+  html += `<section class="eqf-caja md-grafica"><div class="md-barra">${lec.eventos.some(e => e.tipo !== 'registro') ? interruptorCortes(g.sinCortes) : ''}</div>${chipsDias(zoom, lec.dias)}${ex?.max || ex?.min ? interruptorSeparar(g.separada) : ''}${tramoVisto(zoom, lec.dias, d.inicio)}${graficaTiempo({ id: 'camp', t: d.t, inicio: d.inicio, ventana: zoom, eventos: lec.eventos, acercar: true, navegador: base.map((v, i) => Math.min(...fU.map(p => d.U[p].v[i] ?? Infinity))), paneles: [
+    ...(p => (g.separada && (ex?.max || ex?.min) ? separarPanel(p, ex) : [p]))({ id: 'u', titulo: 'Tensión', unidad: 'V', series: fU.map(p => serie(d.U, p)), banda, piso: banda ? nominal * LIMITE_INVALIDO : null, conCortes, nombraCortes: conCortes, marcaFuera: lec.estados, minimo: banda ? { lejos: v => Math.abs(v / nominal - 1) } : null, alto: 1.35, divisiones: 7, decValor: dec }),
     fI.length ? { id: 'i', titulo: 'Corriente', unidad: 'A', series: fI.map(p => ({ ...serie(d.I, p), min: d.I[p].max ? d.I[p].v : undefined })), desdeCero: true, alto: 0.7, divisiones: 3, decValor: 1 } : null] })}
     ${fI.length ? '' : `<div class="cft-av amarillo"><i class="ic ic-alerta"></i><span>El TXT no trae columnas de corriente con el nombre esperado (I1 [A], I2 [A], I3 [A])${d.sinCorriente?.length ? `; se encontraron: ${esc(d.sinCorriente.join(', '))}` : ''}.</span></div>`}</section>`;
   if (banda) html += `<div class="an-par">${tarjetaHoras(lec)}${tarjetaTipico(d, { fases: fU, nominal, banda, estados: lec.estados })}</div>${vistaCortes(d, { fases: fU, nominal, lectura: lec, elegido: g.evento ?? null, vista: g })}${htmlPistas(pistasMedicion(d, { fases: fU, nominal, tol, rol: 'usuario' }))}`;

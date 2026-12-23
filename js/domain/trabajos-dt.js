@@ -4,6 +4,8 @@
 // { texto, wo, quien, para, fecha (hecho), n (medición por la que se mandó), orden }. En reclamos/{id}/trabajosDT queda
 // mandados: { motivo, fecha, por } y sinTrabajos: { n, fecha, por } (se vio la medición n y no hace falta).
 
+import { UMBRAL_FT } from './reclamo.js';
+
 // Trabajos en orden: [{ id, texto, wo, fecha… }] (también los usa el memo de cierre)
 export const trabajosCierre = (cierre = {}) => Object.entries(cierre.trabajos || {}).map(([id, t]) => ({ id, ...t })).sort((a, b) => (a.orden || 0) - (b.orden || 0));
 
@@ -25,11 +27,13 @@ export function trabajosExpediente(exp, mediciones) {
 // Devuelve { min, fase, limite, bajos, validos } o null
 export const minimosMedicion = (m, leidos = {}) => m?.resultado?.minimos || (m?.inst && leidos[m.inst.id]) || null;
 export const minimoBajo = x => !!x && x.min < x.limite;
+// Muchos: más del 5 % de los registros bajo el límite (el mismo 5 % del FebNoPer); uno suelto no es para avisar
+export const muchosMinimos = x => !!x && x.validos > 0 && x.bajos / x.validos > UMBRAL_FT;
 
-// La última medición analizada salió DT con mínimos bajos y todavía no se decide si se mandan trabajos: { m, x } o null
+// La última medición analizada salió DT con muchos mínimos bajos y todavía no se decide si se mandan trabajos: { m, x } o null
 export function mandarTrabajos(e, leidos = {}) {
   const m = [...e.resumen.mediciones].reverse().find(y => y.inst?.retirado && y.resultado?.tension); if (!m || m.ft || e.resumen.ft) return null;
-  const x = minimosMedicion(m, leidos); if (!minimoBajo(x)) return null;
+  const x = minimosMedicion(m, leidos); if (!muchosMinimos(x)) return null;
   const visto = Math.max(Number(e.trabajosDT?.sinTrabajos?.n) || 0, e.resumen.trabajos?.n || 0);
   return visto >= m.n ? null : { m, x };
 }

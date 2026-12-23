@@ -277,6 +277,7 @@ export const restablecerZoomReclamo = () => ver({ zoom: null });
 export const redibujarGraficas = () => render();
 // Con cortes, la tensión baja hasta 0; sin cortes, esos registros quedan en blanco
 export const verConCortes = si => ver({ sinCortes: !si });
+export const separarExtremos = si => ver({ separada: si });
 export const verEventoReclamo = i => ver({ evento: i });
 export const verTodosEventos = () => ver({ todos: true });
 export function verVariableReclamo(k) { const v = enPantalla()?.ver || VARIABLES_INICIALES; ver({ ver: v.includes(k) ? v.filter(x => x !== k) : [...v, k] }); }
