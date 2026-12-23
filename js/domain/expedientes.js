@@ -1,7 +1,8 @@
 // Expedientes de reclamo. Funciones puras (sin Firebase ni estado).
 // Proceso confirmado por el equipo:
 //   recibir el reclamo (correo de DELSUR) → ubicar al usuario → inspección e instalación →
-//   retiro (normalmente al 8.º día, a veces más) → análisis de los TXT → informe (8 días desde el retiro).
+//   retiro (normalmente al 8.º día, a veces más) → análisis de los TXT → inspección (9 días desde el retiro) → informe (10 días
+//   desde la inspección).
 // - El expediente se crea a mano ("Nuevo reclamo"); las instalaciones RE sueltas no se vuelven expedientes.
 // - Un reclamo puede medirse hasta 6 veces: el mismo código con el número de medición siguiente (RE1… → RE2…).
 // - En cada medición puede haber varios puntos a la vez (medidor, trafo, tablero…). El principal lleva el código RE
@@ -12,7 +13,8 @@
 import { instalacionesMismoCaso } from './resultados.js';
 import { casosFT, DIAS_SOLUCION_FT } from './ft.js';
 import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
-import { DIAS_INFORME_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
+import { pasoSuperado } from './control.js';
+import { DIAS_INSPECCION_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
 
 export const MAX_MEDICIONES = 6;
 // Campos del reclamo (los del correo de DELSUR)
@@ -109,7 +111,7 @@ export function medicionesExpediente(exp, registros, hoy) {
       n, codigo, inst,
       etapa: inst ? etapaInstalacion(inst, hoy) : 'sin_instalar',
       retiroSugerido: inst?.fechaInstalacion ? sumarDias(inst.fechaInstalacion, DIAS_RETIRO_RECLAMO) : null,
-      informeLimite: inst?.retirado ? fechaInformeReclamo(inst.fechaRetiroReal) : null,
+      ...limitesMedicion(exp, !lista.length, inst),
       informe: inst?.informeEntregado || null,
       resultado: res,
       ft: res?.tension?.estado === 'FUERA DE TOLERANCIA',
@@ -117,7 +119,21 @@ export function medicionesExpediente(exp, registros, hoy) {
       puntos,
     });
   }
+  // La inspección falta si no se marcó y nada posterior dice que ya se hizo (diagnóstico, memo, otro paso o la remedición)
+  const m = lista[0];
+  if (m?.informeTentativo) {
+    const est = exp.estudio || {}; const rem = lista.find(x => x.n > m.n && x.inst);
+    if (!est.diagnostico && !est.memo?.codigo && !pasoSuperado({ ft: exp.ft, remedicionInstalada: rem }, 'inspeccion')) m.inspeccionLimite = sumarDias(m.inst.fechaRetiroReal, DIAS_INSPECCION_RECLAMO);
+  }
+  lista.forEach(x => { x.plazo = x.informe || !x.informeLimite ? null : x.inspeccionLimite ? { k: 'inspeccion', fecha: x.inspeccionLimite } : { k: 'informe', fecha: x.informeLimite }; });
   return lista;
+}
+
+// Límite del informe de una medición retirada; informeTentativo: todavía no está marcada la inspección de la que se cuenta
+export const inspeccionReclamo = exp => exp.ft?.solucion?.hitos?.inspeccion || null;
+function limitesMedicion(exp, primera, inst) {
+  const retiro = inst?.retirado ? inst.fechaRetiroReal : null; const inspeccion = inspeccionReclamo(exp)?.fecha || null;
+  return { informeLimite: fechaInformeReclamo(retiro, { inspeccion, remedicion: !primera }), informeTentativo: !!retiro && primera && !inspeccion };
 }
 
 // Resultado de cada medición para la lista (sin entrar al expediente): DT o FT con su FebNoPer (fracción), error de
@@ -219,27 +235,25 @@ export function todosFT(campanas, reclamos, registros, hoy) {
     .sort((a, b) => Number(a.cerrado) - Number(b.cerrado) || (a.limite || '9').localeCompare(b.limite || '9'));
 }
 
-// Informes de reclamo por entregar: 8 días calendario desde el retiro de cada medición (FT o no). Los casos FT de
+// Inspecciones e informes de reclamo por hacer: lo que sigue de cada medición retirada, con su plazo (FT o no). Los casos FT de
 // campaña no llevan informe: solo su plazo de 90 días. Ordenados por fecha límite (lo más urgente primero).
 export function informesPorEntregar(reclamos, registros, hoy) {
   const lista = [];
   for (const e of listaExpedientes(reclamos, registros, hoy)) {
     for (const m of e.resumen.informePendiente) {
-      if (!m.inst?.fechaRetiroReal) continue;
-      lista.push({ tipo: 'reclamo', id: e.id, codigo: m.codigo, nombre: e.nombre || '', area: e.area, ft: !!m.ft, retiro: m.inst.fechaRetiroReal, ...conteoInforme(m.inst.fechaRetiroReal, hoy) });
+      if (!m.plazo) continue;
+      lista.push({ tipo: 'reclamo', id: e.id, codigo: m.codigo, nombre: e.nombre || '', area: e.area, ft: !!m.ft, retiro: m.inst.fechaRetiroReal, k: m.plazo.k, ...conteoPlazo(m.plazo.fecha, hoy) });
     }
   }
   return lista.sort((a, b) => a.limite.localeCompare(b.limite));
 }
 
-// Conteo de los 8 días calendario para entregar el informe del reclamo desde el retiro
-export function conteoInforme(fechaRetiro, hoy) {
-  const limite = sumarDias(fechaRetiro, DIAS_INFORME_RECLAMO);
+// Lo que falta para un límite, en palabras
+export function conteoPlazo(limite, hoy) {
   const quedan = diasEntre(hoy, limite);
-  const dia = Math.min(DIAS_INFORME_RECLAMO, Math.max(0, diasEntre(fechaRetiro, hoy)));
   const f = limite.split('-').reverse().join('/');
   const texto = quedan > 1 ? `Quedan ${quedan} días · vence el ${f}` : quedan === 1 ? `Vence mañana (${f})` : quedan === 0 ? `Vence hoy (${f})` : `Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'} (${f})`;
-  return { limite, quedan, dia, vencido: quedan < 0, texto };
+  return { limite, quedan, vencido: quedan < 0, texto };
 }
 
 // ── Despacho de reclamos BT a Campos y Servicios ──
@@ -316,21 +330,21 @@ export function parUsuarioDS(rec, registros) {
 // ── Pantalla de Reclamos (tarjetas con línea de plazos) ──
 const f10 = f => (f ? String(f).slice(0, 10) : null);
 
-// Fechas de la medición actual: recibido, instalación, retiro (real o sugerido) y límite del informe (8 días después
-// del retiro; si aún no se retira, contado desde el retiro sugerido). hecho: ya pasó; tentativo: aún no es la fecha real.
+// Fechas de la medición actual: recibido, instalación, retiro (real o sugerido) y límite del informe (10 días después
+// de la inspección; si aún no se hace o no se retira el equipo, el estimado). hecho: ya pasó; tentativo: aún no es la fecha real.
 export function lineaPlazosExpediente(e, hoy) {
   const a = e.resumen.actual; const inst = a?.inst || null;
   const rec = f10(e.recibido);
   const ini = f10(inst?.fechaInstalacion) || f10(a?.externa?.inicio);
   const retReal = inst?.retirado ? f10(inst.fechaRetiroReal || inst.fechaRetiro) : null;
   const ret = retReal || f10(a?.retiroSugerido);
-  const lim = a?.informeLimite || (ret ? fechaInformeReclamo(ret) : null);
+  const lim = a?.informeLimite || (ret ? fechaInformeReclamo(ret, { remedicion: a !== e.resumen.mediciones[0] }) : null);
   const informe = a?.informe ? f10(a.informe.fecha) : null;
   const hitos = [
     rec && { k: 'rec', fecha: rec, hecho: true },
     ini && { k: 'inst', fecha: ini, hecho: true },
     ret && { k: 'ret', fecha: ret, hecho: !!retReal, tentativo: !retReal },
-    lim && { k: 'lim', fecha: informe || lim, hecho: !!informe, tentativo: !informe && !retReal },
+    lim && { k: 'lim', fecha: informe || lim, hecho: !!informe, tentativo: !informe && (!retReal || !!a?.informeTentativo) },
   ].filter(Boolean);
   const fechas = [...hitos.map(h => h.fecha), hoy].sort();
   const desde = fechas[0]; const hasta = fechas[fechas.length - 1];
@@ -341,12 +355,14 @@ export function lineaPlazosExpediente(e, hoy) {
 
 // Retiro atrasado: el equipo sigue en campo después del retiro sugerido (8.º día)
 export const retiroAtrasado = (e, hoy) => { const a = e.resumen.actual; return a?.etapa === 'en_campo' && !!a.retiroSugerido && hoy > a.retiroSugerido; };
-const limiteInforme = e => e.resumen.informePendiente[0]?.informeLimite || null;
+// Plazo que corre: el de la inspección y, hecha, el del informe
+export const plazoPendiente = e => e.resumen.informePendiente[0]?.plazo || null;
+const limitePendiente = e => plazoPendiente(e)?.fecha || null;
 
 // Conteos de arriba (de los abiertos)
 export function indicadoresReclamos(lista, hoy) {
   const ab = lista.filter(e => e.resumen.estado !== 'cerrado');
-  const lim = e => limiteInforme(e);
+  const lim = e => limitePendiente(e);
   return {
     vencido: ab.filter(e => lim(e) && lim(e) < hoy).length,
     pronto: ab.filter(e => lim(e) && lim(e) >= hoy && diasEntre(hoy, lim(e)) <= 3).length,
@@ -359,7 +375,7 @@ export function indicadoresReclamos(lista, hoy) {
 // Lo más urgente primero: la fecha que viene (límite del informe o retiro sugerido); sin fecha, al final
 export function ordenReclamos(lista) {
   // con la misma fecha, primero el informe (es lo que se penaliza) y luego el retiro
-  const clave = e => (limiteInforme(e) ? limiteInforme(e) + '0' : '') || (e.resumen.actual?.etapa === 'en_campo' && e.resumen.actual.retiroSugerido ? e.resumen.actual.retiroSugerido + '1' : '') || '9999';
+  const clave = e => (limitePendiente(e) ? limitePendiente(e) + '0' : '') || (e.resumen.actual?.etapa === 'en_campo' && e.resumen.actual.retiroSugerido ? e.resumen.actual.retiroSugerido + '1' : '') || '9999';
   return [...lista].sort((a, b) => clave(a).localeCompare(clave(b)) || (b.recibido || '').localeCompare(a.recibido || ''));
 }
 

@@ -249,8 +249,8 @@ test.describe('Inicio', () => {
     await cerrarAlerta(page);
     const grupo = titulo => page.locator('.grupo', { has: page.locator('.grupo-titulo', { hasText: titulo }) });
     await expect(grupo('Haz primero')).toContainText('Cargar la campaña Agosto 2026 en el sistema CPT DELSUR');
-    // El informe del reclamo va en su propio bloque, con el conteo de 8 días desde el retiro
-    await expect(page.locator('.inf-caso', { hasText: 'RE192026456' })).toContainText('Reclamo');
+    // El informe del reclamo va en su propio bloque, con el plazo que corre: primero la inspección
+    await expect(page.locator('.inf-caso', { hasText: 'RE192026456' })).toContainText('Hacer la inspección');
     await expect(page.locator('.pendiente', { hasText: 'Entregar informe' })).toHaveCount(0);
     await expect(grupo('Próximos días')).toContainText('Retirar SN-101');
     await expect(grupo('Por hacer')).toContainText('Descargar medición de SN-201');
@@ -334,12 +334,12 @@ test.describe('Trabajo', () => {
     await expect(app$(page)).toContainText('Marcar como cargada en CPT DELSUR');
   });
 
-  test('reclamos: informe a 8 días del retiro y marcarlo entregado', async ({ page }) => {
+  test('reclamos: primero corre la inspección (9 días del retiro) y luego el informe; marcarlo entregado', async ({ page }) => {
     await nav(page, 'Reclamos');
     await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
-    await expect(page.locator('.cft-plazo')).toContainText('El informe vence mañana');
-    await expect(page.locator('.cft-plazo')).toContainText('24/09/2026');
-    await expect(page.locator('.exp-medicion .cft-p[data-paso="informe"]')).toContainText('Vence mañana');
+    await expect(page.locator('.cft-plazo')).toContainText('Inspección en 2 días');
+    await expect(page.locator('.cft-plazo')).toContainText('25/09/2026');
+    await expect(page.locator('.exp-medicion .cft-p[data-paso="informe"]')).toContainText('10 días después de la inspección');
     await page.getByRole('button', { name: 'Marcar informe entregado' }).click();
     expect(await app.escrituras()).toContainEqual(['update', 'analizadores/r9', { informeEntregado: { fecha: '2026-09-23', por: 'David García' } }]);
     await page.getByRole('button', { name: 'Quitar marca de informe' }).click();
@@ -368,7 +368,7 @@ test.describe('Reglas del trabajo', () => {
         tipos: ['CR112026201', 'da1n2026031o00', '[DF3D2025101]', 'RE-2026-1', 'C-001', ''].map(t.tipoDeTrabajo),
         periodos: ['CR112026201', 'DA1N2026031O00', 'DF3D2025101', 'CRX'].map(t.periodoCampana),
         entregaDic: t.fechaEntregaCampana({ anio: 2026, mes: 12 }),
-        informe: t.fechaInformeReclamo('2026-09-28'),
+        informe: [t.fechaInformeReclamo('2026-09-28', { inspeccion: '2026-10-02' }), t.fechaInformeReclamo('2026-09-28', { inspeccion: '2026-09-20' }), t.fechaInformeReclamo('2026-09-28'), t.fechaInformeReclamo('2026-09-28', { remedicion: true }), t.fechaInformeReclamo(null)],
         urgencias: ['2026-09-22', '2026-09-23', '2026-09-26', '2026-09-27', null].map(f => t.urgencia(f, '2026-09-23')),
         areaCyS: t.areaDeInstalacion({ areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT' }),
         hoy: t.hoyLocal(new Date(2026, 8, 23, 23, 30)),
@@ -377,7 +377,8 @@ test.describe('Reglas del trabajo', () => {
     expect(r.tipos).toEqual(['campana', 'campana', 'campana', 'reclamo', 'requerimiento', 'requerimiento']);
     expect(r.periodos).toEqual([{ mes: 1, anio: 2026 }, { mes: 11, anio: 2026 }, { mes: 12, anio: 2025 }, null]);
     expect(r.entregaDic).toBe('2027-01-10');
-    expect(r.informe).toBe('2026-10-06');
+    // 10 días desde la inspección (o desde el retiro si fue antes); sin ella, contando sus 9 días; la remedición, 8 desde el retiro
+    expect(r.informe).toEqual(['2026-10-12', '2026-10-08', '2026-10-17', '2026-10-06', null]);
     expect(r.urgencias).toEqual(['vencido', 'hoy', 'proximo', 'ok', 'ok']);
     expect(r.areaCyS).toBe('CPT BT');
     expect(r.hoy).toBe('2026-09-23');
@@ -3181,7 +3182,7 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.cft')).toBeVisible();
   });
 
-  test('control de casos: reclamos en curso con sus plazos desde el retiro (subida 5, inspección 9, informe 8) y su ficha', async ({ page }) => {
+  test('control de casos: reclamos en curso con sus plazos desde el retiro (subida 5, inspección 9) y el informe 10 días después de la inspección y su ficha', async ({ page }) => {
     const datos = JSON.parse(JSON.stringify(fixture));
     datos.reclamos = { ...datos.reclamos,
       'RE-92026771': { codigo: 'RE192026771', area: 'CPT BT', nombre: 'USUARIO RETIRADO', recibido: '2026-09-01' },
@@ -3200,7 +3201,7 @@ test.describe('Precampaña', () => {
     await fila.click();
     const modal = page.locator('.modal');
     await expect(modal.locator('.aviso-amarillo', { hasText: 'Inspección a más tardar el 24/9' })).toBeVisible();
-    await expect(modal.locator('.aviso-amarillo', { hasText: 'Informe a entregar a más tardar el 23/9' })).toBeVisible();
+    await expect(modal.locator('.aviso-amarillo', { hasText: 'Informe' })).toHaveCount(0); // corre después de la inspección
     await modal.locator('.hito', { hasText: 'Medición subida al sistema' }).getByRole('button', { name: 'Marcar' }).click();
     await expect(modal.locator('.aviso-rojo')).toHaveCount(0);
     expect((await app.escrituras()).find(([op, r]) => op === 'set' && r === 'reclamos/RE-92026771/ft/solucion/hitos/subida')[2]).toEqual({ fecha: '2026-09-23', por: 'David García' });
@@ -3473,7 +3474,7 @@ test.describe('Precampaña', () => {
     await expect(caso.locator('.ft-pasos i.ok')).toHaveCount(3);
   });
 
-  test('informes: el conteo de 8 días es solo de reclamos; la remedición de un caso FT no lleva informe', async ({ page }) => {
+  test('informes: el conteo es solo de reclamos (remedición: 8 días); la remedición de un caso FT no lleva informe', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores,
       r20: { serie: 'SN-300', caso: 'CR1O2026201', fechaInstalacion: '2026-08-01', fechaRetiro: '2026-08-09', areaInstalacion: 'CPT MT', retirado: true, fechaRetiroReal: '2026-08-09', fechaRegistro: '2026-08-01' },
@@ -6804,11 +6805,11 @@ test.describe('Expedientes de reclamo', () => {
     });
     expect(r.nuevo).toEqual({ sigue: ['ubicado', 'Ubicar al usuario e instalar'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:act instalado:fal retirado:fal analizado:fal inspeccion:fal informe:fal'] });
     expect(r.campo.sigue).toEqual(['retirado', 'Retirar el equipo']); expect(r.campo.plazo).toBe('Retiro atrasado 3 días');
-    expect(r.retirado.sigue).toEqual(['analizado', 'Analizar la medición']); expect(r.retirado.plazo).toBe('El informe vence mañana');
+    expect(r.retirado.sigue).toEqual(['analizado', 'Analizar la medición']); expect(r.retirado.plazo).toBe('Inspección en 2 días');
     // La inspección va después del análisis y antes del informe (y del estudio en BT), salga DT o FT; se puede saltar
-    expect(r.inspeccion).toEqual({ sigue: ['inspeccion', 'Hacer la inspección'], plazo: 'El informe vence mañana', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:act informe:fal'] });
+    expect(r.inspeccion).toEqual({ sigue: ['inspeccion', 'Hacer la inspección'], plazo: 'Inspección en 2 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:act informe:fal'] });
     expect(r.btVisita.sigue).toEqual(['inspeccion', 'Hacer la inspección']);
-    expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'El informe vence mañana', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:ok informe:act'] });
+    expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'Informe en 6 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:ok informe:act'] });
     expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok inspeccion:sin informe:ok'] });
     expect(r.sinUbicar.sigue).toEqual(['ubicado', 'Ubicar al usuario']);
     expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal inspeccion:sin informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal'] });
@@ -7075,21 +7076,21 @@ test.describe('Expedientes de reclamo', () => {
       'RE-92026802': { codigo: 'RE192026802', area: 'CPT BT', nombre: 'USUARIO EN CAMPO', recibido: '2026-09-08' },
       'RE-92026803': { codigo: 'RE192026803', area: 'CPT BT', nombre: 'USUARIO ATRASADO', recibido: '2026-09-05' } };
     const inst = (caso, ini, ret) => ({ serie: 'SN-' + caso, caso, lugar: 'Usuario', fechaInstalacion: ini, fechaRetiro: ret || '2026-10-30', areaInstalacion: 'CPT BT', fechaRegistro: ini, ...(ret ? { retirado: true, fechaRetiroReal: ret } : {}) });
-    // Hoy 23/9: el 801 se retiró el 10/9 (informe al 18/9, vencido); el 802 se instaló el 20/9 (retiro 28/9); el 803 el 10/9 y sigue (retiro 18/9, atrasado)
-    datos.analizadores = { a1: inst('RE192026801', '2026-09-02', '2026-09-10'), a2: inst('RE192026802', '2026-09-20'), a3: inst('RE192026803', '2026-09-10') };
+    // Hoy 23/9: el 801 se retiró el 9/9 (inspección al 18/9, vencida; con la misma fecha va antes que el retiro del 803); el 802 se instaló el 20/9 (retiro 28/9); el 803 el 10/9 y sigue (retiro 18/9, atrasado)
+    datos.analizadores = { a1: inst('RE192026801', '2026-09-02', '2026-09-09'), a2: inst('RE192026802', '2026-09-20'), a3: inst('RE192026803', '2026-09-10') };
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await app.ejecutar(() => setAreaFiltro('todas'));
-    await expect(page.locator('.hero-kpi')).toHaveText(['1Informe vencido', '0Vence en 3 días', '1Retiro atrasado', '3Abiertos']);
+    await expect(page.locator('.hero-kpi')).toHaveText(['1Plazo vencido', '0Vence en 3 días', '1Retiro atrasado', '3Abiertos']);
     const tarjetas = page.locator('.rec-card');
     await expect(tarjetas.locator('.rec-l1 b')).toHaveText(['RE192026801', 'RE192026803', 'RE192026802']);
-    await expect(tarjetas.nth(0).locator('.rec-bd')).toHaveText('Informe venció hace 5 días');
+    await expect(tarjetas.nth(0).locator('.rec-bd')).toHaveText('Inspección venció hace 5 días');
     await expect(tarjetas.nth(1).locator('.rec-bd')).toHaveText('Retiro 18/9 (atrasado)');
     await expect(tarjetas.nth(2).locator('.rec-bd')).toHaveText('Retiro 28/9');
     // Línea de pasos con su fecha: recibido, instalación, retiro y límite del informe; lo hecho marcado y lo estimado en cursiva
     const l = tarjetas.nth(0).locator('.rec-pasos');
-    await expect(l.locator('.rec-p small')).toHaveText(['1/9', '2/9', '10/9', '—', 'límite 18/9']);
+    await expect(l.locator('.rec-p small')).toHaveText(['1/9', '2/9', '9/9', '—', 'límite 28/9']);
     await expect(l.locator('.rec-p.ok')).toHaveCount(3);
     await expect(l.locator('.rec-p.act .rec-pt')).toHaveText('Analizado');
     await expect(tarjetas.nth(2).locator('.rec-p small.tent')).toHaveCount(2);

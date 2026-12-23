@@ -10,7 +10,7 @@
 // Se guarda en el seguimiento FT del caso: ft.solucion = { trabajo: 'menor'|'mayor', responsable, ri, fpe,
 //   hitos: { clave: { fecha, por, programada? } } }; la bitácora es ft.notas y la compensación ft.compensacionDiaria.
 import { DIAS_SOLUCION_FT } from './ft.js';
-import { DIAS_INFORME_RECLAMO, diasEntre, sumarDias } from './trabajo.js';
+import { DIAS_INFORME_RECLAMO, DIAS_INFORME_REMEDICION, DIAS_INSPECCION_RECLAMO, diasEntre, sumarDias } from './trabajo.js';
 
 // Estados (los del MCI y el cuadro de CPT DELSUR, escritos de una sola forma, en el orden del proceso)
 export const ESTADOS_CONTROL = ['A instalar', 'Midiendo', 'Inspección', 'Elaboración de informe', 'Aprobación de informe DELSUR', 'Elaboración de PTTO',
@@ -26,7 +26,7 @@ export const PLAZOS_CONTROL = {
   sinAvanceDias: 7,     // caso sin ningún movimiento en 7 días: "trabado"
   diaCarga: 10,         // carga al sistema de DELSUR: el día 10 del mes siguiente al retiro
   subidaReclamo: 5,     // reclamo: la medición subida al sistema a más tardar 5 días después del retiro
-  inspeccionReclamo: 9, // reclamo: la inspección a más tardar 9 días después del retiro
+  inspeccionReclamo: DIAS_INSPECCION_RECLAMO, // reclamo: la inspección a más tardar 9 días después del retiro
 };
 
 // Pasos de la solución en orden. mayor: solo con trabajo mayor; avance: el texto que deja en la bitácora
@@ -133,9 +133,9 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
     if (!fin) {
       desdeRetiro('subida', P.subidaReclamo, 'Subir la medición al sistema');
       desdeRetiro('inspeccion', P.inspeccionReclamo, 'Inspección');
-      if (x.retiro && !x.informe) {
-        const lim = sumarDias(x.retiro, DIAS_INFORME_RECLAMO); const q = diasEntre(hoy, lim);
-        if (q < 0) rojo(`Informe vencido el ${dm(lim)} (${DIAS_INFORME_RECLAMO} días desde el retiro)`); else if (q <= 2) amarillo(`Informe a entregar a más tardar el ${dm(lim)}`);
+      if (x.plazoInforme?.k === 'informe') { // antes de eso corre el de la inspección
+        const lim = x.plazoInforme.fecha; const q = diasEntre(hoy, lim);
+        if (q < 0) rojo(`Informe vencido el ${dm(lim)} (${x.informeDesde})`); else if (q <= 2) amarillo(`Informe a entregar a más tardar el ${dm(lim)}`);
       }
       if (x.retiroSugerido && !x.retiro && x.etapa === 'en_campo' && hoy > x.retiroSugerido) amarillo(`Retirar los equipos: tocaba el ${dm(x.retiroSugerido)}`);
       if (x.avisosUsuario?.length) amarillo(`${x.avisosUsuario.join(', ')} fuera de límite: revisar si hace falta alguna acción`);
@@ -200,7 +200,8 @@ export function reclamosControl(expedientes, hoy) {
     const m = e.resumen.actual || {}; const inst = m.inst || null;
     return {
       tipo: 'reclamoDT', clave: 'reclamo', id: e.id, area: e.area, codigo: m.codigo || e.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '', caso: { nombre: e.nombre || '' }, ft: e.ft || {},
-      inst, etapa: m.etapa, retiro: inst?.retirado ? inst.fechaRetiroReal || null : null, retiroSugerido: m.retiroSugerido || null, informe: m.informe || null,
+      inst, etapa: m.etapa, retiro: inst?.retirado ? inst.fechaRetiroReal || null : null, retiroSugerido: m.retiroSugerido || null, informe: m.informe || null, plazoInforme: m.plazo || null,
+      informeDesde: m.informeTentativo ? 'falta marcar la inspección' : m === e.resumen.mediciones[0] ? `${DIAS_INFORME_RECLAMO} días desde la inspección` : `${DIAS_INFORME_REMEDICION} días desde el retiro`,
       recibido: e.recibido || null, avisosUsuario: e.resumen.avisos || [], inicio: inst?.fechaInstalacion || null, limite: null, dias: null, vencido: false,
     };
   });

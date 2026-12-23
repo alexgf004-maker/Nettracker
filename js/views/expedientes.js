@@ -1,7 +1,7 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // La lista y sus ventanas; la pantalla de cada reclamo está en expediente.js.
 import { userArea } from '../config.js';
-import { indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
+import { plazoPendiente, indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
 import { renderExpediente } from './expediente.js';
 import { equiposLibres } from './fechas.js';
 import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
@@ -43,7 +43,7 @@ export function renderReclamos() {
   html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Reclamos</h1></div>
     <div class="rec-acc"><button class="hero-btn blanco" onclick="abrirNuevoReclamo()" aria-label="Nuevo reclamo"><i class="ic ic-plus"></i> Nuevo</button>
     ${despacho ? `<details class="ctl-reportes"><summary title="Más opciones" aria-label="Más opciones">⋯</summary><div class="ctl-reportes-menu"><button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button></div></details>` : ''}</div></div>
-    <div class="hero-kpis">${kpi('vencido', ind.vencido, 'Informe vencido', ind.vencido)}${kpi('pronto', ind.pronto, 'Vence en 3 días')}${kpi('retiro', ind.retiro, 'Retiro atrasado', ind.retiro)}${kpi('abiertos', ind.abiertos, 'Abiertos')}</div>
+    <div class="hero-kpis">${kpi('vencido', ind.vencido, 'Plazo vencido', ind.vencido)}${kpi('pronto', ind.pronto, 'Vence en 3 días')}${kpi('retiro', ind.retiro, 'Retiro atrasado', ind.retiro)}${kpi('abiertos', ind.abiertos, 'Abiertos')}</div>
     <div class="rec-area">${areaHero()}</div></div>`;
   if (!todos.length) {
     return html + '<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">Todavía no hay reclamos. Cuando llegue el correo de DELSUR, toca "Nuevo reclamo" y pega el asunto y la tabla.</div></div></div>';
@@ -51,7 +51,7 @@ export function renderReclamos() {
   const chip = (k, t) => `<button class="${f === k ? 'active' : ''}" onclick="setRecFiltro(${jsArg(k)})">${t}</button>`;
   html += `<div class="ctl-barra"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="rec-buscar" type="text" autocomplete="off" placeholder="Buscar código, nombre, NC, medidor, DS…" value="${esc(state.recBuscar || '')}" oninput="setRecBuscar(this.value)" aria-label="Buscar reclamo">${q ? '<button class="ctl-limpiar" onclick="setRecBuscar(\'\')" title="Limpiar">✕</button>' : ''}</div>`;
   const pasa = e => {
-    const cerrado = e.resumen.estado === 'cerrado'; const lim = e.resumen.informePendiente[0]?.informeLimite;
+    const cerrado = e.resumen.estado === 'cerrado'; const lim = plazoPendiente(e)?.fecha;
     if (f === 'cerrados') return cerrado;
     if (cerrado) return false;
     if (f === 'vencido') return !!lim && lim < hoy;
@@ -77,8 +77,8 @@ function insigniaReclamo(e, hoy) {
   const r = e.resumen;
   if (r.estado === 'ft') return '<span class="rec-bd ft"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>';
   if (r.estado === 'cerrado') return '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>';
-  const inf = r.informePendiente[0];
-  if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.informeLimite, hoy)]}">Informe ${textoPlazo(inf.informeLimite, hoy)}</span>`;
+  const inf = plazoPendiente(e);
+  if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.fecha, hoy)]}">${inf.k === 'inspeccion' ? 'Inspección' : 'Informe'} ${textoPlazo(inf.fecha, hoy)}</span>`;
   const a = r.actual;
   if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;
   const t = r.trabajos;
@@ -107,11 +107,11 @@ function tarjetaReclamo(e, hoy) {
   const actual = r.estado === 'cerrado' ? -1 : pasos.findIndex(p => !p[2]);
   const fecha = (k, h, hecho) => (!h ? '—' : `${k === 'inf' && !hecho ? 'límite ' : ''}${fmtCorta(h.fecha)}`);
   const linea = `<div class="rec-pasos">${pasos.map(([k, t, hecho, h], i) => `<div class="rec-p p-${k} ${hecho ? 'ok' : i === actual ? 'act' : ''}"><span class="rec-c">${hecho ? '<i class="ic ic-check"></i>' : ''}</span><span class="rec-pt">${t}</span><small class="${h?.tentativo ? 'tent' : ''}" title="${h?.tentativo ? 'Estimado' : ''}">${fecha(k, h, hecho)}</small></div>`).join('')}</div>`;
-  // Barra: días desde que se recibió hasta el límite del informe, con el color de su urgencia
+  // Barra: días desde que se recibió hasta el plazo que corre (inspección o informe), con el color de su urgencia
   let barra = '';
   if (e.recibido && lim && !ok('informe') && r.estado !== 'cerrado') {
-    const total = Math.max(1, diasEntre(e.recibido, lim.fecha)); const van = Math.max(0, diasEntre(e.recibido, hoy));
-    const u = urgencia(lim.fecha, hoy);
+    const meta = plazoPendiente(e)?.fecha || lim.fecha; const total = Math.max(1, diasEntre(e.recibido, meta)); const van = Math.max(0, diasEntre(e.recibido, hoy));
+    const u = urgencia(meta, hoy);
     barra = `<div class="rec-plazo"><span>${van > total ? `${van - total} ${van - total === 1 ? 'día' : 'días'} de atraso` : `Día ${van} de ${total}`}</span><div class="rec-barra"><i class="${{ vencido: 'rj', hoy: 'rj', proximo: 'am', ok: 'az' }[u] || 'az'}" style="width:${Math.min(100, Math.round(van * 100 / total))}%"></i></div></div>`;
   }
   return `<div class="exp-card rec-card ${r.estado}" onclick="abrirExpediente(${jsArg(e.id)})">

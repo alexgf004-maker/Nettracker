@@ -1,7 +1,7 @@
 // Lógica de instalaciones: guardar, retiro, descarga, calendario
 import { FALLAS_GRAVES, TECNICOS, isAdmin, sedeRetorno } from '../config.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
-import { DIAS_INFORME_RECLAMO, normalizarCodigo, sumarDias, tipoDeTrabajo } from '../domain/trabajo.js';
+import { DIAS_INFORME_REMEDICION, DIAS_INSPECCION_RECLAMO, normalizarCodigo, sumarDias, tipoDeTrabajo } from '../domain/trabajo.js';
 import { claveExpediente, partesCodigoRE } from '../domain/expedientes.js';
 import { db, installsRef, push, ref, remove, update } from '../firebase.js';
 import { state } from '../state.js';
@@ -154,10 +154,10 @@ export function handleRetiro() {
       }
       update(ref(db, `equipos/${deployRec.equipoId}`), eqUpdates);
     }
-    // Reclamos (FT o no): empieza el conteo de 8 días para entregar el informe
+    // Reclamos (FT o no): sigue la inspección (9 días); en una remedición, el informe (8 días)
     if (tipoDeTrabajo(deployRec?.caso) === 'reclamo' || deployRec?.reclamo?.id) {
-      const limite = sumarDias(today(), DIAS_INFORME_RECLAMO).split('-').reverse().join('/');
-      showToast(`Retirado. Empieza el conteo: ${DIAS_INFORME_RECLAMO} días para entregar el informe (vence el ${limite})`);
+      const rem = (Number(deployRec.reclamo?.n) || partesCodigoRE(deployRec.caso)?.n || 1) > 1; const dias = rem ? DIAS_INFORME_REMEDICION : DIAS_INSPECCION_RECLAMO;
+      showToast(`Retirado. Empieza el conteo: ${dias} días para ${rem ? 'entregar el informe' : 'hacer la inspección'} (vence el ${sumarDias(today(), dias).split('-').reverse().join('/')})`);
     } else showToast('Equipo marcado como retirado');
   });
 }
