@@ -10,9 +10,9 @@ import { jsArg } from '../utils.js';
 // Secciones del menú: [pestaña, nombre, ícono]
 export const SECCIONES = [
   { titulo: null, items: [['dashboard', 'Inicio', 'home']] },
-  { titulo: 'Trabajo', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'validacion']] },
-  { titulo: 'Recursos', items: [['inventario', 'Equipos', 'equipos']] },
-  { titulo: 'Herramientas', items: [['practica', 'Práctica', 'casco'], ['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['levantamiento', 'Levantamiento', 'map-pin'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['validaciones', 'Validación de TAP', 'validacion'], ['carga', 'Despachos', 'despachos'], ['mapa', 'Mapa', 'mapa']] },
+  { titulo: 'Casos', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'escudo']] },
+  { titulo: 'Campo', items: [['instalaciones', 'Instalaciones', 'instalaciones'], ['carga', 'Despachos', 'despachos'], ['inventario', 'Equipos', 'equipos'], ['levantamiento', 'Levantamiento', 'map-pin'], ['mapa', 'Mapa', 'mapa']] },
+  { titulo: 'Análisis', items: [['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['validaciones', 'Validación de TAP', 'validacion'], ['practica', 'Práctica', 'casco']] },
 ];
 // En celular solo caben estas; el resto va en "Más"
 export const PRINCIPALES = ['dashboard', 'campanas', 'reclamos'];

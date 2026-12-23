@@ -151,6 +151,7 @@ export const state = {
   showRetiroModal: false,
   retiroId: null,
   historial: null, // eliminados y cambios (administrador): { vista, dia, buscar, lista }
+  inicioAbierto: {}, // tareas abiertas en Inicio: { 'vencido-retiro': true }
   versionNueva: false, // hay una versión publicada después de la que está abierta
   ultimoRespaldo: undefined, // config/respaldo (solo se lee para el administrador)
   porEnviarAntes: null, // cambios que quedaron sin enviar al cerrar la app: { claves, datos }
