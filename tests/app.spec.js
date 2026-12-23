@@ -2807,9 +2807,7 @@ test.describe('Precampaña', () => {
     await expect(modal).toContainText('Día 84de 90, vence el 29/09/2026');
     await modal.getByRole('button', { name: 'Marcar aviso enviado por correo' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/aviso', { fecha: '2026-09-23', por: 'David García' }]);
-    await verPaso(modal, 'ruta');
-    await modal.locator('#cft-ruta').selectOption('Transferencia de alimentador');
-    expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft', { ruta: 'Transferencia de alimentador' }]);
+    await expect(modal).not.toContainText(/ruta de solución/i); // ya no se pide: solo si necesita presupuesto, con el memo aprobado
     await modal.getByRole('tab', { name: 'Bitácora' }).click();
     await page.locator('#ft-nota').fill('Se transfirió al AL092');
     await modal.getByRole('button', { name: 'Agregar' }).click();
@@ -2868,7 +2866,7 @@ test.describe('Precampaña', () => {
     };
     await mismo('Remedición en campo');
     // Pasos en orden, con su día y la nota intercalada por fecha
-    expect(await caso.locator('.cft-p').evaluateAll(ps => ps.map(p => p.dataset.paso))).toEqual(['instalada', 'retirada', 'resultado', 'aviso', 'sistema', 'resumen', 'nota-0', 'ruta', 'inspeccion', 'memoFirmado', 'memoEnviado', 'memoAprobado', 'ejecSolicitada', 'ejecConfirmada', 'ejecutado', 'fotos', 'remedicion', 'normalizado', 'remCargada', 'correoDT']);
+    expect(await caso.locator('.cft-p').evaluateAll(ps => ps.map(p => p.dataset.paso))).toEqual(['instalada', 'retirada', 'resultado', 'aviso', 'sistema', 'resumen', 'nota-0', 'inspeccion', 'memoFirmado', 'memoEnviado', 'memoAprobado', 'presupuesto', 'ejecSolicitada', 'ejecConfirmada', 'ejecutado', 'fotos', 'remedicion', 'normalizado', 'remCargada', 'correoDT']);
     await expect(caso.locator('[data-paso="aviso"]')).toContainText('día 9');
     // Poner las fechas que faltan de una vez; no acepta fechas futuras
     await caso.getByRole('button', { name: /Pasos sin registrar/ }).click();
@@ -2917,6 +2915,21 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => abrirFT('2026-10_CPT-MT', 'CR1O2026201'));
     await expect(caso.locator('.cft-tabs')).toHaveCount(0);
     for (const c of ['.cft-hechas', '.cft-faltan .cft-sigue', '.cft-medicion', '.cft-bitacora', '.cft-solucion', '.cft-reportes']) await expect(caso.locator(c)).toBeVisible();
+  });
+
+  test('caso FT: con el memo aprobado pregunta si necesita presupuesto; Sí agrega sus pasos y No pasa a la ejecución', async ({ page }) => {
+    const datos = conCampana(); const f = { fecha: '2026-09-10', por: 'David García' }; const c = datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201;
+    c.resultado = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5 }; c.ft = { aviso: f, sistema: f, resumen: f, ruta: 'Transferencia de alimentador', solucion: { hitos: { inspeccion: f, memoFirmado: f, memoEnviado: f } } };
+    app = await abrirApp(page, { datos }); await cerrarAlerta(page); await app.ejecutar(() => { switchTab('ft'); abrirFT('2026-10_CPT-MT', 'CR1O2026201'); });
+    const caso = page.locator('.cft'); const sigue = caso.locator('.cft-sigue');
+    await expect(sigue.locator('h2')).toHaveText('Aprobación del memo por CPT DELSUR'); await sigue.getByRole('button', { name: 'Marcar memo aprobado' }).click();
+    await expect(sigue.locator('h2')).toHaveText('¿Necesita presupuesto?'); await expect(caso.locator('[data-paso="pttoSolicitado"]')).toHaveCount(0);
+    await sigue.getByRole('button', { name: 'Sí', exact: true }).click();
+    expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/solucion', { trabajo: 'mayor' }]);
+    await expect(sigue.locator('h2')).toHaveText('Solicitar el presupuesto a INNOVA'); await expect(caso.locator('[data-paso="presupuesto"]')).toContainText('Sí');
+    // Se puede cambiar tocando el paso
+    await verPaso(caso, 'presupuesto'); await caso.locator('[data-paso="presupuesto"]').getByRole('button', { name: 'No', exact: true }).click();
+    await expect(sigue.locator('h2')).toHaveText('Solicitar la ejecución a INNOVA Construcción'); await expect(caso.locator('[data-paso="pttoSolicitado"]')).toHaveCount(0);
   });
 
   test('casos FT de BT: no se avisa a DELSUR por correo (solo MT), en campaña y en reclamo', async ({ page }) => {
@@ -3149,10 +3162,10 @@ test.describe('Precampaña', () => {
     await modal.locator('[data-paso="ejecConfirmada"]').getByRole('button', { name: 'Marcar' }).click();
     await expect(modal.locator('.cft-av.rojo', { hasText: 'La ejecución está programada el 5/10, después del día 82 (30/9)' })).toBeVisible();
     expect((await app.escrituras()).find(([op, r]) => op === 'set' && r.endsWith('/solucion/hitos/ejecConfirmada'))[2]).toEqual({ fecha: '2026-09-23', por: 'David García', programada: '2026-10-05' });
-    // Trabajo mayor: aparecen los pasos del presupuesto
+    // Necesita presupuesto: aparecen sus pasos
     await modal.getByRole('tab', { name: 'Datos' }).click();
     await modal.locator('.cft-solucion').getByRole('button', { name: 'Editar' }).click();
-    await modal.getByRole('button', { name: 'Mayor, con presupuesto' }).click();
+    await modal.locator('.cft-solucion').getByRole('button', { name: 'Sí', exact: true }).click();
     await modal.getByRole('tab', { name: 'Trazabilidad' }).click();
     await expect(modal.locator('[data-paso="pttoSolicitado"]')).toContainText('Sin registrar'); // la ejecución ya se solicitó
     // Dominio: estado del flujo mayor y la carga al sistema (día 10 del mes siguiente al retiro)

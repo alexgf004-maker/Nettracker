@@ -52,7 +52,6 @@ export function mesFT(x) {
   const m = /^(?:CR|DA|DF|RE)\d([1-9OND])(20\d{2})/.exec(String(x.codigo || '').trim().toUpperCase());
   return m ? `${m[2]}-${String(MES_LETRA[m[1]] || Number(m[1])).padStart(2, '0')}` : '';
 }
-export const RUTAS_FT = ['Estudio y propuesta de obras', 'Transferencia de alimentador', 'CPT DELSUR y Planificación'];
 
 // Código de la remedición: el mismo caso con el número de medición siguiente (CR1… → CR2…)
 export function codigoRemedicion(codigo) {
@@ -156,7 +155,7 @@ export function datosPuntoFT(x, inst, lat, lng) {
     ['FEBNOPER', feb === undefined || feb === '' ? '' : `${feb} %`], ['PLAZO', plazoFT(x).texto],
     [x.inicioTXT ? 'INICIO (SEGÚN EL TXT)' : 'INSTALACIÓN', fechaDMA(x.inicio)], ['FECHA LÍMITE', fechaDMA(x.limite)],
     ...(llevaAviso(x) ? [['AVISO A DELSUR', paso(ft.aviso)]] : []), ['SUBIDO AL SISTEMA', paso(ft.sistema)], ...(llevaResumen(x) ? [['RESUMEN PUNTO MEDIDO', paso(ft.resumen)]] : []),
-    ['RUTA DE SOLUCIÓN', ft.ruta || ''], ['REMEDICIÓN', rem ? `${rem.codigo} ${rem.retirado ? 'retirada' : 'en campo'} desde el ${fechaDMA(rem.fecha)}` : ''],
+    ['REMEDICIÓN', rem ? `${rem.codigo} ${rem.retirado ? 'retirada' : 'en campo'} desde el ${fechaDMA(rem.fecha)}` : ''],
     ['LATITUD', lat], ['LONGITUD', lng],
   ];
 }

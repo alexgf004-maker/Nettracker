@@ -1,4 +1,4 @@
-// Seguimiento FT: aviso a DELSUR, ruta de solución, bitácora, compensación informada y remedición
+// Seguimiento FT: aviso a DELSUR, pasos de la solución, bitácora, compensación informada y remedición
 import { db, get, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -114,7 +114,6 @@ export function quitarHitoFT(clave, id, hito) {
 export function setSolucionFT(clave, id, campo, valor) {
   update(ref(db, `${ruta(clave, id)}/solucion`), { [campo]: String(valor ?? '').trim() || null });
 }
-export function setRutaFT(clave, id, valor) { update(ref(db, ruta(clave, id)), { ruta: valor || null }); }
 export function setCompensacionFT(clave, id, valor) {
   const v = String(valor || '').trim().replace(',', '.');
   if (v && Number.isNaN(Number(v))) return showToast('La compensación debe ser un número');
