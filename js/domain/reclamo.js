@@ -404,20 +404,36 @@ export function textoP95Corriente(f, x, dec = 3) {
 // El P95 que se muestra pasa del límite (en % con carga o en A sin carga)
 export const p95CorrienteFuera = (f, x) => (x.cargados && x.p95 > f.limite) || (!f.dati && x.sinCarga && x.p95A > f.limiteA);
 
-// Mínimos de la medición (pedido del equipo: a veces sale DT pero por los mínimos se mandan trabajos). Con la columna de
-// tensión mínima del TXT y sin cortes ni huecos (bajo el 70 % del nominal), igual que en el memo de cierre.
-// min: la menor y su fase; bajos: registros en que alguna fase bajó del límite. null si el TXT no trae mínimos.
+// Máximos, promedio y mínimos contra la banda (pedido del equipo: el FebNoPer solo mira el promedio y puede dar 0 % con
+// muchos mínimos bajos). Sin cortes ni huecos (bajo el 70 % del nominal), igual que en el memo de cierre. No decide el DT/FT.
+// max cuenta los registros sobre el límite; min, los que bajaron; v, los del FebNoPer. Devuelve { sup, inf, validos,
+// max, v, min } con { fuera, pct, peor: { v, fase, i }, estados ('x' sin tensión, 'f' fuera, 'd' dentro) }; max o min
+// null si el TXT no los trae. null sin nominal o tolerancia.
+export function extremosTension(U, fases, nominal, tol) {
+  const fs = fases.filter(p => U?.[p]?.v); if (!fs.length || !(nominal > 0) || !(tol > 0)) return null;
+  const inv = nominal * LIMITE_INVALIDO; const sup = nominal * (1 + tol); const inf = nominal * (1 - tol); const base = U[fs[0]].v;
+  const sin = Array.from(base, (_, i) => fs.some(p => falta(U[p].v[i]) || U[p].v[i] < inv)); const validos = sin.filter(x => !x).length;
+  // Con el promedio repetido en la columna (sin máximos ni mínimos de verdad) no hay nada que separar
+  const hay = k => k === 'v' || fs.some(p => U[p][k]?.some((v, i) => !falta(v) && v !== U[p].v[i]));
+  const de = k => {
+    if (!hay(k)) return null;
+    let fuera = 0; let peor = null; const lejos = v => (k === 'max' ? v : k === 'min' ? -v : Math.abs(v - nominal));
+    const estados = sin.map((x, i) => {
+      if (x) return 'x';
+      let f = false;
+      fs.forEach(p => { const v = U[p][k]?.[i]; if (falta(v) || v < inv) return; if ((k !== 'min' && v > sup) || (k !== 'max' && v < inf)) f = true; if (!peor || lejos(v) > lejos(peor.v)) peor = { v, fase: p, i }; });
+      if (f) fuera++; return f ? 'f' : 'd';
+    });
+    return { fuera, pct: validos ? fuera / validos : 0, peor, estados };
+  };
+  return { sup, inf, validos, max: de('max'), v: de('v'), min: de('min') };
+}
+const falta = v => v === null || v === undefined;
+// Lo que se guarda de los mínimos con el análisis: { min, fase, limite, bajos (registros bajo el límite), validos } o null
 export function minimosTension(U, fases, nominal, tol) {
-  const fs = fases.filter(p => U?.[p]?.v && U[p].min); if (!fs.length || !(nominal > 0) || !(tol > 0)) return null;
-  const inv = nominal * LIMITE_INVALIDO; const limite = nominal * (1 - tol); let min = null; let fase = ''; let bajos = 0; let validos = 0;
-  U[fs[0]].v.forEach((_, i) => {
-    if (fs.some(p => U[p].v[i] === null || U[p].v[i] < inv)) return;
-    validos++; let bajo = false;
-    fs.forEach(p => { const v = U[p].min[i]; if (v === null || v === undefined || v < inv) return; if (v < limite) bajo = true; if (min === null || v < min) { min = v; fase = p; } });
-    if (bajo) bajos++;
-  });
+  const x = extremosTension(U, fases, nominal, tol); if (!x?.min?.peor) return null;
   const r1 = v => Math.round(v * 10) / 10;
-  return min === null ? null : { min: r1(min), fase, limite: r1(limite), bajos, validos };
+  return { min: r1(x.min.peor.v), fase: x.min.peor.fase, limite: r1(x.inf), bajos: x.min.fuera, validos: x.validos };
 }
 
 // Resumen corto que se guarda en el reclamo (para la lista y el Inicio)

@@ -54,7 +54,7 @@ function marcasTiempo(inicio, t0, t1, soloHora) {
 }
 
 // Un panel (una variable): { id, titulo, unidad, nota, series, banda, lineas, desdeCero, piso, conCortes, marcaFuera, minimo, alto, t, fechas }
-//   series: [{ nombre, color, v, min?, max?, fila?, area? }]  (con min y max se sombrea del mínimo al máximo)
+//   series: [{ nombre, color, v, min?, max?, fila?, area?, aparte? }]  (con min y max se sombrea del mínimo al máximo)
 //   lineas: [{ valor, nombre, tipo: limite|trafo|alerta }] · banda: { inf, sup, nominal, tol }
 //   piso: lo que queda debajo es un corte: baja a la franja de 0 (conCortes) o se deja en blanco
 function escalaDe(p, t, a, b) {
@@ -258,8 +258,10 @@ export function grafMover(ev) {
     p.series.forEach(s => {
       const v = s.v[j]; const clave = s.fila || `s${k++}`;
       if (!filas.has(clave)) filas.set(clave, { color: s.color, valores: [], nombre: s.filaNombre || s.nombre, extra: '' });
-      const q = filas.get(clave); q.valores.push(`${fmt(v, p.decValor ?? p.escala?.dec ?? 1)} ${p.unidad}`);
-      if (s.min && s.max && !falta(s.min[j]) && !falta(s.max[j])) q.extra += `${q.extra ? ', ' : ''}${p.unidad === 'A' ? `pico ${fmt(s.max[j], 1)} A` : `de ${fmt(s.min[j], p.decValor ?? 1)} a ${fmt(s.max[j], p.decValor ?? 1)} ${p.unidad}`}`;
+      const q = filas.get(clave); const val = `${fmt(v, p.decValor ?? p.escala?.dec ?? 1)}\u00a0${p.unidad}`;
+      // Máximos y mínimos en su propio panel: van en la línea chica de su fase
+      if (s.aparte) q.extra += `${q.extra ? ', ' : ''}${s.aparte} ${val}`; else q.valores.push(val);
+      if (s.min && s.max && !falta(s.min[j]) && !falta(s.max[j])) q.extra += `${q.extra ? ', ' : ''}${p.unidad === 'A' ? `pico ${fmt(s.max[j], 1)}\u00a0A` : `de ${fmt(s.min[j], p.decValor ?? 1)} a ${fmt(s.max[j], p.decValor ?? 1)} ${p.unidad}`}`;
       if (area && p.escala && !falta(v)) { const y = p.escala.pct(v); if (y >= 0 && y <= 100.5) { const d = document.createElement('i'); d.className = 'graf-punto vivo'; d.style.cssText = `left:${(x / r.width) * 100}%;top:${y}%;background:${s.color}`; area.append(d); } }
     });
   });

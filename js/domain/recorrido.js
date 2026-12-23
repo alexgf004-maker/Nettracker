@@ -5,7 +5,7 @@
 import { ftReclamos, instaladaPorContratista, lineaPlazosExpediente, PUNTO_DS } from './expedientes.js';
 import { DIAS_SOLUCION_FT, llevaAviso } from './ft.js';
 import { lineaCaso } from './linea-caso.js';
-import { mandarTrabajos, minimoBajo, minimosMedicion, voltios } from './trabajos-dt.js';
+import { mandarTrabajos, minimosMedicion, muchosMinimos, voltios } from './trabajos-dt.js';
 import { diasEntre, urgencia } from './trabajo.js';
 
 const f10 = f => (f ? String(f).slice(0, 10) : null);
@@ -64,8 +64,8 @@ function loQueSigue(e, linea, hoy, leidos) {
   }
   if (t && !t.rem) return { k: 'remedir', titulo: 'Remedir', detalle: 'Los trabajos ya están hechos' };
   const d = mandarTrabajos(e, leidos);
-  if (d) return { k: 'decidir', decidir: true, n: d.m.n, titulo: d.m.n === 1 ? 'Salió DT, pero con mínimos bajos' : 'Los mínimos siguen bajos',
-    detalle: `La mínima llegó a ${voltios(d.x.min)} y el límite es ${voltios(d.x.limite)}. Bajó del límite en ${d.x.bajos.toLocaleString('en-US')} de ${d.x.validos.toLocaleString('en-US')} registros. ¿Se mandan a hacer trabajos?` };
+  if (d) return { k: 'decidir', decidir: true, n: d.m.n, titulo: d.m.n === 1 ? 'Salió DT, pero con muchos mínimos bajos' : 'Los mínimos siguen bajos',
+    detalle: `La mínima llegó a ${voltios(d.x.min)} y el límite es ${voltios(d.x.limite)}. Bajó del límite en ${d.x.bajos.toLocaleString('en-US')} de ${d.x.validos.toLocaleString('en-US')} registros (${Math.round((d.x.bajos * 100) / d.x.validos)} %). ¿Se mandan a hacer trabajos?` };
   if (t && bt && !t.cierre) return { k: 'cierre', titulo: 'Hacer el memo de cierre', detalle: 'Ya se hicieron los trabajos y se remidió' };
   if (r.ft && bt && !e.estudio?.cierre?.codigo) return { k: 'cierre', m: r.ft.medicion, titulo: 'Hacer el memo de cierre', detalle: 'El voltaje ya se normalizó' };
   if (!ubicado) return { k: 'ubicado', m: r.mediciones[0], titulo: 'Ubicar al usuario', detalle: 'Es lo único que falta para cerrar el reclamo' };
@@ -133,7 +133,7 @@ function plazoExpediente(e, hoy, leidos) {
   if (r.estado === 'cerrado') {
     if (r.trabajos && !r.ft) {
       const a1 = minimosMedicion(r.mediciones.find(x => x.n === r.trabajos.n), leidos); const b1 = minimosMedicion(r.trabajos.rem, leidos);
-      return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: a1 && b1 && !minimoBajo(b1) ? `Los mínimos mejoraron, de ${voltios(a1.min)} a ${voltios(b1.min)}` : 'Trabajos hechos y remedidos', pct: null };
+      return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: a1 && b1 && !muchosMinimos(b1) && b1.min > a1.min ? `Los mínimos mejoraron, de ${voltios(a1.min)} a ${voltios(b1.min)}` : 'Trabajos hechos y remedidos', pct: null };
     }
     const m = [...r.mediciones].reverse().find(x => x.informe && !x.externa); const lim = m?.informeLimite; const ent = f10(m?.informe?.fecha);
     const dif = lim && ent ? diasEntre(ent, lim) : null;

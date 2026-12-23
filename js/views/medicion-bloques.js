@@ -32,6 +32,24 @@ export function tramoVisto(zoom, dias, inicio) {
   const t = m => { const x = momento(inicio, m); return `${x.etiqueta} ${x.hora}`; };
   return `<div class="md-tramo"><span>Viendo del ${t(zoom.desde)} al ${t(zoom.hasta)}</span><button type="button" class="eqf-link" onclick="restablecerZoomReclamo()">Restablecer zoom</button></div>`;
 }
+// ── Máximos y mínimos ── (propuesta 2, elegida por el equipo) ex: extremosTension
+const PARTES = [['max', 'Máximos', 'sobre el límite'], ['v', 'Promedio', 'fuera'], ['min', 'Mínimos', 'bajo el límite']];
+const pct1 = p => `${fmt(p * 100, p > 0 && p < 0.1 ? 1 : 0)} %`;
+// Barras de cuántos registros quedaron fuera y, si son muchos (más del 5 %), el aviso. Van en la tarjeta del DT/FT
+export function barrasExtremos(ex, nominal) {
+  if (!ex || !ex.validos || !(ex.max || ex.min)) return '';
+  const dec = nominal >= 1000 ? 0 : 1; const lista = PARTES.filter(([k]) => ex[k]); const tope = Math.max(0.5, ...lista.map(([k]) => ex[k].pct)); const muchos = k => ex[k]?.pct > UMBRAL_FT;
+  const avisos = [muchos('min') ? `Muchos mínimos bajos: ${fmt(ex.min.fuera)} de ${fmt(ex.validos)} registros bajo ${fmt(ex.inf, dec)}\u00a0V` : '', muchos('max') ? `Muchos máximos altos: ${fmt(ex.max.fuera)} de ${fmt(ex.validos)} registros sobre ${fmt(ex.sup, dec)}\u00a0V` : ''].filter(Boolean);
+  return `<div class="md-ext"><small>Registros fuera del límite</small>${lista.map(([k, t]) => `<div class="${muchos(k) ? 'mal' : ''}" data-ext="${k}"><span>${t}</span><i><u style="width:${Math.min(100, (ex[k].pct / tope) * 100)}%"></u><s style="left:${(UMBRAL_FT / tope) * 100}%"></s></i><b>${pct1(ex[k].pct)}</b></div>`).join('')}${avisos.map(x => `<p class="md-ext-av">${x}</p>`).join('')}</div>`;
+}
+export const interruptorSeparar = separada => `<div class="md-sep"><span>Máximos y mínimos</span><div class="segmento" role="group" aria-label="Máximos y mínimos en la gráfica"><button type="button" class="${separada ? '' : 'active'}" aria-pressed="${!separada}" onclick="separarExtremos(false)">Juntos</button><button type="button" class="${separada ? 'active' : ''}" aria-pressed="${!!separada}" onclick="separarExtremos(true)">Separados</button></div></div>`;
+// El panel de tensión en tres (máximos, promedio y mínimos), cada uno con sus registros fuera
+export function separarPanel(panel, ex, de = 'de tensión') {
+  return PARTES.filter(([k]) => k === 'v' || panel.series.some(s => s[k])).map(([k, t, donde], n) => ({ ...panel, id: panel.id + k, titulo: `${t} ${de}`, nota: ex?.[k] ? `${pct1(ex[k].pct)} ${donde}` : '',
+    series: panel.series.map(s => ({ ...s, aparte: { max: 'máx', min: 'mín' }[k], v: s[k] || s.v, min: undefined, max: undefined })), marcaFuera: ex?.[k]?.estados, nombraCortes: n === 0 && panel.nombraCortes, alto: 0.8, divisiones: 4,
+    minimo: ex ? { lejos: v => (k === 'max' ? v : k === 'min' ? -v : Math.abs(v - (ex.sup + ex.inf) / 2)) } : null }));
+}
+
 export const interruptorCortes = sinCortes => `<div class="segmento md-cortes" role="group" aria-label="Cortes en la gráfica"><button type="button" class="${sinCortes ? '' : 'active'}" onclick="verConCortes(true)">Con cortes</button><button type="button" class="${sinCortes ? 'active' : ''}" onclick="verConCortes(false)">Sin cortes</button></div>`;
 
 // ── Horas en que falla ──

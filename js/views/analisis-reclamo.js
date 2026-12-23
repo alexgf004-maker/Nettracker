@@ -3,7 +3,7 @@
 // (se guarda) y Graficar (no se guarda). Las gráficas salen de grafica-tiempo.js y medicion-bloques.js.
 import {
   analizarArmonicos, analizarTension, ARMONICAS, catalogoSeries, LIMITE_INVALIDO, tituloCombo, CARGA_ALERTA, DATI_LIM, LIMITE_PST, NIVELES, PERC_MAX,
-  campoDeMinutos, minimosTension, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, resumenGuardado, textoP95Corriente, TIPOS_RED, UMBRAL_FT, VDAT_LIM,
+  campoDeMinutos, extremosTension, minimosTension, cargaPorConfirmar, corregirCarga, estadisticas, factorMultiplicador, nominalPrimarioSugerida, proyeccionPrimario, resumenPrimario, tolPrimario, leerTension, minutosDeCampo, P_UMBRAL, recortarTXT, revertirTension, resumenGuardado, textoP95Corriente, TIPOS_RED, UMBRAL_FT, VDAT_LIM,
 } from '../domain/reclamo.js';
 import { diagnosticarArmonicos } from '../domain/diagnostico.js';
 import { minutosDeFecha } from '../domain/analisis.js';
@@ -15,7 +15,7 @@ import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion, htmlPistas } from './componentes.js';
 import { fmt, graficaBarras, graficaTiempo } from './grafica-tiempo.js';
-import { chipsDias, COLOR_FASE, interruptorCortes, lecturaTiempo, tarjetaHoras, tarjetaTipico, tramoVisto, vistaCortes } from './medicion-bloques.js';
+import { barrasExtremos, chipsDias, COLOR_FASE, interruptorCortes, interruptorSeparar, lecturaTiempo, separarPanel, tarjetaHoras, tarjetaTipico, tramoVisto, vistaCortes } from './medicion-bloques.js';
 import { pistasMedicion } from '../domain/pistas.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -67,6 +67,8 @@ export function minimosReclamo(c, p) {
   if (c.cuentaPrimario) return minimosTension(c.primario.P.U, Object.keys(c.primario.P.U), c.primario.nomP, c.primario.tolP);
   return minimosTension(c.d.U, c.t.fases, Number(p?.nominal) || 0, c.tol);
 }
+const extremosDe = (a, c) => (c.d && c.t ? extremosTension(c.d.U, c.t.fases, Number(a.params.nominal) || 0, c.tol) : null);
+const extremosPrimario = pr => (pr?.P && !pr.falta ? extremosTension(pr.P.U, Object.keys(pr.P.U), pr.nomP, pr.tolP) : null);
 function calculoPrimario(p, d, t) {
   const factor = factorMultiplicador(p.primarioV);
   if (!factor) return null;
@@ -109,13 +111,15 @@ function disponibles(c) {
 }
 const deFase = (p, extra) => ({ nombre: `U${p}`, leyenda: `Fase ${p}`, fila: String(p), filaNombre: `fase ${p}`, color: COLOR_FASE[p], ...extra });
 
+const puedeSepararse = (d, fases) => fases.some(p => d.U[p].min && d.U[p].max);
 function panelesDe(a, c, x) {
   const { d, t, fases, nominal, banda, piso, lec, dec } = x; const hay = disponibles(c); const ver = k => hay[k] && (a.ver || VARIABLES_INICIALES).includes(k); const conCortes = !a.sinCortes;
   const out = [];
-  if (ver('tension')) out.push({ id: 'u', titulo: 'Tensión', unidad: 'V', series: fases.map(p => deFase(p, conRango(d.U, p))), banda, piso, conCortes, marcaFuera: lec.estados, nombraCortes: conCortes, alto: 1.35, divisiones: 7, decValor: dec, minimo: banda ? { lejos: v => Math.abs(v / nominal - 1) } : null });
+  const partir = a.separada && puedeSepararse(d, fases); const poner = (panel, ex, de) => out.push(...(partir ? separarPanel(panel, ex, de) : [panel]));
+  if (ver('tension')) poner({ id: 'u', titulo: 'Tensión', unidad: 'V', series: fases.map(p => deFase(p, conRango(d.U, p))), banda, piso, conCortes, marcaFuera: lec.estados, nombraCortes: conCortes, alto: 1.35, divisiones: 7, decValor: dec, minimo: banda ? { lejos: v => Math.abs(v / nominal - 1) } : null }, partir ? extremosDe(a, c) : null);
   if (ver('primario')) {
     const pr = c.primario; const cols = columnasPrimario(pr, fases);
-    out.push({ id: 'up', titulo: 'Tensión en el primario', unidad: 'V', nota: `× ${veces(pr.factor)}${pr.unHilo ? ' sobre U1 + U2' : ''}`, series: cols.map(k => ({ nombre: k === 'P' ? 'U primario' : `U${k}`, leyenda: k === 'P' ? 'Primario' : `Fase ${k}`, fila: `pr${k}`, filaNombre: k === 'P' ? 'primario' : `primario, fase ${k}`, color: COLOR_FASE[k], v: pr.P.U[k].v, min: pr.P.U[k].min || undefined, max: pr.P.U[k].max || undefined })), banda: pr.nomP ? bandaDe(pr.nomP, pr.tolP) : null, piso: pr.nomP ? pr.nomP * LIMITE_INVALIDO : null, conCortes, decValor: 0 });
+    poner({ id: 'up', titulo: 'Tensión en el primario', unidad: 'V', nota: `× ${veces(pr.factor)}${pr.unHilo ? ' sobre U1 + U2' : ''}`, series: cols.map(k => ({ nombre: k === 'P' ? 'U primario' : `U${k}`, leyenda: k === 'P' ? 'Primario' : `Fase ${k}`, fila: `pr${k}`, filaNombre: k === 'P' ? 'primario' : `primario, fase ${k}`, color: COLOR_FASE[k], v: pr.P.U[k].v, min: pr.P.U[k].min || undefined, max: pr.P.U[k].max || undefined })), banda: pr.nomP ? bandaDe(pr.nomP, pr.tolP) : null, piso: pr.nomP ? pr.nomP * LIMITE_INVALIDO : null, conCortes, decValor: 0 }, partir ? extremosPrimario(pr) : null, 'en el primario');
   }
   if (ver('corriente')) {
     const conI = fases.filter(p => d.I[p]); const tope = Math.max(0, ...conI.map(p => t.I.max[p]?.max ?? t.I.v[p]?.max ?? 0)); const im = t.iMaxTrafo; const cabe = im && im <= tope * 2;
@@ -242,7 +246,7 @@ function vistaMedicion(a, c, x, junto) {
   const graf = graficaTiempo({ id: 'an', t: d.t, fechas: d.fechas, ventana: zoom, eventos: lec.eventos, acercar: true, navegador: fases.length > 1 ? base.map((v, i) => Math.min(...fases.map(p => d.U[p].v[i] ?? Infinity))) : base, paneles: panelesDe(a, c, x) });
   const falta = !c.t.S && a.tension ? '<p class="md-nota">El TXT no trae STOTAL (ni por nombre ni en la columna 75): no se puede ver la carga.</p>' : '';
   const tramo = tramoVisto(zoom, lec.dias, d.inicio);
-  let html = `<section class="eqf-caja md-grafica"><div class="md-barra"><div class="md-chips">${chips}</div>${lec.eventos.some(e => e.tipo !== 'registro') ? interruptorCortes(a.sinCortes) : ''}</div>${chipsDias(zoom, lec.dias)}${tramo ? tramo.replace('</div>', '<button type="button" class="eqf-link" onclick="recorteDelZoomReclamo()">Analizar solo este tramo</button></div>') : ''}
+  let html = `<section class="eqf-caja md-grafica"><div class="md-barra"><div class="md-chips">${chips}</div>${lec.eventos.some(e => e.tipo !== 'registro') ? interruptorCortes(a.sinCortes) : ''}</div>${chipsDias(zoom, lec.dias)}${puedeSepararse(d, fases) && (ver.includes('tension') || (hay.primario && ver.includes('primario'))) ? interruptorSeparar(a.separada) : ''}${tramo ? tramo.replace('</div>', '<button type="button" class="eqf-link" onclick="recorteDelZoomReclamo()">Analizar solo este tramo</button></div>') : ''}
     ${graf || '<p class="md-nota">Elige al menos una variable.</p>'}${falta}</section>`;
   const tipico = tarjetaTipico(d, { fases, nominal, banda, estados: lec.estados }); const horas = nominal > 0 ? tarjetaHoras(lec) : '';
   html += junto ? junto(horas, tipico) : `<div class="an-par">${horas}${tipico}</div>`;
@@ -254,13 +258,14 @@ function vistaMedicion(a, c, x, junto) {
 const esFT = r => r.febNoPer > UMBRAL_FT;
 const nombreEstado = r => (r.validos === 0 ? 'Revisar' : esFT(r) ? 'FT' : 'DT');
 // Arriba: el DT/FT que cuenta (el del primario si la medición se valida ahí) contra el límite de 5 %
-function veredicto(c) {
+function veredicto(a, c) {
   const r = c.resumenCuenta; if (!r) return '';
   const err = r.validos === 0; const ft = esFT(r); const pr = c.primario; const pct = r.febNoPer * 100; const tope = Math.max(12, Math.min(100, pct * 1.35));
   const donde = c.cuentaPrimario ? `Evaluado en el primario, ${fmt(pr.nomP)} V ±${Math.round(pr.tolP * 100)} %` : pr?.r ? 'Evaluado en la medición' : '';
   const otro = c.cuentaPrimario && c.t?.resumen ? `Secundario: ${nombreEstado(c.t.resumen)} ${fmt(c.t.resumen.febNoPer * 100, 2)} %` : pr?.r ? `Primario: ${nombreEstado(pr.r)} ${fmt(pr.r.febNoPer * 100, 2)} %` : '';
   return `<section class="an-ver ${err ? 'error' : ft ? 'ft' : 'dt'}"><div class="an-ver-t"><b>${err ? 'Revisar' : ft ? 'FT' : 'DT'}</b><div><strong>${err ? 'Sin registros válidos' : `${fmt(pct, 2)} %`}</strong><span>${err ? 'Revisa la tensión nominal' : `FebNoPer, el límite es ${UMBRAL_FT * 100} %`}</span></div></div>
     ${err ? '' : `<div class="cft-regla"><i class="f ${ft ? 'ro' : 've'}" style="width:${Math.min(100, (pct / tope) * 100)}%"></i><i class="m" style="left:${(5 / tope) * 100}%"></i></div><small class="an-cinco" style="left:${(5 / tope) * 100}%">5 %</small>`}
+    ${err ? '' : c.cuentaPrimario ? barrasExtremos(extremosPrimario(pr), pr.nomP) : barrasExtremos(extremosDe(a, c), Number(a.params.nominal) || 0)}
     ${donde || otro ? `<p>${esc(donde)}${otro ? `<span>${esc(otro)}</span>` : ''}</p>` : ''}</section>`;
 }
 function resumenDatos(a) {
@@ -510,8 +515,8 @@ function pagina(a, { titulo, sub, avisos = '', guardar, extra = '' }) {
   const cuerpo = vista === 'datos' ? vistaDatos(a, c) : vista === 'armonicos' ? vistaArmonicos(a, c) : vista === 'mas' ? vistaMas(a, c, x)
     : vista === 'cortes' ? (x ? vistaCortes(c.d, { fases: x.fases, nominal: x.nominal, lectura: x.lec, elegido: a.evento ?? null, vista: a }) : sinTension(a))
       : vistaMedicion(a, c, x, pc ? null : (horas, tipico) => lado + horas + pistas + tipico);
-  if (pc) return `<div class="content an an-pc graf-modal ${guardar ? '' : 'graf-pagina'}"><div class="an-cab">${cab}${extra}${botones(a, c, { guardar })}</div><div class="an-izq">${arriba}${tabs}${soltar}${cuerpo}</div><div class="an-der">${veredicto(c)}${resumenDatos(a)}${lado}${pistas}</div></div>`;
-  return `<div class="content an graf-modal ${guardar ? '' : 'graf-pagina'}">${cab}${extra}${arriba}${veredicto(c)}${resumenDatos(a)}${tabs}${soltar}${cuerpo}${botones(a, c, { guardar })}</div>`;
+  if (pc) return `<div class="content an an-pc graf-modal ${guardar ? '' : 'graf-pagina'}"><div class="an-cab">${cab}${extra}${botones(a, c, { guardar })}</div><div class="an-izq">${arriba}${tabs}${soltar}${cuerpo}</div><div class="an-der">${veredicto(a, c)}${resumenDatos(a)}${lado}${pistas}</div></div>`;
+  return `<div class="content an graf-modal ${guardar ? '' : 'graf-pagina'}">${cab}${extra}${arriba}${veredicto(a, c)}${resumenDatos(a)}${tabs}${soltar}${cuerpo}${botones(a, c, { guardar })}</div>`;
 }
 
 export function renderAnalisisReclamo() {
