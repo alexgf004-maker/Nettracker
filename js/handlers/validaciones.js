@@ -48,13 +48,14 @@ window.confirmarNuevaValidacion = () => {
   const nombre = document.getElementById('val-nombre')?.value?.trim();
   if (!nombre) return showToast('Ingresa el nombre de la campaña');
   if (state.valImportData.length === 0) return showToast('Carga el archivo Excel primero');
+  const n = state.valImportData.length;
   push(validacionesRef, {
     nombre, fecha: today(), tipo: state.valTipo,
     usuarios: state.valImportData,
     creadoPor: state.sesionUsuario?.nombre || 'Desconocido',
   }).then(() => {
     state.showValImport = false; state.valImportData = [];
-    showToast('Campaña creada con ' + state.valImportData.length + ' usuarios');
+    showToast('Campaña creada con ' + n + ' usuarios');
   });
 };
 
@@ -98,7 +99,7 @@ window.calcularValidacion = () => {
 
   let relacionCalc = 0;
   let primProyectado = 0;
-  let formData = { tipoConexion: tipo, refCt, refMed, refVP, refVS, refTap, cpVS, taps: tapsStr };
+  let formData = { tipoConexion: tipo, refCt, refMed, refVP, refVS, refTap, cpVS, taps: tapsStr, ...(cpVP ? { cpVP } : {}) };
 
   if (tipo === 'monofasico') {
     const refLec = parseFloat(g('vf-ref-lec'));
@@ -132,7 +133,7 @@ window.calcularValidacion = () => {
     const relFase3 = (r3 * relRef) / c3;
     relacionCalc = (relFase1 + relFase2 + relFase3) / 3;
     primProyectado = ((r1 + r2 + r3) / 3) * relRef;
-    Object.assign(formData, { refLec1: r1, refLec2: r2, refLec3: r3, cpLec1: c1, cpLec2: c2, cpLec3: c3, cpVP });
+    Object.assign(formData, { refLec1: r1, refLec2: r2, refLec3: r3, cpLec1: c1, cpLec2: c2, cpLec3: c3 });
   }
 
   // Buscar TAP más cercano: relación de cada TAP = voltPrimario / cpVS

@@ -1,271 +1,101 @@
-// Pestaña Validaciones de TAP
+// Pestaña Validaciones de TAP: campañas de validación, sus usuarios y el cálculo del TAP estimado
 import { state } from '../state.js';
+import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
 
+const esc = s => escapeHtml(s ?? '');
+const TIPOS = { monofasico: 'Monofásico', bifasico: 'Bifásico', trifasico: 'Trifásico' };
+const barra = pct => `<div class="cft-regla val-barra"><i class="${pct === 100 ? 'ok' : ''}" style="width:${pct}%"></i></div>`;
+const avance = v => { const u = v.usuarios || []; const n = u.filter(x => x.estado === 'validado').length; return { n, total: u.length, pct: u.length ? Math.round(n / u.length * 100) : 0 }; };
+
 export function renderValidaciones() {
-  let html = '';
-  html += '<div class="content">';
-  if (state.valView === 'lista') {
-    const usuariosVal = state.validaciones.flatMap(v => v.usuarios || []);
-    const pendientesVal = usuariosVal.filter(u => u.estado !== 'validado').length;
-    html += heroSeccion({
-      eyebrow: 'Herramientas', titulo: 'Validaciones de TAP', sub: 'Validación en campo de la posición del TAP de los transformadores, por campaña.',
-      kpis: [{ v: state.validaciones.length, l: 'Campañas' }, { v: usuariosVal.length - pendientesVal, l: 'Usuarios validados' }, { v: pendientesVal, l: 'Por validar' }],
-      acciones: '<button class="hero-btn blanco" onclick="abrirNuevaValidacion()"><i class="ic ic-plus"></i> Nueva campaña</button>',
-    });
-    if (state.validaciones.length === 0) {
-      html += '<div class="empty"><div class="empty-icon"><i class=ic-validacion></i></div><div class="empty-text">Sin campañas de validación</div><div style="font-size:12px;color:var(--text3);margin-top:8px">Crea una nueva campaña subiendo<br>el listado de usuarios a validar</div></div>';
-    } else {
-      state.validaciones.forEach(v => {
-        const total = (v.usuarios||[]).length;
-        const validados2 = (v.usuarios||[]).filter(u => u.estado === 'validado').length;
-        const pct = total > 0 ? Math.round(validados2/total*100) : 0;
-        html += '<div onclick="abrirCampana(this.dataset.id)" data-id="'+v.id+'" style="background:var(--white);border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:12px;padding:14px;margin-bottom:10px;cursor:pointer">';
-        html += '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">';
-        html += '<div><div style="font-size:14px;font-weight:700;color:var(--text)">'+v.nombre+'</div>';
-        html += '<div style="font-size:11px;color:var(--text3);margin-top:2px">'+v.fecha+' · '+(v.campana?'De la campaña (sin Excel); el TAP pasa al multiplicador':v.tipo==='monofasico'?'Monofásico':v.tipo==='bifasico'?'Bifásico':'Trifásico')+'</div></div>';
-        html += '<span style="background:var(--primary-light);color:var(--primary);font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px">'+validados2+'/'+total+'</span>';
-        html += '</div>';
-        html += '<div style="height:6px;background:var(--border2);border-radius:3px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:'+(pct===100?'var(--green)':'var(--primary)')+';border-radius:3px"></div></div>';
-        html += '<div style="font-size:10px;color:var(--text3);margin-top:4px">'+pct+'% completado</div>';
-        html += '</div>';
-      });
-    }
-    if (state.showValImport) {
-      html += '<div class="modal-overlay" style="position:fixed;inset:0;background:#00000088;z-index:300;display:flex;align-items:flex-end">';
-      html += '<div style="background:var(--white);border-radius:20px 20px 0 0;width:100%;padding:20px;font-family:var(--font);max-height:90vh;overflow-y:auto">';
-      html += '<div style="font-size:16px;font-weight:800;color:var(--text);margin-bottom:6px">Nueva campaña de validación</div>';
-      html += '<div style="font-size:12px;color:var(--text3);margin-bottom:14px">Sube el Excel con los usuarios a validar</div>';
-      html += '<div style="margin-bottom:12px"><div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:6px">NOMBRE DE LA CAMPAÑA</div>';
-      html += '<input id="val-nombre" type="text" placeholder="Ej: Campaña Abril 2026" style="width:100%;padding:11px;border:1.5px solid var(--border);border-radius:10px;font-family:var(--font);font-size:14px;outline:none"></div>';
+  const camp = state.validaciones.find(v => v.id === state.valCampanaId);
+  if (state.valView === 'form' && state.valUsuarioIdx !== null && camp?.usuarios?.[state.valUsuarioIdx]) return formulario(camp, camp.usuarios[state.valUsuarioIdx]);
+  if (state.valView !== 'lista' && camp) { state.valView = 'detalle'; return detalle(camp); }
+  state.valView = 'lista';
+  return lista();
+}
 
-      html += '<div style="margin-bottom:16px"><div style="font-size:11px;font-weight:700;color:var(--text3);margin-bottom:6px">ARCHIVO EXCEL</div>';
-      html += '<label style="display:block;padding:14px;border:2px dashed var(--border);border-radius:10px;text-align:center;cursor:pointer;color:var(--text3);font-size:13px"><i class=ic-carpeta></i> Seleccionar archivo Excel<input type="file" accept=".xlsx,.xls" onchange="procesarExcelVal(this)" style="display:none"></label></div>';
-      if (state.valImportData.length > 0) {
-        html += '<div style="background:var(--green-light);border:1px solid var(--green);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px;color:var(--green);font-weight:600"><i class=ic-check></i> '+state.valImportData.length+' usuarios cargados</div>';
-        html += '<button onclick="confirmarNuevaValidacion()" style="width:100%;padding:13px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:8px">Crear campaña</button>';
-      }
-      html += '<button onclick="cerrarValImport()" style="width:100%;padding:12px;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--text3);font-family:var(--font);font-size:14px;cursor:pointer">Cancelar</button>';
-      html += '</div></div>';
-    }
-  } else if (state.valView === 'detalle' && state.valCampanaId) {
-    const camp = state.validaciones.find(v => v.id === state.valCampanaId);
-    if (!camp) { state.valView = 'lista'; }
-    else {
-      const usrs = camp.usuarios || [];
-      const valCount = usrs.filter(u => u.estado === 'validado').length;
-      const pct2 = usrs.length > 0 ? Math.round(valCount/usrs.length*100) : 0;
-      html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">';
-      html += '<button onclick="setValView(\'lista\')" style="background:var(--primary-light);border:1px solid var(--primary);color:var(--primary);border-radius:8px;padding:6px 12px;font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer">← Volver</button>';
-      html += '<div style="font-size:15px;font-weight:800;color:var(--text)">'+camp.nombre+'</div>';
-      html += '</div>';
-      html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px">';
-      html += '<div style="display:flex;justify-content:space-between;margin-bottom:8px"><span style="font-size:12px;font-weight:700;color:var(--text)">Progreso</span><span style="font-size:12px;font-weight:800;color:var(--primary)">'+valCount+' / '+usrs.length+'</span></div>';
-      html += '<div style="height:8px;background:var(--border2);border-radius:4px;overflow:hidden"><div style="height:100%;width:'+pct2+'%;background:'+(pct2===100?'var(--green)':'var(--primary)')+';border-radius:4px"></div></div>';
-      html += '</div>';
-      if (valCount > 0) {
-        html += '<button onclick="exportarValidaciones(this.dataset.id)" data-id="'+camp.id+'" style="width:100%;padding:11px;border:1px solid var(--green);border-radius:10px;background:var(--green-light);color:var(--green);font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer;margin-bottom:12px"><i class=ic-grafica></i> Exportar Excel de respaldo</button>';
-      }
-      html += '<div style="display:flex;flex-direction:column;gap:8px">';
-      usrs.forEach((u, idx) => {
-        const ok = u.estado === 'validado';
-        html += '<div onclick="abrirFormVal(this.dataset.idx)" data-idx="'+idx+'" style="background:var(--white);border:1px solid var(--border);border-left:4px solid '+(ok?'var(--green)':'var(--border2)')+';border-radius:10px;padding:12px 14px;cursor:pointer">';
-        html += '<div style="display:flex;justify-content:space-between;align-items:flex-start">';
-        html += '<div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:700;color:var(--text);font-family:var(--mono)">'+(u.siget||'—')+'</div>';
-        html += '<div style="font-size:11px;color:var(--text2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(u.nombre||'—')+'</div>';
-        html += '<div style="font-size:10px;color:var(--text3);margin-top:2px">'+(u.ct||'—')+' · '+(u.medidor||'—')+'</div></div>';
-        if (ok) {
-          html += '<div style="text-align:right;flex-shrink:0;margin-left:8px"><span style="background:var(--green-light);color:var(--green);font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px"><i class=ic-check></i> Validado</span>';
-          if (u.resultado) html += '<div style="font-size:10px;color:var(--text3);margin-top:4px">TAP '+u.resultado.tap+' · '+u.resultado.multiplicador+'</div>';
-          if (u.fechaValidacion) html += '<div style="font-size:9px;color:var(--text3);margin-top:2px">'+u.fechaValidacion+(u.validadoPor?' · '+u.validadoPor:'')+'</div>';
-          html += '</div>';
-        } else {
-          html += '<span style="background:var(--yellow-light);color:var(--yellow);font-size:10px;font-weight:700;padding:3px 8px;border-radius:20px;flex-shrink:0;margin-left:8px"><i class=ic-reloj></i> Pendiente</span>';
-        }
-        html += '</div></div>';
-      });
-      html += '</div>';
-    }
-  } else if (state.valView === 'form' && state.valCampanaId !== null && state.valUsuarioIdx !== null) {
-    const camp2 = state.validaciones.find(v => v.id === state.valCampanaId);
-    const u2 = camp2?.usuarios?.[state.valUsuarioIdx];
-    if (!camp2 || !u2) { state.valView = 'detalle'; }
-    else {
-      html += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">';
-      html += '<button onclick="setValView(\'detalle\')" style="background:var(--primary-light);border:1px solid var(--primary);color:var(--primary);border-radius:8px;padding:6px 12px;font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer">← Volver</button>';
-      html += '<div style="font-size:14px;font-weight:800;color:var(--text)">Validación de TAP</div>';
-      html += '</div>';
-      html += '<div style="background:var(--primary-light);border:1px solid var(--accent-light);border-radius:12px;padding:14px;margin-bottom:14px">';
-      html += '<div style="font-size:10px;font-weight:700;color:var(--primary);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px">Usuario campaña</div>';
-      html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">';
-      [['SIGET',u2.siget||'—'],['NC',u2.nc||'—'],['Nombre',u2.nombre||'—'],['CT/DS',u2.ct||'—'],['Medidor',u2.medidor||'—'],['Alimentador',u2.alimentador||'—']].forEach(([lbl,val]) => {
-        html += '<div><div style="font-size:9px;color:var(--primary);font-weight:600;text-transform:uppercase">'+lbl+'</div><div style="font-size:12px;font-weight:700;color:var(--text)">'+val+'</div></div>';
-      });
-      if (u2.direccion) html += '<div style="grid-column:1/-1"><div style="font-size:9px;color:var(--primary);font-weight:600;text-transform:uppercase">Dirección</div><div style="font-size:11px;color:var(--text2)">'+u2.direccion+'</div></div>';
-      html += '</div></div>';
-      // ── TIPO DE CONEXIÓN selector per usuario ──
-      html += '<div style="margin-bottom:14px"><div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">Tipo de conexión</div>';
-      html += '<div style="display:flex;gap:8px">';
-      [{t:'monofasico',l:'Monofásico'},{t:'bifasico',l:'Bifásico'},{t:'trifasico',l:'Trifásico'}].forEach(x => {
-        html += '<div onclick="setValTipoUsuario(this.dataset.t)" data-t="'+x.t+'" style="flex:1;padding:10px;border-radius:10px;border:2px solid '+(state.valTipoUsuario===x.t?'var(--primary)':'var(--border)')+';background:'+(state.valTipoUsuario===x.t?'var(--primary-light)':'#fff')+';text-align:center;cursor:pointer;font-size:12px;font-weight:700;color:'+(state.valTipoUsuario===x.t?'var(--primary)':'var(--text3)')+'">'+x.l+'</div>';
-      });
-      html += '</div></div>';
-      if (state.valTipoUsuario === 'monofasico') {
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px">';
-        html += '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Usuario de referencia</div>';
-        html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">CT/DS referencia</div><input id="vf-ref-ct" type="text" placeholder="Ej: DS110465" value="'+(state.valForm.refCt||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Medidor referencia</div><input id="vf-ref-med" type="text" placeholder="Número medidor" value="'+(state.valForm.refMed||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:13px;outline:none"></div>';
-        html += '</div></div>';
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px">';
-        html += '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Transformador de referencia</div>';
-        html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
-        // Volt Primario selector
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Primario (V)</div><select id="vf-ref-vp" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);color:var(--text);outline:none"><option value="">Seleccionar...</option><option value="13200" '+(state.valForm.refVP==13200?'selected':'')+'>13200 V</option><option value="7620" '+(state.valForm.refVP==7620?'selected':'')+'>7620 V</option><option value="2400" '+(state.valForm.refVP==2400?'selected':'')+'>2400 V</option></select></div>';
-        // Volt Secundario selector
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Secundario (V)</div><select id="vf-ref-vs" onchange="valVSOtro(this)" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);color:var(--text);outline:none"><option value="">Seleccionar...</option><option value="120" '+(state.valForm.refVS==120?'selected':'')+'>120 V</option><option value="208" '+(state.valForm.refVS==208?'selected':'')+'>208 V</option><option value="240" '+(state.valForm.refVS==240?'selected':'')+'>240 V</option><option value="480" '+(state.valForm.refVS==480?'selected':'')+'>480 V</option><option value="otro" '+(state.valForm.refVS==='otro'?'selected':'')+'>Otro...</option></select>'+'<input id="vf-ref-vs-otro" type="number" step="0.1" placeholder="Voltaje en V" oninput="valVSOtroVal(this)" value="'+(state.valForm.refVSOtro||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--primary);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none;margin-top:4px'+(state.valForm.refVS==='otro'?'':';display:none')+'">'+'</div>';
-        // Lectura + TAP
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura instantánea (V)</div><input id="vf-ref-lec" type="number" step="0.1" placeholder="Ej: 236" value="'+(state.valForm.refLec||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">TAP visible</div><select id="vf-ref-tap" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);color:var(--text);outline:none"><option value="">TAP...</option>'+ [1,2,3,4,5].map(t=>'<option value="'+t+'" '+(state.valForm.refTap==t?'selected':'')+'>TAP '+t+'</option>').join('') +'</select></div>';
-        html += '</div></div>';
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px">';
-        html += '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Transformador campaña (con tapón)</div>';
-        html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">';
-        // CP Volt Secundario
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Secundario (V)</div><select id="vf-cp-vs" onchange="valVSOtro(this)" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);color:var(--text);outline:none"><option value="">Seleccionar...</option><option value="120" '+(state.valForm.cpVS==120?'selected':'')+'>120 V</option><option value="208" '+(state.valForm.cpVS==208?'selected':'')+'>208 V</option><option value="240" '+(state.valForm.cpVS==240?'selected':'')+'>240 V</option><option value="480" '+(state.valForm.cpVS==480?'selected':'')+'>480 V</option><option value="otro" '+(state.valForm.cpVS==='otro'?'selected':'')+'>Otro...</option></select>'+'<input id="vf-cp-vs-otro" type="number" step="0.1" placeholder="Voltaje en V" oninput="valVSOtroVal(this)" value="'+(state.valForm.cpVSOtro||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--primary);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none;margin-top:4px'+(state.valForm.cpVS==='otro'?'':';display:none')+'">'+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura instantánea (V)</div><input id="vf-cp-lec" type="number" step="0.1" placeholder="Ej: 247" value="'+(state.valForm.cpLec||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-        html += '</div>';
-        // Volt primario CP + TAPs nominales
-        const TAPS_NOM = {'13200':'14400,13800,13200,12870,12540','7620':'8001,7810,7620,7430,7240','2400':'2520,2460,2400,2340,2280'};
-        html += '<div style="margin-bottom:8px"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Primario trafo campaña (V)</div><select id="vf-cp-vp" onchange="autoFillTaps()" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);color:var(--text);outline:none"><option value="">Seleccionar para auto-llenar TAPs...</option><option value="13200" '+(state.valForm.cpVP==13200?'selected':'')+'>13200 V</option><option value="7620" '+(state.valForm.cpVP==7620?'selected':'')+'>7620 V</option><option value="2400" '+(state.valForm.cpVP==2400?'selected':'')+'>2400 V</option></select></div>';
-        html += '<div style="font-size:10px;color:var(--text3);margin-bottom:4px">TAPs de la placa (volt. primario por TAP, separados por coma)</div>';
-        html += '<input id="vf-taps" type="text" placeholder="Ej: 14400,13800,13200,12870,12540" value="'+(state.valForm.taps||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none">';
-        html += '</div>';
-        html += '<button onclick="calcularValidacion()" style="width:100%;padding:13px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:10px"><i class=ic-validacion></i> Calcular TAP estimado</button>';
-        if (state.valForm.resultado) {
-          const res = state.valForm.resultado;
-          html += '<div style="background:var(--primary-light);border:2px solid var(--primary);border-radius:12px;padding:16px;margin-bottom:12px">';
-          html += '<div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;margin-bottom:12px">Resultado</div>';
-          html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">';
-          html += '<div style="text-align:center"><div style="font-size:28px;font-weight:800;color:var(--primary);font-family:var(--mono)">TAP '+res.tap+'</div><div style="font-size:10px;color:var(--text3);font-weight:600">TAP ESTIMADO</div></div>';
-          html += '<div style="text-align:center"><div style="font-size:18px;font-weight:800;color:var(--text);font-family:var(--mono)">'+res.multiplicador+'</div><div style="font-size:10px;color:var(--text3);font-weight:600">MULTIPLICADOR</div></div>';
-          html += '</div>';
-          html += '<div style="font-size:11px;color:var(--text2);margin-bottom:10px">Prim. proyectado: <b>'+res.primarioProyectado.toFixed(1)+' V</b> · Relación calc.: <b>'+res.relacionCalc.toFixed(4)+'</b></div>';
-          html += '<button onclick="guardarValidacion()" style="width:100%;padding:11px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer"><i class=ic-check></i> Guardar validación</button>';
-          html += '</div>';
-        }
-      } else if (state.valTipoUsuario === 'bifasico') {
-        // ── BIFÁSICO ──
-        const bVP = '<option value="">Seleccionar...</option>'
-          + '<option value="13200" '+(state.valForm.refVP==13200?'selected':'')+'>13,200 V</option>'
-          + '<option value="7620"  '+(state.valForm.refVP==7620 ?'selected':'')+'>7,620 V</option>'
-          + '<option value="2400"  '+(state.valForm.refVP==2400 ?'selected':'')+'>2,400 V</option>';
-        const bVS = vs => '<option value="">(Seleccionar...)</option>'
-          + '<option value="208" '+(state.valForm[vs]==208?'selected':'')+'>208 V</option>'
-          + '<option value="240" '+(state.valForm[vs]==240?'selected':'')+'>240 V</option>'
-          + '<option value="480" '+(state.valForm[vs]==480?'selected':'')+'>480 V</option>'
-          + '<option value="otro" '+(state.valForm[vs]==='otro'?'selected':'')+'>Otro...</option>';
-        const bTap = '<option value="">TAP...</option>'
-          + [1,2,3,4,5].map(t=>'<option value="'+t+'" '+(state.valForm.refTap==t?'selected':'')+'>TAP '+t+'</option>').join('');
-        const sel = (id,opts) => '<select id="'+id+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);outline:none">'+opts+'</select>';
-        const inp = (id,val,ph) => '<input id="'+id+'" type="number" step="0.1" placeholder="'+ph+'" value="'+(val||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none">';
+function lista() {
+  const usuarios = state.validaciones.flatMap(v => v.usuarios || []);
+  const porValidar = usuarios.filter(u => u.estado !== 'validado').length;
+  let html = '<div class="content cft val">';
+  html += heroSeccion({
+    titulo: 'Validaciones de TAP', sub: 'Posición del TAP de los transformadores, comprobada en campo',
+    kpis: [{ v: state.validaciones.length, l: 'Campañas' }, { v: usuarios.length - porValidar, l: 'Validados' }, { v: porValidar, l: 'Por validar' }],
+  });
+  html += '<div class="sec-acc"><button class="b b-p" onclick="abrirNuevaValidacion()"><i class="ic ic-plus"></i> Nueva campaña</button></div>';
+  if (!state.validaciones.length) html += '<div class="empty"><i class="empty-icon ic ic-validacion"></i><div class="empty-text">No hay campañas de validación. Sube el listado de usuarios a validar para crear la primera.</div></div>';
+  html += '<div class="val-lista">' + state.validaciones.map(v => {
+    const a = avance(v);
+    return `<button class="eqf-caja val-camp" data-id="${esc(v.id)}" onclick="abrirCampana(this.dataset.id)"><span class="eqf-t">${esc(v.nombre)}<span class="pil ${a.pct === 100 ? 'dis' : 'cam'}">${a.n} de ${a.total}</span></span>
+      ${barra(a.pct)}<small>${fmtDate(v.fecha)} · ${v.campana ? 'De la campaña: el TAP pasa solo al multiplicador' : TIPOS[v.tipo] || 'Desde Excel'}</small></button>`;
+  }).join('') + '</div>';
+  if (state.showValImport) html += nuevaCampana();
+  return html + '</div>';
+}
 
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px">';
-        html += '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;margin-bottom:10px">Transformador de referencia (bifásico)</div>';
-        html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">CT/DS referencia</div><input id="vf-ref-ct" type="text" value="'+(state.valForm.refCt||'')+'" placeholder="DS110465" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Medidor referencia</div><input id="vf-ref-med" type="text" value="'+(state.valForm.refMed||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:13px;outline:none"></div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Primario</div>'+sel('vf-ref-vp',bVP)+'</div>';
-        html += '<div style="grid-column:1/-1"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Secundario ref.</div><select id="vf-ref-vs" onchange="valVSOtro(this)" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);outline:none">'+bVS('refVS')+'</select>'+'<input id="vf-ref-vs-otro" type="number" step="0.1" placeholder="Voltaje en V" oninput="valVSOtroVal(this)" value="'+(state.valForm.refVSOtro||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--primary);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none;margin-top:4px'+(state.valForm.refVS==='otro'?'':';display:none')+'">'+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vab ref (V)</div>'+inp('vf-ref-lec1',state.valForm.refLec1,'Ej: 236')+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vbc ref (V)</div>'+inp('vf-ref-lec2',state.valForm.refLec2,'Ej: 238')+'</div>';
-        html += '<div style="grid-column:1/-1"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">TAP visible</div>'+sel('vf-ref-tap',bTap)+'</div>';
-        html += '</div></div>';
+function nuevaCampana() {
+  const n = state.valImportData.length;
+  return `<div class="modal-overlay"><div class="modal hoja cft"><div class="modal-head"><div class="modal-titulo">Nueva campaña de validación</div><button class="modal-cerrar" onclick="cerrarValImport()" title="Cerrar">✕</button></div>
+    <div class="cft-form"><label class="cft-campo"><span>Nombre de la campaña</span><input id="val-nombre" type="text" placeholder="Ej: Campaña Abril 2026"></label>
+    <div class="cft-campo"><span>Excel con los usuarios a validar</span><label class="zona-archivo"><i class="ic ic-subir"></i><span>${n ? 'Elegir otro archivo' : 'Elegir archivo de Excel'}</span><input type="file" accept=".xlsx,.xls" onchange="procesarExcelVal(this)" hidden></label></div>
+    ${n ? `<div class="cft-av verde"><i class="ic ic-check"></i><span>${n} usuarios cargados</span></div>` : ''}
+    <button class="inst-prim" ${n ? '' : 'disabled'} onclick="confirmarNuevaValidacion()">Crear campaña</button><button class="inst-prim sec" onclick="cerrarValImport()">Cancelar</button></div></div></div>`;
+}
 
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px">';
-        html += '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;margin-bottom:10px">Transformador campaña (bifásico)</div>';
-        html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
-        html += '<div style="grid-column:1/-1"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Secundario campaña</div><select id="vf-cp-vs" onchange="valVSOtro(this)" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);outline:none">'+bVS('cpVS')+'</select>'+'<input id="vf-cp-vs-otro" type="number" step="0.1" placeholder="Voltaje en V" oninput="valVSOtroVal(this)" value="'+(state.valForm.cpVSOtro||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--primary);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none;margin-top:4px'+(state.valForm.cpVS==='otro'?'':';display:none')+'">'+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Primario campaña</div><select id="vf-cp-vp" onchange="autoFillTaps()" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);outline:none">'+bVP+'</select></div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vab campaña (V)</div>'+inp('vf-cp-lec1',state.valForm.cpLec1,'Ej: 247')+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vbc campaña (V)</div>'+inp('vf-cp-lec2',state.valForm.cpLec2,'Ej: 245')+'</div>';
-        html += '</div>';
-        html += '<div style="margin-top:8px"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">TAPs de la placa (separados por coma)</div>';
-        html += '<input id="vf-taps" type="text" placeholder="Ej: 14400,13800,13200,12870,12540" value="'+(state.valForm.taps||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-        html += '</div>';
+function detalle(camp) {
+  const a = avance(camp);
+  let html = `<div class="content cft val"><button class="eqf-link val-volver" onclick="setValView('lista')"><i class="ic ic-chevron-left"></i> Validaciones</button>`;
+  html += `<div class="cft-tit"><h1>${esc(camp.nombre)}</h1></div>
+    <div class="eqf-caja"><div class="eqf-t">${a.n} de ${a.total} validados<span>${a.pct} %</span></div>${barra(a.pct)}
+    ${a.n ? '<button class="inst-prim sec val-exportar" data-id="${esc(camp.id)}" onclick="exportarValidaciones(this)"><i class="ic ic-excel"></i> Exportar Excel</button>' : ''}</div>`;
+  html += '<div class="eqf-caja val-usuarios">' + (camp.usuarios || []).map((u, i) => {
+    const ok = u.estado === 'validado';
+    return `<button class="exp-punto-main" data-idx="${i}" onclick="abrirFormVal(this.dataset.idx)"><span><b>${esc(u.siget) || 'Sin código'}</b><small>${esc(u.nombre) || 'Sin nombre'}</small><small>${esc(u.ct) || 'Sin CT'} · medidor ${esc(u.medidor) || '—'}</small>
+      ${ok ? `<small>${u.resultado?.tap ? `<b>TAP ${esc(u.resultado.tap)} · ${esc(u.resultado.multiplicador)}</b> ` : ''}${u.fechaValidacion ? fmtDate(u.fechaValidacion) : ''}${u.validadoPor ? ' · ' + esc(u.validadoPor) : ''}</small>` : ''}</span>
+      <span class="pil ${ok ? 'dis' : 'man'}">${ok ? 'Validado' : 'Pendiente'}</span><i class="ic ic-chevron-right"></i></button>`;
+  }).join('') + '</div>';
+  return html + '</div>';
+}
 
-        html += '<button onclick="calcularValidacion()" style="width:100%;padding:13px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:10px"><i class=ic-validacion></i> Calcular TAP estimado</button>';
-        if (state.valForm.resultado) {
-          const res = state.valForm.resultado;
-          html += '<div style="background:var(--primary-light);border:2px solid var(--primary);border-radius:12px;padding:16px;margin-bottom:12px">';
-          html += '<div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;margin-bottom:12px">Resultado</div>';
-          html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">';
-          html += '<div style="text-align:center"><div style="font-size:28px;font-weight:800;color:var(--primary);font-family:var(--mono)">TAP '+res.tap+'</div><div style="font-size:10px;color:var(--text3);font-weight:600">TAP ESTIMADO</div></div>';
-          html += '<div style="text-align:center"><div style="font-size:18px;font-weight:800;color:var(--text);font-family:var(--mono)">'+res.multiplicador+'</div><div style="font-size:10px;color:var(--text3);font-weight:600">MULTIPLICADOR</div></div>';
-          html += '</div>';
-          html += '<div style="font-size:11px;color:var(--text2);margin-bottom:10px">Relación prom. calculada: <b>'+res.relacionCalc.toFixed(4)+'</b></div>';
-          html += '<button onclick="guardarValidacion()" style="width:100%;padding:11px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer"><i class=ic-check></i> Guardar validación</button>';
-          html += '</div>';
-        }
+// Un solo formulario para los tres tipos: cambian los voltajes que se ofrecen y cuántas lecturas se piden
+const FASES = { monofasico: [['', 'Lectura instantánea (V)']], bifasico: [['1', 'Lectura Vab (V)'], ['2', 'Lectura Vbc (V)']], trifasico: [['1', 'Lectura Vab (V)'], ['2', 'Lectura Vbc (V)'], ['3', 'Lectura Vca (V)']] };
+const PRIMARIOS = { monofasico: [13200, 7620, 2400], bifasico: [13200, 7620, 2400], trifasico: [23000, 13200, 4160] };
+const SECUNDARIOS = { monofasico: [120, 208, 240, 480], bifasico: [208, 240, 480], trifasico: [208, 240, 480] };
+const volt = v => `${v.toLocaleString('en-US')} V`;
 
-      } else if (state.valTipoUsuario === 'trifasico') {
-        // ── TRIFÁSICO: VP = 23000/13200/4160, TAPs * √3 ──
-        const tVP = '<option value="">Seleccionar...</option>'
-          + '<option value="23000" '+(state.valForm.refVP==23000?'selected':'')+'>23,000 V</option>'
-          + '<option value="13200" '+(state.valForm.refVP==13200?'selected':'')+'>13,200 V</option>'
-          + '<option value="4160"  '+(state.valForm.refVP==4160 ?'selected':'')+'>4,160 V</option>';
-        const tVS = vs => '<option value="">(Seleccionar...)</option>'
-          + '<option value="208" '+(state.valForm[vs]==208?'selected':'')+'>208 V</option>'
-          + '<option value="240" '+(state.valForm[vs]==240?'selected':'')+'>240 V</option>'
-          + '<option value="480" '+(state.valForm[vs]==480?'selected':'')+'>480 V</option>'
-          + '<option value="otro" '+(state.valForm[vs]==='otro'?'selected':'')+'>Otro...</option>';
-        const tTap = '<option value="">TAP...</option>'
-          + [1,2,3,4,5].map(t=>'<option value="'+t+'" '+(state.valForm.refTap==t?'selected':'')+'>TAP '+t+'</option>').join('');
-        const tSel = (id,opts) => '<select id="'+id+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);outline:none">'+opts+'</select>';
-        const tInp = (id,val,ph) => '<input id="'+id+'" type="number" step="0.1" placeholder="'+ph+'" value="'+(val||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none">';
+function formulario(camp, u) {
+  const tipo = state.valTipoUsuario; const f = state.valForm;
+  const campo = (label, control, clase = '') => `<label class="cft-campo ${clase}"><span>${label}</span>${control}</label>`;
+  const opciones = (lista, sel, vacio) => `<option value="">${vacio}</option>` + lista.map(v => `<option value="${v}" ${Number(sel) === v ? 'selected' : ''}>${volt(v)}</option>`).join('');
+  // Un voltaje guardado que no está en la lista se muestra como "Otro" con su valor
+  const secundario = (id, k) => {
+    const otro = f[k] === 'otro' || (f[k] && !SECUNDARIOS[tipo].includes(Number(f[k])));
+    const valor = f[k + 'Otro'] || (otro && f[k] !== 'otro' ? f[k] : '');
+    return `<div class="cft-campo"><span>Voltaje secundario</span><select id="${id}" aria-label="Voltaje secundario" onchange="valVSOtro(this)">${opciones(SECUNDARIOS[tipo], f[k], 'Elegir…')}<option value="otro" ${otro ? 'selected' : ''}>Otro…</option></select>
+      <input id="${id}-otro" class="val-otro" type="number" step="0.1" placeholder="Voltaje en V" aria-label="Otro voltaje" oninput="valVSOtroVal(this)" value="${esc(valor)}" style="${otro ? '' : 'display:none'}"></div>`;
+  };
+  const lecturas = (de, ej) => FASES[tipo].map(([n, label]) => campo(label, `<input id="vf-${de}-lec${n}" type="number" step="0.1" inputmode="decimal" placeholder="Ej: ${ej}" value="${esc(f[`${de}Lec${n}`])}">`)).join('');
+  const datos = [['NC', u.nc], ['CT/DS', u.ct], ['Medidor', u.medidor], ['Alimentador', u.alimentador]];
 
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px">';
-        html += '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;margin-bottom:10px">Transformador de referencia (trifásico)</div>';
-        html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">CT/DS referencia</div><input id="vf-ref-ct" type="text" value="'+(state.valForm.refCt||'')+'" placeholder="DS110465" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Medidor referencia</div><input id="vf-ref-med" type="text" value="'+(state.valForm.refMed||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--font);font-size:13px;outline:none"></div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Primario</div>'+tSel('vf-ref-vp',tVP)+'</div>';
-        html += '<div style="grid-column:1/-1"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Secundario ref.</div><select id="vf-ref-vs" onchange="valVSOtro(this)" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);outline:none">'+tVS('refVS')+'</select>'+'<input id="vf-ref-vs-otro" type="number" step="0.1" placeholder="Voltaje en V" oninput="valVSOtroVal(this)" value="'+(state.valForm.refVSOtro||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--primary);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none;margin-top:4px'+(state.valForm.refVS==='otro'?'':';display:none')+'">'+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vab ref (V)</div>'+tInp('vf-ref-lec1',state.valForm.refLec1,'Ej: 236')+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vbc ref (V)</div>'+tInp('vf-ref-lec2',state.valForm.refLec2,'Ej: 238')+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vca ref (V)</div>'+tInp('vf-ref-lec3',state.valForm.refLec3,'Ej: 237')+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">TAP visible</div>'+tSel('vf-ref-tap',tTap)+'</div>';
-        html += '</div></div>';
-
-        html += '<div style="background:var(--white);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px">';
-        html += '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;margin-bottom:10px">Transformador campaña (trifásico)</div>';
-        html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
-        html += '<div style="grid-column:1/-1"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Secundario campaña</div><select id="vf-cp-vs" onchange="valVSOtro(this)" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);outline:none">'+tVS('cpVS')+'</select>'+'<input id="vf-cp-vs-otro" type="number" step="0.1" placeholder="Voltaje en V" oninput="valVSOtroVal(this)" value="'+(state.valForm.cpVSOtro||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--primary);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none;margin-top:4px'+(state.valForm.cpVS==='otro'?'':';display:none')+'">'+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Volt. Primario campaña</div><select id="vf-cp-vp" onchange="autoFillTapsTri()" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;background:var(--white);outline:none">'+tVP+'</select></div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vab campaña (V)</div>'+tInp('vf-cp-lec1',state.valForm.cpLec1,'Ej: 247')+'</div>';
-        html += '<div><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vbc campaña (V)</div>'+tInp('vf-cp-lec2',state.valForm.cpLec2,'Ej: 245')+'</div>';
-        html += '<div style="grid-column:1/-1"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">Lectura Vca campaña (V)</div>'+tInp('vf-cp-lec3',state.valForm.cpLec3,'Ej: 246')+'</div>';
-        html += '</div>';
-        html += '<div style="margin-top:8px"><div style="font-size:10px;color:var(--text3);margin-bottom:4px">TAPs de la placa — valores ×√3 (separados por coma)</div>';
-        html += '<input id="vf-taps" type="text" placeholder="Ej: 24940,23900,22900,22290,21755" value="'+(state.valForm.taps||'')+'" style="width:100%;padding:9px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--mono);font-size:13px;outline:none"></div>';
-        html += '</div>';
-
-        html += '<button onclick="calcularValidacion()" style="width:100%;padding:13px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;margin-bottom:10px"><i class=ic-validacion></i> Calcular TAP estimado</button>';
-        if (state.valForm.resultado) {
-          const res = state.valForm.resultado;
-          html += '<div style="background:var(--primary-light);border:2px solid var(--primary);border-radius:12px;padding:16px;margin-bottom:12px">';
-          html += '<div style="font-size:11px;font-weight:700;color:var(--primary);text-transform:uppercase;margin-bottom:12px">Resultado</div>';
-          html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">';
-          html += '<div style="text-align:center"><div style="font-size:28px;font-weight:800;color:var(--primary);font-family:var(--mono)">TAP '+res.tap+'</div><div style="font-size:10px;color:var(--text3);font-weight:600">TAP ESTIMADO</div></div>';
-          html += '<div style="text-align:center"><div style="font-size:18px;font-weight:800;color:var(--text);font-family:var(--mono)">'+res.multiplicador+'</div><div style="font-size:10px;color:var(--text3);font-weight:600">MULTIPLICADOR</div></div>';
-          html += '</div>';
-          html += '<div style="font-size:11px;color:var(--text2);margin-bottom:10px">Relación prom. calculada: <b>'+res.relacionCalc.toFixed(4)+'</b></div>';
-          html += '<button onclick="guardarValidacion()" style="width:100%;padding:11px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-family:var(--font);font-size:13px;font-weight:700;cursor:pointer"><i class=ic-check></i> Guardar validación</button>';
-          html += '</div>';
-        }
-      }
-    }
+  let html = `<div class="content cft val val-form"><button class="eqf-link val-volver" onclick="setValView('detalle')"><i class="ic ic-chevron-left"></i> ${esc(camp.nombre)}</button>
+    <div class="cft-tit"><h1>Validación de TAP</h1><p>${esc(u.siget) || 'Sin código'} · ${esc(u.nombre) || 'Sin nombre'}</p></div>
+    <div class="eqf-caja"><div class="pra-datos">${datos.map(([k, v]) => `<div><small>${k}</small><b>${esc(v) || '—'}</b></div>`).join('')}</div>${u.direccion ? `<small class="val-dir">${esc(u.direccion)}</small>` : ''}</div>
+    <div class="cft-tabs" role="group" aria-label="Tipo de conexión">${Object.entries(TIPOS).map(([k, t]) => `<button class="${tipo === k ? 'on' : ''}" aria-pressed="${tipo === k}" onclick="setValTipoUsuario(${jsArg(k)})">${t}</button>`).join('')}</div>`;
+  html += `<div class="val-dos"><div class="eqf-caja"><div class="eqf-t">Transformador de referencia</div><div class="cft-par">
+      ${campo('CT/DS', `<input id="vf-ref-ct" type="text" placeholder="Ej: DS110465" value="${esc(f.refCt)}">`)}${campo('Medidor', `<input id="vf-ref-med" type="text" value="${esc(f.refMed)}">`)}
+      ${campo('Voltaje primario', `<select id="vf-ref-vp">${opciones(PRIMARIOS[tipo], f.refVP, 'Elegir…')}</select>`)}${secundario('vf-ref-vs', 'refVS')}
+      ${lecturas('ref', 236)}${campo('TAP visible', `<select id="vf-ref-tap"><option value="">Elegir…</option>${[1, 2, 3, 4, 5].map(t => `<option value="${t}" ${Number(f.refTap) === t ? 'selected' : ''}>TAP ${t}</option>`).join('')}</select>`)}</div></div>
+    <div class="eqf-caja"><div class="eqf-t">Transformador del usuario (con tapón)</div><div class="cft-par">
+      ${campo('Voltaje primario', `<select id="vf-cp-vp" onchange="${tipo === 'trifasico' ? 'autoFillTapsTri()' : 'autoFillTaps()'}">${opciones(PRIMARIOS[tipo], f.cpVP, 'Elegir…')}</select>`)}${secundario('vf-cp-vs', 'cpVS')}
+      ${lecturas('cp', 247)}${campo(`TAP de la placa${tipo === 'trifasico' ? ' (valores ×√3)' : ''}, separados por coma`, `<input id="vf-taps" type="text" placeholder="Se llenan al elegir el voltaje primario" value="${esc(f.taps)}">`, 'val-ancho')}</div></div></div>`;
+  html += `<button class="inst-prim ${f.resultado ? 'sec' : ''}" onclick="calcularValidacion()">${f.resultado ? 'Calcular de nuevo' : 'Calcular TAP estimado'}</button>`;
+  if (f.resultado) {
+    const r = f.resultado;
+    html += `<div class="eqf-caja val-res"><div class="val-res-n"><div><small>TAP estimado</small><b>TAP ${esc(r.tap)}</b></div><div><small>Multiplicador</small><b>${esc(r.multiplicador)}</b></div></div>
+      <p class="cft-nota">${r.primarioProyectado ? `Primario proyectado ${r.primarioProyectado.toFixed(1)} V · ` : ''}relación calculada ${r.relacionCalc.toFixed(4)}</p>
+      <button class="inst-prim" onclick="guardarValidacion()">Guardar validación</button></div>`;
   }
-  html += '</div>';
-  return html;
+  return html + '</div>';
 }

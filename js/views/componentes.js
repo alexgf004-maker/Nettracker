@@ -1,12 +1,12 @@
-// Piezas visuales comunes de las pantallas (encabezado de sección con degradado y onda)
+// Piezas visuales comunes de las pantallas (encabezado compacto de cada sección)
 import { areaElegida } from '../config.js';
 import { escapeHtml } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 
 // Encabezado de una sección. kpis: [{ v, l, alerta, onclick }]; derecha y acciones son HTML ya armado.
-export function heroSeccion({ eyebrow = '', titulo, sub = '', derecha = '', kpis = [], acciones = '', rojo = false }) {
-  let html = `<div class="hero ${rojo ? 'hero-rojo' : ''}"><div class="hero-top"><div>${eyebrow ? `<div class="hero-eyebrow">${esc(eyebrow)}</div>` : ''}<h1 class="hero-titulo">${esc(titulo)}</h1>${sub ? `<div class="hero-sub">${sub}</div>` : ''}</div>${derecha ? `<div class="hero-acciones">${derecha}</div>` : ''}</div>`;
+export function heroSeccion({ titulo, sub = '', derecha = '', kpis = [], acciones = '', rojo = false }) {
+  let html = `<div class="hero ${rojo ? 'hero-rojo' : ''}"><div class="hero-top"><div><h1 class="hero-titulo">${esc(titulo)}</h1>${sub ? `<div class="hero-sub">${sub}</div>` : ''}</div>${derecha ? `<div class="hero-acciones">${derecha}</div>` : ''}</div>`;
   if (kpis.length) {
     html += `<div class="hero-kpis" data-n="${kpis.length}">` + kpis.map(k => {
       const tag = k.onclick ? 'button' : 'div';

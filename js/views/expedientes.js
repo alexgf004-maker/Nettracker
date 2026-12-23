@@ -1,13 +1,12 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // La lista y sus ventanas; la pantalla de cada reclamo está en expediente.js.
-import { userArea } from '../config.js';
 import { plazoPendiente, indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
 import { renderExpediente } from './expediente.js';
 import { equiposLibres } from './fechas.js';
 import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
-import { areaHero, heroSeccion } from './componentes.js';
+import { areaHero } from './componentes.js';
 import { areaVista, textoPlazo } from './trabajo.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -40,16 +39,14 @@ export function renderReclamos() {
   const despacho = reclamosParaDespacho(todos).length;
   const kpi = (k, n, t, alerta) => `<button class="hero-kpi ${alerta ? 'alerta' : ''} ${f === k && !q ? 'elegido' : ''}" onclick="setRecFiltro(${jsArg(k)})"><b>${n}</b><span>${t}</span></button>`;
   let html = '<div class="content rec">';
-  html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Reclamos</h1></div>
-    <div class="rec-acc"><button class="hero-btn blanco" onclick="abrirNuevoReclamo()" aria-label="Nuevo reclamo"><i class="ic ic-plus"></i> Nuevo</button>
-    ${despacho ? `<details class="ctl-reportes"><summary title="Más opciones" aria-label="Más opciones">⋯</summary><div class="ctl-reportes-menu"><button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button></div></details>` : ''}</div></div>
-    <div class="hero-kpis">${kpi('vencido', ind.vencido, 'Plazo vencido', ind.vencido)}${kpi('pronto', ind.pronto, 'Vence en 3 días')}${kpi('retiro', ind.retiro, 'Retiro atrasado', ind.retiro)}${kpi('abiertos', ind.abiertos, 'Abiertos')}</div>
-    <div class="rec-area">${areaHero()}</div></div>`;
+  html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Reclamos</h1>${areaHero()}
+    ${despacho ? `<details class="ctl-reportes"><summary title="Más opciones" aria-label="Más opciones">⋯</summary><div class="ctl-reportes-menu"><button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button></div></details>` : ''}</div>
+    <div class="hero-kpis">${kpi('vencido', ind.vencido, 'Plazo vencido', ind.vencido)}${kpi('pronto', ind.pronto, 'Vence en 3 días')}${kpi('retiro', ind.retiro, 'Retiro atrasado', ind.retiro)}${kpi('abiertos', ind.abiertos, 'Abiertos')}</div></div>`;
   if (!todos.length) {
-    return html + '<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">Todavía no hay reclamos. Cuando llegue el correo de DELSUR, toca "Nuevo reclamo" y pega el asunto y la tabla.</div></div></div>';
+    return html + '<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">Todavía no hay reclamos. Cuando llegue el correo de DELSUR, toca "Nuevo reclamo" y pega el asunto y la tabla.</div><button class="b b-p" onclick="abrirNuevoReclamo()"><i class="ic ic-plus"></i> Nuevo reclamo</button></div></div>';
   }
   const chip = (k, t) => `<button class="${f === k ? 'active' : ''}" onclick="setRecFiltro(${jsArg(k)})">${t}</button>`;
-  html += `<div class="ctl-barra"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="rec-buscar" type="text" autocomplete="off" placeholder="Buscar código, nombre, NC, medidor, DS…" value="${esc(state.recBuscar || '')}" oninput="setRecBuscar(this.value)" aria-label="Buscar reclamo">${q ? '<button class="ctl-limpiar" onclick="setRecBuscar(\'\')" title="Limpiar">✕</button>' : ''}</div>`;
+  html += `<div class="ctl-barra"><div class="rec-buscador"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="rec-buscar" type="text" autocomplete="off" placeholder="Buscar código, nombre, NC, medidor, DS…" value="${esc(state.recBuscar || '')}" oninput="setRecBuscar(this.value)" aria-label="Buscar reclamo">${q ? '<button class="ctl-limpiar" onclick="setRecBuscar(\'\')" title="Limpiar">✕</button>' : ''}</div><button class="b b-p" onclick="abrirNuevoReclamo()" aria-label="Nuevo reclamo"><i class="ic ic-plus"></i> Nuevo</button></div>`;
   const pasa = e => {
     const cerrado = e.resumen.estado === 'cerrado'; const lim = plazoPendiente(e)?.fecha;
     if (f === 'cerrados') return cerrado;
@@ -174,15 +171,15 @@ export function renderPuntoReclamo() {
 // Nuevo reclamo: pegar el correo y revisar los campos
 export function renderNuevoReclamo() {
   const n = state.nuevoReclamo;
-  let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha">';
+  const campo = (label, control, clase = '') => `<label class="cft-campo ${clase}"><span>${label}</span>${control}</label>`;
+  let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha cft nr">';
   html += '<div class="modal-head"><div class="modal-titulo">Nuevo reclamo</div><button class="modal-cerrar" onclick="cerrarNuevoReclamo()" title="Cerrar">✕</button></div>';
-  html += `<div class="field"><label>Pega aquí el asunto y la tabla del correo de DELSUR</label>
-    <textarea id="nr-correo" rows="6" placeholder="RE182026201 _ RV: WO-… , CT… , Se requiere el estudio de voltaje , …&#10;ID Usuario:  …&#10;Nombre del Usuario:  …" onchange="leerCorreoNuevoReclamo(this.value)">${esc(n.texto)}</textarea>
-    <small class="page-sub">Los campos se llenan solos al salir del cuadro. Revisa que estén bien antes de guardar.</small></div>`;
-  html += `<div class="form-analisis">${CAMPOS_RECLAMO.map(k => `<div class="field"><label>${ETIQUETA[k]}</label><input id="nr-${k}" value="${esc(n.datos[k])}" oninput="setCampoNuevoReclamo(${jsArg(k)}, this.value)"></div>`).join('')}
-    <div class="field"><label>Fecha en que se recibió</label><input type="date" id="nr-recibido" value="${esc(n.recibido)}" oninput="setCampoNuevoReclamo('recibido', this.value)"></div>
-    <div class="field"><label>Área</label><select id="nr-area" onchange="setCampoNuevoReclamo('area', this.value)">${['CPT MT', 'CPT BT'].map(a => `<option ${n.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div></div>`;
-  html += '<button class="btn btn-primary" onclick="guardarNuevoReclamo()">Crear expediente</button><button class="btn btn-secondary" onclick="cerrarNuevoReclamo()">Cancelar</button>';
+  html += `${campo('Pega aquí el asunto y la tabla del correo de DELSUR', `<textarea id="nr-correo" rows="4" placeholder="RE182026201 _ RV: WO-… , CT… , Se requiere el estudio de voltaje , …&#10;ID Usuario:  …&#10;Nombre del Usuario:  …" onchange="leerCorreoNuevoReclamo(this.value)">${esc(n.texto)}</textarea>`)}
+    <p class="cft-nota">Los datos se llenan solos al salir del cuadro. Revísalos antes de guardar.</p>`;
+  html += `<div class="cft-par">${campo('Fecha en que se recibió', `<input type="date" id="nr-recibido" value="${esc(n.recibido)}" oninput="setCampoNuevoReclamo('recibido', this.value)">`)}
+    ${campo('Área', `<select id="nr-area" onchange="setCampoNuevoReclamo('area', this.value)">${['CPT MT', 'CPT BT'].map(a => `<option ${n.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select>`)}
+    ${CAMPOS_RECLAMO.map(k => campo(ETIQUETA[k], `<input id="nr-${k}" value="${esc(n.datos[k])}" oninput="setCampoNuevoReclamo(${jsArg(k)}, this.value)">`, ['nombre', 'direccion'].includes(k) ? 'ancho' : '')).join('')}</div>`;
+  html += '<button class="inst-prim" onclick="guardarNuevoReclamo()">Crear expediente</button><button class="inst-prim sec" onclick="cerrarNuevoReclamo()">Cancelar</button>';
   return html + '</div></div>';
 }
 

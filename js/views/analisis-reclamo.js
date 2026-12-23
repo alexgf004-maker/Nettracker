@@ -534,6 +534,6 @@ export function renderAnalisisReclamo() {
 // Graficar: lo mismo, rápido y sin guardar (para revisar una medición en campo)
 export function renderGraficar() {
   const a = state.graficar; const hay = a.tension || a.armonicos;
-  if (!hay) return `<div class="content an graf-modal graf-pagina">${heroSeccion({ eyebrow: 'Herramientas', titulo: 'Graficar', sub: 'Sube el TXT de la medición y revisa al instante los valores, las gráficas y si queda dentro (DT) o fuera de tolerancia (FT). No se guarda nada.' })}<div class="an-solo">${bloqueArchivos(a, null)}</div></div>`;
+  if (!hay) return `<div class="content an graf-modal graf-pagina">${heroSeccion({ titulo: 'Graficar', sub: 'Revisa un TXT al instante: valores, gráficas y si sale DT o FT. No se guarda nada.' })}<div class="an-solo">${bloqueArchivos(a, null)}</div></div>`;
   return pagina(a, { titulo: esc(a.params.usuario || (a.tension || a.armonicos).nombre), sub: 'No se guarda', guardar: false, extra: '<button type="button" class="eqf-link an-nuevo" onclick="limpiarGraficar()">Empezar de nuevo</button>' });
 }

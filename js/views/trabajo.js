@@ -1,6 +1,6 @@
 // Pestañas de Trabajo: Campañas, Reclamos, Requerimientos y Seguimiento FT.
 // Todo se arma a partir de las instalaciones según el código del caso.
-import { areaElegida, userArea } from '../config.js';
+import { areaElegida } from '../config.js';
 import {
   agruparCampanas, areaDeInstalacion, diasEntre, ETAPAS, etapaInstalacion, flujoBT, hoyLocal,
   registrosDeTipo, subtipoCampana, urgencia,
@@ -92,7 +92,7 @@ function pestanaPerturbaciones(c) {
   const todas = filasPerturbacionesMes(c);
   const estado = ['DA', 'DF'].filter(t => todas.some(f => f.caso.tipo === t))
     .map(t => { const n = aSubirDe(state.campanas, c, t); return `${Math.min(subidaPerturbaciones(todas.filter(f => f.caso.tipo === t), n).validas, n)}/${n} ${t}`; }).join(' · ');
-  return [['perturbaciones', 'DA y DF', 'antena', estado]];
+  return [['perturbaciones', 'DA y DF', 'antena', estado, estado.replace(/ D[AF]/g, '')]];
 }
 
 const CLASE_CHIP_PLAZO = { vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: '' };
@@ -116,9 +116,8 @@ export function renderCampanas() {
   if (sel) return renderCampanaDetalle(sel, hoy);
 
   let html = '<div class="content">';
-  html += `<div class="hero"><div class="hero-top"><div><div class="hero-eyebrow">Trabajo</div><h1 class="hero-titulo">Campañas</h1>
-    <div class="hero-sub">Casos CR, DA y DF por mes. La entrega en el sistema CPT DELSUR vence el día 10 del mes siguiente.</div></div></div>
-    <div class="hero-acciones page-hero-acciones"><button class="hero-btn blanco" onclick="abrirImportListados()"><i class="ic ic-subir"></i> Importar listados del ente</button>${areaHero()}</div></div>`;
+  html += heroSeccion({ titulo: 'Campañas', derecha: areaHero(), sub: 'Se entregan en CPT DELSUR el día 10 del mes siguiente' });
+  html += '<div class="sec-acc"><button class="b b-g" onclick="abrirImportListados()"><i class="ic ic-subir"></i> Importar listados del ente</button></div>';
   if (!campanas.length) return html + vacio('campanas', 'Todavía no hay campañas. Importa los listados que manda el ente para empezar la precampaña.') + '</div>';
   // Calendario por mes de entrega (pedido del equipo): cada mes con sus campañas MT y BT y la fecha de entrega (día 10
   // del mes siguiente). Primero los meses con algo sin entregar (el más antiguo arriba); los ya entregados, plegados.
@@ -138,7 +137,7 @@ export function renderCampanas() {
     const cuenta = a.entrega ? '<div class="cc-cuenta ok"><i class="ic ic-check"></i><small>Entregada</small></div>'
       : `<div class="cc-cuenta ${d < 0 ? 'rojo' : d <= 3 ? 'ambar' : ''}"><b>${Math.abs(d)}</b><small>${d < 0 ? (d === -1 ? 'día de atraso' : 'días de atraso') : d === 1 ? 'día para entregar' : 'días para entregar'}</small></div>`;
     const sigue = !c.casos.length ? `${r.total} ${r.total === 1 ? 'medición registrada' : 'mediciones registradas'}` : actual < 0 ? 'Todo listo' : `<b>Paso actual: ${a.pasos[actual][1]}</b> · ${sigueCampana(a, a.pasos[actual][0], c, hoy)}`;
-    const pasos = a.pasos.map(([, label, ok], i) => `${i ? `<i class="cc-ln ${i <= actual || actual < 0 ? 'ok' : ''}"></i>` : ''}<span class="cc-paso ${ok && (i < actual || actual < 0) ? 'ok' : i === actual ? 'en' : ''}"><span class="cc-pt">${ok && (i < actual || actual < 0) ? '<i class="ic ic-check"></i>' : i + 1}</span>${label}</span>`).join('');
+    const pasos = a.pasos.map(([, label, ok], i) => `${i ? `<i class="cc-ln ${i <= actual || actual < 0 ? 'ok' : ''}"></i>` : ''}<span class="cc-paso ${ok && (i < actual || actual < 0) ? 'ok' : i === actual ? 'en' : ''}"><span class="cc-pt">${ok && (i < actual || actual < 0) ? '<i class="ic ic-check"></i>' : i + 1}</span>${label === 'Multiplicadores' ? 'Multiplic.' : label}</span>`).join('');
     return `<div class="camp-card cc ${a.entrega ? 'entregada' : ''}" onclick="abrirCampanaTrabajo(${jsArg(c.clave)})">
       <div class="cc-l1"><span class="cc-area ${c.area === 'CPT BT' ? 'bt' : 'mt'}">${esc(c.area)}</span><span class="sr">${esc(c.nombre)}</span>${cuenta}</div>
       <div class="cc-nums"><div><b>${total}</b>${total === 1 ? 'caso' : 'casos'}</div><div><b>${medidos}</b>medidos</div><div><b>${a.res.valida}</b>válidas</div><div class="${a.ft.length ? 'rojo' : ''}"><b>${a.ft.length}</b>FT</div></div>
@@ -175,41 +174,40 @@ function renderCampanaDetalle(c, hoy) {
     : `<span class="hero-chip ${CLASE_CHIP_PLAZO[urgencia(c.fechaEntrega, hoy)]}"><i class="ic ic-calendario"></i> Entrega ${fmtDate(c.fechaEntrega)} · ${textoPlazo(c.fechaEntrega, hoy)}</span>`;
   const enCurso = [enCampo ? `${enCampo} en campo o programadas` : '', pendientesDescarga ? `${pendientesDescarga} con descarga pendiente` : ''].filter(Boolean).join(' · ');
   const tipos = ['CR', 'DA', 'DF'].filter(t => n[t]).map(t => `${n[t]} ${t}`).join(' · ');
-  html += `<div class="hero"><div class="hero-top"><div><div class="hero-eyebrow">Campaña ${esc(c.area)}</div><h1 class="hero-titulo">${c.nombre}</h1>
+  html += `<div class="hero camp-cab"><div class="hero-top"><div><h1 class="hero-titulo">${c.nombre} <span class="cc-area ${c.area === 'CPT BT' ? 'bt' : 'mt'}">${esc(c.area)}</span></h1>
       <div class="hero-sub">${[tipos, enCurso].filter(Boolean).join(' · ') || `${c.resumen.total} ${c.resumen.total === 1 ? 'medición' : 'mediciones'}`}</div></div>
-      <div class="hero-acciones">${plazo}</div></div>`;
+      <div class="hero-acciones">${plazo}${entrega
+    ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada(${jsArg(c.clave)})">Quitar marca de entregada</button>`
+    : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada(${jsArg(c.clave)})"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`}</div></div>`;
   if (c.casos.length) {
     html += `<div class="hero-kpis">
       <button class="hero-kpi" onclick="setCampanaVista('casos')"><b>${c.casos.length}</b><span>Casos</span></button>
-      ${a.bt ? `<button class="hero-kpi" onclick="setCampanaVista('fechas')"><b>${a.conFecha}</b><span>Programados</span></button>` : `<button class="hero-kpi" onclick="setCampanaVista('multiplicadores')"><b>${a.listos}</b><span>Listos para medir</span></button>`}
-      <button class="hero-kpi" onclick="setCampanaVista('resultados')"><b>${a.res.valida}</b><span>Mediciones válidas</span></button>
+      ${a.bt ? `<button class="hero-kpi" onclick="setCampanaVista('fechas')"><b>${a.conFecha}</b><span>Con fecha</span></button>` : `<button class="hero-kpi" onclick="setCampanaVista('multiplicadores')"><b>${a.listos}</b><span>Listos</span></button>`}
+      <button class="hero-kpi" onclick="setCampanaVista('resultados')"><b>${a.res.valida}</b><span>Válidas</span></button>
       <button class="hero-kpi ${a.ft.length ? 'alerta' : ''}" onclick="verFTCampana()"><b>${a.ft.length}</b><span>${a.ft.length ? (a.ftSinAviso ? `FT · ${a.ftSinAviso} sin avisar` : 'Fuera de tolerancia') : 'Fuera de tolerancia'}</span></button>
     </div>`;
   }
-  html += `<div class="hero-acciones" style="margin-top:12px">${entrega
-    ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada(${jsArg(c.clave)})">Quitar marca de entregada</button>`
-    : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada(${jsArg(c.clave)})"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`}</div>`;
   html += '</div>';
 
   // Pestañas como pasos del proceso, cada una con su estado
   const pasoOk = Object.fromEntries(a.pasos.map(([k, , ok]) => [k, ok]));
   const faltan = c.casos.filter(x => faltantes(x).length).length;
   const secciones = [
-    ['precampana', 'Precampaña', 'pasos', `${a.pre.hechos} de ${a.pre.total} pasos`],
-    ['casos', 'Casos', 'usuarios', faltan ? `${faltan} con datos faltantes` : `${c.casos.length} casos completos`],
-    ['multiplicadores', 'Multiplicadores', 'sliders', `${a.listos} listos · ${a.mult.porGrupo.por_resolver} por resolver`],
-    ['fechas', 'Fechas', 'calendario-dias', a.fechas ? `${a.fechas} ${a.fechas === 1 ? 'fecha' : 'fechas'} · ${a.conFecha} casos` : 'Sin programar'],
-    ['resultados', 'Resultados', 'grafica', `${a.res.valida} válidas · ${a.res.pendiente} pendientes`],
+    ['precampana', 'Precampaña', 'pasos', `${a.pre.hechos} de ${a.pre.total} pasos`, `${a.pre.hechos} de ${a.pre.total}`],
+    ['casos', 'Casos', 'usuarios', faltan ? `${faltan} con datos faltantes` : `${c.casos.length} casos completos`, faltan ? `Faltan ${faltan}` : c.casos.length],
+    ['multiplicadores', 'Multiplicadores', 'sliders', `${a.listos} listos · ${a.mult.porGrupo.por_resolver} por resolver`, `${a.listos} listos`],
+    ['fechas', 'Fechas', 'calendario-dias', a.fechas ? `${a.fechas} ${a.fechas === 1 ? 'fecha' : 'fechas'} · ${a.conFecha} casos` : 'Sin programar', a.conFecha ? `${a.conFecha} casos` : 'Sin fecha'],
+    ['resultados', 'Resultados', 'grafica', `${a.res.valida} válidas · ${a.res.pendiente} pendientes`, `${a.res.valida} válidas`],
     ...pestanaPerturbaciones(c),
-    ['mediciones', 'Mediciones', 'instalaciones', `${c.registros.length} en la app`],
+    ['mediciones', 'Mediciones', 'instalaciones', `${c.registros.length} en la app`, c.registros.length],
   ].filter(([k]) => (c.casos.length || k === 'mediciones') && !(a.bt && (k === 'precampana' || k === 'multiplicadores')));
   const vista = secciones.some(([k]) => k === state.campanaVista) ? state.campanaVista : secciones[0][0];
   if (secciones.length > 1) {
-    html += '<div class="pasos-tabs" role="tablist">' + secciones.map(([k, label, icono, estado]) => {
+    html += `<div class="pasos-tabs" role="tablist" style="--n:${secciones.length}">` + secciones.map(([k, label, icono, estado, corto]) => {
       const alerta = k === 'resultados' && a.ft.length;
       const listo = !alerta && (k === 'casos' ? !faltan : pasoOk[k]);
       return `<button role="tab" class="paso-tab ${vista === k ? 'active' : ''} ${listo ? 'listo' : ''} ${alerta ? 'alerta' : ''}" onclick="setCampanaVista(${jsArg(k)})">
-        <span class="paso-tab-ic"><i class="ic ic-${listo ? 'check' : icono}"></i></span><span class="paso-tab-tx"><b>${label}</b><small>${estado}</small></span>
+        <span class="paso-tab-ic"><i class="ic ic-${listo ? 'check' : icono}"></i></span><span class="paso-tab-tx"><b>${label}</b><small title="${esc(estado)}"><span class="lg">${estado}</span><span class="ct" aria-hidden="true">${corto}</span></small></span>
         ${alerta ? `<span class="badge-ft">${a.ft.length} FT</span>` : ''}</button>`;
     }).join('') + '</div>';
   }
@@ -262,7 +260,7 @@ export function renderRequerimientos() {
   const entregados = reqs.filter(r => r.entregaRealizada);
   const vencidosReq = pendientes.filter(r => r.entregaLimite && urgencia(r.entregaLimite, hoy) === 'vencido').length;
   html += heroSeccion({
-    eyebrow: 'Trabajo', titulo: 'Requerimientos', sub: 'Mediciones esporádicas (otros códigos). La fecha de entrega se anota en cada una.', derecha: areaHero(),
+    titulo: 'Requerimientos', sub: 'Mediciones esporádicas, fuera de campañas y reclamos', derecha: areaHero(),
     kpis: [{ v: pendientes.length, l: 'Por entregar' }, { v: vencidosReq, l: 'Entrega vencida', alerta: vencidosReq > 0 }, { v: entregados.length, l: 'Entregados' }],
   });
   if (!reqs.length) return html + vacio('requerimientos', 'No hay requerimientos registrados.') + '</div>';

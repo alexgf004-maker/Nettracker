@@ -36,41 +36,13 @@ export function renderMapa() {
 
   const encodedHtml = 'data:text/html;charset=utf-8,' + encodeURIComponent(mapHtml);
 
-  html += '<div style="display:flex;flex-direction:column;height:calc(100vh - 60px)">';
-
-  // Stats bar
-  html += '<div style="padding:10px 16px;display:flex;gap:8px;flex-shrink:0">';
-  html += '<div class="stat-chip active" style="color:var(--primary)"><span class="stat-num">' + visibles.length + '</span><span class="stat-label">En mapa</span></div>';
-  html += '<div class="stat-chip" style="color:var(--green)"><span class="stat-num">' + countActivo + '</span><span class="stat-label">Activos</span></div>';
-  html += '<div class="stat-chip" style="color:var(--yellow)"><span class="stat-num">' + countProximo + '</span><span class="stat-label">Próximos</span></div>';
-  html += '<div class="stat-chip" style="color:var(--red)"><span class="stat-num">' + countVencido + '</span><span class="stat-label">Vencidos</span></div>';
-  html += '</div>';
-
-  // Filter chips
-  html += '<div style="display:flex;gap:6px;padding:0 16px 10px;overflow-x:auto;flex-shrink:0">';
-  [{key:'TODOS',label:'Todos',color:'var(--primary)'},{key:'CPT MT',label:'<i class=ic-instalaciones></i> CPT MT',color:'#0057b8'},{key:'CPT BT',label:'<i class=ic-instalaciones></i> CPT BT',color:'#16a34a'},{key:'Campos y Servicios',label:'<i class=ic-casco></i> Campos',color:'#ea580c'}].forEach(function(f){
-    var active = state.mapaFiltro === f.key;
-    html += '<div onclick="setMapaFiltro(\'' + f.key + '\')" style="flex-shrink:0;padding:5px 12px;border-radius:20px;border:2px solid '+(active?f.color:'var(--border)')+';background:'+(active?f.color:'#fff')+';color:'+(active?'#fff':'var(--text3)')+';font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap">'+f.label+'</div>';
-  });
-  html += '</div>';
-
-  if (visibles.length === 0) {
-    html += '<div class="empty"><div class="empty-icon"><i class=ic-mapa></i></div><div class="empty-text">Sin instalaciones activas con GPS</div></div>';
-  } else {
-    html += '<iframe src="' + encodedHtml + '" style="flex:1;border:none;width:100%"></iframe>';
-  }
-
-  if (sinGPS.length > 0) {
-    html += '<div style="padding:8px 16px;background:var(--yellow-light);font-size:12px;color:var(--yellow);font-weight:600;flex-shrink:0"><i class=ic-alerta></i> ' + sinGPS.length + ' instalación' + (sinGPS.length > 1 ? 'es' : '') + ' sin GPS</div>';
-  }
-
-  // Legend
-  html += '<div style="display:flex;gap:10px;padding:8px 16px;background:#fff;border-top:1px solid var(--border);flex-shrink:0;flex-wrap:wrap">';
-  html += '<span style="font-size:10px;color:var(--text3);display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:#0057b8;display:inline-block"></span>CPT MT</span>';
-  html += '<span style="font-size:10px;color:var(--text3);display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:#16a34a;display:inline-block"></span>CPT BT</span>';
-  html += '<span style="font-size:10px;color:var(--text3);display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:#ea580c;display:inline-block"></span>Campos y Serv.</span>';
-  html += '<span style="font-size:10px;color:var(--text3);display:flex;align-items:center;gap:4px"><span style="width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #ef4444;display:inline-block"></span>Retiro próximo</span>';
-  html += '</div>';
+  const num = (n, texto, clase = '') => `<div class="hero-kpi ${clase}"><b>${n}</b><span>${texto}</span></div>`;
+  html += `<div class="mapa-pag"><div class="hero"><div class="hero-top"><div><h1 class="hero-titulo">Mapa</h1></div><div class="segmento area-sel" role="group" aria-label="Área">${[['TODOS', 'Todas'], ['CPT MT', 'MT'], ['CPT BT', 'BT'], ['Campos y Servicios', 'Campos']].map(([k, t]) => `<button class="${state.mapaFiltro === k ? 'active' : ''}" aria-pressed="${state.mapaFiltro === k}" onclick="setMapaFiltro('${k}')">${t}</button>`).join('')}</div></div>
+    <div class="hero-kpis">${num(visibles.length, 'En el mapa')}${num(countActivo, 'Activos')}${num(countProximo, 'Retiro próximo')}${num(countVencido, 'Vencidos', countVencido ? 'alerta' : '')}</div></div>`;
+  html += visibles.length ? `<iframe class="mapa-marco" title="Mapa de instalaciones" src="${encodedHtml}"></iframe>`
+    : '<div class="empty mapa-marco"><i class="empty-icon ic ic-mapa"></i><div class="empty-text">No hay instalaciones en campo con GPS.</div></div>';
+  if (sinGPS.length) html += `<div class="cft-av amarillo"><i class="ic ic-alerta"></i><span>${sinGPS.length} ${sinGPS.length === 1 ? 'instalación' : 'instalaciones'} sin GPS: no ${sinGPS.length === 1 ? 'sale' : 'salen'} en el mapa</span></div>`;
+  html += `<div class="cal-leyenda">${[['#0057b8', 'CPT MT'], ['#16a34a', 'CPT BT'], ['#ea580c', 'Campos y Servicios'], ['#dc2626', 'Vencido']].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}<span><i class="aro"></i>Retiro próximo</span></div>`;
   html += '</div>';
   return html;
 }

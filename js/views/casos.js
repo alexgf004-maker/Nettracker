@@ -10,8 +10,6 @@ const falta = '<span class="falta">Falta</span>';
 const celda = v => (v === undefined || v === null || v === '' ? falta : esc(v));
 const coords = c => (c.lat != null && c.lat !== '' && c.lng != null ? `<span class="mono">${Number(c.lat).toFixed(5)}, ${Number(c.lng).toFixed(5)}</span>` : falta);
 
-const FILTROS = [['todos', 'Todos'], ['CR', 'CR'], ['DA', 'DA'], ['DF', 'DF'], ['faltantes', 'Con datos faltantes']];
-
 export function renderCasosCampana(c) {
   const casos = ordenarCasos(c.casos);
   const conFaltantes = casos.filter(x => faltantes(x).length);
@@ -31,14 +29,13 @@ export function renderCasosCampana(c) {
     <label class="b b-p"><i class="ic ic-excel"></i> Completar con control de puntos<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'control', this.files)"></label>
     <button class="b b-g" onclick="completarCoordenadasBase(${jsArg(c.clave)})"><i class="ic ic-map-pin"></i> Completar coordenadas</button>
     <label class="b b-l" title="Desde un Excel o CSV con NC, latitud y longitud">o desde un archivo<input type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'coordenadas', this.files)"></label>
-    <span class="sep"></span>
     <button class="b b-g" onclick="exportarListado(${jsArg(c.clave)})"><i class="ic ic-descargar"></i> Exportar listado</button>
     <button class="b b-g" onclick="exportarMapa(${jsArg(c.clave)})" title="Archivo KML para importar en Google My Maps"><i class="ic ic-map-pin"></i> Mapa para My Maps</button>
   </div>`;
   html += `<details class="ayuda"><summary><i class="ic ic-ayuda"></i> ¿De dónde salen los datos?</summary><p>El control de puntos completa CT/DS, medidor, alimentador y urbanidad (se busca por código y, si no está, por NC). Las coordenadas salen de la base cargada en la app. Lo que corrijas a mano en un caso no se vuelve a cambiar.${importado ? ` Listados importados el ${fmtDate(importado.fecha)} por ${esc(importado.por)}.` : ''}</p></details>`;
   html += '</div>';
 
-  html += `<div class="filtros">${FILTROS.map(([k, label]) => `<button class="pildora ${filtro === k ? 'active' : ''}" onclick="setCasosFiltro(${jsArg(k)})">${label}${k === 'faltantes' ? ` <b>${conFaltantes.length}</b>` : ''}</button>`).join('')}
+  html += `<div class="filtros">${filtro !== 'todos' ? `<span class="pildora active">${{ CR: 'CR', DA: 'DA', DF: 'DF', faltantes: 'Con datos faltantes' }[filtro]} <b>${visibles.length}</b></span><button class="b b-l" onclick="setCasosFiltro('todos')">Ver todos</button>` : ''}
     <input class="search-input buscar casos-buscar" placeholder="Buscar código, NC o nombre" value="${esc(state.casosBusqueda || '')}" oninput="setCasosBusqueda(this.value)" ${state.casosBusqueda ? 'data-active="true"' : ''}></div>`;
 
   html += '<div class="tabla-caja"><div class="tabla-scroll"><table class="tabla-r tabla-casos"><thead><tr><th>Código</th><th>NC</th><th>Dirección</th><th>CT/DS</th><th>Medidor</th><th>Alimentador</th><th>Urb.</th><th>Coordenadas</th></tr></thead><tbody>';
