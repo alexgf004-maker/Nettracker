@@ -16,8 +16,11 @@ export const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Ju
 
 // Días antes de un vencimiento en que el Inicio empieza a avisar
 export const DIAS_AVISO = 3;
-// Días calendario desde el retiro para entregar el informe de un reclamo
-export const DIAS_INFORME_RECLAMO = 8;
+// Reclamo (días calendario, confirmado): la inspección hasta 9 días después del retiro y el informe hasta 10 días después
+// de la inspección. La remedición no lleva otra inspección: su informe va 8 días después de su retiro
+export const DIAS_INSPECCION_RECLAMO = 9;
+export const DIAS_INFORME_RECLAMO = 10;
+export const DIAS_INFORME_REMEDICION = 8;
 // Día del mes siguiente en que vence la entrega de una campaña
 export const DIA_ENTREGA_CAMPANA = 10;
 
@@ -93,8 +96,11 @@ export function fechaEntregaCampana({ anio, mes }) {
   return `${sigAnio}-${String(sigMes).padStart(2, '0')}-${String(DIA_ENTREGA_CAMPANA).padStart(2, '0')}`;
 }
 
-export function fechaInformeReclamo(fechaRetiroReal) {
-  return fechaRetiroReal ? sumarDias(fechaRetiroReal, DIAS_INFORME_RECLAMO) : null;
+// Límite del informe de un reclamo. Sin la fecha de la inspección se estima con el último día para hacerla
+export function fechaInformeReclamo(retiro, { inspeccion = null, remedicion = false } = {}) {
+  if (!retiro) return null;
+  if (remedicion) return sumarDias(retiro, DIAS_INFORME_REMEDICION);
+  return sumarDias(inspeccion ? (inspeccion > retiro ? inspeccion : retiro) : sumarDias(retiro, DIAS_INSPECCION_RECLAMO), DIAS_INFORME_RECLAMO);
 }
 
 // Urgencia de un vencimiento respecto a hoy: vencido | hoy | proximo | ok

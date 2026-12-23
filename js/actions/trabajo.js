@@ -17,7 +17,7 @@ export function desmarcarCampanaEntregada(clave) {
   remove(ref(db, 'campanas/' + clave + '/entrega')).then(() => showToast('Marca de entrega quitada'));
 }
 
-// Informe de reclamo (8 días calendario desde el retiro)
+// Informe de reclamo
 export function marcarInformeEntregado(id) {
   if (!confirm('¿Marcar el informe del reclamo como entregado?')) return;
   update(ref(db, 'analizadores/' + id), { informeEntregado: firma() }).then(() => showToast('Informe marcado como entregado'));

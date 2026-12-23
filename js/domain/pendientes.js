@@ -53,7 +53,7 @@ export function calcularPendientes({ registros, campanasGuardadas = {}, reclamos
     if (u !== 'ok') lista.push({ clase: 'campana', clave: c.clave, tipo: 'campana', urgencia: u, fecha: c.fechaEntrega, titulo: `Cargar la campaña ${nombreCampana(c)} en el sistema CPT DELSUR`, detalle: `${c.area} · ${c.casos.length || c.resumen.total} ${(c.casos.length || c.resumen.total) === 1 ? 'caso' : 'casos'}` });
   }
 
-  // Expedientes de reclamo: instalar la medición y entregar el informe 8 días después del retiro
+  // Expedientes de reclamo: instalar la medición, hacer la inspección y entregar el informe
   for (const e of listaExpedientes(reclamos, registros, hoy)) {
     if (area && e.area !== area) continue;
     const ref = { clase: 'reclamo', tipo: 'reclamo', id: e.id, caso: e.codigo };
@@ -62,9 +62,9 @@ export function calcularPendientes({ registros, campanasGuardadas = {}, reclamos
       lista.push({ ...ref, urgencia: 'sin_fecha', fecha: e.recibido || null, titulo: `Ubicar e instalar el reclamo ${actual.codigo}`, detalle: e.nombre || '' });
     }
     for (const m of e.resumen.informePendiente) {
-      if (!cuenta(m.inst.fechaRetiroReal)) continue;
-      const u = urgencia(m.informeLimite, hoy);
-      lista.push({ ...ref, clase: 'informe', urgencia: u === 'ok' ? 'sin_fecha' : u, fecha: m.informeLimite, titulo: `Entregar informe del reclamo ${m.codigo}`, detalle: e.nombre || '' });
+      if (!m.plazo || !cuenta(m.inst.fechaRetiroReal)) continue;
+      const { k, fecha } = m.plazo; const u = urgencia(fecha, hoy);
+      lista.push({ ...ref, clase: 'informe', urgencia: u === 'ok' ? 'sin_fecha' : u, fecha, titulo: `${k === 'inspeccion' ? 'Hacer la inspección' : 'Entregar informe'} del reclamo ${m.codigo}`, detalle: e.nombre || '' });
     }
   }
 

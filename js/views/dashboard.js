@@ -94,11 +94,11 @@ function itemsInicio(hoy, ft, informes, pend) {
         <span class="ft-pasos" title="Etapa: ${esc(va)}">${etapas.map(e => `<i class="${e.ok ? 'ok' : e.actual ? 'act' : ''}" title="${esc(e.titulo)}"></i>`).join('')}<span>${esc(va)}</span></span>`,
       plazo: x.limite ? `<span class="tg ${x.vencido ? 'rojo' : u === 'ok' ? 'azul' : 'ambar'}">${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`}</span>` : '' });
   });
-  // Informes de reclamos: 8 días desde el retiro
+  // Reclamos con la medición retirada: la inspección y luego el informe, cada uno con su plazo
   informes.forEach(x => {
     const grupo = x.vencido ? 'vencido' : x.quedan === 0 ? 'hoy' : x.quedan <= DIAS_AVISO ? 'proximo' : 'sin_fecha';
     items.push({ grupo, fecha: x.limite || hoy, clase: 'inf-caso', tipo: 'informe', onclick: `switchTab('reclamos'); abrirExpediente(${jsArg(x.id)})`,
-      cuerpo: `<b>Entregar informe ${esc(x.codigo)} <span class="tg ${x.ft ? 'rojo' : 'azul'}">${x.ft ? 'Reclamo FT' : 'Reclamo'}</span></b><small>${esc(x.nombre)}${x.nombre ? ' · ' : ''}retirado el ${fmtDate(x.retiro)}</small>`,
+      cuerpo: `<b>${x.k === 'inspeccion' ? 'Hacer la inspección' : 'Entregar informe'} ${esc(x.codigo)} <span class="tg ${x.ft ? 'rojo' : 'azul'}">${x.ft ? 'Reclamo FT' : 'Reclamo'}</span></b><small>${esc(x.nombre)}${x.nombre ? ' · ' : ''}retirado el ${fmtDate(x.retiro)}</small>`,
       plazo: `<span class="tg ${x.vencido || x.quedan === 0 ? 'rojo' : x.quedan <= 2 ? 'ambar' : 'azul'}">${esc(x.texto)}</span>` });
   });
   // Los demás pendientes
