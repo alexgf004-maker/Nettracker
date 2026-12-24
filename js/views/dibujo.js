@@ -6,6 +6,7 @@ import { cargarBorrador, partesSVG, viewBoxDib, zoomPct } from '../actions/dibuj
 import { COLORES, GROSORES, pideReferencia, SIMBOLOS, TAM_TEXTO } from '../domain/dibujo.js';
 import { ACCIONES_PUNTO, COLORES_RED, redDe, ESTILOS_ETIQUETA, fmtMetros, metrosTramo, metrosVano, nombreRed, nombresVanos, TIPOS_TRAMO } from '../domain/plano.js';
 import { ALTURAS_POSTE, CALIBRES, ESTRUCTURAS, grupoEstructurasDe, nombreEstructura, TIPOS_CONDUCTOR } from '../domain/red.js';
+import { CALIBRES_BAJADA, MATERIALES_INSP, NORMA_BAJADAS, revisarBajadas } from '../domain/inspeccion-red.js';
 import { OBRAS, obrasPara, POSTE_MATERIAL, UNIDADES_TRAFO } from '../domain/obras.js';
 import { ACCIONES, ACCIONES_ELEGIBLES, accionDe, kvaTexto, metrosTraslado, trabajos, trabajosOcultos } from '../domain/propuesta.js';
 import { avisosPlano, ventanasDib } from './bdi.js';
@@ -247,6 +248,14 @@ export function lista(id, opciones, actual, fn, { vacio = '—', otro = 'Otro…
 const neutroCompacto = (c, id, fn) => fila('Neutro', `<div class="dib-dos">${lista(`${id}-ncal`, CALIBRES.map(x => [x, x]), c?.calibre, `${fn}('calibre', `, { vacio: 'Calibre', aria: 'Calibre del neutro' })}${lista(`${id}-ntipo`, TIPOS_CONDUCTOR.filter(x => !/plex/.test(x)).map(x => [x, x]), c?.tipo, `${fn}('tipo', `, { vacio: 'Tipo', otro: '', aria: 'Tipo del neutro' })}</div>`, `${id}-ncal`);
 const TAPS = ['1', '2', '3', '4', '5'].map(t => [t, `TAP ${t}`]);
 const unidadYTap = (x, id, fn) => fila('Unidad', lista(`${id}-unidad`, UNIDADES_TRAFO.map(u => [u, u]), x?.unidad, `${fn}('unidad', `, { aria: 'Unidad (23T1C, 13T1C…)' }), `${id}-unidad`) + fila('TAP', lista(`${id}-tap`, [...TAPS, ['tapon', 'De tapón (no se ve)']], x?.tap, `${fn}('tap', `, { otro: '', aria: 'Posición del TAP' }), `${id}-tap`);
+// Lo que piden los kVA para las bajadas, con lo que falta o no llega
+export function normaTrafo(t, trafos) {
+  const r = revisarBajadas(t, trafos); if (!r) return '';
+  const dice = { delgado: `Tiene ${t.bajadasCal}: es más delgado.`, otro: `Es ${t.bajadasMat}: las bajadas van de cobre.`, cumple: r.asume ? 'Cumple si es de cobre.' : 'Cumple.' }[r.estado] || '';
+  return `<div class="lev-norma ${{ delgado: 'mal', otro: 'mal', cumple: 'ok' }[r.estado] || ''}">Para ${r.kva} kVA: cobre ${r.cal}. ${dice} <small>${NORMA_BAJADAS}</small></div>`;
+}
+// Bajadas en listas (Dibujar y Levantamiento en la compu). fn: "funcion(", recibe el campo y el valor
+export const listaBajadas = (t, trafos, id, fn) => fila('Bajadas', `<div class="dib-dos">${lista(`${id}-cal`, CALIBRES_BAJADA.map(x => [x, x]), t?.bajadasCal, `${fn}'bajadasCal', `, { vacio: 'Calibre', otro: '', aria: 'Calibre de las bajadas' })}${lista(`${id}-mat`, MATERIALES_INSP.map(x => [x, x]), t?.bajadasMat, `${fn}'bajadasMat', `, { vacio: 'Material', otro: '', aria: 'Material de las bajadas' })}</div>`, `${id}-cal`) + normaTrafo(t || {}, trafos);
 const conductorCompacto = (c, id, fn) => fila('Calibre', lista(`${id}-calibre`, CALIBRES.map(x => [x, x]), c?.calibre, `${fn}('calibre', `, { aria: 'Calibre' }), `${id}-calibre`)
   + fila('Tipo', lista(`${id}-tipo`, TIPOS_CONDUCTOR.map(x => [x, x]), c?.tipo, `${fn}('tipo', `, { otro: '', aria: 'Tipo de conductor' }), `${id}-tipo`);
 const alturaCompacta = (altura, id, fn) => fila('Altura', lista(`${id}-altura`, ALTURAS_POSTE.map(a => [a, `${a}'`]), altura, `${fn}(`, { otro: 'Otra…', aria: 'Altura del poste en pies' }), `${id}-altura`);
@@ -360,11 +369,11 @@ export function panel(d, sel, h, p) {
     // Transformador: referencia eléctrica (obligatoria en los existentes: si falta, se avisa en rojo), kVA y comentario
     const faltaRef = pideReferencia(sel) && !String(sel.referencia || '').trim();
     if (red) html += seccion(esTrafo ? `Transformador${faltaRef ? ' <span class="dib-falta">Falta referencia</span>' : ''}` : 'Datos', (esTrafo ? fila('Referencia', `<input id="dib-ref" class="${faltaRef ? 'dib-input-falta' : ''}" value="${esc(sel.referencia || '')}" placeholder="${pideReferencia(sel) ? 'Ej. DS102277 (obligatoria)' : 'Ej. DS102277'}" onchange="setReferenciaDib(this.value)" onkeydown="if (event.key === 'Enter') this.blur()">`, 'dib-ref')
-        + fila('kVA', `<input id="dib-kva" value="${esc((sel.trafos || []).join(', '))}" placeholder="Ej. 37.5 o 25, 25, 25" title="Uno por transformador" onchange="setKvaDib(this.value)">`, 'dib-kva') + unidadYTap(sel, 'dib-tr', 'setDatoDib') : '')
+        + fila('kVA', `<input id="dib-kva" value="${esc((sel.trafos || []).join(', '))}" placeholder="Ej. 37.5 o 25, 25, 25" title="Uno por transformador" onchange="setKvaDib(this.value)">`, 'dib-kva') + unidadYTap(sel, 'dib-tr', 'setDatoDib') + listaBajadas(sel, sel.trafos, 'dib-baj', 'setDatoDib(') : '')
       + (['poste', 'poste_nuevo'].includes(sel.simbolo) ? fila('Placa', `<input id="dib-ref" value="${esc(sel.referencia || '')}" placeholder="Ej. CT6820, si tiene" onchange="setReferenciaDib(this.value)" onkeydown="if (event.key === 'Enter') this.blur()">`, 'dib-ref') : '')
       + (sel.simbolo === 'usuario' ? fila('Medidor', `<input id="dib-medidor" value="${esc(sel.medidor || '')}" placeholder="Número del medidor" onchange="setDatoDib('medidor', this.value)">`, 'dib-medidor') + fila('Conectado en', lista('dib-fase', [['A', 'Fase A'], ['B', 'Fase B'], ['A y B', '240 V (A y B)']], sel.fase, `setDatoDib('fase', `, { otro: '', aria: 'Fase del usuario' }), 'dib-fase') : '')
       + fila(esTrafo ? 'Comentario' : 'Nota', `<input id="dib-nota" value="${esc(sel.nota || '')}" placeholder="${sel.simbolo === 'usuario' ? 'Ej. restaurante, 240 V' : esTrafo ? 'Ej. sobrecargado al 118 %' : 'Ej. Medidor, poste deteriorado…'}" oninput="setNotaDib(this.value)" onchange="finEdicionDib()">`, 'dib-nota')
-      + nota(esTrafo ? 'Salen en la etiqueta del punto, debajo del nombre. kVA: uno por transformador, separados por coma (banco).' : 'Sale junto al símbolo (o en su etiqueta) y en la lámina de propuesta.'));
+      + nota(esTrafo ? 'Salen en la etiqueta del punto, debajo del nombre. kVA: uno por transformador, separados por coma (banco). Las bajadas no salen en el plano: las usa el estudio.' : 'Sale junto al símbolo (o en su etiqueta) y en la lámina de propuesta.'));
     if (red && conPoste) html += seccion('Poste', fila('Material', lista('dib-material', POSTE_MATERIAL.map(m => [m, m]), sel.material, `setDatoDib('material', `, { otro: '', aria: 'Material del poste' }), 'dib-material') + posteCompacto(sel, { id: 'dib-poste', altura: 'setAlturaDib', agregar: 'agregarEstructuraDib', quitar: 'quitarEstructuraDib', escrita: 'agregarEstructuraEscritaDib', clave: sel.id, grupo: grupoEstructurasDe(tramosEnPoste(d, sel)) }));
     if (red) html += seccionPropuesta(sel, d);
     const tolP = 14 * Math.max(1, p.w / 1600); const cx = sel.x + 30 * sel.escala; const cy = sel.y + 30 * sel.escala;
@@ -470,7 +479,7 @@ function seccionPropuesta(sel, d) {
     const hoy = t => `<div class="page-sub">Hoy: <b>${esc(t || 'sin datos')}</b></div>`;
     let cuerpo = '';
     if (tramo) cuerpo = hoy([sel.conductor?.calibre, sel.conductor?.tipo].filter(Boolean).join(' ')) + conductorCompacto(r.conductor, 'dib-remp', 'setReemplazoConductorDib') + (/plex/.test(r.conductor?.tipo || '') ? '' : neutroCompacto(r.neutro, 'dib-remp-neu', 'setReemplazoNeutroDib'));
-    else if (['trafo', 'trafo_nuevo', 'banco'].includes(sel.simbolo)) cuerpo = hoy(kvaTexto(sel.trafos)) + `<div class="field"><label>kVA nuevos (uno por transformador)</label><input id="dib-remp-kva" value="${esc((r.trafos || []).join(', '))}" placeholder="Ej. 50 o 25, 25, 25" onchange="setReemplazoKvaDib(this.value)"></div>${unidadYTap(r, 'dib-remp-tr', 'setReemplazoDatoDib')}`;
+    else if (['trafo', 'trafo_nuevo', 'banco'].includes(sel.simbolo)) cuerpo = hoy(kvaTexto(sel.trafos)) + `<div class="field"><label>kVA nuevos (uno por transformador)</label><input id="dib-remp-kva" value="${esc((r.trafos || []).join(', '))}" placeholder="Ej. 50 o 25, 25, 25" onchange="setReemplazoKvaDib(this.value)"></div>${unidadYTap(r, 'dib-remp-tr', 'setReemplazoDatoDib')}${normaTrafo(sel, r.trafos)}`;
     else if (['poste', 'poste_nuevo'].includes(sel.simbolo)) cuerpo = hoy([sel.altura ? `${sel.altura}'` : '', (sel.estructuras || []).join(' / ')].filter(Boolean).join(' · ')) + posteCompacto(r, { id: 'dib-remp', altura: 'setReemplazoAlturaDib', agregar: 'agregarReemplazoEstructuraDib', quitar: 'quitarReemplazoEstructuraDib', escrita: 'agregarReemplazoEstructuraEscritaDib', clave: `${sel.id}-remp`, grupo: grupoEstructurasDe(tramosEnPoste(d, sel)) });
     if (cuerpo) html += `<div class="dib-reemplazo"><h5>Se cambia por</h5>${cuerpo}</div>`;
   }

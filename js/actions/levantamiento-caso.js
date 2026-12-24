@@ -27,8 +27,8 @@ export function elegirLevantamientoCaso(id) { guardar(id ? { id } : { quitado: t
 // Con varios usuarios o transformadores en el levantamiento, cuál es el del caso
 export function puntoRedCaso(campo, id) { const x = redDelCaso(); if (x?.l) guardar({ ...(datosEstudio().levantamiento || {}), id: x.id, quitado: null, [campo]: id || null }); }
 
-// Ir al levantamiento del caso, o a uno nuevo con su código. vano: para abrir ese tramo en la lista
-export function levantarRedCaso(id = '', vano = '') {
+// Ir al levantamiento del caso, o a uno nuevo con su código. vano: para abrir ese tramo en la lista; trafo: sus bajadas
+export function levantarRedCaso(id = '', vano = '', trafo = '') {
   const e = state.estudio; if (!e) return;
   const c = claveCaso(e); const levCaso = { tipo: e.tipo, clave: e.clave, id: e.id, codigo: c.codigo, trafoCaso: e.trafoCaso || '', tab: e.tab };
   if (!id) {
@@ -36,7 +36,7 @@ export function levantarRedCaso(id = '', vano = '') {
     update(ref(db, rutaEstudio(e)), { levantamiento: { id } });
   }
   window.switchTab('levantamiento'); window.abrirLevantamiento(id); state.levCaso = levCaso;
-  if (vano) { window.setHojaLev('vanos'); if (state.lev.vanoAbierto !== vano) window.abrirVanoLev(vano); } else render();
+  if (trafo) { window.verPuntoLev(trafo); if (window.innerWidth <= 900) window.abrirPickerLev('bajadas'); } else if (vano) { window.setHojaLev('vanos'); if (state.lev.vanoAbierto !== vano) window.abrirVanoLev(vano); } else render();
 }
 export function volverAlEstudio(c) { window.switchTab(c.tab); window.abrirEstudio(c.tipo, c.clave, c.id, { codigo: c.codigo, trafoCaso: c.trafoCaso, ir: 'comparar' }); }
 

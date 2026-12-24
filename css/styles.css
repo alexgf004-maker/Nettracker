@@ -1944,7 +1944,7 @@ td.mono > .b-chico { margin-top: 4px; }
 .lev-chip.on.reg { background: var(--yellow-light); border-color: var(--yellow); color: var(--yellow); }
 .lev-chip.on.ok { background: var(--green-light); border-color: var(--green); color: var(--green); }
 .lev-chip.on.info { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
-.lev-norma { margin-top: 7px; padding: 7px 10px; border-radius: 8px; background: #f1f5f9; font-size: 13px; line-height: 1.4; color: var(--text); } .lev-norma small { font-size: 12.5px; color: var(--text2); }
+.lev-norma { margin-top: 7px; padding: 7px 10px; border-radius: 8px; background: #f1f5f9; font-size: 13px; line-height: 1.4; color: var(--text); } .dib-fila-c + .lev-norma { margin: 0 0 8px; } .lev-norma small { font-size: 12.5px; color: var(--text2); }
 .lev-norma.mal { background: #fef2f2; color: #991b1b; } .lev-norma.reg { background: #fffbeb; color: #92400e; } .lev-norma.ok { background: #f0fdf4; color: #166534; }
 .lev-insp-sistema { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; background: var(--white); color: var(--text); }
 .lev-hallazgos { display: grid; gap: 6px; }

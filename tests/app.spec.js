@@ -5699,6 +5699,30 @@ test.describe('Análisis de reclamos', () => {
     expect(r).toEqual({ vano: ['WP', 'WP'], red: ['WP #4.', expect.any(String)], dib: { calibre: '#2', tipo: 'WP' }, listas: [[true, false], [true, false]] }); expect(app.errores).toEqual([]);
   });
 
+  test('bajadas del transformador: su fila en el levantamiento, en Dibujar, y en el estudio valen las del dibujo si no se anotaron', async ({ page }) => {
+    const l = redCaso(); l.puntos.p1.inspTrafo = {}; const P = [[100, 300], [500, 300]];
+    const E = [{ id: 'r', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: P, metros: { 1: 40 }, conductor: { calibre: '#2', tipo: 'WP' } }, ...P.map(([x, y], i) => ({ id: 's' + i, tipo: 'simbolo', simbolo: i ? 'usuario' : 'trafo', color: '#111', grosor: 3, escala: 0.6, rot: 0, x: x - 18, y: y - 18, ...(i ? {} : { trafos: ['50'], referencia: 'DS900107' }) }))];
+    const est = { trafoCaso: 'DS900107', dibujo: { id: 'd1', nombre: 'Plano' }, puntos: { t: { rol: 'transformador', nombre: 'DS900107', fases: 2, urbanidad: 'U', kva: '50', vll: 240, orden: 1 } } };
+    await page.setViewportSize({ width: 390, height: 844 });
+    app = await abrirApp(page, { leaflet: true, datos: { ...fixture, reclamos: { ...fixture.reclamos, 'RE-92026777': { codigo: 'RE192026777', ct: 'DS900107', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20', estudio: est } }, levantamientos: { L1: l }, dibujos: { d1: { nombre: 'Plano RE192026777' } }, dibujosDatos: { d1: { datos: JSON.stringify({ elementos: E, escala: 0.1, lamina: {} }) } } } }); await cerrarAlerta(page);
+    // Dibujar: la fila del transformador, lo que piden los kVA y al cambiarlo por uno mayor
+    await page.evaluate(async () => { switchTab('dibujar'); const m = await import('/js/actions/dibujo.js'); await m.abrirProyectoDib('d1'); m.seleccionarDib('s0'); }); await page.setViewportSize({ width: 1280, height: 860 });
+    const norma = page.locator('.lev-norma'); await expect(norma).toHaveText('Para 50 kVA: cobre #2/0. SIGET 66-E-2001'); await page.getByLabel('Calibre de las bajadas').selectOption('#2'); await expect(norma).toContainText('Tiene #2: es más delgado.');
+    await page.evaluate(async () => { const m = await import('/js/actions/dibujo.js'); setDatoDib('bajadasCal', '#2/0'); window.setAccionDib?.('reemplazar'); setReemplazoKvaDib('75'); await m.guardarProyectoDib?.(); }); await expect(norma.first()).toContainText('Cumple si es de cobre.');
+    expect(await page.evaluate(async () => (await import('/js/state.js')).state.dibujo.elementos.find(e => e.id === 's0').bajadasCal)).toBe('#2/0');
+    // Estudio: sin anotar en el levantamiento valen las del dibujo; "Anotarlo" abre la fila en el levantamiento
+    await page.evaluate(d => { window.__DB__.dibujosDatos.d1.datos = d; }, JSON.stringify({ elementos: E.map(e => (e.id === 's0' ? { ...e, bajadasCal: '#2' } : e)), escala: 0.1, lamina: {} }));
+    await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => { window.confirm = () => true; switchTab('reclamos'); estudioReclamo('RE-92026777'); }); await page.locator('.est-pasos').getByRole('button', { name: 'Comparar' }).click(); const baj = page.locator('.red-baj');
+    await expect(baj).toContainText('#2. Según el dibujo.'); await expect(baj.locator('.cft-av.rojo')).toContainText('para 50 kVA debe llevar cobre #2/0'); await baj.scrollIntoViewIfNeeded();
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.estudio.dibujo.x = { ...state.estudio.dibujo.x, bajadas: null }; (await import('/js/views/render.js')).render(); });
+    await baj.getByRole('button', { name: 'Anotar las bajadas en el levantamiento' }).click(); const v = page.getByRole('dialog', { name: 'Bajadas de DS900107' }); await expect(v).toBeVisible(); await v.getByRole('button', { name: '#1/0' }).click(); await expect(v.locator('.lev-norma')).toContainText('Tiene #1/0: es más delgado.');
+    await v.getByRole('button', { name: 'Listo' }).click(); await expect(page.getByRole('button', { name: 'Bajadas del transformador' })).toContainText('#1/0'); await expect(page.locator('.lev-insp', { hasText: 'Inspección del transformador' }).locator('summary')).toContainText('bajadas #1/0');
+    // En la compu, en la sección Transformador; y pasan a Dibujar
+    await page.setViewportSize({ width: 1280, height: 860 }); await page.evaluate(async () => (await import('/js/views/render.js')).render()); await page.locator('#lev-p-baj-cal').selectOption('#2/0'); await page.locator('#lev-p-baj-mat').selectOption('Cobre'); await expect(page.locator('.lev-norma').first()).toContainText('Cumple.');
+    expect(await page.evaluate(async () => { const { state } = await import('/js/state.js'); const { aDibujo } = await import('/js/domain/levantamiento.js'); const r = aDibujo(state.levantamientos.L1); const e = (r.elementos || r).find(x => x.trafos); return [e.bajadasCal, e.bajadasMat]; })).toEqual(['#2/0', 'Cobre']);
+    expect(app.errores).toEqual([]);
+  });
+
   test('estudio: el levantamiento del caso se enlaza solo y muestra el camino del transformador al usuario; ir a corregirlo y volver', async ({ page }) => {
     const E = { trafoCaso: 'DS900107', puntos: { t: { rol: 'transformador', nombre: 'DS900107', fases: 2, urbanidad: 'U', kva: '50', vll: 240, archivo: 't.txt', orden: 1 }, u: { rol: 'usuario', nombre: 'Usuario', fases: 2, urbanidad: 'U', vll: 240, archivo: 'u.txt', orden: 2 } } };
     const gz = async txt => page.evaluate(async t => (await import('/js/actions/analisis-reclamo.js')).comprimir(t), txt);

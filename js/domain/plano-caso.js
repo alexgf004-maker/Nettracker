@@ -1,6 +1,6 @@
 // El dibujo de Dibujar que lleva el memo de un caso (est.dibujo = { id, plano, bdi }): el plano para el memo y la tabla
 // BDI salen de ahí, en lugar de pegarlos a mano. Funciones puras.
-import { distanciaFuente, revisarPlano, tolDibujo } from './alimentacion.js';
+import { distanciaFuente, esTrafo, revisarPlano, tolDibujo } from './alimentacion.js';
 import { hojaMemo } from './plano-memo.js';
 import { accionDe, elementosActuales, filasBDI } from './propuesta.js';
 import { conWP } from './red.js';
@@ -23,7 +23,8 @@ export function prepararDibujo(g, { codigo = '', nombre = '' } = {}) {
   if (!dice) d.lamina.proyecto = codigo;
   const { filas } = filasBDI(d);
   const dist = distanciaFuente(elementosActuales(d.elementos), d.escala, tolDibujo(d));
-  return { nombre, otro, hoja: hojaMemo(d), filas, distancia: dist ? Math.round(dist.metros) : null, trafo: String(dist?.trafo?.referencia || '').trim(), avisos: revisarPlano(d, { accionDe }).filter(a => a.nivel === 'mal'), faltan: filas.filter(f => f.falta).length };
+  const suyo = dist?.trafo || (t => (t.length === 1 ? t[0] : null))(d.elementos.filter(e => esTrafo(e) && e.simbolo !== 'trafo_nuevo'));
+  return { nombre, otro, bajadas: suyo?.bajadasCal ? { bajadasCal: suyo.bajadasCal, bajadasMat: suyo.bajadasMat || '', trafos: suyo.trafos || [], referencia: suyo.referencia || '' } : null, hoja: hojaMemo(d), filas, distancia: dist ? Math.round(dist.metros) : null, trafo: String(dist?.trafo?.referencia || '').trim(), avisos: revisarPlano(d, { accionDe }).filter(a => a.nivel === 'mal'), faltan: filas.filter(f => f.falta).length };
 }
 
 export const llevaPlano = (est, x) => !!x?.hoja && est?.dibujo?.plano !== false;
