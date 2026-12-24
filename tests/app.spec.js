@@ -5586,6 +5586,58 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.exp-medicion .cft-p.ok[data-paso="memo"]')).toHaveCount(1);
   });
 
+  test('memo CPT I: el plano y la BDI del dibujo del caso van solos en el Word; elegirlo, ir a Dibujar y volver', async ({ page }) => {
+    const XLSX = require('xlsx'); const P = [[300, 300], [500, 300], [700, 300], [900, 300]];
+    const E = [...P.map(([x, y], i) => ({ id: 's' + i, tipo: 'simbolo', simbolo: i ? 'poste' : 'trafo', color: '#111', grosor: 3, escala: 0.6, rot: 0, x: x - 18, y: y - 18, ...(i ? {} : { trafos: ['50'], tap: '3', referencia: 'CT20002' }) })),
+      ...P.map(([x, y], i) => ({ id: 'e' + i, tipo: 'etiqueta', estilo: 'existente', texto: 'P' + (i + 1), tam: 22, tx: x, ty: y, x, y: y - 50 })),
+      { id: 'u', tipo: 'simbolo', simbolo: 'usuario', color: '#111', grosor: 3, escala: 0.6, rot: 0, x: 882, y: 322, medidor: '555111' }, { id: 't1', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: P, conductor: { tipo: 'ACSR', calibre: '#4' } }, { id: 'ac', tipo: 'polilinea', tramo: 'acometida', color: '#000', grosor: 3, puntos: [P[3], [900, 340]] }];
+    E[2].accion = 'reemplazar'; Object.assign(E[2], { altura: '26', reemplazo: { altura: '35' } });
+    const datos = { ...fixture, reclamos: { ...fixture.reclamos, 'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', medidor: '555111', direccion: 'CALLE DE PRUEBA 1', area: 'CPT BT', recibido: '2026-09-20' } },
+      dibujos: { otro: { nombre: 'Plano de otro caso', referencia: 'WO-000001' }, d1: { nombre: 'Propuesta de prueba', referencia: 're1-92026777', editado: { fecha: '2026-09-21', por: 'David' } } },
+      dibujosDatos: { d1: { datos: JSON.stringify({ elementos: E, escala: 0.2, lamina: {} }) }, otro: { datos: JSON.stringify({ elementos: E, escala: 0.2, lamina: { proyecto: 'RE1O2026999' } }) } } };
+    app = await abrirApp(page, { datos, excel: true }); await cerrarAlerta(page);
+    await page.evaluate(() => { switchTab('reclamos'); estudioReclamo('RE-92026777', 'memo'); });
+    const caja = page.locator('.plano-caso'); const enlace = () => page.evaluate(() => window.__DB__.reclamos['RE-92026777'].estudio?.dibujo || null);
+    const word = async () => { const d = page.waitForEvent('download'); await page.getByRole('button', { name: 'Descargar memo (Word)' }).click(); const zip = XLSX.CFB.read(require('fs').readFileSync(await (await d).path()), { type: 'buffer' }); return { zip, doc: XLSX.CFB.find(zip, '/word/document.xml').content.toString() }; };
+    // Se sugiere el que tiene el código del caso; los demás están en la lista
+    await expect(caja.getByRole('button', { name: 'Usar este' })).toHaveCount(1); await expect(caja.locator('.pc-dib')).toContainText('Propuesta de prueba');
+    // Sin dibujo, el recuadro de siempre y ninguna página acostada
+    expect((await word()).doc).toMatch(/insertar gráfica: Referencia eléctrica/); expect((await word()).doc).not.toContain('landscape');
+    // Uno de otro caso se avisa
+    await caja.locator('#memo-dibujo').selectOption('otro'); await expect(page.locator('.memo-revision')).toContainText('El plano dice RE1O2026999 y el caso es RE192026777');
+    await caja.getByRole('button', { name: 'Quitar del memo' }).click(); expect(await enlace()).toBe(null);
+    await caja.getByRole('button', { name: 'Usar este' }).click(); await expect(caja.locator('.pc-hoja svg').first()).toBeVisible(); expect(await enlace()).toMatchObject({ id: 'd1' });
+    await expect(page.locator('.memo-revision')).not.toContainText('El plano dice'); await expect(page.locator('.memo-revision')).not.toContainText('lo alimenta');
+    await expect(page.locator('#memo-resumen')).toHaveValue(/distancia aproximada de 128 m de la fuente/); // la del dibujo con su acometida, si no se escribió otra
+    // Word: la hoja acostada con su encabezado propio, la imagen y la BDI como tabla
+    const w = await word(); const texto = w.doc.replace(/<[^>]+>/g, ' ');
+    expect(w.doc.match(/<w:sectPr>/g)).toHaveLength(3); expect(w.doc.match(/w:orient="landscape"/g)).toHaveLength(1); expect(w.doc.match(/<w:titlePg\/>/g)).toHaveLength(1);
+    expect(texto).toMatch(/BDI.*Nomenclatura.*Remoción de instalación original \(R\).*Remover poste de 26 ft.*Instalar poste de 35 ft/); expect(texto).not.toMatch(/insertar gráfica: Referencia eléctrica/); expect(texto).toMatch(/insertar gráfica: Plano de ubicación IGEA/);
+    expect(w.zip.FullPaths.filter(r => /imagen\d+\.jpeg$/.test(r))).toHaveLength(1); ['header2.xml', 'footer2.xml'].forEach(f => expect(w.zip.FullPaths.some(r => r.endsWith(f))).toBe(true));
+    // Lo que no se marca no sale
+    await caja.getByRole('button', { name: /^BDI/ }).click(); await caja.getByRole('button', { name: 'Plano', exact: true }).click(); const sin = (await word()).doc;
+    expect(sin).not.toContain('Nomenclatura'); expect(sin).toMatch(/insertar gráfica: Referencia eléctrica/); expect(sin).not.toContain('landscape');
+    // En el cierre no va el plano y los anexos no se mezclan con la medición
+    const cierre = await page.evaluate(async () => { const { anexosCierre } = await import('/js/domain/memo-cierre.js'); const { contextoMemo } = await import('/js/actions/estudio.js'); const x = contextoMemo(); x.est = { ...x.est, dibujo: { id: 'd1' } }; return anexosCierre(x, null).map(b => b.texto || b.t); });
+    expect(cierre).toContain('Resumen de punto medido'); ['ANEXOS', 'seccion', 'bdi'].forEach(t => expect(cierre).not.toContain(t));
+    // Ir a corregirlo y volver: se guarda solo
+    await caja.getByRole('button', { name: 'Abrir en Dibujar' }).click(); await expect(page.locator('.dib-app')).toBeVisible();
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.dibujo.elementos.find(e => e.id === 's2').reemplazo.altura = '40'; state.dibujo.sinGuardar = true; });
+    await page.getByRole('button', { name: 'Volver al memo' }).click(); await expect(caja.locator('.pc-hoja')).toContainText("40'");
+    // Dibujar uno nuevo: al volver pide el nombre (ya con el código), lo guarda y queda puesto en el memo
+    await caja.getByRole('button', { name: 'Quitar del memo' }).click(); await caja.getByRole('button', { name: 'Dibujar el plano' }).click();
+    await page.evaluate(async E => { const { state } = await import('/js/state.js'); state.dibujo.elementos = E; state.dibujo.escala = 0.2; const { render } = await import('/js/views/render.js'); render(); }, E);
+    await page.getByRole('button', { name: 'Volver al memo' }).click(); await expect(page.locator('#dib-proy-ref')).toHaveValue('RE192026777');
+    await page.locator('.dib-modal').getByRole('button', { name: 'Guardar', exact: true }).click(); await expect(caja.locator('.pc-dib')).toContainText('Plano RE192026777'); await expect(caja.locator('.pc-hoja')).toBeVisible();
+    expect((await enlace()).nombre).toBe('Plano RE192026777'); expect(app.errores).toEqual([]);
+  });
+
+  test('Dibujar en la compu: la barra de arriba cabe completa aunque la pantalla sea angosta', async ({ page }) => {
+    app = await abrirApp(page, { excel: true }); await cerrarAlerta(page);
+    await page.evaluate(async () => { const { cargarEnDibujo } = await import('/js/actions/dibujo.js'); cargarEnDibujo({ elementos: [{ id: 't', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: [[300, 300], [600, 300]] }], paraCaso: { codigo: 'RE192026777' }, proyecto: { id: 'x', nombre: 'Propuesta de prueba con un nombre muy largo' }, sinGuardar: true }); switchTab('dibujar'); });
+    for (const width of [1600, 1366, 1180, 1024, 920]) { await page.setViewportSize({ width, height: 760 }); await expect.poll(() => page.locator('.dib-superior').evaluate(b => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(1); await expect(page.getByRole('button', { name: 'Ordenar rótulos' })).toBeVisible(); }
+  });
+
   test('memo CPT I: la simulación del cambio de TAP va como gráfica de Word (medida y simulada)', async ({ page }) => {
     app = await abrirApp(page, { excel: true });
     const r = await page.evaluate(async ({ tUsuario, tTrafo }) => {

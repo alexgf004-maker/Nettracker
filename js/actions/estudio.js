@@ -21,6 +21,7 @@ import { configCartas } from './documentos.js';
 import { cargarFotosEstudio, imagenFotoWord } from './fotos-memo.js';
 import { ANEXOS_FOTO, bloqueFotos, fechaFoto } from '../domain/fotos-memo.js';
 import { exportarInformeExpediente, imagenDeConfig } from './informe.js';
+import { dibujoAlDia, dibujoDelCaso, imagenPlano } from './plano-caso.js';
 
 // Dónde vive el estudio y sus archivos
 export const rutaEstudio = e => (e.tipo === 'reclamo' ? `reclamos/${e.id}/estudio` : `campanas/${e.clave}/casos/${e.id}/ft/estudio`);
@@ -211,7 +212,7 @@ export function contextoMemo(e = state.estudio) {
   const analizados = puntos.filter(p => p.analisis);
   const rt = analizados.length && placaDe(tap, tap.actual) ? tapEstudio(analizados, tap) : null;
   return {
-    tipo: e.tipo, est, puntos, rt, limite: ft?.limite || null,
+    tipo: e.tipo, est, puntos, rt, limite: ft?.limite || null, dibujo: dibujoDelCaso(e),
     caso: { codigo: e.codigo || c.codigo || c.codigoEnte || '', nc: c.nc || '', nombre: c.nombre || '', direccion: c.direccion || c.direccionEnte || '', medidor: c.medidor || '', alimentador: c.alimentador || '', ft: !!ft },
   };
 }
@@ -244,6 +245,7 @@ const logoMemo = () => imagenDeConfig(configCartas().logo).catch(() => null);
 // Descarga el Word. La primera vez asigna el código CPT I (correlativo del año) y lo guarda en el memo
 export async function descargarMemo() {
   const e = state.estudio; if (!e) return;
+  if ((await dibujoAlDia(e))?.error) return showToast('No se pudo leer el dibujo del caso: revisa la conexión');
   const ctx = contextoMemo(e); const memo = ctx.est.memo || {};
   const fecha = memo.fecha || hoyLocal();
   let codigo = memo.codigo;
@@ -255,7 +257,7 @@ export async function descargarMemo() {
     await update(ref(db, rutaMemo()), { codigo, fecha, numero: null });
   }
   const m = modeloMemo({ ...ctx, est: { ...ctx.est, memo: { ...memo, fecha, codigo } } }, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
-  const puestas = graficasMemo(m.anexos, ctx.puntos);
+  const puestas = graficasMemo(m.anexos, ctx.puntos); await imagenPlano(m.anexos);
   // Fotografías: cada foto dibujada con sus números y la fecha para el Word
   const bfs = m.anexos.filter(b => b.t === 'fotos');
   if (bfs.length) {

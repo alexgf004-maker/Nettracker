@@ -41,6 +41,8 @@ export const I = {
   panel: ic('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>'),
   ajustes: ic('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
   chev: ic('<path d="M6 9l6 6 6-6"/>', 16),
+  ordenar: ic('<path d="M4 6h10M4 12h16M4 18h7"/><path d="M18 15v6M15 18h6"/>', 18),
+  volver: ic('<path d="M15 18l-6-6 6-6"/>', 18),
   ancla: ic('<circle cx="12" cy="5" r="2"/><path d="M12 7v14M5 12a7 7 0 0014 0"/>', 18),
   exportar: ic('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>', 18),
   mas3: ic('<circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/>'),
@@ -106,7 +108,7 @@ const PISTA_SEL = {
 };
 
 // Menú desplegable de la barra de arriba (se cierra al elegir o al tocar fuera)
-export const menu = (etiqueta, items, { clase = 'b-g', titulo = '', chev = true } = {}) => `<details class="dib-menu"><summary class="b ${clase}" title="${esc(titulo)}" ${chev ? '' : `aria-label="${esc(titulo)}"`}>${etiqueta}${chev ? I.chev : ''}</summary><div class="dib-menu-lista">${items.filter(Boolean).join('')}</div></details>`;
+export const menu = (etiqueta, items, { clase = 'b-g', titulo = '', chev = true } = {}) => `<details class="dib-menu"><summary class="b ${clase}" title="${esc(titulo)}" ${titulo ? `aria-label="${esc(titulo)}"` : ""}>${etiqueta}${chev ? I.chev : ''}</summary><div class="dib-menu-lista">${items.filter(Boolean).join('')}</div></details>`;
 export const item = (texto, accion, { sub = '', deshabilitado = false } = {}) => `<button class="dib-menu-item" onclick="cerrarMenusDib(); ${accion}" ${deshabilitado ? 'disabled' : ''}><span>${texto}</span>${sub ? `<small>${sub}</small>` : ''}</button>`;
 
 // Lo que hay en cada menú (el mismo en la compu y en el celular)
@@ -147,16 +149,17 @@ function barraSuperior(d) {
   const fondo = menu(`${I.imagen}<span class="dib-menu-txt">Imagen de fondo</span>`, m.fondo, { titulo: 'Imagen de fondo' });
   const anclar = d.elementos.some(e => e.tipo === 'polilinea')
     ? `<button class="b ${d.lamina?.anclarMedidas ? 'b-on' : 'b-g'} dib-anclar-btn" aria-label="${d.lamina?.anclarMedidas ? 'Medidas ancladas' : 'Anclar medidas'}" aria-pressed="${d.lamina?.anclarMedidas ? 'true' : 'false'}" onclick="anclarMedidasDib(${!d.lamina?.anclarMedidas})" title="${d.lamina?.anclarMedidas ? 'Los metros están anclados: al mover un poste no cambian. Toca para soltarlos.' : 'Anclar los metros de los vanos para mover los postes sin que cambien'}">${I.ancla}<span class="dib-menu-txt">${d.lamina?.anclarMedidas ? 'Medidas ancladas' : 'Anclar medidas'}</span></button>` : '';
-  const ordenar = d.elementos.some(e => e.tipo === 'etiqueta' || e.tipo === 'polilinea') ? '<button class="b b-g dib-ordenar" onclick="ordenarRotulosDib()" title="Poner cada rótulo junto a su punto, sin que se tapen">Ordenar rótulos</button>' : '';
+  const ordenar = d.elementos.some(e => e.tipo === 'etiqueta' || e.tipo === 'polilinea') ? `<button class="b b-g dib-ordenar" onclick="ordenarRotulosDib()" aria-label="Ordenar rótulos" title="Ordenar rótulos: cada uno junto a su punto, sin que se tapen">${I.ordenar}<span class="dib-menu-txt">Ordenar rótulos</span></button>` : '';
   const exportar = menu(`${I.exportar}<span class="dib-menu-txt">Exportar</span>`, m.exportar, { clase: 'b-p', titulo: 'Exportar' });
-  return `<div class="dib-superior">
+  const memo = d.paraCaso ? `<button class="b b-g dib-al-memo" onclick="volverAlMemo()" title="Guardar y volver al memo de ${esc(d.paraCaso.codigo)}" aria-label="Volver al memo">${I.volver}<span class="dib-memo-txt">Volver al memo</span></button>` : '';
+  return `<div class="dib-superior">${memo}
     <div class="dib-proyecto"><span class="dib-proy-nombre" title="${esc(d.proyecto?.referencia || nombre)}"><b>${esc(nombre)}</b></span><span class="tg ${estado[0]}">${estado[1]}</span>${d.proyecto && d.sinGuardar ? '<button class="b b-p" onclick="guardarProyectoDib()">Guardar</button>' : ''}</div>
     ${archivo}
     <div class="dib-sup-grupo">${btn('Deshacer (Ctrl+Z)', I.deshacer, 'deshacerDib()', d.historial.length ? '' : 'disabled')}${btn('Rehacer (Ctrl+Y)', I.rehacer, 'rehacerDib()', d.rehacer.length ? '' : 'disabled')}</div>
     <span class="dib-sep"></span>
     ${fondo}${anclar}${ordenar}
     <div class="dib-sup-grupo dib-sup-fin">
-      <button class="b ${state.dibVerLamina ? 'b-on' : 'b-g'}" aria-pressed="${state.dibVerLamina ? 'true' : 'false'}" onclick="verLaminaDib()" title="Datos de la lámina, cajetín y lámina de propuesta">${I.lamina}<span class="dib-menu-txt">Lámina</span></button>
+      <button class="b ${state.dibVerLamina ? 'b-on' : 'b-g'}" aria-pressed="${state.dibVerLamina ? 'true' : 'false'}" aria-label="Lámina" onclick="verLaminaDib()" title="Datos de la lámina, cajetín y lámina de propuesta">${I.lamina}<span class="dib-menu-txt">Lámina</span></button>
       ${exportar}
       ${btn(state.dibPanel === false ? 'Mostrar propiedades' : 'Ocultar propiedades', I.panel, 'togglePanelDib()', 'class="dib-btn dib-toggle-panel"')}</div>
   </div>`;
@@ -530,11 +533,12 @@ function panelLamina(d) {
 
 // ── Proyectos (en una ventana encima del editor) ──
 export function formGuardar() {
+  const c = state.dibujo?.paraCaso;
   return `<div class="modal-head"><div class="modal-titulo">Guardar como proyecto</div><button class="modal-cerrar" onclick="setVistaProyectosDib(null)" title="Cerrar">✕</button></div>
-    <div class="form-analisis"><div class="field"><label>Nombre</label><input id="dib-proy-nombre" placeholder="Ej. Propuesta nuevo transformador Col. Las Flores"></div>
-    <div class="field"><label>Referencia (opcional)</label><input id="dib-proy-ref" placeholder="WO, NC, reclamo…"></div></div>
+    <div class="form-analisis"><div class="field"><label>Nombre</label><input id="dib-proy-nombre" value="${esc(c ? `Plano ${c.codigo}` : '')}" placeholder="Ej. Propuesta nuevo transformador Col. Las Flores"></div>
+    <div class="field"><label>Referencia (opcional)</label><input id="dib-proy-ref" value="${esc(c?.codigo)}" placeholder="WO, NC, reclamo…"></div></div>
     <div class="barra-acciones"><button class="b b-p" onclick="guardarComoProyectoDib()">Guardar</button><button class="b b-l" onclick="setVistaProyectosDib(null)">Cancelar</button></div>
-    <div class="page-sub">Queda guardado en la base para el equipo: cualquiera lo abre y lo modifica desde su celular o compu.</div>`;
+    <div class="page-sub">${c ? `Va en el memo de ${esc(c.codigo)}. ` : ''}Queda guardado en la base para el equipo: cualquiera lo abre y lo modifica desde su celular o compu.</div>`;
 }
 export function listaProyectos(d) {
   const lista = Object.entries(state.dibujos || {}).map(([id, x]) => ({ id, ...x }))
