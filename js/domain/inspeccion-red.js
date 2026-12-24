@@ -34,11 +34,12 @@ export function normaBajadas(trafos) {
   const t = (trafos || []).filter(Boolean); const f = t.length === 1 && BAJADAS_KVA.find(([k]) => k === Number(t[0]));
   return f ? { kva: String(f[0]), cal: f[1], ohm: f[2], electrodos: f[3] } : null;
 }
-// Lo anotado contra la tabla: { ...norma, estado }: 'falta' (sin calibre), 'delgado', 'material' (sin material), 'otro' (del
-// calibre o más, pero no es cobre: la tabla no da equivalente) o 'cumple'. null: no hay con qué comparar
+// Lo anotado contra la tabla: { ...norma, estado, asume }: 'falta' (sin calibre), 'delgado', 'otro' (del calibre o más, pero no es
+// cobre) o 'cumple'. Confirmado: aquí las bajadas son de cobre, así que sin material anotado se toma cobre (asume). null: no hay
+// con qué comparar
 export function revisarBajadas(t, trafos) {
   const n = normaBajadas(trafos); if (!n) return null; const orden = c => CALIBRES_BAJADA.indexOf(c); const cal = orden(t?.bajadasCal);
-  return { ...n, estado: cal < 0 ? 'falta' : cal < orden(n.cal) ? 'delgado' : !t.bajadasMat ? 'material' : t.bajadasMat !== 'Cobre' ? 'otro' : 'cumple' };
+  return { ...n, asume: !t?.bajadasMat, estado: cal < 0 ? 'falta' : cal < orden(n.cal) ? 'delgado' : t.bajadasMat && t.bajadasMat !== 'Cobre' ? 'otro' : 'cumple' };
 }
 
 const nombreDe = (lista, k) => (lista.find(x => x[0] === k) || [])[1] || '';
@@ -106,7 +107,7 @@ export function hallazgosLevantamiento(l) {
     const prob = [];
     if (t.tierra === 'no') prob.push('sin puesta a tierra'); else if (t.tierra === 'danada') prob.push('puesta a tierra dañada');
     if (t.conectores && t.conectores !== 'bien') prob.push(`conectores ${nombreDe(CONECTORES, t.conectores).toLowerCase()}`);
-    const baj = revisarBajadas(t, p.trafos); if (baj?.estado === 'delgado') prob.push(`bajadas de ${conductor(t.bajadasCal, t.bajadasMat)}, más delgadas que el cobre ${baj.cal} para ${baj.kva} kVA (${NORMA_BAJADAS})`);
+    const baj = revisarBajadas(t, p.trafos); if (baj?.estado === 'delgado') prob.push(`bajadas de ${conductor(t.bajadasCal, t.bajadasMat)}, más delgadas que el cobre ${baj.cal} para ${baj.kva} kVA (${NORMA_BAJADAS})`); else if (baj?.estado === 'otro') prob.push(`bajadas de ${conductor(t.bajadasCal, t.bajadasMat)}, y para ${baj.kva} kVA van de cobre ${baj.cal} (${NORMA_BAJADAS})`);
     marcasDe(t.marcas, MARCAS_TRAFO).forEach(k => prob.push(minus(nombreDe(MARCAS_TRAFO, k))));
     if (prob.length) trafos.push({ nivel: 'mal', titulo: `${nombre}: ${prob[0]}`, detalle: prob.slice(1).map((x, k) => (k ? x : x[0].toUpperCase() + x.slice(1))).join('; ') });
     if (t.tap === 'tapon') trafos.push({ nivel: 'reg', titulo: `${nombre}: TAP con tapón`, detalle: 'Validar la posición en el estudio' });

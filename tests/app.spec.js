@@ -5650,7 +5650,7 @@ test.describe('Análisis de reclamos', () => {
       const x = caidaCalibre(c, T, U(110)); const red = n => Math.round(n * 100) / 100;
       const mono = { faseConexion: 'a', analisis: an({ 1: 110 }, { 1: 0 }) }; const T2 = { analisis: an({ 1: 122, 2: 122 }, { 1: 70, 2: 30 }) };
       return {
-        ohm: ['#4', '#2', '#1/0'].map(k => red(ohmKm(k, 'ACSR'))), cobre: red(ohmKm('#2', 'Cobre')), cw: ohmKm('#6', 'Copperweld'), lee: ['ALFP 1/0', 'ACSR #4', '2 hilos #6', 'ALFP 2', 'nada'].map(s => leerConductor(s).cal),
+        ohm: ['#4', '#2', '#1/0'].map(k => red(ohmKm(k, 'ACSR'))), cobre: red(ohmKm('#2', 'Cobre')), cw: ohmKm('#6', 'Copperweld'), lee: ['ALFP 1/0', 'ACSR #4', '2 hilos #6', 'WP 2', 'nada'].map(s => leerConductor(s).cal),
         metros: Math.round(c.metros), sinUnir: c.sinUnir, partes: c.tramos.map(y => red(y.parte.prom)), caidas: x.tramos.map(y => red(y.caida)), calc: red(x.calc), medida: x.medida, estado: x.estado, peor: [x.peor.desde, x.peor.hasta, x.peor.cal], cambio: [x.cambio.desde, x.cambio.hasta, red(x.cambio.queda), red(x.cambio.todo)],
         explica: caidaCalibre(c, T, U(122 - x.calc)).estado, sobra: caidaCalibre(c, T, U(120)).estado, carga: red(caidaCalibre(c, T, U(110, 20)).calc), fase: red(caidaCalibre(c, T2, mono).calc), prom: red(caidaCalibre(c, T2, U(110)).calc),
         tope: caidaCalibre(con(y => Object.values(y.vanos).forEach(v => { delete v.acom; })), T, U(120)).estado, falta: caidaCalibre(con(y => { delete y.vanos.v3.calibre; }), T, U(110)).sinCal.map(y => y.a), sistema: caidaCalibre(con(y => { delete y.vanos.v3.calibre; y.vanos.v3.insp = { sistema: 'ALFP 1/0' }; }), T, U(110)).sistema.length,
@@ -5678,14 +5678,14 @@ test.describe('Análisis de reclamos', () => {
       };
     }, redCaso());
     expect(r.norma).toEqual(['#2/0 25 1', '#2/0 25 1', '#2/0 20 1', '#2/0 15 1', '#2/0 12 1', '#4/0 8 2', '250 MCM 6 3', null]); expect([r.banco, r.sin]).toEqual([null, null]);
-    expect(r.estados).toEqual(['delgado', 'delgado', 'cumple', 'cumple', 'otro', 'material', 'falta', 'delgado', null]);
+    expect(r.estados).toEqual(['delgado', 'delgado', 'cumple', 'cumple', 'otro', 'cumple', 'falta', 'delgado', null]);
     expect(r.hallazgo).toEqual(['DS900107: conectores flojos|Bajadas de Cobre #2, más delgadas que el cobre #2/0 para 50 kVA (SIGET 66-E-2001)']); expect(r.red).toEqual([null, [null, 115.3], ['#2', 115.7], ['#1/0', 116.9], ['', 117.7], ['#1/0', 117.2]]);
     // En el levantamiento: dice lo que piden los kVA y cambia al anotar
     await page.evaluate(() => { switchTab('levantamiento'); }); await page.locator('.lev-card', { hasText: 'Red de prueba' }).click(); await page.locator('.leaflet-marker-icon', { hasText: 'P1' }).first().click();
     const trafo = page.locator('.lev-insp', { hasText: 'Inspección del transformador' }); await trafo.locator('summary').click(); const dice = trafo.locator('.lev-norma');
     await expect(dice).toHaveText(['Para 50 kVA: cobre #2/0. Tiene #2: es más delgado. SIGET 66-E-2001', 'Para 50 kVA: hasta 12 Ω, con 1 electrodo como mínimo. SIGET 66-E-2001']);
-    await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · calibre' }).getByRole('button', { name: '#2/0' }).click(); await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'ALFP' }).click(); await expect(dice.first()).toContainText('la tabla solo da cobre');
-    await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'Cobre' }).click(); await expect(dice.first()).toContainText('Cumple.'); expect(app.errores).toEqual([]);
+    await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · calibre' }).getByRole('button', { name: '#2/0' }).click(); await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'ALFP' }).click(); await expect(dice.first()).toContainText('Es ALFP: las bajadas van de cobre.');
+    await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'Cobre' }).click(); await expect(dice.first()).toContainText('Cumple. '); await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'Cobre' }).click(); await expect(dice.first()).toContainText('Cumple si es de cobre.'); expect(app.errores).toEqual([]);
   });
 
   test('estudio: el levantamiento del caso se enlaza solo y muestra el camino del transformador al usuario; ir a corregirlo y volver', async ({ page }) => {

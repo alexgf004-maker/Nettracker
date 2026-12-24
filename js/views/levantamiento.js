@@ -289,8 +289,8 @@ function inspVano(v) {
 // Lo que piden los kVA para las bajadas, con lo que falta o no llega
 function normaTrafo(t, trafos) {
   const r = revisarBajadas(t, trafos); if (!r) return '';
-  const dice = { delgado: `Tiene ${t.bajadasCal}: es más delgado.`, otro: `Es ${t.bajadasMat} y la tabla solo da cobre.`, material: 'Falta el material.', cumple: 'Cumple.' }[r.estado] || '';
-  return `<div class="lev-norma ${{ delgado: 'mal', otro: 'reg', cumple: 'ok' }[r.estado] || ''}">Para ${r.kva} kVA: cobre ${r.cal}. ${dice} <small>${NORMA_BAJADAS}</small></div>`;
+  const dice = { delgado: `Tiene ${t.bajadasCal}: es más delgado.`, otro: `Es ${t.bajadasMat}: las bajadas van de cobre.`, cumple: r.asume ? 'Cumple si es de cobre.' : 'Cumple.' }[r.estado] || '';
+  return `<div class="lev-norma ${{ delgado: 'mal', otro: 'mal', cumple: 'ok' }[r.estado] || ''}">Para ${r.kva} kVA: cobre ${r.cal}. ${dice} <small>${NORMA_BAJADAS}</small></div>`;
 }
 function inspPunto(sel) {
   const i = sel.insp || {}; const m = i.marcas || {};
