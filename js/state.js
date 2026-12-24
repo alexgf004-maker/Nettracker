@@ -87,6 +87,7 @@ export const state = {
   graficar: null, // pestaña Graficar: análisis rápido de un TXT sin guardar
   levantamientos: {}, // levantamientos/{id}: levantamientos de red en campo
   levId: null, // levantamiento abierto
+  levCaso: null, // caso desde cuyo estudio se abrió (para volver a él)
   lev: null, // estado de la pantalla del levantamiento (modo, tipo de punto, punto actual…)
   dibujos: {}, // dibujos/{id}: proyectos de Dibujar guardados (nombre, referencia, creado, editado); el contenido en dibujosDatos/{id}
   dibProyectos: null, // Dibujar: null | 'lista' | 'guardar'

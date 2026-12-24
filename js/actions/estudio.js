@@ -22,6 +22,7 @@ import { cargarFotosEstudio, imagenFotoWord } from './fotos-memo.js';
 import { ANEXOS_FOTO, bloqueFotos, fechaFoto } from '../domain/fotos-memo.js';
 import { exportarInformeExpediente, imagenDeConfig } from './informe.js';
 import { dibujoAlDia, dibujoDelCaso, imagenPlano } from './plano-caso.js';
+import { redDelCaso } from './levantamiento-caso.js';
 
 // Dónde vive el estudio y sus archivos
 export const rutaEstudio = e => (e.tipo === 'reclamo' ? `reclamos/${e.id}/estudio` : `campanas/${e.clave}/casos/${e.id}/ft/estudio`);
@@ -37,7 +38,7 @@ const leerArchivo = file => new Promise((resolve, reject) => {
 });
 
 // tipo: 'campana' | 'reclamo'; clave: la de la campaña (o 'reclamo'); id: caso o expediente. datos.ir: 'memo', 'informe' o
-// 'cierre' para entrar directo a ese documento
+// 'cierre' para entrar directo a ese documento, o 'comparar'
 let alturaAntes = 0;
 export async function abrirEstudio(tipo, clave, id, datos = {}) {
   if (!state.estudio) alturaAntes = window.scrollY;
@@ -57,6 +58,7 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
 }
 // Entra al documento pedido, al memo de cierre si ya se remidió o, si no, al primer paso que falta
 function pasoDeEntrada(ir) {
+  if (ir === 'comparar') return { paso: ir }; // de vuelta del levantamiento
   if (ir) return { paso: 'memo', doc: ir };
   const est = datosEstudio(); const puntos = puntosEstudio();
   if (est.cierre?.codigo || remedicionEstudio()) return { paso: 'memo', doc: 'cierre' };
@@ -212,7 +214,7 @@ export function contextoMemo(e = state.estudio) {
   const analizados = puntos.filter(p => p.analisis);
   const rt = analizados.length && placaDe(tap, tap.actual) ? tapEstudio(analizados, tap) : null;
   return {
-    tipo: e.tipo, est, puntos, rt, limite: ft?.limite || null, dibujo: dibujoDelCaso(e),
+    tipo: e.tipo, est, puntos, rt, limite: ft?.limite || null, dibujo: dibujoDelCaso(e), red: redDelCaso(e),
     caso: { codigo: e.codigo || c.codigo || c.codigoEnte || '', nc: c.nc || '', nombre: c.nombre || '', direccion: c.direccion || c.direccionEnte || '', medidor: c.medidor || '', alimentador: c.alimentador || '', ft: !!ft },
   };
 }

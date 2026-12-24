@@ -1,5 +1,5 @@
-// Levantamiento de red en campo (levantamientos/{id}, se guarda en la base y lo ve el equipo; independiente, con
-// referencia libre). Mapa Leaflet con calles o satélite y la ubicación GPS en vivo; "Poste aquí" marca un punto en la
+// Levantamiento de red en campo (levantamientos/{id}, se guarda en la base y lo ve el equipo; con
+// referencia libre o el código de un caso, que lo enlaza a su estudio: levantamiento-caso.js). Mapa Leaflet con calles o satélite y la ubicación GPS en vivo; "Poste aquí" marca un punto en la
 // posición actual y lo une con el anterior. El mapa se crea una sola vez y se vuelve a colocar tras cada render().
 import { db, push, ref, remove, set, update } from '../firebase.js';
 import { SIMBOLOS } from '../domain/dibujo.js';
@@ -13,6 +13,7 @@ import { showToast } from '../ui.js';
 import { alRedibujar, render } from '../views/render.js';
 import { enCompu } from '../views/levantamiento.js';
 import { anclarTodo, cargarEnDibujo } from './dibujo.js';
+import { volverAlEstudio } from './levantamiento-caso.js';
 import { eliminarConCopia } from './papelera.js';
 
 const LEAFLET = 'https://unpkg.com/leaflet@1.9.4/dist/';
@@ -36,8 +37,9 @@ export function crearLevantamiento() {
   const { key } = push(ref(db, 'levantamientos'), { nombre, referencia, creado: { fecha: hoyLocal(), por: por() } });
   abrirLevantamiento(key);
 }
-export function abrirLevantamiento(id) { state.levId = id; state.lev = nuevaPantallaLev(); render(); }
-export function cerrarLevantamiento() { state.levId = null; state.lev = null; detenerGPS(); render(); }
+export function abrirLevantamiento(id) { if (state.levId !== id) state.levCaso = null; state.levId = id; state.lev = nuevaPantallaLev(); render(); }
+// Si se abrió desde el estudio de un caso, se vuelve a él
+export function cerrarLevantamiento() { const c = state.levCaso; Object.assign(state, { levId: null, lev: null, levCaso: null }); detenerGPS(); if (c) return volverAlEstudio(c); render(); }
 export function eliminarLevantamiento() {
   const l = lev(); if (!l) return;
   if (!confirm(`¿Eliminar el levantamiento "${l.nombre}"? Se borra para todo el equipo.`)) return;

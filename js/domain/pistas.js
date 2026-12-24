@@ -298,6 +298,25 @@ function emparejar(trafo, punto, nominal) {
   return { comunes: du.length, du, it, ut };
 }
 
+// La hora de más carga del transformador (P90 de su corriente, la misma de la pista de la red BT): { v, i, in, iu, du } en
+// medianas. v: tensión del trafo; i: su corriente por fase; in: la del neutro que suma en la fase del usuario; iu: la del usuario;
+// du: caída medida. fase: la del usuario monofásico (si no, el promedio de las fases, donde el neutro se cancela)
+export function horaDeMasCarga(trafo, punto, { nominal = 120, fase = null, minComunes = UMBRALES_ESTUDIO.minComunes } = {}) {
+  const at = trafo.analisis; const lt = at.lectura; const ap = punto?.analisis; const lp = ap?.lectura; const inv = nominal * UMBRALES_PISTAS.invalido;
+  const ut = i => (fase ? lt.U[fase]?.v[i] ?? null : promFases(lt, at.fases, i)); const it = i => (fase ? lt.I?.[fase]?.v[i] ?? null : corrienteProm(lt, at.fases, i));
+  const otras = at.fases.filter(f => f !== fase); const filas = []; const idx = lp ? new Map(minutosDe(lp).map((m, i) => [m, i])) : new Map();
+  minutosDe(lt).forEach((m, i) => {
+    const v = ut(i); const a = it(i); if (v === null || v < inv || a === null) return;
+    const j = idx.get(m); const vp = j === undefined ? null : promFases(lp, ap.fases, j); const ip = j === undefined ? null : corrienteProm(lp, ap.fases, j);
+    const o = otras.map(f => lt.I?.[f]?.v[i]).filter(x => x !== null && x !== undefined);
+    filas.push({ v, i: a, in: fase && o.length ? a - o.reduce((x, y) => x + y, 0) / o.length : 0, du: vp !== null && vp >= inv ? v - vp : null, iu: ip === null ? null : fase ? ip : (ip * ap.fases.length) / at.fases.length });
+  });
+  const juntas = filas.filter(x => x.du !== null); const usar = juntas.length >= minComunes ? juntas : filas.map(x => ({ ...x, du: null, iu: null })); if (!usar.length) return null;
+  const corte = percentil(usar.map(x => x.i), 0.9); const alta = usar.filter(x => x.i >= corte);
+  const med = k => { const v = alta.map(x => x[k]).filter(x => x !== null); return v.length ? percentil(v, 0.5) : null; };
+  return { v: med('v'), i: med('i'), in: med('in'), iu: med('iu'), du: med('du') };
+}
+
 // puntos: los del estudio con su análisis ({ nombre, rol, distancia, analisis }). Devuelve { avisos, pistas }
 export function pistasEstudio(puntos = [], { nominal = 120, umbrales = UMBRALES_ESTUDIO } = {}) {
   const u = umbrales;

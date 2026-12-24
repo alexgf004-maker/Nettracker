@@ -5632,6 +5632,72 @@ test.describe('Análisis de reclamos', () => {
     expect((await enlace()).nombre).toBe('Plano RE192026777'); expect(app.errores).toEqual([]);
   });
 
+  // Red de prueba en línea recta: DS900107 en P1 y el usuario junto a P6, con sus acometidas; ohm del calibre #4 de aluminio
+  const redCaso = (cambios = {}) => {
+    const M = [40, 45, 60, 45, 40]; const cal = ['#1/0', '#1/0', '#2', '#4', '#4']; const puntos = {}; const vanos = {}; let x = 0;
+    [0, ...M].forEach((m, i) => { x += m; puntos['p' + (i + 1)] = { lat: 13.6, lng: -89.2 + x / 108200, tipo: 'poste', nombre: `P${i + 1}`, orden: i + 1, ...(i ? {} : { trafos: ['50'], referencia: 'DS900107', inspTrafo: { bajadasCal: '#2', bajadasMat: 'Cobre', conectores: 'flojos' } }) }; if (i) vanos['v' + i] = { a: 'p' + i, b: 'p' + (i + 1), tramo: 'bt', metros: m, orden: i, calibre: cal[i - 1], conductor: 'ALFP', acom: { a: 2, b: 2, d: 0 }, ...(i === 5 ? { insp: { marcas: { empalmes: true } } } : {}) }; });
+    puntos.u = { lat: 13.60005, lng: -89.2 + x / 108200, tipo: 'usuario', nombre: 'Usuario', orden: 9 };
+    return { nombre: 'Red de prueba', referencia: 'RE192026777', creado: { fecha: '2026-09-21', por: 'David' }, puntos, vanos, ...cambios };
+  };
+
+  test('caída por calibre: resistencias, camino por la red, reparto por acometidas y lo que no explica', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async l => {
+      const { caidaCalibre, caminoUsuario, leerConductor, levantamientoDelCaso, ohmKm } = await import('/js/domain/caida-calibre.js');
+      const N = 200; const t = [...Array(N)].map((_, i) => i * 10); const serie = v => ({ v: t.map(() => v) });
+      const an = (U, I) => ({ fases: Object.keys(U), tol: 0.07, lectura: { inicio: '08/09/2026 10:00:00', t, U: Object.fromEntries(Object.entries(U).map(([k, v]) => [k, serie(v)])), I: Object.fromEntries(Object.entries(I).map(([k, v]) => [k, serie(v)])) } });
+      const T = { analisis: an({ 1: 122, 2: 122 }, { 1: 70, 2: 70 }) }; const U = (v, i = 0) => ({ analisis: an({ 1: v, 2: v }, { 1: i, 2: i }) }); const c = caminoUsuario(l); const con = (f, op) => { const x = JSON.parse(JSON.stringify(l)); f(x); return caminoUsuario(x, op); };
+      const x = caidaCalibre(c, T, U(110)); const red = n => Math.round(n * 100) / 100;
+      const mono = { faseConexion: 'a', analisis: an({ 1: 110 }, { 1: 0 }) }; const T2 = { analisis: an({ 1: 122, 2: 122 }, { 1: 70, 2: 30 }) };
+      return {
+        ohm: ['#4', '#2', '#1/0'].map(k => red(ohmKm(k, 'ACSR'))), cobre: red(ohmKm('#2', 'Cobre')), cw: ohmKm('#6', 'Copperweld'), lee: ['ALFP 1/0', 'ACSR #4', '2 hilos #6', 'ALFP 2', 'nada'].map(s => leerConductor(s).cal),
+        metros: Math.round(c.metros), sinUnir: c.sinUnir, partes: c.tramos.map(y => red(y.parte.prom)), caidas: x.tramos.map(y => red(y.caida)), calc: red(x.calc), medida: x.medida, estado: x.estado, peor: [x.peor.desde, x.peor.hasta, x.peor.cal], cambio: [x.cambio.desde, x.cambio.hasta, red(x.cambio.queda), red(x.cambio.todo)],
+        explica: caidaCalibre(c, T, U(122 - x.calc)).estado, sobra: caidaCalibre(c, T, U(120)).estado, carga: red(caidaCalibre(c, T, U(110, 20)).calc), fase: red(caidaCalibre(c, T2, mono).calc), prom: red(caidaCalibre(c, T2, U(110)).calc),
+        tope: caidaCalibre(con(y => Object.values(y.vanos).forEach(v => { delete v.acom; })), T, U(120)).estado, falta: caidaCalibre(con(y => { delete y.vanos.v3.calibre; }), T, U(110)).sinCal.map(y => y.a), sistema: caidaCalibre(con(y => { delete y.vanos.v3.calibre; y.vanos.v3.insp = { sistema: 'ALFP 1/0' }; }), T, U(110)).sistema.length,
+        motivos: [con(y => { delete y.puntos.p1.trafos; }), con(y => { delete y.puntos.u; }), con(y => { delete y.vanos.v2; })].map(y => y.motivo), proyectada: con(y => { y.vanos.v2.tramo = 'bt_nueva'; }).motivo,
+        dos: [con(y => { y.puntos.p4.trafos = ['25']; y.puntos.p4.referencia = 'DS900555'; }), con(y => { y.puntos.p4.trafos = ['25']; }, { caso: 'DS900107' })].map(y => [y.trafo.nombre, y.tramos.length]),
+        solo: levantamientoDelCaso({ a: l, b: { nombre: 'Otra', referencia: 'RE192026778' } }, {}, { codigo: 'RE192026777' })?.id, varios: levantamientoDelCaso({ a: l, b: l }, {}, { codigo: 'RE192026777' }), quitado: levantamientoDelCaso({ a: l }, { levantamiento: { quitado: true } }, { codigo: 'RE192026777' }),
+      };
+    }, redCaso());
+    // 70 A: 40 m × 0.602 Ω/km × 90 % de la carga = 1.52 V, y así cada vano
+    expect(r).toEqual({ ohm: [1.52, 0.96, 0.6], cobre: 0.6, cw: null, lee: ['#1/0', '#4', '#6', '#2', ''], metros: 230, sinUnir: true, partes: [0.9, 0.7, 0.5, 0.3, 0.1], caidas: [1.52, 1.33, 2.01, 1.44, 0.43], calc: 6.72, medida: 12, estado: 'falta', peor: ['DS900107', 'P3', '#1/0'], cambio: ['P3', 'P6', 111.87, 117.15],
+      explica: 'explica', sobra: 'sobra', carga: expect.any(Number), fase: expect.any(Number), prom: expect.any(Number), tope: 'tope', falta: ['P3'], sistema: 1, motivos: ['trafo', 'usuario', 'red'], proyectada: 'red', dos: [['P4', 2], ['P1', 5]], solo: 'a', varios: null, quitado: null });
+    expect(r.carga).toBeGreaterThan(r.calc); expect(r.fase).toBeGreaterThan(r.prom * 1.5); // el neutro del monofásico suma
+  });
+
+  test('estudio: el levantamiento del caso se enlaza solo y muestra el camino del transformador al usuario; ir a corregirlo y volver', async ({ page }) => {
+    const E = { trafoCaso: 'DS900107', puntos: { t: { rol: 'transformador', nombre: 'DS900107', fases: 2, urbanidad: 'U', kva: '50', vll: 240, archivo: 't.txt', orden: 1 }, u: { rol: 'usuario', nombre: 'Usuario', fases: 2, urbanidad: 'U', vll: 240, archivo: 'u.txt', orden: 2 } } };
+    const gz = async txt => page.evaluate(async t => (await import('/js/actions/analisis-reclamo.js')).comprimir(t), txt);
+    const datos = { ...fixture, reclamos: { ...fixture.reclamos, 'RE-92026777': { codigo: 'RE192026777', ct: 'DS900107', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20', estudio: E } }, levantamientos: { L1: redCaso(), L2: { nombre: 'Otra red', creado: { fecha: '2026-09-01', por: 'David' } } } };
+    app = await abrirApp(page, { datos, leaflet: true }); await cerrarAlerta(page); const [t, u] = [await gz(txtBT({ u: () => 122, i1: 117, i2: 117 })), await gz(txtBT({ u: () => 108, i1: 0, i2: 0 }))];
+    await page.evaluate(([t, u]) => { window.__DB__.archivosEstudio = { reclamo: { 'RE-92026777': { t: { gz: t }, u: { gz: u } } } }; switchTab('reclamos'); estudioReclamo('RE-92026777'); }, [t, u]);
+    const red = page.locator('.est-red'); const enlace = () => page.evaluate(() => window.__DB__.reclamos['RE-92026777'].estudio.levantamiento || null);
+    await page.locator('.est-pasos').getByRole('button', { name: 'Comparar' }).click(); await expect(red).toContainText('Red de prueba'); expect(await enlace()).toBe(null);
+    await expect(red.locator('.red-nodo')).toHaveCount(6); await expect(red.locator('.red-nodo').first()).toHaveText('DS900107122.0'); await expect(red.locator('.red-tramo')).toHaveCount(5); await expect(red.locator('.red-tramo').nth(4)).toContainText('empalmes');
+    await expect(red.locator('.red-cif')).toContainText('14.0 V'); await expect(red).toContainText('Faltan 7.3 V por explicar. En campo se anotó: empalmes de P5 a P6'); await expect(red.locator('.red-baj')).toContainText('Cobre #2, conectores flojos. Pasan hasta 117.0 A');
+    // Nada se sale ni se encima: compu, compu angosta y celular
+    for (const width of [1440, 1100, 760, 390]) { await page.setViewportSize({ width, height: 900 }); await expect.poll(() => red.evaluate(c => { const R = [...c.querySelectorAll('.red-nodo small, .red-nodo b, .red-tramo > *')].map(e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }); const k = c.getBoundingClientRect(); return R.filter((a, i) => a.left < k.left || a.right > k.right || R.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)).length; }), { message: `a ${width}` }).toBe(0); }
+    await expect(red.locator('.red-cam')).toHaveClass(/baja/); await page.setViewportSize({ width: 1280, height: 900 }); await expect(red.locator('.red-cam')).not.toHaveClass(/baja/);
+    // Probar otro calibre: habla de los tramos que se cambiarían
+    await expect(red.locator('.cft-av').first()).toContainText('De P3 a P6 hay 145 m en #2 y #4 y ahí se pierden 3.9 V. Con #1/0 en ese tramo el usuario quedaría cerca de 109.9 V');
+    const texto = await red.locator('.cft-av').first().textContent(); await red.getByRole('button', { name: '#3/0' }).click(); await expect(red.locator('.cft-av').first()).not.toHaveText(texto);
+    // El memo toma la distancia del levantamiento si no se escribió otra
+    expect(await page.evaluate(async () => { const { contextoMemo } = await import('/js/actions/estudio.js'); const { textoResumen } = await import('/js/domain/memo-bt.js'); return textoResumen(contextoMemo()).join(' '); })).toContain('distancia aproximada de 230 m');
+    // Tocar un tramo abre ese vano; al volver, el mismo paso del estudio
+    await red.locator('.red-tramo').nth(2).click(); await expect(page.locator('.lev-app')).toBeVisible(); await page.evaluate(() => conductorVanoLev('v3', 'calibre', '')); await page.getByRole('button', { name: 'Volver al estudio de RE192026777' }).click();
+    await expect(red).toContainText('Falta el calibre de P3 a P4'); await expect(red.locator('.red-cif')).toHaveCount(0);
+    // Usar otro: ya no se enlaza solo
+    await red.getByRole('button', { name: 'Usar otro levantamiento' }).click(); await expect(red.getByRole('button', { name: 'Usar este' })).toHaveCount(1); expect(await enlace()).toEqual({ quitado: true });
+    await red.locator('#red-levantamiento').selectOption('L2'); await expect(red).toContainText('todavía no tiene'); expect((await enlace()).id).toBe('L2');
+    // Uno nuevo nace con el código del caso y se vuelve desde él
+    await red.getByRole('button', { name: 'Usar otro levantamiento' }).click(); await red.getByRole('button', { name: 'Levantar la red' }).click(); await expect(page.locator('.lev-top-nombre')).toContainText('Red RE192026777');
+    await page.getByRole('button', { name: 'Volver al estudio de RE192026777' }).click(); await expect(red).toContainText('Red RE192026777');
+    // Desde la pestaña Levantamiento: los casos abiertos se eligen y llevan a su estudio
+    await page.evaluate(() => switchTab('levantamiento')); expect(await page.locator('#lev-casos option').evaluateAll(o => o.map(x => x.value))).toContain('RE192026777');
+    await page.locator('.lev-card', { hasText: 'Red de prueba' }).click(); await page.evaluate(() => setHojaLev('mas')); await page.getByRole('button', { name: 'Ir al estudio de RE192026777' }).click(); await expect(red).toBeVisible();
+    expect(app.errores).toEqual([]);
+  });
+
   test('Dibujar en la compu: la barra de arriba cabe completa aunque la pantalla sea angosta', async ({ page }) => {
     app = await abrirApp(page, { excel: true }); await cerrarAlerta(page);
     await page.evaluate(async () => { const { cargarEnDibujo } = await import('/js/actions/dibujo.js'); cargarEnDibujo({ elementos: [{ id: 't', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: [[300, 300], [600, 300]] }], paraCaso: { codigo: 'RE192026777' }, proyecto: { id: 'x', nombre: 'Propuesta de prueba con un nombre muy largo' }, sinGuardar: true }); switchTab('dibujar'); });

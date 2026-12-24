@@ -15,6 +15,7 @@ import { escapeHtml, jsArg } from '../utils.js';
 import { casoAncho } from './caso-ft.js';
 import { htmlPistas } from './componentes.js';
 import { bloqueCierre, bloqueFotosMemo, bloqueInformeNP, bloqueMemo } from './estudio-memo.js';
+import { redDelEstudio } from './estudio-red.js';
 import { COLOR_FASE } from './medicion-bloques.js';
 import { fmt, graficaLinea } from './grafica-tiempo.js';
 
@@ -171,11 +172,13 @@ function juntos({ orden }, id, sim = null) {
 
 function pasoComparar(c) {
   const { orden, est, sug } = c;
-  const pista = orden.length ? htmlPistas(pistasEstudio(c.analizados, { nominal: NOMINAL_BT }), 'Pistas comparando los puntos') : '';
+  const conDist = c.analizados.map(p => (p === c.usuario && !String(p.distancia || '').trim() && c.ctx.red?.distancia ? { ...p, distancia: c.ctx.red.distancia } : p));
+  const pista = orden.length ? htmlPistas(pistasEstudio(conDist, { nominal: NOMINAL_BT }), 'Pistas comparando los puntos') : '';
   const diag = caja('Dónde está el problema', sug && est.diagnostico !== sug.texto ? link('Usar el sugerido', `setEstudio('diagnostico', ${esc(JSON.stringify(sug.texto))})`) : '', `${!sug ? '<p class="cft-nota">Con el transformador y el usuario medidos se sugiere dónde está la caída.</p>' : est.diagnostico && est.diagnostico !== sug.texto ? `<p class="cft-nota">Sugerido: ${esc(sug.texto)}</p>` : ''}
     <textarea id="est-diagnostico" rows="4" aria-label="Diagnóstico" onchange="setEstudio('diagnostico', this.value)" placeholder="Dónde está la caída y qué se recomienda">${esc(est.diagnostico || '')}</textarea>`, 'est-diag');
-  if (!orden.length) return sinPuntos + diag;
-  return `${fichas(c)}${caja(orden.length === 1 ? 'Perfil de tensión' : orden.length === 2 ? 'Los dos juntos' : 'Todos juntos', '', juntos(c, 'est-juntos'))}${diag}${valores(orden)}${pista}${porFase(orden)}`;
+  const red = redDelEstudio(c);
+  if (!orden.length) return sinPuntos + red + diag;
+  return `${fichas(c)}${caja(orden.length === 1 ? 'Perfil de tensión' : orden.length === 2 ? 'Los dos juntos' : 'Todos juntos', '', juntos(c, 'est-juntos'))}${red}${diag}${valores(orden)}${pista}${porFase(orden)}`;
 }
 
 function valores(orden) {
