@@ -6,7 +6,7 @@ import { distanciaUsuario, acometidasLevantamiento, listaPuntos, listaVanos, met
 import { fmtMetros, TIPOS_TRAMO } from '../domain/plano.js';
 import { balanceAcometidas, textoAltura, textoEstructuras, TIPOS_ACOMETIDA } from '../domain/red.js';
 import { escapeHtml, jsArg } from '../utils.js';
-import { controlesVano, hojaHallazgos, hojaMas, hojaPunto, ICONO, mini, muestra, ventanaElegir } from './levantamiento.js';
+import { controlesVano, hojaHallazgos, hojaMas, hojaPunto, ICONO, mini, muestra, ventanaElegir, volverDeLev } from './levantamiento.js';
 
 const esc = s => escapeHtml(s ?? ''); const ic = i => `<i class="ic ic-${i}"></i>`;
 const LISTAS = ['vanos', 'postes', 'hallazgos'];
@@ -23,7 +23,7 @@ export function levantamientoMovil(l, u) {
       ${item('Nombre, mapa y eliminar', "setHojaLev('mas')", 'sliders')}</div></details>`;
   const satelite = u.fondo === 'satelite';
   let html = `<div class="lev-app lev-movil ${hoja === 'marcar' ? '' : 'hoja-abierta'} ${u.hojaMin ? 'hoja-min' : ''}">
-    <div class="lev-top"><button class="lev-top-btn" aria-label="Volver a los levantamientos" onclick="cerrarLevantamiento()">${ICONO.atras}</button>
+    <div class="lev-top"><button class="lev-top-btn" aria-label="${esc(volverDeLev())}" onclick="cerrarLevantamiento()">${ICONO.atras}</button>
       <div class="lev-top-nombre"><b>${esc(l.nombre)}</b><small>${r.puntos} ${r.puntos === 1 ? 'punto' : 'puntos'}, ${r.vanos} ${r.vanos === 1 ? 'vano' : 'vanos'}${r.vanos ? `, ${fmtMetros(r.metros)}` : ''}</small></div>
       <span id="lev-gps" class="tg gris">Buscando señal GPS…</span>${menu}</div>
     <div class="lev-cuerpo"><div class="lev-mapa-caja"><div id="lev-mapa" class="lev-mapa"></div>

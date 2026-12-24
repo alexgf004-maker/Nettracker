@@ -9,6 +9,7 @@ import { state } from '../state.js';
 import { controlesConductor, fila as filaC, lista as listaC, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
+import { casoDelLevantamiento, casosParaLevantar } from '../actions/levantamiento-caso.js';
 import { distanciaHTML, levantamientoMovil } from './levantamiento-movil.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -32,7 +33,7 @@ export function renderLevantamientos() {
   });
   html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Nuevo levantamiento</div></div>
     <div class="form-analisis"><div class="field"><label>Nombre</label><input id="lev-nombre" placeholder="Ej. Barrio San José, 5a calle oriente"></div>
-    <div class="field"><label>Referencia (opcional)</label><input id="lev-referencia" placeholder="WO, NC, reclamo…"></div></div>
+    <div class="field"><label for="lev-referencia">Caso o referencia (opcional)</label><input id="lev-referencia" list="lev-casos" autocomplete="off" placeholder="Código del caso, WO, NC…">${casosBT()}</div></div>
     <button class="b b-p" onclick="crearLevantamiento()"><i class="ic ic-plus"></i> Empezar levantamiento</button></div>`;
   if (!lista.length) return html + '<div class="empty"><div class="empty-text">Todavía no hay levantamientos.</div></div></div>';
   html += `<div class="list">${lista.map(x => {
@@ -65,7 +66,7 @@ function renderDetalle(id, l) {
   let html = `<div class="lev-app ${abierta ? 'hoja-abierta' : ''} ${u.hojaMin ? 'hoja-min' : ''}">`;
 
   // Barra de arriba: volver, nombre, GPS y quitar el último
-  html += `<div class="lev-top"><button class="lev-top-btn" aria-label="Volver a los levantamientos" title="Levantamientos" onclick="cerrarLevantamiento()">${ICONO.atras}</button>
+  html += `<div class="lev-top"><button class="lev-top-btn" aria-label="${esc(volverDeLev())}" title="${esc(volverDeLev())}" onclick="cerrarLevantamiento()">${ICONO.atras}</button>
     <div class="lev-top-nombre"><b>${esc(l.nombre)}</b><small>${r.puntos} puntos · ${r.vanos} vanos${r.vanos ? ` · ${fmtMetros(r.metros)}` : ''}</small></div>
     <span id="lev-gps" class="tg gris">Buscando señal GPS…</span>
     ${vanos.length ? `<div class="lev-top-pc"><button class="b b-g" onclick="descargarKmlLev()" title="KML para Google Earth">Google Earth (KML)</button><button class="b b-p" onclick="pasarADibujarLev()" title="Pasar a Dibujar como lámina">Pasar a Dibujar</button></div>` : ''}
@@ -231,9 +232,15 @@ export function controlesVano(l, v) {
       <div class="lev-vano-pie">${textoAcometidas(v.acom) ? `<span>${esc(textoAcometidas(v.acom))}</span>` : ''}<button class="b b-l dib-borrar" aria-label="Quitar vano" onclick="borrarVanoLev(${jsArg(v.id)})">Quitar vano</button></div>`;
 }
 
+// Los casos de BT abiertos, para elegir el código en vez de escribirlo
+const casosBT = () => `<datalist id="lev-casos">${casosParaLevantar().map(c => `<option value="${esc(c.codigo)}">${esc(c.nombre)}</option>`).join('')}</datalist>`;
+const irAlEstudio = l => { const c = state.levCaso || casoDelLevantamiento(l); return c ? `<div class="lev-acciones"><button class="b b-g" onclick="estudioDelLevantamiento()"><i class="ic ic-grafica"></i> Ir al estudio de ${esc(c.codigo)}</button></div>` : ''; };
+// A dónde lleva la flecha de arriba
+export const volverDeLev = () => (state.levCaso ? `Volver al estudio de ${state.levCaso.codigo}` : 'Volver a los levantamientos');
 export function hojaMas(l, u, movil = false) {
   return `<div class="field"><label>Nombre del levantamiento</label><input class="lev-titulo" id="lev-titulo" value="${esc(l.nombre)}" onchange="guardarDatoLev('nombre', this.value)"></div>
-    <div class="field"><label>Referencia</label><input class="lev-ref" id="lev-ref" value="${esc(l.referencia || '')}" placeholder="WO, NC, reclamo…" onchange="guardarDatoLev('referencia', this.value)"></div>
+    <div class="field"><label for="lev-ref">Caso o referencia</label><input class="lev-ref" id="lev-ref" list="lev-casos" autocomplete="off" value="${esc(l.referencia || '')}" placeholder="Código del caso, WO, NC…" onchange="guardarDatoLev('referencia', this.value)">${casosBT()}
+      <div class="page-sub">Con el código de un caso de BT, los metros y calibres pasan solos a su estudio.</div>${irAlEstudio(l)}</div>
     <div class="field"><label>Mapa de fondo en Dibujar</label><div class="segmento segmento-ancho">${[['calles', 'Calles'], ['satelite', 'Satélite'], ['ninguno', 'Sin mapa']].map(([k, t]) => `<button class="${(u.fondoDibujo || 'calles') === k ? 'active' : ''}" onclick="setLev('fondoDibujo', ${jsArg(k)})">${t}</button>`).join('')}</div>
       <div class="page-sub">El mapa de la zona queda de fondo, a la misma escala del levantamiento (necesita conexión).</div></div>
     ${movil ? '' : `<div class="lev-acciones lev-salidas"><button class="b b-p" onclick="pasarADibujarLev()"><i class="ic ic-editar"></i> Pasar a Dibujar (lámina)</button>

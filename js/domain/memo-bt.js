@@ -143,7 +143,7 @@ export function textoResumen(ctx) {
   }
   // Notas de inspección de los puntos (daños, red privada, trabajos en la zona…)
   puntos.filter(p => String(p.notas || '').trim()).forEach(p => P.push(String(p.notas).trim().replace(/([^.])$/, '$1.')));
-  const dist = num(u?.distancia) ?? num(ctx.dibujo?.distancia); const fase = String(u?.faseConexion || '').trim();
+  const dist = num(u?.distancia) ?? num(ctx.dibujo?.distancia) ?? num(ctx.red?.distancia); const fase = String(u?.faseConexion || '').trim();
   P.push(`El usuario se encuentra conectado a una distancia aproximada de ${dist !== null ? corto(dist) : C} m de la fuente de alimentación${fase ? `, conectado en la fase ${fase.toUpperCase()}` : ''}.`);
   return P;
 }
