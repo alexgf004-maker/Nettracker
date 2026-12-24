@@ -2,6 +2,7 @@
 // agenda del día en campo y avisos de casos. Todo sale de lo que ya se registra. Funciones puras.
 import { filasControl, HITOS_SOLUCION, pasoSuperado, reclamosControl } from './control.js';
 import { inspeccionReclamo, listaExpedientes, todosFT } from './expedientes.js';
+import { claveAlim } from './historial-red.js';
 import { diasEntre, normalizarCodigo } from './trabajo.js';
 
 const f10 = f => String(f || '').slice(0, 10);
@@ -105,15 +106,18 @@ export function enlaceRuta(tareas) {
 }
 
 // ── Avisos de casos ──
-// Todos los casos medidos o por medir, con su NC, transformador y resultado
+// Todos los casos medidos o por medir, con su NC, transformador, alimentador, resultado y qué se resolvió (arreglo)
 export function casosConocidos(campanas = {}, expedientes = []) {
   const L = []; const ds = v => /DS\s?\d{4,7}/i.exec(String(v || ''))?.[0].replace(/\s/g, '').toUpperCase() || ''; const nc = v => String(v || '').replace(/\D/g, '');
+  const kva = est => String(Object.values(est?.puntos || {}).find(p => p.rol === 'transformador' && p.kva)?.kva || '');
   Object.entries(campanas || {}).forEach(([clave, g]) => Object.entries(g?.casos || {}).forEach(([id, c]) => {
     const r = c.resultado || {}; const feb = r.medicion === 'valida' && r.febNoPer !== '' && r.febNoPer !== undefined && r.febNoPer !== null ? Number(r.febNoPer) : null;
-    L.push({ clave, id, codigo: c.codigo || c.codigoEnte || id, nombre: c.nombre || '', nc: nc(c.nc), ds: ds(c.ft?.estudio?.trafoCaso) || ds(c.ct), area: g.area, mes: `${g.anio}-${String(g.mes).padStart(2, '0')}`, feb, ft: r.tolerancia === 'fuera', tipo: c.tipo || '' });
+    L.push({ clave, id, codigo: c.codigo || c.codigoEnte || id, nombre: c.nombre || '', nc: nc(c.nc), ds: ds(c.ft?.estudio?.trafoCaso) || ds(c.ct), area: g.area, mes: `${g.anio}-${String(g.mes).padStart(2, '0')}`, feb, ft: r.tolerancia === 'fuera', tipo: c.tipo || '',
+      alim: claveAlim(c.alimentador), kva: kva(c.ft?.estudio), arreglo: c.ft?.solucion?.arreglo || null, listo: !!c.ft?.solucion?.hitos?.ejecutado || c.ft?.remedicion?.normalizado === true });
   }));
   expedientes.forEach(e => { const m = [...e.resumen.mediciones].reverse().find(x => typeof x.resultado?.tension?.febNoPer === 'number');
-    L.push({ clave: 'reclamo', id: e.id, codigo: e.codigo, nombre: e.nombre || '', nc: nc(e.nc), ds: ds(e.estudio?.trafoCaso) || ds(e.corte) || ds(e.ct), area: e.area, mes: f10(e.recibido).slice(0, 7), feb: m ? m.resultado.tension.febNoPer * 100 : null, ft: !!e.resumen.ft, tipo: 'RE' }); });
+    L.push({ clave: 'reclamo', id: e.id, codigo: e.codigo, nombre: e.nombre || '', nc: nc(e.nc), ds: ds(e.estudio?.trafoCaso) || ds(e.corte) || ds(e.ct), area: e.area, mes: f10(e.recibido).slice(0, 7), feb: m ? m.resultado.tension.febNoPer * 100 : null, ft: !!e.resumen.ft, tipo: 'RE',
+      alim: claveAlim(e.alimentador) || claveAlim(e.estudio?.memo?.alimentador) || claveAlim(e.resumen.mediciones.find(x => x.inst?.alimentador)?.inst.alimentador), kva: kva(e.estudio), arreglo: e.ft?.solucion?.arreglo || null, listo: !e.resumen.ft || !!e.ft?.solucion?.hitos?.ejecutado || e.ft?.remedicion?.normalizado === true }); });
   return L;
 }
 // repetidos: el mismo NC en casos de meses distintos. transformadores: dos o más usuarios distintos FT en el mismo DS.

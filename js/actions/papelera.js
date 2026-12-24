@@ -18,7 +18,7 @@ export async function eliminarConCopia(tipo, nombre, rutas) {
 }
 
 // ── Registro de cambios ──
-const CON_REGISTRO = ['analizadores', 'equipos', 'campanas', 'reclamos', 'validaciones', 'historialCargas', 'memosEquipos', 'config'];
+const CON_REGISTRO = ['analizadores', 'equipos', 'campanas', 'reclamos', 'validaciones', 'historialCargas', 'memosEquipos', 'notasRed', 'config'];
 const corto = v => (v === null || v === '' ? 'vacío' : typeof v === 'boolean' ? (v ? 'sí' : 'no') : String(v)).slice(0, 40);
 export function iniciarRegistro() {
   alEscribir(({ op, ruta, valor }) => {

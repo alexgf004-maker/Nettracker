@@ -110,6 +110,9 @@ export function iniciarSync() {
     render();
   });
 
+  // Problemas conocidos por transformador o alimentador (Historial de la red)
+  onValue(ref(db, 'notasRed'), snap => { state.notasRed = snap.exists() ? snap.val() : {}; render(); });
+
   // Práctica: avance de cada quien y lo que el encargado tiene cerrado
   onValue(ref(db, 'practica'), snap => { state.avancePractica = snap.exists() ? snap.val() : {}; render(); });
   onValue(ref(db, 'bloqueos'), snap => { state.bloqueos = snap.exists() ? snap.val() : {}; render(); });
