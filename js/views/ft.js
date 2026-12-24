@@ -19,13 +19,13 @@ export const listaFTVista = (hoy = hoyLocal()) => todosFT(state.campanas, state.
 export const mesFTElegido = lista => (state.ftMes && lista.some(x => mesFT(x) === state.ftMes) ? state.ftMes : '');
 const nombreMes = k => (k ? nombreCampana({ anio: Number(k.slice(0, 4)), mes: Number(k.slice(5, 7)) }) : 'Sin mes');
 
-// Botones por mes (del más reciente al más antiguo) con los abiertos de cada uno
+// Lista de meses que se abre (del más reciente al más antiguo) con los abiertos de cada uno
 function filtroMeses(lista, elegido) {
   const meses = [...new Set(lista.map(mesFT))].sort().reverse();
   if (meses.length < 2) return '';
-  const abiertos = k => lista.filter(x => !x.cerrado && mesFT(x) === k).length;
-  const boton = (k, texto, n) => `<button class="${elegido === k ? 'active' : ''}" onclick="setFTMes(${jsArg(k)})">${texto}${n ? ` <b>${n}</b>` : ''}</button>`;
-  return `<div class="ft-meses memo-chips" role="tablist">${boton('', 'Todos', lista.filter(x => !x.cerrado).length)}${meses.map(k => boton(k, nombreMes(k), abiertos(k))).join('')}</div>`;
+  const abiertos = k => lista.filter(x => !x.cerrado && (!k || mesFT(x) === k)).length;
+  const boton = k => `<button type="button" class="${elegido === k ? 'active' : ''}" aria-pressed="${elegido === k}" onclick="setFTMes(${jsArg(k)})"><span>${k ? nombreMes(k) : 'Todos los meses'}</span><b>${abiertos(k)}</b></button>`;
+  return `<details class="ft-meses menu-sale"><summary aria-label="Mes: ${elegido ? nombreMes(elegido) : 'todos'}"><span>${elegido ? nombreMes(elegido) : 'Todos los meses'}</span><i class="ic ic-chevron-down"></i></summary><div class="ft-meses-menu">${boton('')}${meses.map(boton).join('')}</div></details>`;
 }
 
 export function renderFT() {
@@ -43,11 +43,16 @@ export function renderFT() {
   const vencidos = abiertosTodos.filter(x => x.vencido).length;
   const porDespachar = remedicionesPorDespachar(todos, state.records).length;
   let html = '<div class="content">';
+  // Lo que no es de todos los días va en el menú ⋯ (elegido por el equipo, "una sola línea"); el número es de lo que falta despachar
+  const opciones = `<details class="ctl-reportes ftk-mas"><summary title="Más opciones" aria-label="Más opciones${porDespachar ? `, ${porDespachar} ${porDespachar === 1 ? 'remedición' : 'remediciones'} por despachar` : ''}">⋯${porDespachar ? `<b class="ftk-aviso">${porDespachar}</b>` : ''}</summary><div class="ctl-reportes-menu">
+      <button class="hero-btn" onclick="abrirDespachoRemediciones()" aria-label="Despacho de remediciones${porDespachar ? ` (${porDespachar})` : ''}"><i class="ic ic-despachos"></i> Despachar remediciones${porDespachar ? ` (${porDespachar})` : ''}</button>
+      <button class="hero-btn" onclick="abrirCasoExterno()" aria-label="Caso FT que no está en la app"><i class="ic ic-plus"></i> Agregar FT externo</button>
+      ${abiertos.length ? '<button class="hero-btn" onclick="bajarKMLFT()" title="Archivo para importar en Google My Maps"><i class="ic ic-descargar"></i> Bajar KML (My Maps)</button>' : ''}</div></details>`;
   // Tarjeta de arriba (rediseño elegido por el equipo): chica, con los números y una barra de plazos de los abiertos
   const tramo = { plazo: 0, porVencer: 0, vencido: 0, sinFecha: 0 };
   for (const x of abiertosTodos) tramo[x.vencido ? 'vencido' : x.dias === null ? 'sinFecha' : x.dias >= PLAZOS_CONTROL.avisoDia ? 'porVencer' : 'plazo']++;
   const seg = (n, cls, t) => n ? `<span class="${cls}" style="flex:${n}" title="${t}: ${n}"></span>` : '';
-  html += `<div class="ftk"><div class="ftk-top"><h1>Seguimiento FT</h1>${areaHero()}</div>
+  html += `<div class="ftk"><div class="ftk-top"><h1>Seguimiento FT</h1>${areaHero()}${opciones}</div>
     <div class="ftk-nums">
       <div class="hero-kpi"><b>${abiertosTodos.length}</b><span>Abiertos</span></div>
       <div class="hero-kpi ${vencidos ? 'alerta' : ''}"><b>${vencidos}</b><span>Vencidos</span></div>
@@ -55,19 +60,16 @@ export function renderFT() {
       <div class="hero-kpi"><b>${todos.length - abiertosTodos.length}</b><span>Cerrados</span></div>
     </div>
     ${abiertosTodos.length ? `<div class="ftk-barra" aria-label="Plazos de los abiertos: ${tramo.plazo} en plazo, ${tramo.porVencer} por vencer, ${tramo.vencido} vencidos, ${tramo.sinFecha} sin fecha">${seg(tramo.plazo, 'az', 'En plazo')}${seg(tramo.porVencer, 'am', 'Por vencer (desde el día ' + PLAZOS_CONTROL.avisoDia + ')')}${seg(tramo.vencido, 'rj', 'Vencido')}${seg(tramo.sinFecha, 'gr', 'Sin fecha')}</div>` : ''}
-  </div>
-  <div class="ftk-acc"><button class="b b-g" onclick="abrirDespachoRemediciones()" aria-label="Despacho de remediciones${porDespachar ? ` (${porDespachar})` : ''}" title="Despacho de remediciones"><i class="ic ic-despachos"></i> Despachar remediciones${porDespachar ? ` (${porDespachar})` : ''}</button>
-    <button class="b b-g" onclick="abrirCasoExterno()" aria-label="Caso FT que no está en la app" title="Caso FT que no está en la app"><i class="ic ic-plus"></i> FT externo</button></div>`;
-  html += filtroMeses(todos, mes);
+  </div>`;
   if (!lista.length) {
     return html + `<div class="empty"><i class="empty-icon ic ic-ft"></i><div class="empty-text">No hay casos fuera de tolerancia. Aparecen aquí cuando un resultado de campaña o el análisis de un reclamo queda fuera de tolerancia.</div></div>${seccionNoSuben(noSuben)}</div>`;
   }
-  // Lista o mapa de los abiertos; el mapa también se baja como KML para Google My Maps
+  // Una sola línea: el mes y, si hay abiertos, lista o mapa
   const vista = state.ftVista === 'mapa' && abiertos.length ? 'mapa' : 'lista';
-  if (abiertos.length) {
-    html += `<div class="ft-vista"><div class="seg" role="tablist"><button role="tab" class="${vista === 'lista' ? 'on' : ''}" onclick="setFTVista('lista')"><i class="ic ic-ft"></i> Lista</button><button role="tab" class="${vista === 'mapa' ? 'on' : ''}" onclick="setFTVista('mapa')"><i class="ic ic-mapa"></i> Mapa</button></div>
-      <button class="b b-g" onclick="bajarKMLFT()" title="Archivo para importar en Google My Maps"><i class="ic ic-descargar"></i> Bajar KML (My Maps)</button></div>`;
-  }
+  const verComo = (k, t, icono) => `<button type="button" role="tab" aria-selected="${vista === k}" aria-label="${t}" title="${t}" class="${vista === k ? 'on' : ''}" onclick="setFTVista(${jsArg(k)})"><i class="ic ic-${icono}"></i></button>`;
+  const meses = filtroMeses(todos, mes); // con un solo mes, en su lugar va el título de la lista
+  const linea = (meses || (abiertos.length ? `<div class="section-title">Abiertos (${abiertos.length})</div>` : '')) + (abiertos.length ? `<div class="seg" role="tablist" aria-label="Ver como">${verComo('lista', 'Lista', 'pasos')}${verComo('mapa', 'Mapa', 'mapa')}</div>` : '');
+  if (linea) html += `<div class="ft-linea">${linea}</div>`;
   if (vista === 'mapa') return html + mapaFT(abiertos) + seccionNoSuben(noSuben) + '</div>';
   // Fotos del memo que siguen guardadas en un caso (se quitan al cerrar para liberar espacio)
   const nFotos = x => Object.keys(((x.clave === 'reclamo' ? state.reclamos?.[x.id]?.estudio : x.ft?.estudio)?.fotos?.items) || {}).length;
@@ -105,9 +107,8 @@ export function renderFT() {
   };
   // Con "Todos" y casos de varios meses, los abiertos van agrupados por mes (del más reciente al más antiguo)
   const porMes = !mes && new Set(abiertos.map(mesFT)).size > 1;
-  if (abiertos.length && !porMes) html += `<div class="section-title">Abiertos (${abiertos.length})${mes ? ` · ${nombreMes(mes)}` : ''}</div><div class="list">${abiertos.map(tarjeta).join('')}</div>`;
+  if (abiertos.length && !porMes) html += `${meses ? `<div class="section-title">Abiertos (${abiertos.length})${mes ? ` · ${nombreMes(mes)}` : ''}</div>` : ''}<div class="list">${abiertos.map(tarjeta).join('')}</div>`;
   if (porMes) {
-    html += `<div class="section-title">Abiertos (${abiertos.length})</div>`;
     for (const k of [...new Set(abiertos.map(mesFT))].sort().reverse()) {
       const grupo = abiertos.filter(x => mesFT(x) === k);
       html += `<div class="ft-mes-titulo">${nombreMes(k)} <span>${grupo.length}</span></div><div class="list">${grupo.map(tarjeta).join('')}</div>`;
