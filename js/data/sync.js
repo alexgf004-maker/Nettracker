@@ -1,5 +1,6 @@
 // Sincronización en tiempo real con Firebase
 import { campanasRef, reclamosRef, configCartasRef, levantamientosRef, seguimientoDesdeRef, equiposRef, historialAccesoriosRef, historialCargasRef, installsRef, mantenimientoRef, onValue as onValueFb, rutaDe, validacionesRef, db, ref } from '../firebase.js';
+import { conWP } from '../domain/red.js';
 import { state } from '../state.js';
 import { render as renderAhora } from '../views/render.js';
 
@@ -92,7 +93,7 @@ export function iniciarSync() {
   });
 
   onValue(levantamientosRef, snap => {
-    state.levantamientos = snap.exists() ? snap.val() : {};
+    state.levantamientos = snap.exists() ? conWP(snap.val()) : {};
     render();
   });
   onValue(ref(db, 'dibujos'), snap => {
