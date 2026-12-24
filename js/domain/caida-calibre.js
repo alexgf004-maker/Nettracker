@@ -110,6 +110,19 @@ export function caidaCalibre(c, pt, pu, { nominal = 120, con = '#1/0' } = {}) {
   return out;
 }
 
+// Qué hace falta para que el usuario llegue al voltaje mínimo. Lo que el calibre no explica (empalmes, conectores) se corrige
+// primero: si con eso basta no se recomienda cambiar cable. { corrige, cal, metros, queda }; cal: '' si ni con el más grueso
+// alcanza, null si no hay que cambiarlo. null: ya llega o no hay con qué calcular
+export function calibreQueAlcanza(c, pt, pu, { nominal = 120, inf }) {
+  let ult = null;
+  for (const con of CALIBRES_CAIDA) {
+    const r = caidaCalibre(c, pt, pu, { nominal, con }); const k = r.cambio; if (!k) continue; if (k.hoy >= inf) return null;
+    const corrige = r.estado === 'falta' ? r.resto : 0; if (corrige && k.hoy + corrige >= inf) return { corrige, cal: null, queda: k.hoy + corrige };
+    ult = { corrige, cal: con, metros: k.metros, queda: k.queda + corrige }; if (ult.queda >= inf) return ult;
+  }
+  return ult && { ...ult, cal: '', con: ult.cal };
+}
+
 // Levantamientos del equipo para elegir: los del caso (código, NC o expediente en la referencia o el nombre) van antes
 const plano = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 export function levantamientosParaCaso(levs = {}, caso = {}) {

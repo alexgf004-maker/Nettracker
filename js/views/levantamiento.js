@@ -3,7 +3,7 @@ import { SIMBOLOS } from '../domain/dibujo.js';
 import { acometidasLevantamiento, KVA_TRAFO, listaPuntos, listaVanos, metrosDeVano, nuevaPantallaLev, resumenLevantamiento, simboloPunto, textoTrafos, TIPOS_PUNTO } from '../domain/levantamiento.js';
 import { fmtMetros, TIPOS_TRAMO } from '../domain/plano.js';
 import { balanceAcometidas, CALIBRES, grupoEstructurasDe, textoAcometidas, textoAltura, textoEstructuras, TIPOS_ACOMETIDA, TIPOS_CONDUCTOR } from '../domain/red.js';
-import { CALIBRES_INSP, CONECTORES, DISPOSICION, ESTADO_VANO, hallazgosLevantamiento, MARCAS_POSTE, MARCAS_TRAFO, MARCAS_VANO, MATERIAL_POSTE, MATERIALES_INSP, resumenInspVano, TAP_INSP, textoTap, TIERRA } from '../domain/inspeccion-red.js';
+import { CALIBRES_BAJADA, CALIBRES_INSP, CONECTORES, DISPOSICION, ESTADO_VANO, hallazgosLevantamiento, MARCAS_POSTE, MARCAS_TRAFO, MARCAS_VANO, MATERIAL_POSTE, MATERIALES_INSP, NORMA_BAJADAS, normaBajadas, resumenInspVano, revisarBajadas, TAP_INSP, textoTap, TIERRA } from '../domain/inspeccion-red.js';
 import { UNIDADES_TRAFO } from '../domain/obras.js';
 import { state } from '../state.js';
 import { controlesConductor, fila as filaC, lista as listaC, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
@@ -286,6 +286,12 @@ function inspVano(v) {
   return plegable(`v:${id}`, esc(resumenInspVano(v) || 'Sin inspeccionar'), cuerpo, 'Inspección');
 }
 
+// Lo que piden los kVA para las bajadas, con lo que falta o no llega
+function normaTrafo(t, trafos) {
+  const r = revisarBajadas(t, trafos); if (!r) return '';
+  const dice = { delgado: `Tiene ${t.bajadasCal}: es más delgado.`, otro: `Es ${t.bajadasMat} y la tabla solo da cobre.`, material: 'Falta el material.', cumple: 'Cumple.' }[r.estado] || '';
+  return `<div class="lev-norma ${{ delgado: 'mal', otro: 'reg', cumple: 'ok' }[r.estado] || ''}">Para ${r.kva} kVA: cobre ${r.cal}. ${dice} <small>${NORMA_BAJADAS}</small></div>`;
+}
 function inspPunto(sel) {
   const i = sel.insp || {}; const m = i.marcas || {};
   let html = plegable(`p:${sel.id}`, esc([i.material, MARCAS_POSTE.filter(([k]) => m[k]).map(([, t]) => t).join(', ')].filter(Boolean).join(' · ') || 'Sin inspeccionar'), [
@@ -293,14 +299,14 @@ function inspPunto(sel) {
     grupoInsp('Estado', MARCAS_POSTE.map(([k, t, n]) => chip(!!m[k], t, `marcaPuntoLev('insp', '${k}')`, n)).join('')),
   ].join(''), 'Inspección del poste');
   if (sel.trafos?.length) {
-    const t = sel.inspTrafo || {}; const mt = t.marcas || {};
+    const t = sel.inspTrafo || {}; const mt = t.marcas || {}; const norma = normaBajadas(sel.trafos);
     const resumen = [textoTap(t.tap), t.tierra === 'no' ? 'sin puesta a tierra' : '', t.conectores && t.conectores !== 'bien' ? `conectores ${t.conectores}` : ''].filter(Boolean).join(' · ');
     html += plegable(`t:${sel.id}`, esc(resumen || 'Sin inspeccionar'), [
       grupoInsp('TAP', TAP_INSP.map(x => chip(t.tap === x, x === 'tapon' ? 'Tapón (no visible)' : x, `inspPuntoLev('inspTrafo', 'tap', '${x}')`, x === 'tapon' ? 'reg' : '')).join('')),
-      grupoInsp('Bajadas · calibre', CALIBRES_INSP.map(c => chip(t.bajadasCal === c, c, `inspPuntoLev('inspTrafo', 'bajadasCal', '${c}')`)).join('')),
-      grupoInsp('Bajadas · material', MATERIALES_INSP.map(x => chip(t.bajadasMat === x, x, `inspPuntoLev('inspTrafo', 'bajadasMat', '${x}')`)).join('')),
+      grupoInsp('Bajadas · calibre', CALIBRES_BAJADA.map(c => chip(t.bajadasCal === c, c, `inspPuntoLev('inspTrafo', 'bajadasCal', '${c}')`)).join('')),
+      grupoInsp('Bajadas · material', MATERIALES_INSP.map(x => chip(t.bajadasMat === x, x, `inspPuntoLev('inspTrafo', 'bajadasMat', '${x}')`)).join('') + normaTrafo(t, sel.trafos)),
       grupoInsp('Conectores en bornes', CONECTORES.map(([k, x]) => chip(t.conectores === k, x, `inspPuntoLev('inspTrafo', 'conectores', '${k}')`, k === 'bien' ? 'ok' : 'mal')).join('')),
-      grupoInsp('Puesta a tierra', TIERRA.map(([k, x]) => chip(t.tierra === k, x, `inspPuntoLev('inspTrafo', 'tierra', '${k}')`, k === 'tiene' ? 'ok' : 'mal')).join('')),
+      grupoInsp('Puesta a tierra', TIERRA.map(([k, x]) => chip(t.tierra === k, x, `inspPuntoLev('inspTrafo', 'tierra', '${k}')`, k === 'tiene' ? 'ok' : 'mal')).join('') + (norma ? `<div class="lev-norma">Para ${norma.kva} kVA: hasta ${norma.ohm} Ω, con ${norma.electrodos} electrodo${norma.electrodos > 1 ? 's' : ''} como mínimo. <small>${NORMA_BAJADAS}</small></div>` : '')),
       grupoInsp('Otros', MARCAS_TRAFO.map(([k, x, n]) => chip(!!mt[k], x, `marcaPuntoLev('inspTrafo', '${k}')`, n)).join('')),
       '<div class="page-sub">Toma foto de la placa: kVA, voltajes y posiciones del TAP.</div>',
     ].join(''), 'Inspección del transformador');

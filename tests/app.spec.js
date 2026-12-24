@@ -5665,6 +5665,29 @@ test.describe('Análisis de reclamos', () => {
     expect(r.carga).toBeGreaterThan(r.calc); expect(r.fase).toBeGreaterThan(r.prom * 1.5); // el neutro del monofásico suma
   });
 
+  test('bajadas del transformador según los kVA (SIGET 66-E-2001) y calibre de la red que alcanza el voltaje mínimo', async ({ page }) => {
+    app = await abrirApp(page, { leaflet: true, datos: { ...fixture, levantamientos: { L1: redCaso() } } }); await cerrarAlerta(page);
+    const r = await page.evaluate(async l => {
+      const { hallazgosLevantamiento, normaBajadas, revisarBajadas } = await import('/js/domain/inspeccion-red.js'); const { calibreQueAlcanza, caminoUsuario } = await import('/js/domain/caida-calibre.js');
+      const e = (bajadasCal, bajadasMat, ...kva) => revisarBajadas({ bajadasCal, bajadasMat }, kva)?.estado ?? null; const t = [...Array(200)].map((_, i) => i * 10); const serie = v => ({ v: t.map(() => v) });
+      const P = (v, i) => ({ analisis: { fases: ['1', '2'], lectura: { inicio: '08/09/2026 10:00:00', t, U: { 1: serie(v), 2: serie(v) }, I: { 1: serie(i), 2: serie(i) } } } }); const q = (v, inf = 111.6) => { const x = calibreQueAlcanza(caminoUsuario(l), P(122, 70), P(v, 0), { inf }); return x && [x.cal, Math.round(x.queda * 10) / 10]; };
+      return {
+        norma: ['5', '15', '25', '37.5', '50', '75', '100', '167'].map(k => { const n = normaBajadas([k]); return n && [n.cal, n.ohm, n.electrodos].join(' '); }), banco: normaBajadas(['25', '25']), sin: normaBajadas([]),
+        estados: [e('#2', 'Cobre', '25'), e('#2', 'ALFP', '25'), e('#2/0', 'Cobre', '25'), e('#4/0', 'Cobre', '25'), e('#2/0', 'ALFP', '25'), e('#2/0', '', '25'), e('', 'Cobre', '25'), e('#4/0', 'Cobre', '100'), e('#2', 'Cobre', '167')],
+        hallazgo: hallazgosLevantamiento(l).trafos.map(x => x.titulo + '|' + x.detalle), red: [q(112), q(105), q(115, 115.5), q(115, 116.5), q(114, 119), q(105, 116.5)],
+      };
+    }, redCaso());
+    expect(r.norma).toEqual(['#2/0 25 1', '#2/0 25 1', '#2/0 20 1', '#2/0 15 1', '#2/0 12 1', '#4/0 8 2', '250 MCM 6 3', null]); expect([r.banco, r.sin]).toEqual([null, null]);
+    expect(r.estados).toEqual(['delgado', 'delgado', 'cumple', 'cumple', 'otro', 'material', 'falta', 'delgado', null]);
+    expect(r.hallazgo).toEqual(['DS900107: conectores flojos|Bajadas de Cobre #2, más delgadas que el cobre #2/0 para 50 kVA (SIGET 66-E-2001)']); expect(r.red).toEqual([null, [null, 115.3], ['#2', 115.7], ['#1/0', 116.9], ['', 117.7], ['#1/0', 117.2]]);
+    // En el levantamiento: dice lo que piden los kVA y cambia al anotar
+    await page.evaluate(() => { switchTab('levantamiento'); }); await page.locator('.lev-card', { hasText: 'Red de prueba' }).click(); await page.locator('.leaflet-marker-icon', { hasText: 'P1' }).first().click();
+    const trafo = page.locator('.lev-insp', { hasText: 'Inspección del transformador' }); await trafo.locator('summary').click(); const dice = trafo.locator('.lev-norma');
+    await expect(dice).toHaveText(['Para 50 kVA: cobre #2/0. Tiene #2: es más delgado. SIGET 66-E-2001', 'Para 50 kVA: hasta 12 Ω, con 1 electrodo como mínimo. SIGET 66-E-2001']);
+    await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · calibre' }).getByRole('button', { name: '#2/0' }).click(); await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'ALFP' }).click(); await expect(dice.first()).toContainText('la tabla solo da cobre');
+    await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'Cobre' }).click(); await expect(dice.first()).toContainText('Cumple.'); expect(app.errores).toEqual([]);
+  });
+
   test('estudio: el levantamiento del caso se enlaza solo y muestra el camino del transformador al usuario; ir a corregirlo y volver', async ({ page }) => {
     const E = { trafoCaso: 'DS900107', puntos: { t: { rol: 'transformador', nombre: 'DS900107', fases: 2, urbanidad: 'U', kva: '50', vll: 240, archivo: 't.txt', orden: 1 }, u: { rol: 'usuario', nombre: 'Usuario', fases: 2, urbanidad: 'U', vll: 240, archivo: 'u.txt', orden: 2 } } };
     const gz = async txt => page.evaluate(async t => (await import('/js/actions/analisis-reclamo.js')).comprimir(t), txt);
@@ -5674,7 +5697,7 @@ test.describe('Análisis de reclamos', () => {
     const red = page.locator('.est-red'); const enlace = () => page.evaluate(() => window.__DB__.reclamos['RE-92026777'].estudio.levantamiento || null);
     await page.locator('.est-pasos').getByRole('button', { name: 'Comparar' }).click(); await expect(red).toContainText('Red de prueba'); expect(await enlace()).toBe(null);
     await expect(red.locator('.red-nodo')).toHaveCount(6); await expect(red.locator('.red-nodo').first()).toHaveText('DS900107122.0'); await expect(red.locator('.red-tramo')).toHaveCount(5); await expect(red.locator('.red-tramo').nth(4)).toContainText('empalmes');
-    await expect(red.locator('.red-cif')).toContainText('14.0 V'); await expect(red).toContainText('Faltan 7.3 V por explicar. En campo se anotó: empalmes de P5 a P6'); await expect(red.locator('.red-baj')).toContainText('Cobre #2, conectores flojos. Pasan hasta 117.0 A');
+    await expect(red.locator('.red-cif')).toContainText('14.0 V'); await expect(red).toContainText('Faltan 7.3 V por explicar. En campo se anotó: empalmes de P5 a P6'); await expect(red.locator('.red-baj')).toContainText('Cobre #2, conectores flojos. Pasan hasta 117.0 A'); await expect(red.locator('.red-baj .cft-av.rojo')).toHaveText('Tiene Cobre #2 y para 50 kVA debe llevar cobre #2/0. SIGET 66-E-2001.'); await expect(red).toContainText('Aquí no hace falta cambiar el calibre. Corrigiendo lo que falta por explicar el usuario quedaría cerca de 115.3 V');
     // Nada se sale ni se encima: compu, compu angosta y celular
     for (const width of [1440, 1100, 760, 390]) { await page.setViewportSize({ width, height: 900 }); await expect.poll(() => red.evaluate(c => { const R = [...c.querySelectorAll('.red-nodo small, .red-nodo b, .red-tramo > *')].map(e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); }); const k = c.getBoundingClientRect(); return R.filter((a, i) => a.left < k.left || a.right > k.right || R.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)).length; }), { message: `a ${width}` }).toBe(0); }
     await expect(red.locator('.red-cam')).toHaveClass(/baja/); await page.setViewportSize({ width: 1280, height: 900 }); await expect(red.locator('.red-cam')).not.toHaveClass(/baja/);
