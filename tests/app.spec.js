@@ -3283,7 +3283,9 @@ test.describe('Precampaña', () => {
     await nav(page, 'Seguimiento FT');
     await app.ejecutar(() => setAreaFiltro('todas'));
     const meses = page.locator('.ft-meses button');
-    await expect(meses).toHaveText(['Todos 3', 'Octubre 2026 2', 'Agosto 2026 1']);
+    const abrirMes = () => page.locator('.ft-meses summary').click();
+    await expect(page.locator('.ft-meses summary')).toHaveText('Todos los meses'); await abrirMes(); await expect(meses).toHaveText(['Todos los meses3', 'Octubre 20262', 'Agosto 20261']);
+    await page.locator('.ftk-nums').click(); await expect(meses.first()).toBeHidden(); await abrirMes(); // al tocar afuera se cierra
     // Con "Todos": agrupados por mes, del más reciente al más antiguo
     await expect(page.locator('.ft-mes-titulo')).toHaveText(['Octubre 2026 2', 'Agosto 2026 1']);
     await meses.filter({ hasText: 'Agosto' }).click();
@@ -3292,7 +3294,7 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.section-title', { hasText: 'Abiertos (1) · Agosto 2026' })).toBeVisible();
     await expect(page.locator('.hero-kpi').first()).toContainText('3'); // los indicadores son de todos los meses
     expect(await page.evaluate(async () => (await import('/js/domain/ft.js')).mesFT({ tipo: 'campana', codigo: 'CR1N2026007' }))).toBe('2026-11');
-    await meses.filter({ hasText: 'Todos' }).click();
+    await expect(page.locator('.ft-meses summary')).toHaveText('Agosto 2026'); await abrirMes(); await meses.filter({ hasText: 'Todos' }).click();
     await expect(page.locator('.ft-card')).toHaveCount(3);
   });
 
@@ -3526,7 +3528,7 @@ test.describe('Precampaña', () => {
     await nav(page, 'Seguimiento FT');
     await app.ejecutar(() => setAreaFiltro('todas'));
     // Caso de una campaña pasada (antes de la app): se registra como caso FT con su plazo desde la medición inicial
-    await page.getByRole('button', { name: 'Caso FT que no está en la app' }).click();
+    await page.locator('.ftk-mas summary').click(); await page.getByRole('button', { name: 'Caso FT que no está en la app' }).click();
     const form = page.locator('.modal');
     await form.getByRole('button', { name: 'Registrar caso FT' }).click();
     await expect(page.locator('.toast')).toContainText('El código debe ser de un CR');
@@ -3551,7 +3553,7 @@ test.describe('Precampaña', () => {
     await expect(cardExt).toContainText('Medición inicial (antes de la app) 10/12/2025');
     await expect(cardExt).toContainText('Más de 90 días');
     // Reclamo BT que no se creó: se crea su expediente con la medición inicial hecha fuera de la app
-    await page.getByRole('button', { name: 'Caso FT que no está en la app' }).click();
+    await page.locator('.ftk-mas summary').click(); await page.getByRole('button', { name: 'Caso FT que no está en la app' }).click();
     await llenar('codigo', 'RE182026301');
     await page.locator('#ext-area').selectOption('CPT BT');
     await llenar('febNoPer', '12');
@@ -3564,7 +3566,7 @@ test.describe('Precampaña', () => {
     expect(exp).toMatchObject({ codigo: 'RE182026301', area: 'CPT BT', corte: 'DS300', medidor: 'M-30', ftExterno: { inicio: '2026-08-03', febNoPer: 12 } });
     await expect(page.locator('.ft-card', { hasText: 'RE182026301' })).toContainText('12%');
     // Despacho: los tres FT abiertos sin remedición, con el código de la remedición
-    await page.getByRole('button', { name: /Despacho de remediciones \(3\)/ }).click();
+    await page.locator('.ftk-mas summary').click(); await page.getByRole('button', { name: /Despacho de remediciones \(3\)/ }).click();
     const modal = page.locator('.modal');
     await expect(modal.locator('.desp-rec')).toHaveCount(3);
     const item = cod => modal.locator('.desp-rec', { hasText: cod });
@@ -3601,7 +3603,7 @@ test.describe('Precampaña', () => {
     // El seguimiento detecta solo la remedición; queda la del reclamo BT, con el retiro al 8.º día y solo el usuario
     await nav(page, 'Seguimiento FT');
     await expect(page.locator('.ft-card', { hasText: 'CR1D2025105' })).toContainText('Remedición CR2D2025105 en campo');
-    await page.getByRole('button', { name: /Despacho de remediciones \(1\)/ }).click();
+    await page.locator('.ftk-mas summary').click(); await page.getByRole('button', { name: /Despacho de remediciones \(1\)/ }).click();
     await item('RE282026301').locator('input[type=checkbox]').check();
     const f = item('RE282026301').locator('input[type=date]');
     await f.nth(0).fill('2026-09-26'); await f.nth(0).dispatchEvent('change');
@@ -4424,7 +4426,7 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.ft-mapa iframe')).toHaveCount(1);
     await expect(page.locator('.ft-mapa')).toContainText('Sin GPS (no salen en el mapa ni en el KML): CR1O2026233');
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: /Bajar KML/ }).click();
+    await page.locator('.ftk-mas summary').click(); await page.getByRole('button', { name: /Bajar KML/ }).click();
     expect((await descarga).suggestedFilename()).toMatch(/^FT abiertos \d\d-\d\d-\d{4}\.kml$/);
     // En Resultados de la campaña: aviso informativo
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-08_CPT-MT'); setCampanaVista('resultados'); });

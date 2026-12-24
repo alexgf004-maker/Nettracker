@@ -133,6 +133,11 @@ window.generarReporteMensual = () => {
   state.showReporteModal=false;showToast('Reporte generado');render();
 };
 
+// Los menús que se abren (⋯, mes) se cierran al tocar afuera, al elegir algo o con Esc
+const MENUS = 'details.ctl-reportes[open], details.menu-sale[open]';
+document.addEventListener('click', e => document.querySelectorAll(MENUS).forEach(d => { if (!d.contains(e.target) || (e.target.closest('button') && !e.target.closest('summary'))) d.open = false; }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll(MENUS).forEach(d => { d.open = false; }); });
+
 window.goBack = () => {
   if (state.tab === 'firmar' && state.revMemo && !state.ftEdit && !state.estudio) return cerrarRevisarMemo();
   if (state.estudio) return window.cerrarEstudio();
