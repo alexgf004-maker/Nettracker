@@ -15,6 +15,7 @@ import { abrirExpediente, setExpedienteVista } from './expedientes.js';
 import { bajarTexto } from './resultados.js';
 import { fotosGuardadasCaso, quitarFotosCaso } from './fotos-memo.js';
 import { agregarA } from '../domain/listas.js';
+import { abrirArreglo } from './historial-red.js';
 
 // clave 'reclamo': el FT es de un expediente de reclamo (reclamos/{id}/ft)
 const ruta = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/ft` : `campanas/${clave}/casos/${id}/ft`);
@@ -103,6 +104,8 @@ export function quitarPasoFT(clave, id, paso) {
 export function marcarHitoFT(clave, id, hito, fecha = null, extra = {}) {
   if (hito === 'ejecConfirmada' && !extra.programada) return showToast('Elige la fecha programada de la ejecución');
   set(ref(db, `${ruta(clave, id)}/solucion/hitos/${hito}`), { ...firma(), ...(fecha ? { fecha } : {}), ...extra }).then(() => showToast('Paso registrado'));
+  // Con el trabajo hecho se pregunta si resolvió el problema o quedó algo pendiente en la red
+  if (hito === 'ejecutado' && !ftActual(clave, id)?.solucion?.arreglo) abrirArreglo(clave, id);
 }
 export function fechaHitoFT(clave, id, hito, campo, valor) {
   if (!valor) return;

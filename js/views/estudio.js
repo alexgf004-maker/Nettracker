@@ -16,6 +16,7 @@ import { casoAncho } from './caso-ft.js';
 import { htmlPistas } from './componentes.js';
 import { bloqueCierre, bloqueFotosMemo, bloqueInformeNP, bloqueMemo } from './estudio-memo.js';
 import { redDelEstudio } from './estudio-red.js';
+import { avisoRed } from './historial-red.js';
 import { COLOR_FASE } from './medicion-bloques.js';
 import { fmt, graficaLinea } from './grafica-tiempo.js';
 
@@ -210,7 +211,7 @@ function porFase(orden) {
 }
 
 // ── 3. Solución ──
-function pasoSolucion(c) { return `${c.orden.length ? '' : sinPuntos}${bloqueTap(c)}${propuestas(c)}${bloqueCarga(c)}`; }
+function pasoSolucion(c) { const e = state.estudio; return `${avisoRed(e.tipo === 'reclamo' ? 'reclamo' : e.clave, e.id)}${c.orden.length ? '' : sinPuntos}${bloqueTap(c)}${propuestas(c)}${bloqueCarga(c)}`; }
 
 function bloqueTap(c) {
   const { est, orden, analizados, ctx: { rt } } = c; const tap = { red: '', placas: ['', '', '', '', ''], actual: '', ...(est.tap || {}) };

@@ -7,6 +7,7 @@ import './handlers/carga.js';
 import './handlers/campanas.js';
 import './handlers/dibujo.js';
 import './handlers/levantamiento.js';
+import './handlers/historial-red.js';
 import './handlers/practica.js'; // al final: envuelve acciones de los otros
 import { initTheme } from './ui.js';
 import { iniciarAtras } from './actions/atras.js';

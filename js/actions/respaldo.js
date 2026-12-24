@@ -9,7 +9,7 @@ import { isAdmin } from '../config.js';
 
 // Nodos de primer nivel que usa la app ('pines' era el PIN viejo de 4 dígitos y ya no se usa)
 export const NODOS_RESPALDO = ['analizadores', 'equipos', 'campanas', 'reclamos', 'archivosReclamo', 'archivosRemedicion', 'series',
-  'validaciones', 'historialCargas', 'historialAccesorios', 'coordenadas', 'levantamientos', 'dibujos', 'dibujosDatos', 'memosEquipos',
+  'validaciones', 'historialCargas', 'historialAccesorios', 'coordenadas', 'levantamientos', 'dibujos', 'dibujosDatos', 'memosEquipos', 'notasRed',
   'config', 'cuentas', 'autorizados', 'solicitudes', 'papelera'];
 
 const bytes = v => (v === null || v === undefined ? 0 : new Blob([JSON.stringify(v)]).size);

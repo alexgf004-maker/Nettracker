@@ -17,6 +17,7 @@ import { avisoFotos } from './ft.js';
 import { graficaLinea } from './grafica-tiempo.js';
 import { COLOR_FASE } from './medicion-bloques.js';
 import { avisosDelCaso } from './equipo-avisos.js';
+import { cajaArreglo } from './historial-red.js';
 
 const esc = s => escapeHtml(s ?? '');
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
@@ -45,11 +46,11 @@ export function renderCasoFT() {
     const cuerpo = ancha ? `<div class="cft-dos"><div class="cft-hechas">${historia(c, 'antes')}${abajo === 'izq' ? medicion(c) : ''}</div><div class="cft-faltan">${avisos(c)}${siguiente(c)}${porRegistrar(c)}${historia(c, 'despues')}${abajo === 'der' ? medicion(c) : ''}</div></div>`
       : avisos(c) + siguiente(c) + porRegistrar(c) + historia(c) + medicion(c);
     return `<div class="content cft cft-pc"><div class="cft-izq">${cab}${plazo(c)}${otros}${cuerpo}${reportes(c)}</div>
-      <div class="cft-der">${acciones(c)}${bitacora(c)}${solucion(c)}${usuario(c)}</div></div>`;
+      <div class="cft-der">${acciones(c)}${cajaArreglo(x)}${bitacora(c)}${solucion(c)}${usuario(c)}</div></div>`;
   }
   const v = state.ftEdit.vista || 'traza';
   const tab = (k, t) => `<button type="button" role="tab" aria-selected="${v === k}" class="${v === k ? 'on' : ''}" onclick="verCasoFT(${jsArg(k)})">${t}</button>`;
-  return `<div class="content cft">${cab}${plazo(c)}${otros}${acciones(c)}${v === 'traza' ? avisos(c) + siguiente(c) + porRegistrar(c) : ''}
+  return `<div class="content cft">${cab}${plazo(c)}${otros}${acciones(c)}${v === 'traza' ? avisos(c) + siguiente(c) + cajaArreglo(x) + porRegistrar(c) : ''}
     <div class="cft-tabs" role="tablist">${tab('traza', 'Trazabilidad')}${tab('datos', 'Datos')}${tab('bitacora', 'Bitácora')}</div>
     ${v === 'datos' ? medicion(c) + usuario(c) + solucion(c) + reportes(c) : v === 'bitacora' ? bitacora(c) : historia(c)}</div>`;
 }

@@ -4,13 +4,14 @@ import { isAdmin, userArea, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { iniciales } from './login.js';
 import { mostrarInstalar } from '../actions/instalar.js';
+import { ladoALado } from '../handlers/ficha-lado.js';
 import { vePractica } from '../actions/practica.js';
 import { jsArg } from '../utils.js';
 
 // Secciones del menú: [pestaña, nombre, ícono]
 export const SECCIONES = [
   { titulo: null, items: [['dashboard', 'Inicio', 'home']] },
-  { titulo: 'Casos', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'escudo'], ['firmar', 'Por firmar', 'archivo-editar']] },
+  { titulo: 'Casos', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'escudo'], ['red', 'Historial de la red', 'capas'], ['firmar', 'Por firmar', 'archivo-editar']] },
   { titulo: 'Campo', items: [['agenda', 'Agenda del día', 'ruta'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['carga', 'Despachos', 'despachos'], ['inventario', 'Equipos', 'equipos'], ['levantamiento', 'Levantamiento', 'map-pin'], ['mapa', 'Mapa', 'mapa']] },
   { titulo: 'Análisis', items: [['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['validaciones', 'Validación de TAP', 'validacion'], ['practica', 'Práctica', 'casco']] },
 ];
@@ -24,7 +25,7 @@ const visibles = items => items.filter(([t]) => t !== 'practica' || vePractica()
 const todasLasPestanas = () => SECCIONES.flatMap(s => s.items);
 
 export function renderHeader() {
-  const showBack = state.estudio || (state.tab === 'firmar' && state.revMemo) || (state.tab === 'practica' && state.practica?.leccion) || state.analisisReclamo || state.ftEdit || state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
+  const showBack = state.estudio || (state.tab === 'red' && state.hred?.pila.length > (ladoALado() && !state.hred?.desde ? 1 : 0)) || (state.tab === 'firmar' && state.revMemo) || (state.tab === 'practica' && state.practica?.leccion) || state.analisisReclamo || state.ftEdit || state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
   const titulo = todasLasPestanas().find(([t]) => t === state.tab)?.[1] || '';
   const nombre = state.sesionUsuario?.nombre || '';
 

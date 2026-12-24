@@ -33,6 +33,7 @@ import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
 import { renderControl, renderControlReclamo } from './control.js';
+import { renderArreglo, renderHistorialRed, renderNotaRed } from './historial-red.js';
 import { renderPorFirmar } from './por-firmar.js';
 import { renderAgendaDia } from './agenda-dia.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
@@ -46,6 +47,7 @@ export const TAB_VIEWS = {
   requerimientos: renderRequerimientos,
   ft: renderFT,
   control: renderControl,
+  red: renderHistorialRed,
   firmar: renderPorFirmar,
   agenda: renderAgendaDia,
   instalaciones: renderInstalaciones,
@@ -139,6 +141,8 @@ export function render() {
   if (state.analisisTXT) html += renderAnalisisModal();
   if (state.recorteTXT) html += renderRecorteModal(); // encima de la vista previa del análisis
   if (state.controlReclamo) html += renderControlReclamo();
+  if (state.arregloRed) html += renderArreglo();
+  if (state.notaRed) html += renderNotaRed();
   if (state.correoFT) html += renderCorreoFT();
   if (state.planillasContr) html += renderPlanillasContratista();
   if (state.showConfigCartas) html += renderConfigCartas();

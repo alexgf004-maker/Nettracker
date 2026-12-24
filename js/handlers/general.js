@@ -144,6 +144,7 @@ window.goBack = () => {
   if (state.tab === 'practica' && state.practica?.leccion) return window.cerrarLeccion();
   if (state.analisisReclamo) return dejarAnalisis() ? window.cerrarAnalisisReclamo() : undefined;
   if (state.ftEdit) return window.cerrarFT();
+  if (state.tab === 'red' && state.hred?.pila.length) return window.volverRed();
   if (state.tab === 'carga' && state.cargaSubView !== 'historial') return window.volverDespachos();
   if (state.view === 'lista' && state.campanaClave) { state.campanaClave = null; render(); return; }
   if (state.view === 'lista' && state.tab === 'reclamos' && state.expedienteId) return cerrarExpediente();
@@ -159,6 +160,7 @@ window.switchTab = t => {
   state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null; state.ftEdit = null; state.analisisReclamo = null; state.estudio = null;
   state.showMas = false; state.showCrear = false; state.invRegistrar = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = '';
   if (t === 'firmar') state.revMemo = null;
+  if (t === 'red') state.hred = null;
   if (t === 'agenda') state.agendaDia = '';
   if (t === 'instalaciones') { state.instDia = ''; state.instTerminadas = 0; }
   if (t === 'carga') { state.cargaSubView = state.cargaView === 'preview' ? 'subir' : 'historial'; state.despachoDetalle = null; state.cargaBusqueda = ''; state.cargaMas = {}; }
