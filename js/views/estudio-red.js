@@ -1,9 +1,9 @@
 // "Del transformador al usuario" (elegido por el equipo, propuesta B), en el paso Comparar del estudio: la red del
 // levantamiento del caso, con el calibre, los metros y el voltaje que se pierde en cada tramo, contra lo medido.
 import { levantamientosDelCaso } from '../actions/levantamiento-caso.js';
-import { CALIBRES_CAIDA, caidaCalibre } from '../domain/caida-calibre.js';
+import { CALIBRES_CAIDA, caidaCalibre, calibreQueAlcanza } from '../domain/caida-calibre.js';
 import { NOMINAL_BT } from '../domain/estudio-bt.js';
-import { CONECTORES } from '../domain/inspeccion-red.js';
+import { CONECTORES, NORMA_BAJADAS, revisarBajadas } from '../domain/inspeccion-red.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { fmt } from './grafica-tiempo.js';
@@ -30,7 +30,7 @@ export function redDelEstudio(c) {
   if (camino.motivo) return caja(ver + eliges + aviso({ vacio: 'El levantamiento todavía no tiene puntos.', trafo: 'En el levantamiento falta el transformador: marca el poste donde está y ponle sus kVA.', usuario: 'En el levantamiento falta el usuario: márcalo o elige arriba el poste que lo alimenta.', red: 'El usuario y el transformador no están unidos por la red BT: revisa los vanos del levantamiento.' }[camino.motivo], 'amarillo') + `<div class="pc-acc">${boton('Completar el levantamiento', `levantarRedCaso(${jsArg(x.id)})`)}</div>`, lado);
   const con = state.estudio.ver?.conCal || '#1/0'; const r = caidaCalibre(camino, trafo, u, { nominal: NOMINAL_BT, con });
   const inf = NOMINAL_BT * (1 - (u?.analisis?.tol ?? 0.07));
-  return caja(ver + eliges + dibujo(r, camino, x.id, inf) + numeros(r, camino, x.id, con, inf, { trafo, u }) + bajadas(camino.trafo, trafo) + (r.notas.length ? `<div class="red-notas">${r.notas.map(t => nota(esc(t))).join('')}</div>` : ''), lado);
+  return caja(ver + eliges + dibujo(r, camino, x.id, inf) + numeros(r, camino, x.id, con, inf, { trafo, u, alcanza: calibreQueAlcanza(camino, trafo, u, { nominal: NOMINAL_BT, inf }) }) + bajadas(camino.trafo, trafo) + (r.notas.length ? `<div class="red-notas">${r.notas.map(t => nota(esc(t))).join('')}</div>` : ''), lado);
 }
 
 // Todavía sin levantamiento: hacerlo o usar uno del equipo
@@ -56,8 +56,15 @@ function dibujo(r, camino, id, inf) {
     ${r.calc !== null ? `<p class="cft-nota red-pie">Voltaje calculado en cada poste con ${n1(r.i)} A ${r.fase ? `en la fase ${r.fase}` : 'por fase'} en el transformador, en su hora de más carga.</p>` : ''}`;
 }
 
+// Calibre recomendado para la red, solo por la caída de voltaje
+function recomienda({ corrige, cal, con, metros, queda }) {
+  const antes = corrige ? 'corrigiendo antes lo que falta por explicar' : '';
+  if (cal === null) return aviso(`<b>Aquí no hace falta cambiar el calibre.</b> Corrigiendo lo que falta por explicar el usuario quedaría cerca de ${n1(queda)} V, sobre el mínimo.`, 'azul');
+  if (cal) return aviso(`<b>Calibre recomendado para la red: ${esc(cal)}, en ${m0(metros)}.</b> Es el más delgado con el que el usuario llega al mínimo${antes ? `, ${antes}` : ''}: quedaría cerca de ${n1(queda)} V. Solo toma en cuenta la caída de voltaje.`, 'azul');
+  return aviso(`<b>Con cambiar el calibre no alcanza.</b> Ni con ${esc(con)}${antes ? `, y ${antes},` : ''} se llega al mínimo: quedaría cerca de ${n1(queda)} V. Hay que acercar el transformador o seccionar la red.`, 'amarillo');
+}
 const juntar = a => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} y ${a.at(-1)}`);
-function numeros(r, camino, id, con, inf, { trafo, u }) {
+function numeros(r, camino, id, con, inf, { trafo, u, alcanza }) {
   let h = '';
   if (r.sinCal.length) h += aviso(`<b>Falta el calibre de ${esc(juntar(r.sinCal.map(t => `${t.a} a ${t.b}`)))}.</b> Con eso se calcula cuánto se pierde.`, 'amarillo');
   if (r.sistema.length) h += aviso(`El calibre de ${esc(juntar(r.sistema.map(t => `${t.a} a ${t.b}`)))} es el del sistema: falta verificarlo en campo.`, 'amarillo');
@@ -75,14 +82,19 @@ function numeros(r, camino, id, con, inf, { trafo, u }) {
   }
   if (r.estado === 'falta') { const visto = r.tramos.filter(t => t.visto.length); h += aviso(`<b>Faltan ${n1(r.resto)} V por explicar.</b> ${visto.length ? `En campo se anotó: ${esc(juntar(visto.map(t => `${t.visto.join(', ')} de ${t.a} a ${t.b}`)))}. Conviene revisarlo primero.` : 'Puede haber empalmes malos, conectores flojos o un calibre mal anotado: conviene revisarlo en campo.'}`, 'amarillo'); }
   if (r.estado === 'sobra') h += aviso(`<b>El cálculo da ${n1(-r.resto)} V más que lo medido.</b> Revisa los calibres, los metros y las acometidas contadas.`, 'amarillo');
+  if (alcanza) h += recomienda(alcanza);
   if (r.estado === 'explica' && r.medida >= 1) h += aviso('<b>El calibre y los metros explican la caída medida.</b>', 'verde');
   return h;
 }
 
-// Por las bajadas pasa toda la corriente del transformador: se ponen junto a ella, sin decir si alcanzan (falta la tabla del equipo)
+// Por las bajadas pasa toda la corriente del transformador: se comparan con lo que pide SIGET según los kVA (los del
+// levantamiento o, si no están, los del punto medido)
 function bajadas(p, trafo) {
   const t = p.inspTrafo || {}; const a = trafo?.analisis; const I = Object.values(a?.I || {}).map(x => x.max).filter(x => x !== null && x !== undefined);
-  const que = [[t.bajadasMat, t.bajadasCal].filter(Boolean).join(' '), t.conectores ? `conectores ${(CONECTORES.find(([k]) => k === t.conectores) || ['', ''])[1].toLowerCase()}` : '', t.marcas?.bajadaForro ? 'forro dañado' : ''].filter(Boolean).join(', ');
+  const que0 = [t.bajadasMat, t.bajadasCal].filter(Boolean).join(' ');
+  const que = [que0, t.conectores ? `conectores ${(CONECTORES.find(([k]) => k === t.conectores) || ['', ''])[1].toLowerCase()}` : '', t.marcas?.bajadaForro ? 'forro dañado' : ''].filter(Boolean).join(', ');
   const corriente = I.length ? ` Pasan hasta ${n1(Math.max(...I))} A${a.iNominal ? ` (nominal ${n1(a.iNominal)} A)` : ''}.` : '';
-  return `<div class="red-baj"><small>Bajadas del transformador</small><p>${que ? `<b>${esc(que)}.</b>` : '<b class="falta">Falta anotarlas en el levantamiento.</b>'}${corriente}</p></div>`;
+  const kva = p.trafos?.some(Boolean) ? p.trafos : [trafo?.kva]; const b = Number(trafo?.fases) === 3 ? null : revisarBajadas(t, kva); const pide = b && `cobre ${b.cal}`;
+  const norma = !b ? '' : { delgado: aviso(`<b>Tiene ${esc(que0)} y para ${b.kva} kVA debe llevar ${pide}.</b> ${NORMA_BAJADAS}.`, 'rojo'), otro: aviso(`<b>Para ${b.kva} kVA se pide ${pide}.</b> Las de ${esc(t.bajadasMat)} conducen menos y la tabla no da su equivalente: conviene revisarlas. ${NORMA_BAJADAS}.`, 'amarillo'), cumple: aviso(`<b>Cumplen: para ${b.kva} kVA se pide ${pide}.</b> ${NORMA_BAJADAS}.`, 'verde') }[b.estado] || nota(`Para ${b.kva} kVA debe llevar ${pide} (${NORMA_BAJADAS}).${b.estado === 'material' ? ' Falta anotar el material.' : ''}`);
+  return `<div class="red-baj"><small>Bajadas del transformador</small><p>${que ? `<b>${esc(que)}.</b>` : '<b class="falta">Falta anotarlas en el levantamiento.</b>'}${corriente}</p>${norma}</div>`;
 }
