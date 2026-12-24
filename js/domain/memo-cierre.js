@@ -104,8 +104,8 @@ function anexoAntesDespues(ctx, rem) {
 // Anexos: el antes y después, la medición inicial (los puntos del estudio), remedición y, al final, ubicación y fotografías
 const FINALES = ['Ubicación aproximada', 'Referencia eléctrica', 'Plano de ubicación IGEA', 'Fotografías'];
 export function anexosCierre(ctx, rem) {
-  const inicial = anexosMemo(ctx).slice(1); // sin el título "ANEXOS"
-  const corte = inicial.findIndex(b => b.t === 'h' && FINALES.includes(b.texto));
+  const inicial = anexosMemo(ctx); // la medición es lo que va antes del título "ANEXOS" (ubicación, plano y fotos van aparte)
+  const corte = inicial.findIndex(b => b.t === 'h' && b.texto === 'ANEXOS');
   const medicion = corte >= 0 ? inicial.slice(0, corte) : inicial;
   const B = [...anexoAntesDespues(ctx, rem), { t: 'h', nivel: 1, texto: 'MEDICIÓN INICIAL' }, ...medicion, { t: 'salto' }, { t: 'h', nivel: 1, texto: 'REMEDICIÓN' }];
   const codigo = rem?.codigo || C;

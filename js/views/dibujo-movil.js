@@ -46,7 +46,7 @@ export function dibujarMovil(d, sel, h) {
     item('Rehacer', 'rehacerDib()', { deshabilitado: !d.rehacer.length }),
   ], { titulo: 'Más opciones', chev: false });
   let html = `<div class="dib-pagina dib-app dib-movil ${state.dibPanelMovil ? 'panel-movil' : ''}">
-    <div class="dib-arriba"><button type="button" class="lev-top-btn" aria-label="Volver" onclick="volverDib()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div class="dib-arriba"><button type="button" class="lev-top-btn" aria-label="${d.paraCaso ? 'Volver al memo' : 'Volver'}" onclick="volverDib()"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
       <div class="lev-top-nombre"><b>${esc(estado.nombre)}</b><small class="${estado.color}">${estado.texto}</small></div>
       <button type="button" class="lev-top-btn" aria-label="Deshacer" onclick="deshacerDib()" ${d.historial.length ? '' : 'disabled'}>${I.deshacer}</button>${menu('Exportar', m.exportar, { clase: 'b-p', titulo: 'Exportar', chev: false })}${mas}</div>
     <div class="dib-lienzo"><svg id="dib-svg" class="dib-svg herr-${h}" viewBox="${viewBoxDib(d)}" onwheel="dibRueda(event)" onpointerdown="dibPointerDown(event)" onpointermove="dibPointerMove(event)" onpointerup="dibPointerUp(event)" onpointercancel="dibPointerUp(event)"><rect width="${p.w}" height="${p.H}" fill="#ffffff"/>${p.fondo}<g id="dib-capa">${p.capa}</g><g id="dib-cajetin">${p.cajetin}</g></svg>

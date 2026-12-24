@@ -159,11 +159,26 @@ function adjuntosA2(m) {
 const limiteA2 = m => `<w:p><w:pPr><w:pBdr>${borde('left', 'F9A825', 24).replace('w:space="0"', 'w:space="8"')}</w:pBdr>${fondo('FFF8E1')}<w:spacing w:before="140" w:after="100"/><w:ind w:left="200" w:right="80"/><w:jc w:val="both"/></w:pPr>${r('Dichos trabajos deberán ser ejecutados a más tardar con fecha ')}<w:r><w:rPr><w:b/><w:u w:val="single"/><w:color w:val="${T.texto}"/><w:sz w:val="${SZ}"/></w:rPr><w:t>${xml(m.fechaLimiteTexto)}</w:t></w:r>${r(' para poder programar una remedición, comprobar a SIGET que el caso ha sido resuelto y evitar una penalización.')}</w:p>`;
 
 // Encabezado de las páginas siguientes: logo pequeño y "CPT I-… · caso" con la línea azul
-function encabezadoPaginasXML(m, logo) {
+function encabezadoPaginasXML(m, logo, ancho = ANCHO) {
   const cx = Math.round(2.6 * 360000); const cy = logo ? Math.round(cx * (logo.alto / logo.ancho)) : 0;
   const img = logo ? `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="900" name="Logo"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="900" name="logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>` : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="${NS_W}" ${NS_IMAGEN}><w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="18" w:space="4" w:color="${T.acento}"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${img}<w:r><w:tab/></w:r><w:r><w:rPr><w:b/><w:color w:val="${T.acento}"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${xml(`${m.codigo} · ${m.codigoCaso}`)}</w:t></w:r></w:p></w:hdr>`;
+<w:hdr xmlns:w="${NS_W}" ${NS_IMAGEN}><w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="18" w:space="4" w:color="${T.acento}"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ancho}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${img}<w:r><w:tab/></w:r><w:r><w:rPr><w:b/><w:color w:val="${T.acento}"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${xml(`${m.codigo} · ${m.codigoCaso}`)}</w:t></w:r></w:p></w:hdr>`;
+}
+
+// Tabla BDI con las columnas de los memos: retiro (R), removido que se instala (IR) y material nuevo (I)
+function bdiXML(b, ancho = ANCHO) {
+  const pesos = [4, 30, 11, 12, 7, 12, 7, 12, 7]; const w = pesos.map(x => Math.floor((ancho * x) / 102)); w[1] += ancho - w.reduce((a, x) => a + x, 0);
+  const t = (texto, o = {}) => p(corridas(String(texto ?? ''), { sz: 15, sinRevisar: true, color: o.enc ? 'FFFFFF' : T.texto, negrita: !!o.enc }), { alineado: o.izq ? null : 'center' });
+  const enc = fondo(T.acento) + '<w:vAlign w:val="center"/>'; const medio = '<w:vAlign w:val="center"/>'; const linea = 'single" w:sz="4" w:color="9CB3D9';
+  const bordes = `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(l => `<w:${l} w:val="${linea}"/>`).join('')}</w:tblBorders>`;
+  const alta = (i, texto) => celda(w[i], t(texto, { enc: true }), '<w:vMerge w:val="restart"/>' + enc); const sigue = i => celda(w[i], p(''), '<w:vMerge/>' + enc); const cab = '<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>';
+  const filas = [
+    `<w:tr>${cab}${alta(0, 'N°')}${alta(1, 'Nomenclatura')}${alta(2, 'Placas')}${[[3, 'Remoción de instalación original (R)'], [5, 'Instalación de material removido (IR)'], [7, 'Instalación de material nuevo (I)']].map(([i, x]) => celda(w[i] + w[i + 1], t(x, { enc: true }), '<w:gridSpan w:val="2"/>' + enc)).join('')}</w:tr>`,
+    `<w:tr>${cab}${[0, 1, 2].map(sigue).join('')}${[3, 5, 7].map(i => celda(w[i], t('Punto de ubicación', { enc: true }), enc) + celda(w[i + 1], t('Cant. / m', { enc: true }), enc)).join('')}</w:tr>`,
+    ...b.filas.map((f, k) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${[k + 1, f.nom, f.placa, f.r.pts, f.r.n, f.ir.pts, f.ir.n, f.i.pts, f.i.n].map((x, i) => celda(w[i], t(x, { izq: i === 1 }), (k % 2 ? fondo('EEF3F8') : '') + medio)).join('')}</w:tr>`),
+  ];
+  return tabla(w, filas, { bordes, margen: 25 }) + p('', { despues: 120 });
 }
 
 // Fotografías (opción B, ficha por punto): por sección el título con su dato a la derecha, el resumen, fichas de una foto
@@ -233,13 +248,17 @@ function documentoA2(m, logo) {
   }
   c += `<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0"/></w:pPr>${r('Atentamente,')}</w:p>` + firmas(m);
   // Anexos con los colores del diseño: tablas con encabezado azul marino
-  const anexos = m.anexos.map(b => (b.t === 'fotos' ? fotosXML(b) : b.t === 'formula' ? parrafo(corridas(b.texto, { negrita: true, sz: T.sz }), { alineado: 'center', antes: 40, despues: 100 })
+  // La hoja del plano va acostada: cada cambio de orientación cierra la sección anterior (la primera es la de la portada)
+  let secciones = 0; let acostada = false;
+  const seccion = h => `<w:sectPr>${h ? '<w:headerReference w:type="default" r:id="rId5"/><w:footerReference w:type="default" r:id="rId6"/>' : '<w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId2"/><w:footerReference w:type="first" r:id="rId2"/>'}<w:pgSz ${h ? 'w:w="15840" w:h="12240" w:orient="landscape"' : 'w:w="12240" w:h="15840"'}/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="454" w:footer="454" w:gutter="0"/>${secciones++ ? '' : '<w:titlePg/>'}</w:sectPr>`;
+  const cambio = h => { if (h === acostada) return ''; const x = seccion(acostada); acostada = h; return `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>${x}</w:pPr></w:p>`; };
+  const anexos = m.anexos.map(b => (b.t === 'seccion' ? cambio(b.horizontal) : b.t === 'bdi' ? bdiXML(b, acostada ? 14400 : ANCHO) : b.t === 'fotos' ? fotosXML(b) : b.t === 'formula' ? parrafo(corridas(b.texto, { negrita: true, sz: T.sz }), { alineado: 'center', antes: 40, despues: 100 })
     // Las gráficas no se amarran a lo que sigue: en cadena (gráfica, gráfica, tabla, título) saltaban de página juntas y
     // dejaban media hoja vacía (pedido del equipo)
     : b.t === 'grafico' ? cuerpoBloques([b]).replace('<w:keepNext/>', '') : cuerpoBloques([b.t === 'grafica' ? { ...b, t: 'marco' } : b]))).join('').replace(/w:fill="4472C4"/g, `w:fill="${T.acento}"`).replace(/w:fill="D9E2F3"/g, 'w:fill="EEF3F8"');
   c += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + anexos;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId2"/><w:footerReference w:type="first" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="454" w:footer="454" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`;
+<w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}${seccion(acostada)}</w:body></w:document>`;
 }
 
 export function documentoMemoXML(m) {
@@ -270,11 +289,11 @@ export function documentoMemoXML(m) {
 }
 
 // Pie: código del memo y del caso a la izquierda, número de página a la derecha
-function pieXML(m) {
+function pieXML(m, ancho = ANCHO) {
   const fld = instr => `<w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`;
   const t = s => `<w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">${xml(s)}</w:t></w:r>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="${NS_W}"><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="CBD5E1"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ANCHO}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${t(`${m.codigo} · ${m.codigoCaso}`)}<w:r><w:tab/></w:r>${t('Página ')}${fld('PAGE')}${t(' de ')}${fld('NUMPAGES')}</w:p></w:ftr>`;
+<w:ftr xmlns:w="${NS_W}"><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="CBD5E1"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ancho}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${t(`${m.codigo} · ${m.codigoCaso}`)}<w:r><w:tab/></w:r>${t('Página ')}${fld('PAGE')}${t(' de ')}${fld('NUMPAGES')}</w:p></w:ftr>`;
 }
 
 const estilosA2 = () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -302,7 +321,7 @@ export function generarDocxMemo(m, tema = 'innova', { logo = null } = {}) {
     const logoBloque = logo ? { t: 'imagen', ...logo } : null;
     const fotos = (m.anexos || []).filter(b => b.t === 'fotos').flatMap(b => b.secciones.flatMap(x => x.fotos.map(f => f.bloque).filter(Boolean)));
     const imagenes = numerarImagenes([...(logoBloque ? [logoBloque] : []), ...(m.anexos || []), ...fotos]);
-    return generarDocx(null, { documento: documentoA2(m, logoBloque), estilos: estilosA2(), pie: pieXML(m), imagenes, encabezado: encabezadoPaginasXML(m, logo), logoEncabezado: logo });
+    return generarDocx(null, { documento: documentoA2(m, logoBloque), estilos: estilosA2(), pie: pieXML(m), imagenes, encabezado: encabezadoPaginasXML(m, logo), logoEncabezado: logo, horizontal: (m.anexos || []).some(b => b.t === 'seccion') ? { encabezado: encabezadoPaginasXML(m, logo, 14400), pie: pieXML(m, 14400) } : null });
   }
   const imagenes = numerarImagenes(m.anexos || []);
   return generarDocx(null, { documento: documentoMemoXML(m), estilos: estilosMemo(), pie: pieXML(m), imagenes });

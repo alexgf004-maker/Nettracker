@@ -4,7 +4,7 @@
 // (la imagen en JPG y el dibujo en JSON, que se baja solo al abrirlo). Mientras se arrastra se repinta solo el SVG.
 import { altoCajetin, caja, girar, transformar, COLORES, coloresTramos, GROSORES, leerFilasTabla, medidaEtiqueta, medidaReducida, mover, nuevoId, redimensionar, siguienteEtiqueta, SIMBOLOS, svgExportable, svgLamina, tamano, TAM_TEXTO } from '../domain/dibujo.js';
 import { anclarTramo, anclas, COLORES_RED, escalaDe, ESTILOS_ETIQUETA, familiaTramo, redDe, seTocan, soltarTramo, TIPOS_TRAMO, fmtMetros, imanar, metrosTramo, nombrePunto, segmentosTramos } from '../domain/plano.js';
-import { db, get, push, ref, set } from '../firebase.js';
+import { db, get, push, ref, set, update } from '../firebase.js';
 import { leerAltura } from '../domain/red.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -14,6 +14,7 @@ import { hojaMemo } from '../domain/plano-memo.js';
 import { esCorte, ladosDe, seccionar } from '../domain/seccionar.js';
 import { OBRAS, obraNueva } from '../domain/obras.js';
 import { matrizBDI, tablaBDI } from '../domain/bdi.js';
+import { pngDeSvg } from '../svg-png.js';
 import { dibMovil } from '../views/dibujo-movil.js';
 import { alRedibujar, render } from '../views/render.js';
 import { eliminarConCopia } from './papelera.js';
@@ -31,6 +32,7 @@ export function nuevoDibujo() {
     tamTexto: 'mediano', tramoTipo: 'bt', estiloEtiqueta: 'existente', prefijo: 'P', tramo: null, calibracion: null, historial: [], rehacer: [],
     colorRed: null, tamNuevos: 1, conductor: null, // color de la red para los tramos nuevos (null = el de su tipo) y tamaño de los postes nuevos
     proyecto: null, sinGuardar: false, // proyecto: { id, nombre, referencia } del proyecto abierto en la base
+    paraCaso: null, // el caso para cuyo memo se dibuja (js/actions/plano-caso.js)
   };
 }
 // Carga una lámina armada en otra parte (p. ej. un levantamiento de campo) como dibujo actual
@@ -43,7 +45,7 @@ export function cargarBorrador() {
   const d = nuevoDibujo();
   try {
     const g = JSON.parse(localStorage.getItem(CLAVE) || 'null');
-    if (g && Array.isArray(g.elementos)) Object.assign(d, { fondo: g.fondo || null, fondoOpacidad: g.fondoOpacidad || 1, elementos: g.elementos, escala: g.escala || null, lamina: { ...d.lamina, ...(g.lamina || {}) }, proyecto: g.proyecto || null, sinGuardar: !!g.sinGuardar });
+    if (g && Array.isArray(g.elementos)) Object.assign(d, { fondo: g.fondo || null, fondoOpacidad: g.fondoOpacidad || 1, elementos: g.elementos, escala: g.escala || null, lamina: { ...d.lamina, ...(g.lamina || {}) }, proyecto: g.proyecto || null, sinGuardar: !!g.sinGuardar, paraCaso: g.paraCaso || null });
   } catch { /* sin borrador */ }
   return d;
 }
@@ -52,7 +54,7 @@ let avisoEspacio = false;
 function guardarBorrador(cambio = true) {
   const d = state.dibujo; if (!d) return;
   if (cambio && d.proyecto) d.sinGuardar = true;
-  try { localStorage.setItem(CLAVE, JSON.stringify({ fondo: d.fondo, fondoOpacidad: d.fondoOpacidad, elementos: d.elementos, escala: d.escala, lamina: d.lamina, proyecto: d.proyecto, sinGuardar: d.sinGuardar })); avisoEspacio = false; } catch {
+  try { localStorage.setItem(CLAVE, JSON.stringify({ fondo: d.fondo, fondoOpacidad: d.fondoOpacidad, elementos: d.elementos, escala: d.escala, lamina: d.lamina, proyecto: d.proyecto, sinGuardar: d.sinGuardar, paraCaso: d.paraCaso })); avisoEspacio = false; } catch {
     if (!avisoEspacio) showToast('El dibujo es muy grande para guardarse como borrador en este navegador; descárgalo antes de cerrar');
     avisoEspacio = true;
   }
@@ -203,7 +205,7 @@ function zoomA(f, clientX, clientY) {
 export function zoomDib(f) { zoomA(f); }
 // El editor ocupa el espacio libre entre el encabezado, el menú lateral (compu) o la barra de abajo (celular)
 export function instalarAltoDib() {
-  alRedibujar(() => {
+  const medir = () => {
     if (!document.querySelector('.dib-movil')) porEncuadrar = true; else if (porEncuadrar) encuadrarDib();
     if (!document.querySelector('.dib-pagina, .lev-app')) return;
     const raiz = document.documentElement.style; const hd = document.querySelector('header'); const nav = document.querySelector('.bottom-nav');
@@ -214,7 +216,15 @@ export function instalarAltoDib() {
     const arriba = nav ? Math.min(nav.getBoundingClientRect().top, ...[...nav.querySelectorAll('.nav-crear')].map(b => b.getBoundingClientRect().top || Infinity)) : 0; // el botón + sobresale
     raiz.setProperty('--dib-bottom', `${nav && !lateral ? Math.max(0, Math.round(window.innerHeight - arriba)) : 0}px`);
     raiz.setProperty('--dib-left', `${lateral ? nav.getBoundingClientRect().right : 0}px`);
-  });
+    ajustarBarraDib();
+  };
+  alRedibujar(medir); let ancho = window.innerWidth; // al cambiar el ancho el menú pasa de lado o de tamaño (el teclado del celular solo cambia el alto)
+  window.addEventListener('resize', () => { if (window.innerWidth !== ancho) { ancho = window.innerWidth; medir(); } });
+}
+// La barra de arriba (compu): si no cabe, primero quedan solo los iconos y luego se aprieta más, para que nada se corte
+function ajustarBarraDib() {
+  const b = document.querySelector('.dib-superior'); if (!b) return; b.classList.remove('corta', 'muy-corta');
+  for (const c of ['corta', 'muy-corta']) if (b.scrollWidth > b.clientWidth + 1) b.classList.add(c);
 }
 // Al girar el teléfono o cambiar el ancho se pasa de una forma a la otra
 window.matchMedia?.('(min-width: 901px)').addEventListener?.('change', () => { if (state.tab === 'dibujar' && state.sesionUsuario) { vista = null; render(); } });
@@ -769,6 +779,7 @@ export function hojaHerramientasDib(v) { state.dibHoja = v; render(); }
 export function volverDib(cerrarAntes = false) {
   if (cerrarAntes && (state.dibHoja || state.dibPanelMovil)) { state.dibHoja = false; return abrirPanelMovilDib(false); }
   cerrarTramo(); state.dibHoja = false; state.dibPanelMovil = false; const l = state.dibDeLev; state.dibDeLev = null;
+  if (dib()?.paraCaso) return window.volverAlMemo();
   if (l && state.levantamientos?.[l]) { window.switchTab('levantamiento'); window.abrirLevantamiento(l); } else window.switchTab('dashboard');
 }
 
@@ -1001,7 +1012,7 @@ function fondoJpg(fondo) {
   });
 }
 const por = () => state.sesionUsuario?.nombre || '';
-export function setVistaProyectosDib(v) { state.dibProyectos = v; render(); }
+export function setVistaProyectosDib(v) { state.dibProyectos = v; if (!v) state.dibVolver = false; render(); }
 async function escribirProyecto(id, meta) {
   const d = dib();
   const fondo = await fondoJpg(d.fondo);
@@ -1032,23 +1043,26 @@ export async function guardarComoProyectoDib() {
   const hoy = { fecha: hoyLocal(), por: por() };
   try {
     await escribirProyecto(id, { nombre, referencia, creado: hoy, editado: hoy });
-    state.dibProyectos = null; showToast(`Proyecto "${nombre}" guardado`);
+    state.dibProyectos = null; if (d.paraCaso) await update(ref(db, d.paraCaso.ruta), { dibujo: { id, nombre } }); // queda en el memo del caso
+    showToast(d.paraCaso ? `"${nombre}" guardado para el memo de ${d.paraCaso.codigo}` : `Proyecto "${nombre}" guardado`);
+    if (state.dibVolver) return window.volverAlMemo();
   } catch { showToast('No se pudo guardar; revisa la conexión'); }
   render();
 }
+// Devuelve si se abrió
 export async function abrirProyectoDib(id) {
-  const d = dib(); const meta = state.dibujos?.[id]; if (!meta) return;
-  if (d && (d.proyecto ? d.sinGuardar : d.elementos.length || d.fondo) && !confirm(d.proyecto ? `Los cambios sin guardar de "${d.proyecto.nombre}" se pierden. ¿Abrir "${meta.nombre}"?` : `¿Abrir "${meta.nombre}"? El dibujo actual (sin guardar como proyecto) se reemplaza.`)) return;
+  const d = dib(); const meta = state.dibujos?.[id]; if (!meta) return false; let bien = false;
+  if (d && (d.proyecto ? d.sinGuardar : d.elementos.length || d.fondo) && !confirm(d.proyecto ? `Los cambios sin guardar de "${d.proyecto.nombre}" se pierden. ¿Abrir "${meta.nombre}"?` : `¿Abrir "${meta.nombre}"? El dibujo actual (sin guardar como proyecto) se reemplaza.`)) return false;
   showToast('Abriendo…');
   try {
     const snap = await get(ref(db, `dibujosDatos/${id}`));
     const g = snap.exists() ? snap.val() : null;
     const datos = g?.datos ? JSON.parse(g.datos) : {};
     state.dibujo = { ...nuevoDibujo(), fondo: g?.fondo || null, elementos: datos.elementos || [], escala: datos.escala || null, fondoOpacidad: datos.fondoOpacidad || 1, lamina: { ...nuevaLamina(), ...(datos.lamina || {}) }, proyecto: { id, nombre: meta.nombre, referencia: meta.referencia || '' } };
-    state.dibProyectos = null; vista = null;
+    state.dibProyectos = null; vista = null; bien = true;
     guardarBorrador(false);
   } catch { showToast('No se pudo abrir el proyecto'); }
-  render();
+  render(); return bien;
 }
 export function eliminarProyectoDib(id) {
   const meta = state.dibujos?.[id]; if (!meta) return;
@@ -1189,19 +1203,6 @@ export function setTrabajoExtraDib(i, campo, valor, redibujar = false) { cambiar
 export function quitarTrabajoExtraDib(i) { cambiarExtra(l => l.filter((_, k) => k !== i)); render(); }
 
 // Descarga las dos láminas de la propuesta: PDF (carta horizontal, para imprimir) o PNG (una imagen por lámina)
-function pngDeSvg(svg, w, h, k = 2) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
-      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); c.toBlob(b => (b ? resolve(b) : reject(new Error('sin imagen'))), 'image/png');
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo generar la imagen')); };
-    img.src = url;
-  });
-}
 // El plano para el memo (una hoja: hoy y con la propuesta), en PNG, copiado o para imprimir
 const bajar = (b, nombre) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
 export async function planoMemoDib(como) {

@@ -7,6 +7,7 @@
 // - Firmantes: casi nunca cambian; se configuran una vez (config/memoBT) y se pueden editar.
 // - La tabla "Ejecutado por / voltajes antes y después / posición del TAP" va siempre (en blanco: se llena en campo).
 import { ANEXOS_FOTO, bloqueFotos } from './fotos-memo.js';
+import { bloquesDibujo, revisarDibujo } from './plano-caso.js';
 import { baseDesbalance, desbalance, repotenciacion, repotenciarPropuesto, tamanosEstudio, trasladoCarga } from './estudio-bt.js';
 import { placaDe, resumenProyectado, tapPorVecino } from './tap.js';
 import { arranques } from './pistas.js';
@@ -142,7 +143,7 @@ export function textoResumen(ctx) {
   }
   // Notas de inspección de los puntos (daños, red privada, trabajos en la zona…)
   puntos.filter(p => String(p.notas || '').trim()).forEach(p => P.push(String(p.notas).trim().replace(/([^.])$/, '$1.')));
-  const dist = num(u?.distancia); const fase = String(u?.faseConexion || '').trim();
+  const dist = num(u?.distancia) ?? num(ctx.dibujo?.distancia); const fase = String(u?.faseConexion || '').trim();
   P.push(`El usuario se encuentra conectado a una distancia aproximada de ${dist !== null ? corto(dist) : C} m de la fuente de alimentación${fase ? `, conectado en la fase ${fase.toUpperCase()}` : ''}.`);
   return P;
 }
@@ -415,7 +416,10 @@ export function anexosMemo(ctx) {
   B.push({ t: 'h', nivel: 1, texto: 'ANEXOS' }); // aquí y no al inicio de los parámetros (como lo movió el equipo en su memo)
   for (const ax of ANEXOS_FOTO) {
     const bf = bloqueFotos(est.fotos, { anexo: ax.clave });
-    if (bf) B.push(bf); else { h(ax.titulo); g(ax.titulo); }
+    // Referencia eléctrica: el plano y la BDI del dibujo del caso; la imagen que se haya subido va después
+    const dib = ax.clave === 'referencia' ? bloquesDibujo(est, ctx.dibujo) : [];
+    B.push(...dib);
+    if (bf) B.push(bf); else if (!dib.some(b => b.plano)) { h(ax.titulo); g(ax.titulo); }
   }
   const fotos = bloqueFotos(est.fotos);
   h('Fotografías'); B.push(fotos || { t: 'grafica', foto: true, texto: 'Fotografías de la inspección' });
@@ -475,6 +479,7 @@ export function revisarMemo(ctx, textos) {
   if (u?.analisis && esFT(u.analisis) && !/FEBNOPER/i.test((textos.resumen || []).join(' '))) rojo('El usuario está fuera de tolerancia y el resumen no menciona su FEBNOPER.');
   if (memo.privada) amarillo('La red o el transformador son privados: revisa a quién se dirigen las acciones.');
   if (textos.fechaLimite && ctx.limite && textos.fechaLimite > ctx.limite) rojo(`La fecha límite (${fechaLimiteTexto(textos.fechaLimite)}) pasa de los 90 días del caso (${fechaLimiteTexto(ctx.limite)}).`);
+  revisarDibujo(ctx).forEach(amarillo);
   if (/\[completar\]/.test(todo)) amarillo('Quedan datos por completar ([completar]) en el texto.');
   return A;
 }

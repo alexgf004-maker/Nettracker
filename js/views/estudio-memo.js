@@ -5,7 +5,9 @@ import { antesDespues, modeloCierre, revisarCierre, textoFraseCierre, textoTraba
 import { ASUNTOS_MEMO, asuntoSugerido, CIERRE_NO_PROCEDENTE, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, fechaLimiteSugerida, incluye, incluyeSimulacion, inspeccionSugerida, modeloMemo, revisarMemo, textoApertura, textoResumen } from '../domain/memo-bt.js';
 import { ROLES_PUNTO } from '../domain/estudio-bt.js';
 import { ANEXOS_FOTO, FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
+import { dibujosParaCaso, llevaBdi, llevaPlano } from '../domain/plano-caso.js';
 import { hoyLocal } from '../domain/trabajo.js';
+import { state } from '../state.js';
 import { escapeHtml, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -58,7 +60,22 @@ export function bloqueMemo(e, ctx) {
   const textos = `<div class="cft-form">${campo('Párrafo de apertura', texto('memo-apertura', 6, memo.textos?.apertura || textoApertura(ctx), "setMemo('textos/apertura', this.value)", 'Párrafo de apertura'), volver('apertura'))}
     ${campo('Resumen (un párrafo por línea)', texto('memo-resumen', 9, memo.textos?.resumen || textoResumen(ctx).join('\n'), "setMemo('textos/resumen', this.value)", 'Resumen'), volver('resumen'))}</div>`;
   const firmantes = `<div class="est-firmas">${firmantesMemo().map((f, i) => `<div class="cft-par">${campo(`Firmante ${i + 1}`, `<input id="memo-firmante-${i}" value="${esc(f.nombre)}" placeholder="Nombre" onchange="setFirmanteMemo(${i}, 'nombre', this.value)">`)}${campo('Unidad', `<input id="memo-unidad-${i}" value="${esc(f.unidad)}" onchange="setFirmanteMemo(${i}, 'unidad', this.value)">`)}</div>`).join('')}</div><p class="cft-nota">Se guardan para todos los memos.</p>`;
-  return `<div class="est-memo">${revision(rev, 'Revisión de coherencia sin observaciones.')}${caja('Memo CPT I', descargado(memo), encabezado)}${caja('Textos', '', textos)}${contenidoAnexos(ctx)}${caja('Firmantes', '', firmantes)}${descargar('Descargar memo (Word)', 'descargarMemo()', rev)}</div>`;
+  return `<div class="est-memo">${revision(rev, 'Revisión de coherencia sin observaciones.')}${caja('Memo CPT I', descargado(memo), encabezado)}${caja('Textos', '', textos)}${planoYBdi(ctx)}${contenidoAnexos(ctx)}${caja('Firmantes', '', firmantes)}${descargar('Descargar memo (Word)', 'descargarMemo()', rev)}</div>`;
+}
+
+// Plano y BDI: el dibujo guardado en Dibujar que va en el Word, con lo que se ve y qué lleva
+function planoYBdi(ctx) {
+  const v = ctx.est.dibujo; const x = ctx.dibujo; const lista = dibujosParaCaso(state.dibujos, ctx.caso); const suyos = lista.filter(d => d.delCaso).slice(0, 3);
+  const datos = d => esc([d.referencia, d.editado ? `${dma(d.editado.fecha)}, ${d.editado.por || ''}`.replace(/, $/, '') : ''].filter(Boolean).join(' · '));
+  const elegir = texto => (lista.length ? `<div class="pc-otro"><select id="memo-dibujo" aria-label="${texto}" onchange="elegirDibujoCaso(this.value)"><option value="">${texto}</option>${lista.map(d => opcion(d.id, [d.nombre, d.referencia].filter(Boolean).join(', '), '')).join('')}</select></div>` : '');
+  if (!v?.id) return caja('Plano y BDI', '', `<p class="cft-nota">El plano (hoy y la propuesta) y la tabla BDI salen del dibujo del caso y van solos en el Word.</p>
+    ${suyos.map(d => `<div class="pc-dib"><div><b>${esc(d.nombre)}</b><small>${datos(d)}</small></div>${boton('Usar este', `elegirDibujoCaso(${jsArg(d.id)})`)}</div>`).join('')}
+    <div class="pc-acc">${boton(`${ic('plus')} Dibujar el plano`, 'dibujarCaso()', suyos.length > 0)}${elegir(suyos.length ? 'Usar otro dibujo' : 'Usar un dibujo guardado')}</div>`, 'plano-caso');
+  const d = state.dibujos?.[v.id]; const chip = (k, on, t) => `<button type="button" class="memo-chip ${on ? 'on' : ''}" aria-pressed="${on}" onclick="setDibujoCaso('${k}', ${!on})">${t}</button>`;
+  const cuerpo = !x || x.cargando ? '<p class="cft-nota">Cargando el dibujo…</p>' : x.hoja ? `<button type="button" class="pc-hoja" aria-label="Abrir el plano en Dibujar" onclick="dibujarCaso(${jsArg(v.id)})">${x.hoja.svg.replace('<svg ', '<svg aria-hidden="true" ')}</button>
+    <div class="memo-cont-g">${chip('plano', llevaPlano(ctx.est, x), 'Plano')}${x.filas.length ? chip('bdi', llevaBdi(ctx.est, x), `BDI, ${x.filas.length} ${x.filas.length === 1 ? 'fila' : 'filas'}`) : '<span class="pc-sin">Sin BDI: el dibujo no tiene trabajos marcados</span>'}</div>` : aviso(x.falta ? 'Este dibujo ya no está guardado.' : x.error ? 'No se pudo leer el dibujo: revisa la conexión.' : 'El dibujo todavía no tiene red.', 'amarillo');
+  return caja('Plano y BDI', '', `<div class="pc-dib"><div><b>${esc(d?.nombre || v.nombre)}</b><small>${d ? datos(d) : ''}</small></div></div>${cuerpo}
+    <div class="pc-acc">${d ? boton('Abrir en Dibujar', `dibujarCaso(${jsArg(v.id)})`, true) : ''}${boton('Quitar del memo', "elegirDibujoCaso('')", true)}</div>`, 'plano-caso');
 }
 
 // Contenido de los anexos: qué va de cada punto (pedido del equipo); lo que no se marca no sale, ni su texto ni su gráfica

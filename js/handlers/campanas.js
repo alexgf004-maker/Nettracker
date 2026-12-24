@@ -28,9 +28,11 @@ import { ordenarControlPor, setControlBuscar, abrirFT, agregarNotaFT, bajarKMLFT
 import { codigoConSistema } from '../domain/listados.js';
 import { abrirEstudio, irPasoEstudio, verEstudio, agregarPuntoEstudio, agregarTrabajoCierre, cerrarEstudio, descargarCierre, descargarMemo, quitarTrabajoCierre, setCierre, setTrabajoCierre, traerRecomendacionesCierre, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto, usarTapVecino, setIncluirPunto, setSimulacionMemo, setInformeNP, descargarInformeNoProcedente } from '../actions/estudio.js';
 import * as fotosMemo from '../actions/fotos-memo.js';
+import { dibujarCaso, elegirDibujoCaso, setDibujoCaso, volverAlMemo } from '../actions/plano-caso.js';
 ['agregarSeccionFoto', 'agregarAnexoFoto', 'setSeccionFoto', 'setLeyendaFoto', 'quitarSeccionFoto', 'moverSeccionFoto', 'moverFoto', 'subirFotos', 'setFoto', 'quitarFoto', 'marcarFoto', 'elegirNumeroMarca', 'tocarFoto', 'quitarMarca'].forEach(n => { window[n] = fotosMemo[n]; });
 Object.assign(window, { abrirEstudio, irPasoEstudio, verEstudio, agregarPuntoEstudio, agregarTrabajoCierre, cerrarEstudio, descargarCierre, descargarMemo, quitarTrabajoCierre, setCierre, setTrabajoCierre, traerRecomendacionesCierre, marcarRecMemo, quitarPuntoEstudio, setEstudio, setFirmanteMemo, setMemo, setPuntoEstudio, setTapEstudio, subirTXTPunto, textoRecMemo, usarMedicionPunto, usarTapVecino, setIncluirPunto, setSimulacionMemo, setInformeNP, descargarInformeNoProcedente });
 import { state } from '../state.js';
+Object.assign(window, { dibujarCaso, elegirDibujoCaso, setDibujoCaso, volverAlMemo });
 import { htmlCalculo } from '../views/multiplicadores.js';
 import { alRedibujar, render } from '../views/render.js';
 
