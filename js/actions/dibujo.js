@@ -1120,8 +1120,8 @@ export function setKvaDib(v) {
   if (lista.some(x => Number.isNaN(Number(x)) || Number(x) <= 0)) return showToast('Escribe los kVA (solo números, separados por coma si son varios)');
   cambiarSel(el => { const { trafos, ...resto } = el; return lista.length ? { ...resto, trafos: lista.map(x => String(Number(x))) } : resto; });
 }
-// Datos sueltos del elemento (vacío = se quita): TAP y unidad del trafo, material del poste, medidor y fase del usuario, fases del tramo
-const DATOS_DIB = ['tap', 'unidad', 'material', 'medidor', 'fase', 'fases'];
+// Datos sueltos del elemento (vacío = se quita): TAP, unidad y bajadas del trafo, material del poste, medidor y fase del usuario, fases del tramo
+const DATOS_DIB = ['tap', 'unidad', 'material', 'medidor', 'fase', 'fases', 'bajadasCal', 'bajadasMat'];
 export function setDatoDib(campo, v) { if (!DATOS_DIB.includes(campo)) return; const t = String(v ?? '').trim(); cambiarSel(el => { const { [campo]: _x, ...resto } = el; return t ? { ...resto, [campo]: campo === 'unidad' || campo === 'medidor' ? t.toUpperCase() : t } : resto; }); }
 export function setNeutroDib(campo, v) { const t = String(v || '').trim(); cambiarSel(el => { const n = { ...(el.neutro || {}) }; if (t) n[campo] = t; else delete n[campo]; const { neutro, ...resto } = el; return Object.keys(n).length ? { ...resto, neutro: n } : resto; }); }
 export function setReemplazoNeutroDib(campo, v) { const t = String(v || '').trim(); cambiarReemplazo(r => { const n = { ...(r.neutro || {}) }; if (t) n[campo] = t; else delete n[campo]; return { ...r, neutro: n }; }); }

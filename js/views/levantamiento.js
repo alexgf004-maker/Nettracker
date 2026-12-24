@@ -3,10 +3,10 @@ import { SIMBOLOS } from '../domain/dibujo.js';
 import { acometidasLevantamiento, KVA_TRAFO, listaPuntos, listaVanos, metrosDeVano, nuevaPantallaLev, resumenLevantamiento, simboloPunto, textoTrafos, TIPOS_PUNTO } from '../domain/levantamiento.js';
 import { fmtMetros, TIPOS_TRAMO } from '../domain/plano.js';
 import { balanceAcometidas, CALIBRES, grupoEstructurasDe, textoAcometidas, textoAltura, textoEstructuras, TIPOS_ACOMETIDA, TIPOS_CONDUCTOR } from '../domain/red.js';
-import { CALIBRES_BAJADA, CALIBRES_INSP, CONECTORES, DISPOSICION, ESTADO_VANO, hallazgosLevantamiento, MARCAS_POSTE, MARCAS_TRAFO, MARCAS_VANO, MATERIAL_POSTE, MATERIALES_INSP, NORMA_BAJADAS, normaBajadas, resumenInspVano, revisarBajadas, TAP_INSP, textoTap, TIERRA } from '../domain/inspeccion-red.js';
+import { CALIBRES_BAJADA, CALIBRES_INSP, CONECTORES, DISPOSICION, ESTADO_VANO, hallazgosLevantamiento, MARCAS_POSTE, MARCAS_TRAFO, MARCAS_VANO, MATERIAL_POSTE, MATERIALES_INSP, NORMA_BAJADAS, normaBajadas, resumenInspVano, TAP_INSP, textoTap, TIERRA } from '../domain/inspeccion-red.js';
 import { UNIDADES_TRAFO } from '../domain/obras.js';
 import { state } from '../state.js';
-import { controlesConductor, fila as filaC, lista as listaC, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
+import { controlesConductor, fila as filaC, lista as listaC, listaBajadas, normaTrafo, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
 import { casoDelLevantamiento, casosParaLevantar } from '../actions/levantamiento-caso.js';
@@ -116,7 +116,7 @@ export function hojaPunto(sel) {
     ${info ? `<span class="tg gris">${esc(info)}</span>` : ''}
     <div class="lev-acciones lev-acciones-punto"><button class="b b-p" onclick="seguirDesdeLev()">Seguir desde aquí</button><button class="b b-g" onclick="unirConLev()">Unir con otro punto</button><button class="b b-g" onclick="moverAGpsLev()">Mover a mi ubicación</button><button class="b b-l dib-borrar" onclick="borrarPuntoLev()">Borrar</button></div>
     <div class="lev-lista">
-      ${sel.tipo === 'usuario' ? `${fila('Medidor', sel.medidor ? esc(sel.medidor) : nada, 'medidor', 'aria-label="Medidor del usuario"')}${fila('Conectado en', sel.fase ? esc(textoFase(sel.fase)) : nada, 'fase', 'aria-label="Fase del usuario"')}` : `${fila('Transformador', sel.trafos?.length ? esc([sel.referencia, textoTrafos(sel.trafos)].filter(Boolean).join(' · ')) : nada, 'trafos', 'aria-label="Transformador sobre el poste"')}
+      ${sel.tipo === 'usuario' ? `${fila('Medidor', sel.medidor ? esc(sel.medidor) : nada, 'medidor', 'aria-label="Medidor del usuario"')}${fila('Conectado en', sel.fase ? esc(textoFase(sel.fase)) : nada, 'fase', 'aria-label="Fase del usuario"')}` : `${fila('Transformador', sel.trafos?.length ? esc([sel.referencia, textoTrafos(sel.trafos)].filter(Boolean).join(' · ')) : nada, 'trafos', 'aria-label="Transformador sobre el poste"')}${sel.trafos?.length ? fila('Bajadas', textoBajadas(sel.inspTrafo) ? esc(textoBajadas(sel.inspTrafo)) : nada, 'bajadas', 'aria-label="Bajadas del transformador"') : ''}
       ${fila('Altura', sel.altura ? esc(textoAltura(sel.altura)) : nada, 'altura', 'aria-label="Altura del poste"')}
       ${fila('Estructuras', sel.estructuras?.length ? esc(textoEstructuras(sel.estructuras).replace(/ \/ /g, ', ')) : nada, 'estructuras', 'aria-label="Estructuras del poste"')}${sel.trafos?.length ? '' : fila('Placa', sel.referencia ? esc(sel.referencia) : nada, 'referencia', 'aria-label="Placa del poste"')}`}
       ${fila('Tipo', `${mini(sel.tipo)}${esc(SIMBOLOS[sel.tipo]?.nombre || '')}`, 'tipoDelPunto', 'aria-label="Tipo del punto"')}
@@ -151,6 +151,7 @@ function panelPunto(sel, l) {
       ${trafos.length ? filaC('Unidad', listaC('lev-p-unidad', UNIDADES_TRAFO.map(k => [k, k]), sel.unidad, "datoPuntoLev('unidad', ", { aria: 'Unidad (23T1C, 13T1C…)' }), 'lev-p-unidad') : ''}
       ${filaC('Unidades', `<div class="dib-estructuras">${trafos.map((k, i) => `<span class="dib-estr">${esc(k)} kVA<button aria-label="Quitar ${esc(k)} kVA" onclick="quitarTrafoLev(${i})">✕</button></span>`).join('') || '<span class="page-sub">Ninguno</span>'}</div>`)}
       ${filaC('Agregar', listaC('lev-p-kva', KVA_TRAFO.map(k => [k, `${k} kVA`]), '', 'agregarTrafoLev(', { vacio: 'kVA…', aria: 'Agregar transformador (kVA)' }))}
+      ${trafos.length ? listaBajadas(sel.inspTrafo, trafos, 'lev-p-baj', "bajadaTrafoLev(") : ''}
       <div class="page-sub">Para un banco, agrega uno por cada unidad.</div></section>
     <section class="dib-sec"><h4>Poste</h4>${posteCompacto(sel, { id: 'lev-poste', altura: 'alturaPuntoLev', agregar: 'agregarEstructuraLev', quitar: 'quitarEstructuraLev', escrita: 'agregarEstructuraEscritaLev', clave: `lev-${sel.id}`, grupo: grupoEstructurasDe(tramos) })}</section>
     ${inspPunto(sel)}`}
@@ -211,6 +212,8 @@ export function ventanaElegir(l, u, sel, vanos, actual) {
       <div class="lev-kva">${KVA_TRAFO.map(k => `<button class="b b-g" onclick="agregarTrafoLev(${jsArg(k)})">${k}</button>`).join('')}</div>
       <div class="lev-trafo-sub">Unidad</div><div class="lev-kva">${UNIDADES_TRAFO.map(k => `<button class="b ${sel.unidad === k ? 'b-p' : 'b-g'}" aria-pressed="${sel.unidad === k}" onclick="datoPuntoLev('unidad', ${jsArg(sel.unidad === k ? '' : k)})">${k}</button>`).join('')}</div>
       <div class="dib-estr-otra lev-trafo-otro"><input id="lev-trafo-otro" inputmode="decimal" placeholder="Otro (kVA)" onkeydown="if (event.key === 'Enter') agregarTrafoEscritoLev()"><button class="b b-g" onclick="agregarTrafoEscritoLev()">Agregar</button></div>`;
+  } else if (sel && p === 'bajadas') {
+    titulo = `Bajadas de ${esc(sel.referencia || sel.nombre || 'transformador')}`; listo = true; cuerpo = camposBajadas(sel);
   } else if (sel && p === 'fase') {
     titulo = 'Conectado en'; cuerpo = ['A', 'B', 'A y B'].map(f => opcion(sel.fase === f, `<span>${textoFase(f)}</span>`, `elegirPuntoLev('fase', '${f}')`)).join('');
   } else if (sel && ['nombre', 'nota', 'medidor', 'referencia'].includes(p)) {
@@ -219,7 +222,7 @@ export function ventanaElegir(l, u, sel, vanos, actual) {
   } else return '';
   return `<div class="lev-elegir-fondo" onclick="if (event.target === this) cerrarPickerLev()"><div class="lev-elegir" role="dialog" aria-label="${titulo}">
     <div class="lev-elegir-cab"><b>${titulo}</b><button class="${listo ? 'b b-p' : 'lev-elegir-x'}" onclick="cerrarPickerLev()" aria-label="${listo ? 'Listo' : 'Cerrar'}">${listo ? 'Listo' : '✕'}</button></div>
-    <div class="lev-elegir-cuerpo ${p === 'altura' || p === 'estructuras' || ['trafos', 'nombre', 'nota', 'medidor', 'referencia'].includes(p) ? '' : 'lev-elegir-lista'}">${cuerpo}</div></div></div>`;
+    <div class="lev-elegir-cuerpo ${p === 'altura' || p === 'estructuras' || ['trafos', 'bajadas', 'nombre', 'nota', 'medidor', 'referencia'].includes(p) ? '' : 'lev-elegir-lista'}">${cuerpo}</div></div></div>`;
 }
 
 // Los datos de un vano en el celular (en la tabla de Lista, al tocar su renglón)
@@ -286,12 +289,10 @@ function inspVano(v) {
   return plegable(`v:${id}`, esc(resumenInspVano(v) || 'Sin inspeccionar'), cuerpo, 'Inspección');
 }
 
-// Lo que piden los kVA para las bajadas, con lo que falta o no llega
-function normaTrafo(t, trafos) {
-  const r = revisarBajadas(t, trafos); if (!r) return '';
-  const dice = { delgado: `Tiene ${t.bajadasCal}: es más delgado.`, otro: `Es ${t.bajadasMat}: las bajadas van de cobre.`, cumple: r.asume ? 'Cumple si es de cobre.' : 'Cumple.' }[r.estado] || '';
-  return `<div class="lev-norma ${{ delgado: 'mal', otro: 'mal', cumple: 'ok' }[r.estado] || ''}">Para ${r.kva} kVA: cobre ${r.cal}. ${dice} <small>${NORMA_BAJADAS}</small></div>`;
-}
+// Bajadas del transformador: calibre, material y si cumplen (en su fila y en la inspección)
+const camposBajadas = sel => { const t = sel.inspTrafo || {}; return grupoInsp('Bajadas · calibre', CALIBRES_BAJADA.map(c => chip(t.bajadasCal === c, c, `inspPuntoLev('inspTrafo', 'bajadasCal', '${c}')`)).join(''))
+  + grupoInsp('Bajadas · material', MATERIALES_INSP.map(x => chip(t.bajadasMat === x, x, `inspPuntoLev('inspTrafo', 'bajadasMat', '${x}')`)).join('') + normaTrafo(t, sel.trafos)); };
+const textoBajadas = t => [t?.bajadasMat, t?.bajadasCal].filter(Boolean).join(' ');
 function inspPunto(sel) {
   const i = sel.insp || {}; const m = i.marcas || {};
   let html = plegable(`p:${sel.id}`, esc([i.material, MARCAS_POSTE.filter(([k]) => m[k]).map(([, t]) => t).join(', ')].filter(Boolean).join(' · ') || 'Sin inspeccionar'), [
@@ -300,11 +301,10 @@ function inspPunto(sel) {
   ].join(''), 'Inspección del poste');
   if (sel.trafos?.length) {
     const t = sel.inspTrafo || {}; const mt = t.marcas || {}; const norma = normaBajadas(sel.trafos);
-    const resumen = [textoTap(t.tap), t.tierra === 'no' ? 'sin puesta a tierra' : '', t.conectores && t.conectores !== 'bien' ? `conectores ${t.conectores}` : ''].filter(Boolean).join(' · ');
+    const resumen = [textoTap(t.tap), textoBajadas(t) ? `bajadas ${textoBajadas(t)}` : '', { no: 'sin puesta a tierra', danada: 'puesta a tierra dañada', tiene: 'con puesta a tierra' }[t.tierra], t.conectores ? `conectores ${t.conectores}` : '', ...MARCAS_TRAFO.filter(([k]) => mt[k]).map(([, x]) => x.toLowerCase())].filter(Boolean).join(' · ');
     html += plegable(`t:${sel.id}`, esc(resumen || 'Sin inspeccionar'), [
       grupoInsp('TAP', TAP_INSP.map(x => chip(t.tap === x, x === 'tapon' ? 'Tapón (no visible)' : x, `inspPuntoLev('inspTrafo', 'tap', '${x}')`, x === 'tapon' ? 'reg' : '')).join('')),
-      grupoInsp('Bajadas · calibre', CALIBRES_BAJADA.map(c => chip(t.bajadasCal === c, c, `inspPuntoLev('inspTrafo', 'bajadasCal', '${c}')`)).join('')),
-      grupoInsp('Bajadas · material', MATERIALES_INSP.map(x => chip(t.bajadasMat === x, x, `inspPuntoLev('inspTrafo', 'bajadasMat', '${x}')`)).join('') + normaTrafo(t, sel.trafos)),
+      camposBajadas(sel),
       grupoInsp('Conectores en bornes', CONECTORES.map(([k, x]) => chip(t.conectores === k, x, `inspPuntoLev('inspTrafo', 'conectores', '${k}')`, k === 'bien' ? 'ok' : 'mal')).join('')),
       grupoInsp('Puesta a tierra', TIERRA.map(([k, x]) => chip(t.tierra === k, x, `inspPuntoLev('inspTrafo', 'tierra', '${k}')`, k === 'tiene' ? 'ok' : 'mal')).join('') + (norma ? `<div class="lev-norma">Para ${norma.kva} kVA: hasta ${norma.ohm} Ω, con ${norma.electrodos} electrodo${norma.electrodos > 1 ? 's' : ''} como mínimo. <small>${NORMA_BAJADAS}</small></div>` : '')),
       grupoInsp('Otros', MARCAS_TRAFO.map(([k, x, n]) => chip(!!mt[k], x, `marcaPuntoLev('inspTrafo', '${k}')`, n)).join('')),

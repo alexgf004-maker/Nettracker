@@ -464,6 +464,8 @@ export function inspPuntoLev(grupo, campo, valor) {
   const actual = lev()?.puntos?.[u.sel]?.[grupo]?.[campo];
   update(ref(db, ruta(state.levId, `puntos/${u.sel}/${grupo}`)), { [campo]: actual === valor ? null : valor });
 }
+// Desde las listas de la compu: el valor tal cual (vacío = se quita)
+export function bajadaTrafoLev(campo, valor) { const u = ui(); if (u?.sel && ['bajadasCal', 'bajadasMat'].includes(campo)) update(ref(db, ruta(state.levId, `puntos/${u.sel}/inspTrafo`)), { [campo]: valor || null }); }
 export function marcaPuntoLev(grupo, k) {
   const u = ui(); if (!u?.sel) return;
   const marcas = lev()?.puntos?.[u.sel]?.[grupo]?.marcas || {};
