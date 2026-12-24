@@ -17,7 +17,14 @@ async function nav(page, texto) {
 // Levantamiento: pestañas de la hoja de abajo (Marcar, Punto, Vanos, Más)
 // Caso FT: abre un paso de la línea de vida (para marcarlo, corregir su fecha o deshacerlo)
 const verPaso = (caso, k) => caso.locator(`[data-paso="${k}"] button.cft-pt`).click();
-const pestana = (page, t) => page.locator('.lev-tab', { hasText: t }).first().click();
+// En la compu, la pestaña del panel. En el celular: Lista y su pestaña (los vanos se abren todos), Marcar cierra la hoja y Más va en ⋯
+const pestana = async (page, t) => {
+  if (!await page.locator('.lev-movil').count()) return page.locator('.lev-tab', { hasText: t }).first().click();
+  const cerrar = page.locator('.lev-hoja-x'); if (await cerrar.count()) await cerrar.click();
+  if (t === 'Marcar') return; if (t === 'Más') return page.locator('.lev-menu summary').click();
+  await page.locator('.lev-ver-lista').click(); if (t !== 'Vanos') await page.locator('.lev-tab', { hasText: t }).click();
+};
+const abrirVano = (page, t) => page.locator('.lev-tabla .lev-vano > .lev-tr', { hasText: t }).click();
 
 // Cada prueba termina verificando que no hubo errores de JavaScript
 let app;
@@ -8526,13 +8533,13 @@ test.describe('Levantamiento en campo', () => {
     expect(vano.tramo).toBe('bt');
     // Medido a mano: manda sobre el GPS
     await pestana(page, 'Vanos');
-    const inp = page.locator('.lev-vano input[aria-label="Metros medidos"]');
+    await abrirVano(page, 'P1 – P2'); const inp = page.locator('.lev-vano input[aria-label="Metros medidos"]');
     await inp.fill('32'); await inp.press('Tab');
     // Conductor del vano: calibre y tipo
     await page.locator('.lev-vano .dib-op', { hasText: /^#2$/ }).click();
     await page.locator('.lev-vano .dib-op', { hasText: /^ACSR$/ }).click();
     await expect(page.locator('.lev-dist.medido', { hasText: '32.0 m' })).toHaveCount(1);
-    await expect(page.locator('.lev-vano')).toContainText('32.0 m medido');
+    await expect(page.locator('.lev-vano .lev-medido')).toHaveText('32.0'); await expect(page.locator('.lev-vano > .lev-tr')).toContainText('#2 ACSR');
     // Con precisión baja pide confirmar; transformador como tipo de punto
     await pestana(page, 'Marcar');
     await page.getByRole('button', { name: 'Tipo de punto' }).click();
@@ -8580,8 +8587,8 @@ test.describe('Levantamiento en campo', () => {
     expect(k).toContain("35' · 23TS3 / TS3");
     expect(k).toContain('#2 ACSR');
     // Pasar a Dibujar: lámina con escala exacta, tramos y etiquetas
-    await page.getByRole('button', { name: 'Pasar a Dibujar (lámina)' }).click();
-    await expect(page.locator('#dib-svg')).toHaveCount(1);
+    await page.locator('.lev-menu summary').click(); await page.getByRole('button', { name: 'Pasar a Dibujar' }).click();
+    await expect(page.locator('.dib-movil #dib-svg')).toHaveCount(1); await page.setViewportSize({ width: 1280, height: 1100 }); await expect(page.locator('.dib-movil')).toHaveCount(0); // en la compu, con todo a la vista
     await page.locator('#dib-ver-cajetin').check();
     await expect(page.locator('#dib-cajetin text', { hasText: /^P1 – P2$/ })).toHaveCount(1);
     await expect(page.locator('#dib-cajetin text', { hasText: /^32\.0$/ })).toHaveCount(1);
@@ -8596,7 +8603,6 @@ test.describe('Levantamiento en campo', () => {
     await expect(page.locator('#dib-capa text', { hasText: "35' · 23TS3 / TS3" })).toHaveCount(1);
     await expect(page.locator('#dib-capa [data-chip] text', { hasText: /^#2 ACSR$/ })).toHaveCount(3); // debajo de los metros; los vanos siguientes heredan el conductor
     // Se pueden ocultar desde la lámina
-    await page.setViewportSize({ width: 1280, height: 1100 }); // en la compu el panel de la lámina está a la vista
     await page.locator('#dib-lam-verEstructuras').uncheck();
     await expect(page.locator('#dib-capa text', { hasText: /^35'$/ })).toHaveCount(1);
     await page.locator('#dib-lam-verCalibre').uncheck();
@@ -8641,9 +8647,9 @@ test.describe('Levantamiento en campo', () => {
     await page.evaluate(async () => { const { mapaLev } = await import('/js/actions/levantamiento.js'); mapaLev().setView([13.50027, -88.87], 21, { animate: false }); });
     await expect.poll(() => page.locator('.lev-dist').count()).toBeGreaterThan(3); // al acercar aparecen las de los vanos cortos
     // Botón para ocultarlas todas
-    await page.getByRole('button', { name: 'Ocultar distancias' }).click();
+    await page.locator('.lev-menu summary').click(); await page.getByRole('button', { name: 'Ocultar distancias' }).click();
     await expect(page.locator('.lev-dist')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Mostrar distancias' }).click();
+    await page.locator('.lev-menu summary').click(); await page.getByRole('button', { name: 'Mostrar distancias' }).click();
     await expect.poll(() => page.locator('.lev-dist').count()).toBeGreaterThan(3);
 
     // Transformador sobre un poste: se elige en el punto con sus kVA
@@ -8675,13 +8681,13 @@ test.describe('Levantamiento en campo', () => {
     await cerrarAlerta(page);
     await nav(page, 'Levantamiento');
     await page.locator('.lev-card', { hasText: 'Inspección' }).click();
-    await page.locator('.lev-tab', { hasText: 'Hallazgos' }).click();
+    await pestana(page, 'Hallazgos');
     await expect(page.locator('.lev-hallazgos')).toContainText('Todavía no hay hallazgos');
     // Vanos P1–P2 y P2–P3: mismo conductor y alto deterioro → un solo tramo; P3–P4 con poda
-    await page.locator('.lev-tab', { hasText: 'Vanos' }).click();
+    await pestana(page, 'Vanos');
     const vano = n => page.locator('.lev-vano').nth(n);
     for (const n of [0, 1]) {
-      await vano(n).locator('.lev-insp > summary').click();
+      await abrirVano(page, `P${n + 1} – P${n + 2}`); await vano(n).locator('.lev-insp > summary').click();
       const insp = vano(n).locator('.lev-insp');
       await insp.locator('.lev-insp-g', { hasText: 'Disposición' }).getByRole('button', { name: 'Abierta (separados)' }).click();
       await vano(n).locator('.lev-vano-cond').getByRole('button', { name: '#4', exact: true }).click();
@@ -8696,19 +8702,19 @@ test.describe('Levantamiento en campo', () => {
       await expect(insp.getByRole('button', { name: 'Empalmes' })).toHaveAttribute('aria-pressed', 'true');
     }
     // El plegable sigue abierto después de cada toque y resume la inspección
-    await expect(vano(0).locator('.lev-insp')).toHaveAttribute('open', '');
+    await abrirVano(page, 'P1 – P2'); await expect(vano(0).locator('.lev-insp')).toHaveAttribute('open', '');
     await expect(vano(0).locator('.lev-insp > summary')).toContainText('Alto deterioro · ALFP #4 y neutro Copperweld #6 · Tramos desnudos, Empalmes');
     // Tocar la opción elegida la quita
     await vano(0).getByRole('button', { name: 'Tramos desnudos' }).click();
     await expect(vano(0).getByRole('button', { name: 'Tramos desnudos' })).toHaveAttribute('aria-pressed', 'false');
     await vano(0).getByRole('button', { name: 'Tramos desnudos' }).click();
-    await vano(2).locator('.lev-insp > summary').click();
+    await abrirVano(page, 'P3 – P4'); await vano(2).locator('.lev-insp > summary').click();
     await vano(2).getByRole('button', { name: 'Vegetación (poda)' }).click();
     const L = () => page.evaluate(async () => (await import('/js/state.js')).state.levantamientos.L1);
     await expect.poll(async () => (await L()).vanos.v1).toMatchObject({ calibre: '#4', insp: { disp: 'abierta', fasesMat: 'ALFP', neutroCal: '#6', neutroMat: 'Copperweld', sistema: 'ALFP 1/0', estado: 'alto', marcas: { desnudos: true, empalmes: true } } });
     // Poste P2 fisurado ("Bueno" se quita al marcar un daño) y transformador en P1
     await page.locator('.leaflet-marker-icon', { hasText: 'P2' }).click();
-    await page.locator('.lev-tab', { hasText: 'P2' }).click();
+    await expect(page.locator('.lev-hoja-cab')).toContainText('P2');
     await page.locator('.lev-insp', { hasText: 'Inspección del poste' }).locator('summary').click();
     const poste = page.locator('.lev-insp', { hasText: 'Inspección del poste' });
     await poste.getByRole('button', { name: 'Concreto' }).click();
@@ -8725,7 +8731,7 @@ test.describe('Levantamiento en campo', () => {
     await trafo.getByRole('button', { name: 'Bajada con forro dañado' }).click();
     await expect.poll(async () => (await L()).puntos.p0.inspTrafo).toEqual({ tap: 'tapon', conectores: 'recalentados', tierra: 'no', marcas: { bajadaForro: true } });
     // Hallazgos
-    await page.locator('.lev-tab', { hasText: 'Hallazgos' }).click();
+    await pestana(page, 'Hallazgos');
     const h = page.locator('.lev-hallazgos');
     await expect(h.locator('.lev-h')).toHaveText([
       'P1 – P3: alto deterioro (85.5 m)ALFP #4 y neutro Copperweld #6, red abierta; tramos desnudos y empalmes. El sistema dice ALFP 1/0.',
@@ -8809,26 +8815,10 @@ test.describe('Levantamiento en campo', () => {
     await page.getByRole('button', { name: 'Sumar acometida 120 A' }).click();
     await page.getByRole('button', { name: 'Sumar acometida 240' }).click();
     await expect(page.locator('#lev-acom-a')).toHaveText('2');
-    // Al sumar, la hoja se queda donde estaba (no vuelve arriba)
-    const hojaScroll = () => page.locator('.lev-hoja-cuerpo').evaluate(e => e.scrollTop);
-    await page.setViewportSize({ width: 412, height: 760 });
-    // Al cambiar a pantalla de celular la hoja se vuelve a acomodar: se baja hasta el fondo cuando ya se puede
-    // (y se espera a que se quede abajo: un redibujo pendiente de las acometidas sumadas no debe moverla después)
-    // (espera a que la hoja deje de crecer: dos lecturas seguidas iguales y al fondo)
-    let previo = -1;
-    await expect.poll(async () => {
-      await page.locator('.lev-hoja-cuerpo').evaluate(e => { e.scrollTop = e.scrollHeight; e.dispatchEvent(new Event('scroll')); });
-      await page.waitForTimeout(300);
-      const [t, max] = await page.locator('.lev-hoja-cuerpo').evaluate(e => [e.scrollTop, e.scrollHeight - e.clientHeight]);
-      const quieto = t > 0 && t === max && t === previo; previo = t;
-      return quieto;
-    }).toBe(true);
-    const abajo = await hojaScroll();
-    await page.getByRole('button', { name: 'Sumar acometida 120 B' }).click();
-    await expect(page.locator('#lev-acom-b')).toHaveText('1');
-    const [top, alto, vis] = await page.locator('.lev-hoja-cuerpo').evaluate(e => [e.scrollTop, e.scrollHeight, e.clientHeight]);
-    expect(top).toBe(Math.min(abajo, alto - vis)); // sigue abajo, no volvió arriba
-    expect(top).toBeGreaterThan(0);
+    // En un teléfono chico, lo de cada poste cabe sin deslizar y el mapa sigue a la vista
+    await page.setViewportSize({ width: 360, height: 640 });
+    expect(await page.locator('.lev-hoja-cuerpo').evaluate(e => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0); expect((await page.locator('#lev-mapa').boundingBox()).height).toBeGreaterThan(220); await expect(poste).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Sumar acometida 120 B' }).click(); await expect(page.locator('#lev-acom-b')).toHaveText('1');
     await page.getByRole('button', { name: 'Restar acometida 120 B' }).click();
     await expect(page.locator('#lev-acom-b')).toHaveText('0');
     await page.setViewportSize({ width: 412, height: 1000 });
@@ -8838,7 +8828,7 @@ test.describe('Levantamiento en campo', () => {
     await poste.click();
     // Pasaron al vano P1 – P2; el contador vuelve a cero para el próximo vano
     await pestana(page, 'Vanos');
-    await expect(page.locator('.lev-vano', { hasText: 'P1 – P2' })).toContainText('Acom. A:2 240:1');
+    await abrirVano(page, 'P1 – P2'); await expect(page.locator('.lev-vano', { hasText: 'P1 – P2' })).toContainText('Acom. A:2 240:1');
     await pestana(page, 'Marcar');
     await expect(page.locator('#lev-acom-a')).toHaveText('0');
     // Corregir en el vano P1 – P2: una de 120 en B
@@ -8849,7 +8839,7 @@ test.describe('Levantamiento en campo', () => {
     await expect(page.locator('.lev-acom-total')).toContainText('Diferencia 1 (más en A)');
     // Restar no baja de cero
     await page.getByRole('button', { name: 'Restar acometida 120 B' }).click();
-    await page.getByRole('button', { name: 'Restar acometida 120 B' }).click();
+    await expect(page.getByRole('button', { name: 'Restar acometida 120 B' })).toBeDisabled();
     await expect(page.locator('#lev-acom-b')).toHaveText('0');
     await page.getByRole('button', { name: 'Sumar acometida 120 B' }).click();
     await pestana(page, 'Vanos');
@@ -8859,13 +8849,57 @@ test.describe('Levantamiento en campo', () => {
     const kml = page.waitForEvent('download');
     await page.getByRole('button', { name: 'KML para Google Earth' }).click();
     expect(require('fs').readFileSync(await (await kml).path(), 'utf8')).toContain('Acom. A:2 B:1 240:1');
-    await page.getByRole('button', { name: 'Pasar a Dibujar (lámina)' }).click();
+    await page.locator('.lev-menu summary').click(); await page.getByRole('button', { name: 'Pasar a Dibujar' }).click(); await page.setViewportSize({ width: 1280, height: 1000 });
     await expect(page.locator('#dib-capa text', { hasText: 'Acom. A:2 B:1 240:1' })).toHaveCount(1);
     const caj = page.locator('#dib-cajetin');
     await page.locator('#dib-ver-cajetin').check();
     await expect(caj.locator('text', { hasText: /^Cant\.$/ })).toHaveCount(1); // tabla de acometidas
     await expect(caj.locator('text', { hasText: '1 (más en A)' })).toHaveCount(1);
     expect(errores).toEqual([]);
+  });
+
+  // Seis puntos con todos sus datos, para revisar cómo se acomodan
+  const conRed = () => { const d = JSON.parse(JSON.stringify(fixture)); const puntos = {}; const vanos = {}; const xy = [[0, 0], [38, 4], [79, 2], [118, 9], [80, 44], [84, 86]]; const de = [null, 0, 1, 2, 2, 4];
+    xy.forEach(([x, y], i) => { puntos['p' + (i + 1)] = { lat: 13.6 + y / 111320, lng: -89.2 + x / 108100, tipo: 'poste', nombre: `P${i + 1}`, orden: i + 1, altura: 35, estructuras: ['23TS3'], ...(i === 2 ? { trafos: ['25'], referencia: 'DS900001' } : {}) }; if (i) vanos['v' + i] = { a: `p${de[i] + 1}`, b: `p${i + 1}`, tramo: 'bt', orden: i, ...(i < 5 ? { calibre: '#2', conductor: 'Triplex' } : {}), acom: { a: 2, b: 1, d: 1 } }; });
+    d.levantamientos = { L1: { nombre: 'Barrio de prueba', creado: { fecha: '2026-09-20', por: 'David García' }, puntos, vanos } }; return d; };
+
+  test('celular: Lista con tramos y puntos (lo que falta en ámbar), sin unir y Atrás cierra la hoja', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: conRed(), leaflet: true }); await cerrarAlerta(page); await nav(page, 'Levantamiento'); await page.locator('.lev-card').click();
+    await page.locator('.lev-ver-lista').click(); await expect(page.locator('.lev-tabla .lev-vano')).toHaveCount(5); await expect(page.locator('.lev-tabla .lev-falta')).toHaveCount(1); await expect(page.locator('.lev-vano', { hasText: 'P5 – P6' }).locator('.lev-falta')).toHaveText('Falta');
+    await page.locator('.lev-tab', { hasText: 'Puntos' }).click(); await page.locator('.lev-tr', { hasText: 'DS900001' }).click(); await expect(page.locator('.lev-hoja-cab')).toContainText('P3'); await expect(page.locator('.lev-panel')).toContainText('Trafo 25 kVA');
+    await page.getByRole('button', { name: 'Seguir desde aquí' }).click(); await expect(page.locator('.lev-accion')).toHaveText('Se une a P3.');
+    await page.getByRole('button', { name: 'Tipo de vano' }).click(); await page.locator('.lev-elegir-op', { hasText: 'Sin unir' }).click(); await expect(page.locator('.lev-accion')).toHaveText('No se une al anterior.');
+    await page.getByRole('button', { name: 'Tipo de vano' }).click(); await page.locator('.lev-elegir-op', { hasText: 'Red MT' }).first().click(); await expect(page.locator('.lev-accion')).toHaveText('Se une a P3.');
+    await page.locator('.lev-ver-lista').click(); await page.evaluate(() => history.back()); await expect(page.locator('.lev-tabla')).toHaveCount(0); await expect(page.locator('.lev-movil')).toHaveCount(1);
+  });
+
+  test('celular: Dibujar a pantalla completa, herramientas con nombre, Más, tira de lo que se hace y volver al levantamiento', async ({ page }) => {
+    const d = conRed(); await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: d, leaflet: true }); await cerrarAlerta(page); await nav(page, 'Levantamiento'); await page.locator('.lev-card').click();
+    await page.evaluate(() => setLev('fondoDibujo', 'ninguno')); await page.locator('.lev-menu summary').click(); await page.getByRole('button', { name: 'Pasar a Dibujar' }).click();
+    const caja = await page.locator('.dib-movil').boundingBox(); expect([caja.y, caja.height]).toEqual([0, 844]); expect((await page.locator('.dib-lienzo').boundingBox()).height).toBeGreaterThan(560);
+    // De lejos, solo el nombre y los metros, legibles; al acercar sale todo
+    await expect(page.locator('#dib-capa')).not.toContainText('Tpx'); await expect(page.locator('#dib-capa text', { hasText: /^P3$/ })).toHaveCount(1); expect((await page.locator('#dib-capa text', { hasText: /^P3$/ }).boundingBox()).height).toBeGreaterThan(9);
+    await page.evaluate(() => { zoomDib(3); }); await expect(page.locator('#dib-capa')).toContainText('Tpx'); await page.getByRole('button', { name: 'Ver todo el dibujo' }).click(); await expect(page.locator('#dib-capa')).not.toContainText('Tpx');
+    // Nada se sale del ancho; Exportar y ⋯ a la vista
+    for (const t of ['Exportar', 'Más opciones']) await expect(page.locator(`.dib-arriba summary[title="${t}"]`)).toBeInViewport({ ratio: 1 });
+    // Trazar un tramo con el dedo y terminarlo desde la tira
+    await page.getByRole('button', { name: 'Tramo', exact: true }).click(); const l = await page.locator('.dib-lienzo').boundingBox(); await page.mouse.click(l.x + 50, l.y + 240); await page.mouse.click(l.x + 170, l.y + 250);
+    await page.evaluate(() => { window.confirm = () => false; }); await page.locator('.dib-tira').getByRole('button', { name: 'Terminar tramo' }).click();
+    const tramos = () => page.evaluate(async () => (await import('/js/state.js')).state.dibujo.elementos.filter(e => e.tipo === 'polilinea').length); expect(await tramos()).toBe(6);
+    expect((await page.locator('.dib-lienzo').boundingBox()).height).toBe(l.height); // el dibujo no se mueve debajo del dedo
+    await page.getByRole('button', { name: 'Deshacer' }).click(); expect(await tramos()).toBe(5);
+    // Más: todas, con su nombre; la elegida se ve en la barra
+    await page.getByRole('button', { name: 'Más herramientas' }).click(); await expect(page.locator('.dib-hoja .dib-herr')).toHaveCount(23); await page.locator('.dib-hoja').getByRole('button', { name: /^Texto/ }).click(); await expect(page.locator('.dib-hoja')).toHaveCount(0); await expect(page.getByRole('button', { name: 'Más herramientas' })).toHaveClass('on');
+    await page.mouse.click(l.x + 80, l.y + 260); await expect(page.locator('#dib-texto')).toBeVisible(); await page.locator('#dib-texto').fill('Nota'); await page.evaluate(() => history.back()); await expect(page.locator('.dib-panel')).toBeHidden();
+    await page.locator('.dib-arriba').getByRole('button', { name: 'Volver' }).click(); await expect(page.locator('.lev-movil')).toContainText('Barrio de prueba');
+  });
+
+  test('pasar a Dibujar: las etiquetas no tapan los metros de los vanos ni se enciman', async ({ page }) => {
+    app = await abrirApp(page); const r = await page.evaluate(async lev => {
+      const { aDibujo } = await import('/js/domain/levantamiento.js'); const { svgLamina } = await import('/js/domain/dibujo.js'); const d = aDibujo(lev); const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 1600 1000'); s.style.cssText = 'position:fixed;inset:0;width:1600px;height:1000px'; s.innerHTML = svgLamina({ ...d, lamina: { activa: false } }).capa; document.body.appendChild(s);
+      const cajas = [...s.querySelectorAll('[data-chip] rect'), ...d.elementos.filter(e => e.tipo === 'etiqueta').map(e => s.querySelector(`[data-id="${e.id}"] rect`))].map(e => e.getBBox()); const mal = [];
+      cajas.forEach((a, i) => cajas.slice(i + 1).forEach(b => { if (a.x + 1 < b.x + b.width && b.x + 1 < a.x + a.width && a.y + 1 < b.y + b.height && b.y + 1 < a.y + a.height) mal.push([a.x, a.y, b.x, b.y].map(Math.round)); })); s.remove(); return { n: cajas.length, mal };
+    }, conRed().levantamientos.L1); expect(r).toEqual({ n: 11, mal: [] });
   });
 
   test('en la compu: menú de íconos, datos del punto y de los vanos en el panel con listas, y salidas arriba', async ({ page }) => {
@@ -8929,9 +8963,9 @@ test.describe('Levantamiento en campo', () => {
     await nav(page, 'Levantamiento');
     await page.locator('.lev-card', { hasText: 'Con mapa' }).click();
     await pestana(page, 'Más');
-    await page.getByRole('button', { name: 'Satélite' }).last().click();
+    await page.getByRole('button', { name: 'Nombre, mapa y eliminar' }).click(); await page.locator('.lev-hoja').getByRole('button', { name: 'Satélite' }).click();
     pedidas.length = 0; // (el mapa en vivo del levantamiento también pide teselas)
-    await page.getByRole('button', { name: 'Pasar a Dibujar (lámina)' }).click();
+    await page.locator('.lev-menu summary').click(); await page.getByRole('button', { name: 'Pasar a Dibujar' }).click();
     await expect(page.locator('#dib-svg image')).toHaveCount(1);
     expect(await page.locator('#dib-svg image').getAttribute('href')).toMatch(/^data:image\/jpeg;base64,/);
     const delMapa = pedidas.filter(u => new RegExp(`/tile/${r.z}/\\d+/\\d+$`).test(u));

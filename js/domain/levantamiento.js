@@ -2,8 +2,8 @@
 // Un levantamiento tiene puntos (postes, transformadores, usuario…) con coordenadas y vanos que los unen. La distancia de
 // cada vano sale de las coordenadas (precisión del GPS del celular: 3 a 10 m con buena señal) salvo que se escriban los
 // metros medidos (cinta o telémetro), que mandan. Se pasa a la herramienta Dibujar como lámina y se exporta a KML.
-import { TIPOS_TRAMO } from './plano.js';
-import { medidaEtiqueta } from './dibujo.js';
+import { fmtMetros, TIPOS_TRAMO } from './plano.js';
+import { lugarChip, medidaEtiqueta } from './dibujo.js';
 import { hayAcometidas, sumaAcometidas, textoAcometidas, textoPoste } from './red.js';
 
 // Tipos de punto que se marcan en campo (los mismos símbolos de red de Dibujar)
@@ -109,6 +109,16 @@ export function aDibujo(lev, { ancho = 1600, alto = 1000, margen = 140 } = {}) {
   // Etiquetas: nombre y nota (en dos líneas) hacia el lado más libre de vanos, dentro de la lámina
   const vecinos = {};
   listaVanos(lev).forEach(v => { if (pos[v.a] && pos[v.b]) { (vecinos[v.a] ??= []).push(pos[v.b]); (vecinos[v.b] ??= []).push(pos[v.a]); } });
+  // Lo que las etiquetas no deben tapar: los metros de cada vano, los símbolos y las otras etiquetas
+  const ocupado = puntos.map(p => ({ id: p.id, c: [pos[p.id][0] - 20, pos[p.id][1] - 20, pos[p.id][0] + 20, pos[p.id][1] + 20] }));
+  listaVanos(lev).forEach(v => {
+    const m = metrosDeVano(lev, v).metros; if (!pos[v.a] || !pos[v.b] || m === null) return;
+    const c = lugarChip(pos[v.a], pos[v.b], 6 * (TIPOS_TRAMO[v.tramo] || TIPOS_TRAMO.bt).ancho, [fmtMetros(m), [[v.calibre, v.conductor].filter(Boolean).join(' '), textoAcometidas(v.acom)].filter(Boolean).join(' · ')]);
+    ocupado.push({ c: [c.x - c.w / 2, c.y - c.h / 2, c.x + c.w / 2, c.y + c.h / 2] });
+  });
+  const tapa = ([x, y], m) => ocupado.filter(({ c }) => x < c[2] + 4 && x + m.w > c[0] - 4 && y < c[3] + 4 && y + m.h > c[1] - 4).length;
+  const lineas = listaVanos(lev).filter(v => pos[v.a] && pos[v.b]).map(v => [pos[v.a], pos[v.b]]);
+  const cruza = ([x, y], m) => lineas.filter(([a, b]) => { for (let i = 0; i <= 20; i++) { const px = a[0] + ((b[0] - a[0]) * i) / 20; const py = a[1] + ((b[1] - a[1]) * i) / 20; if (px > x && px < x + m.w && py > y && py < y + m.h) return true; } return false; }).length;
   const DIRS = [-90, -45, -135, 0, 180, 45, 135, 90].map(g => (g * Math.PI) / 180); // arriba primero
   const difAng = (a, b) => { const d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
   puntos.forEach(p => {
@@ -117,18 +127,18 @@ export function aDibujo(lev, { ancho = 1600, alto = 1000, margen = 140 } = {}) {
     const texto = [p.nombre, p.nota].filter(Boolean).join('\n');
     if (!texto) return;
     const proyectado = p.tipo === 'poste_nuevo' || p.tipo === 'trafo_nuevo';
-    const tam = 22; const m = medidaEtiqueta({ texto, tam }, textoPoste(p));
+    const tam = 22; const m = medidaEtiqueta({ texto: p.referencia ? texto.replace(/^[^\n]*/, t => `${t}: ${p.referencia}`) : texto, tam }, [textoPoste(p), textoTrafos(p.trafos)].filter(Boolean).join('\n'));
     const angs = (vecinos[p.id] || []).map(([vx, vy]) => Math.atan2(vy - y, vx - x));
     // Puntaje: lo más lejos posible de los vanos, mejor arriba (abajo van los metros) y sin salirse de la lámina
-    const caja = a => { const ux = Math.cos(a); const uy = Math.sin(a); const dist = 34 + Math.abs(ux) * m.w / 2 + Math.abs(uy) * m.h / 2; return [x + ux * dist - m.w / 2, y + uy * dist - m.h / 2]; };
-    const puntaje = (a, i) => {
+    const caja = (a, lejos = 0) => { const ux = Math.cos(a); const uy = Math.sin(a); const dist = 34 + lejos + Math.abs(ux) * m.w / 2 + Math.abs(uy) * m.h / 2; return [x + ux * dist - m.w / 2, y + uy * dist - m.h / 2]; };
+    const puntaje = (a, i, lejos) => {
       const libre = (angs.length ? Math.min(...angs.map(b => difAng(a, b))) : Math.PI) * 180 / Math.PI;
-      const [bx, by] = caja(a); const fuera = bx < 8 || by < 8 || bx + m.w > ancho - 8 || by + m.h > alto - 8;
-      return Math.min(libre, 90) - (fuera ? 200 : 0) - (Math.sin(a) > 0.3 ? 30 : 0) - i;
+      const [bx, by] = caja(a, lejos); const fuera = bx < 8 || by < 8 || bx + m.w > ancho - 8 || by + m.h > alto - 8;
+      return Math.min(libre, 90) - (fuera ? 200 : 0) - (Math.sin(a) > 0.3 ? 30 : 0) - i - tapa([bx, by], m) * 120 - cruza([bx, by], m) * 90 - lejos * 0.4;
     };
-    const dir = DIRS.map((a, i) => ({ a, p: puntaje(a, i) })).sort((p, q) => q.p - p.p)[0].a;
-    const [bx, by] = caja(dir);
-    const ex = Math.max(8, Math.min(ancho - m.w - 8, bx)); const ey = Math.max(8, Math.min(alto - m.h - 8, by));
+    const mejor = [0, 35, 70, 110].flatMap(lejos => DIRS.map((a, i) => ({ a, lejos, p: puntaje(a, i, lejos) }))).sort((p, q) => q.p - p.p)[0];
+    const [bx, by] = caja(mejor.a, mejor.lejos);
+    const ex = Math.max(8, Math.min(ancho - m.w - 8, bx)); const ey = Math.max(8, Math.min(alto - m.h - 8, by)); ocupado.push({ c: [ex, ey, ex + m.w, ey + m.h] });
     elementos.push({ id: id(), tipo: 'etiqueta', estilo: p.tipo === 'usuario' ? 'destacado' : proyectado ? 'proyectado' : 'existente', texto, tam, tx: x, ty: y, x: ex, y: ey });
   });
   // geo: para pasar de un píxel de la lámina a su latitud y longitud (y armar el mapa de fondo)

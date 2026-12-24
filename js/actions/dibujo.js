@@ -11,6 +11,7 @@ import { state } from '../state.js';
 import { abrirDoc, showToast } from '../ui.js';
 import { svgComparacion, svgPropuesta } from '../domain/propuesta.js';
 import { esCorte, ladosDe, seccionar } from '../domain/seccionar.js';
+import { dibMovil } from '../views/dibujo-movil.js';
 import { alRedibujar, render } from '../views/render.js';
 import { eliminarConCopia } from './papelera.js';
 
@@ -32,7 +33,7 @@ export function nuevoDibujo() {
 // Carga una lámina armada en otra parte (p. ej. un levantamiento de campo) como dibujo actual
 export function cargarEnDibujo(datos) {
   state.dibujo = { ...nuevoDibujo(), ...datos, lamina: { ...nuevaLamina(), ...(datos.lamina || {}) } };
-  vista = null;
+  vista = null; porEncuadrar = true;
   guardarBorrador();
 }
 export function cargarBorrador() {
@@ -116,7 +117,13 @@ function pegadosA([cx, cy], excluir) {
 // En el editor el cajetín se ve solo si se pide ("Ver el cajetín" o al editar la lámina); al exportar va siempre (si está activo)
 const conCajetinPantalla = d => d.lamina?.activa !== false && (!!state.dibCajetin || verLamina());
 const verLamina = () => !!state.dibVerLamina;
-export const partesSVG = d => svgLamina(conCajetinPantalla(d) ? d : { ...d, lamina: { ...(d.lamina || {}), activa: false } }, { pantalla: true, ui: uiDe(d) });
+export const partesSVG = d => svgLamina(conCajetinPantalla(d) ? d : { ...d, lamina: { ...(d.lamina || {}), activa: false } }, { pantalla: true, ui: uiDe(d), letra: letraDe(d) });
+// En el celular, de lejos, los rótulos completos no se leen: solo el nombre y los metros, a 10 px de pantalla. Al acercarse sale todo
+function letraDe(d) {
+  if (!dibMovil() || conCajetinPantalla(d)) return 0; const { w, h } = tamano(d); const r = document.querySelector('.dib-lienzo')?.getBoundingClientRect();
+  const v = vista; const k = r?.width ? (v ? r.width / v.w : Math.min(r.width / w, r.height / h)) : Math.min(window.innerWidth / w, window.innerHeight / h);
+  return k * 22 < 9 ? 10 / k : 0;
+}
 function repintar() {
   const p = partesSVG(dib());
   const capa = document.getElementById('dib-capa'); if (capa) capa.innerHTML = p.capa;
@@ -175,6 +182,7 @@ export function zoomDib(f) { zoomA(f); }
 // El editor ocupa el espacio libre entre el encabezado, el menú lateral (compu) o la barra de abajo (celular)
 export function instalarAltoDib() {
   alRedibujar(() => {
+    if (!document.querySelector('.dib-movil')) porEncuadrar = true; else if (porEncuadrar) encuadrarDib();
     if (!document.querySelector('.dib-pagina, .lev-app')) return;
     const raiz = document.documentElement.style; const hd = document.querySelector('header'); const nav = document.querySelector('.bottom-nav');
     raiz.setProperty('--dib-top', `${hd?.getBoundingClientRect().bottom || 0}px`);
@@ -186,14 +194,26 @@ export function instalarAltoDib() {
     raiz.setProperty('--dib-left', `${lateral ? nav.getBoundingClientRect().right : 0}px`);
   });
 }
-export function ajustarVistaDib() { vista = null; aplicarVista(); }
+// Al girar el teléfono o cambiar el ancho se pasa de una forma a la otra
+window.matchMedia?.('(min-width: 901px)').addEventListener?.('change', () => { if (state.tab === 'dibujar' && state.sesionUsuario) { vista = null; render(); } });
+export function ajustarVistaDib() { vista = null; aplicarVista(); if (dibMovil()) encuadrarDib(); }
+// En el celular la lámina acostada queda muy chica: se acerca a lo dibujado (con los dedos se aleja hasta ver toda la hoja)
+let porEncuadrar = true;
+function encuadrarDib() {
+  porEncuadrar = false; const capa = document.getElementById('dib-capa'); const r = svgEl()?.getBoundingClientRect(); if (!capa || !r?.width || !dib()?.elementos.length || conCajetinPantalla(dib())) return;
+  const c = capa.getBBox(); const f = laminaCompleta(); const x0 = Math.max(0, c.x); const y0 = Math.max(0, c.y); const x1 = Math.min(f.w, c.x + c.width); const y1 = Math.min(f.h, c.y + c.height); if (x1 <= x0 || y1 <= y0) return;
+  const base = cajaBase(); const margen = f.w * 0.015; const w = Math.max(base.w / 6, x1 - x0 + margen * 2, ((y1 - y0 + margen * 2) * r.width) / r.height); if (w >= base.w * 0.98) return;
+  const h = (w * r.height) / r.width; vista = { x: (x0 + x1 - w) / 2, y: (y0 + y1 - h) / 2, w, h }; aplicarVista();
+}
 export function ampliarDib() { const d = dib(); if (!d) return; state.dibAmpliado = !state.dibAmpliado; vista = null; render(); }
 export function dibRueda(ev) {
   if (!(ev.ctrlKey || ev.metaKey || state.dibAmpliado)) return; // sin Ctrl la rueda mueve la página
   ev.preventDefault();
   zoomA(Math.exp(-ev.deltaY * 0.0015), ev.clientX, ev.clientY);
 }
-window.addEventListener('resize', () => { if (vista && state.tab === 'dibujar') { vista = null; aplicarVista(); } });
+// (en el celular, abrir el teclado solo cambia el alto: se conserva el acercamiento)
+let anchoPantalla = window.innerWidth;
+window.addEventListener('resize', () => { const igual = window.innerWidth === anchoPantalla; anchoPantalla = window.innerWidth; if (!vista || state.tab !== 'dibujar' || (igual && dibMovil())) return; vista = null; aplicarVista(); if (dibMovil()) encuadrarDib(); });
 let espacio = false;
 // Dedos sobre el lienzo (dos = pellizco) y foto del dibujo al primer toque, para deshacer lo que empezó un dedo
 const toques = new Map();
@@ -331,7 +351,7 @@ export function dibPointerDown(ev) {
   else if (h === 'trazo') el = { ...base, tipo: 'trazo', puntos: [[x, y]] };
   else if (h === 'texto') {
     el = { id: base.id, tipo: 'texto', color: d.color, x, y, texto: 'Texto', tam: Math.round(TAM_TEXTO[d.tamTexto] * escalaBase()) };
-    d.elementos.push(el); d.sel = el.id; d.herramienta = 'seleccionar';
+    d.elementos.push(el); d.sel = el.id; d.herramienta = 'seleccionar'; state.dibPanelMovil = true; // en el celular se abre para escribirlo
     guardarBorrador(); render();
     const inp = document.getElementById('dib-texto'); if (inp) { inp.focus(); inp.select(); }
     return;
@@ -428,7 +448,7 @@ export function dibPointerUp(ev) {
   if (arrastre.modo === 'desplazar') { const a = arrastre; arrastre = null; if (a.cambio) aplicarVista(); else render(); return; }
   const a = arrastre; arrastre = null;
   d.iman = null;
-  if (a.modo === 'calibrar') { render(); setTimeout(() => document.getElementById('dib-metros')?.focus(), 0); return; }
+  if (a.modo === 'calibrar') { state.dibPanelMovil = true; render(); setTimeout(() => document.getElementById('dib-metros')?.focus(), 0); return; }
   const el = seleccionado();
   // Un clic sin arrastrar con línea, cota, figura o trazo no deja un elemento vacío
   if (a.modo === 'etiqueta') { /* la etiqueta queda aunque no se arrastre */ } else if (a.nuevo && el) {
@@ -461,7 +481,7 @@ export function quitarEscalaDib() {
 // ── Barra de herramientas ──
 export function setHerramientaDib(h) {
   const d = dib(); if (!d) return;
-  cerrarTramo(); d.calibracion = null; d.herramienta = h; state.dibVerLamina = false;
+  cerrarTramo(); d.calibracion = null; d.herramienta = h; state.dibVerLamina = false; state.dibPanelMovil = false; state.dibHoja = false;
   if (h !== 'seleccionar') d.sel = null;
   render();
 }
@@ -500,7 +520,7 @@ export function setTipoTramoDib(t) {
   const el = seleccionado(); if (el?.tipo === 'polilinea') { memorizar(); reemplazar({ ...el, tramo: t }); guardarBorrador(); }
   render();
 }
-export function setSimboloDib(s) { const d = dib(); if (!d) return; cerrarTramo(); d.simbolo = s; d.herramienta = 'simbolo'; d.sel = null; state.dibVerLamina = false; render(); }
+export function setSimboloDib(s) { const d = dib(); if (!d) return; cerrarTramo(); d.simbolo = s; d.herramienta = 'simbolo'; d.sel = null; state.dibVerLamina = false; state.dibPanelMovil = false; state.dibHoja = false; render(); }
 export function setColorDib(c) {
   const d = dib(); if (!d) return; d.color = c;
   const el = seleccionado(); if (el && el.tipo !== 'polilinea' && el.tipo !== 'etiqueta') { memorizar(); reemplazar({ ...el, color: c }); guardarBorrador(); }
@@ -719,7 +739,14 @@ export function aparienciaDib(v) { state.dibApariencia = !!v; }
 export function estrAbiertaDib(clave, v) { if (v) state.dibEstrAbierta = clave; else if (state.dibEstrAbierta === clave) state.dibEstrAbierta = null; }
 export function masSimbolosDib() { state.dibMasSimbolos = !state.dibMasSimbolos; render(); }
 export function togglePanelDib() { state.dibPanel = state.dibPanel === false; render(); }
-export function abrirPanelMovilDib(v) { state.dibPanelMovil = v; render(); }
+export function abrirPanelMovilDib(v) { state.dibPanelMovil = v; if (!v && dibMovil() && state.dibVerLamina) { state.dibVerLamina = false; porEncuadrar = true; } render(); }
+export function hojaHerramientasDib(v) { state.dibHoja = v; render(); }
+// Volver en el celular: cierra lo que esté abierto; si no, al levantamiento de donde vino el dibujo o a Inicio
+export function volverDib(cerrarAntes = false) {
+  if (cerrarAntes && (state.dibHoja || state.dibPanelMovil)) { state.dibHoja = false; return abrirPanelMovilDib(false); }
+  cerrarTramo(); state.dibHoja = false; state.dibPanelMovil = false; const l = state.dibDeLev; state.dibDeLev = null;
+  if (l && state.levantamientos?.[l]) { window.switchTab('levantamiento'); window.abrirLevantamiento(l); } else window.switchTab('dashboard');
+}
 
 // ── Datos técnicos: altura y estructuras del poste, conductor del tramo ──
 function cambiarSel(cambio) { const el = seleccionado(); if (!el) return; memorizar(); reemplazar(cambio(el)); guardarBorrador(); render(); }

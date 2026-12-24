@@ -167,6 +167,13 @@ function chipMovible(k, cx, cy, off, texto, tam, color, base = null) {
   return `${guia}<g data-chip="${k}">${l2 ? chipDoble(px, py, l1, l2, tam, color) : chipTexto(px, py, l1, tam, color)}</g>`;
 }
 export const medidaChip = (l1, l2, tam) => ({ w: Math.max(String(l1).length * tam * 0.6, String(l2 || '').length * tam * 0.84 * 0.6) + tam, h: l2 ? tam * 1.3 + tam * 0.84 * 1.2 : tam * 1.5 });
+// Dónde va el rótulo de un vano: al lado de la línea (no encima), abajo en los acostados y a la izquierda en los parados
+export function lugarChip([x0, y0], [x1, y1], ancho, texto, tam = Math.max(14, ancho * 2.5)) {
+  const largo = Math.hypot(x1 - x0, y1 - y0) || 1; const mc = medidaChip(texto[0], texto[1], tam);
+  let nx = -(y1 - y0) / largo; let ny = (x1 - x0) / largo; if (Math.abs(ny) >= 0.45 ? ny < 0 : nx > 0) { nx = -nx; ny = -ny; }
+  const sep = Math.abs(ny) * mc.h / 2 + Math.abs(nx) * mc.w / 2 + ancho * 0.8 + tam * 0.25; const mx = (x0 + x1) / 2; const my = (y0 + y1) / 2;
+  return { largo, tam, mx, my, x: mx + nx * sep, y: my + ny * sep, w: mc.w, h: mc.h };
+}
 function chipDoble(cx, cy, l1, l2, tam, color) {
   const { w, h } = medidaChip(l1, l2, tam); const t2 = tam * 0.84;
   return `<rect x="${r1(cx - w / 2)}" y="${r1(cy - h / 2)}" width="${r1(w)}" height="${r1(h)}" rx="${r1(tam * 0.55)}" fill="#ffffff" stroke="${color}" stroke-width="${r1(Math.max(1, tam * 0.12))}"/>`
@@ -187,7 +194,7 @@ function trazosTramo(d, color, ancho, dash) {
 // SVG de un elemento. sel: tiradores de edición; ui: tamaño de tiradores; escala y distancias: metros por vano
 // ver: qué datos técnicos salen en el plano (calibre de los vanos, altura y estructuras de los postes)
 // datoEn(x, y): datos del poste en ese punto (para la etiqueta que apunta a él); conEtiqueta(x, y): hay una etiqueta ahí
-export function svgElemento(el, { sel = false, ui = 1, escala = null, distancias = false, ver = {}, datoEn = null, refEn = null, conEtiqueta = null, radioEn = null, pantalla = false } = {}) {
+export function svgElemento(el, { sel = false, ui = 1, escala = null, distancias = false, ver = {}, datoEn = null, refEn = null, conEtiqueta = null, radioEn = null, pantalla = false, letra = 0 } = {}) {
   const st = `stroke="${el.color}" stroke-width="${el.grosor || 3}" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
   const id = `data-id="${el.id}"`;
   let s = '';
@@ -224,13 +231,8 @@ export function svgElemento(el, { sel = false, ui = 1, escala = null, distancias
           const texto = m !== null ? [fmtMetros(m), detalle] : [detalle, ''];
           const largo = Math.hypot(x1 - x0, y1 - y0);
           if (!texto[0] || largo < ancho * 10) continue;
-          // Al lado de la línea (no encima): abajo en los vanos acostados, a la izquierda en los parados
-          const tam = Math.max(14, ancho * 2.5); const mc = medidaChip(texto[0], texto[1], tam);
-          let nx = -(y1 - y0) / largo; let ny = (x1 - x0) / largo;
-          if (Math.abs(ny) >= 0.45 ? ny < 0 : nx > 0) { nx = -nx; ny = -ny; }
-          const sep = Math.abs(ny) * mc.h / 2 + Math.abs(nx) * mc.w / 2 + ancho * 0.8 + tam * 0.25;
-          const mx = (x0 + x1) / 2; const my = (y0 + y1) / 2;
-          chips += chipMovible(i, mx, my, el.desfases?.[i], texto, tam, color, [mx + nx * sep, my + ny * sep]);
+          const c = lugarChip([x0, y0], [x1, y1], ancho, texto, letra ? Math.max(14, ancho * 2.5, letra) : undefined); if (letra && largo < c.w * 0.8) continue;
+          chips += chipMovible(i, c.mx, c.my, el.desfases?.[i], texto, c.tam, color, [c.x, c.y]);
         }
       }
       s = `<g ${id}><path d="${d}" stroke="transparent" stroke-width="${Math.max(18, ancho * 3)}" fill="none"/>${trazosTramo(d, color, ancho, tp?.dash)}${el.puntos.length === 1 ? `<circle cx="${r1(el.puntos[0][0])}" cy="${r1(el.puntos[0][1])}" r="${r1(ancho)}" fill="${color}"/>` : ''}${chips}</g>`;
@@ -259,6 +261,15 @@ export function svgElemento(el, { sel = false, ui = 1, escala = null, distancias
       break;
     }
     case 'etiqueta': {
+      // De lejos en el celular (letra: el tamaño mínimo que se lee): solo el nombre, más grande y en el mismo lugar
+      if (letra > el.tam && !sel) {
+        const o = medidaEtiqueta(el, datoEn?.(el.tx, el.ty) || ''); const corto = { ...el, texto: String(el.texto || '').split('\n')[0], tam: letra }; const c = medidaEtiqueta(corto);
+        // cerca de su punto, hacia el lado donde está; si se puso lejos a propósito, en su lugar
+        const dx = o.w / 2 + el.x - el.tx; const dy = o.h / 2 + el.y - el.ty; const L = Math.hypot(dx, dy) || 1;
+        if (L < Math.hypot(o.w, o.h) / 2 + 90) { const ux = dx / L; const uy = dy / L; const q = 24 + Math.abs(ux) * c.w / 2 + Math.abs(uy) * c.h / 2; return svgElemento({ ...corto, x: el.tx + ux * q - c.w / 2, y: el.ty + uy * q - c.h / 2 }, { radioEn }); }
+        const junto = (a, ancho, t, n) => (t < a ? a : t > a + ancho ? a + ancho - n : a + (ancho - n) / 2); // pegado al lado del punto
+        return svgElemento({ ...corto, x: junto(el.x, o.w, el.tx, c.w), y: junto(el.y, o.h, el.ty, c.h) }, { radioEn });
+      }
       // La referencia del transformador del punto va junto al nombre: "P2: DS102277" (si la etiqueta no la dice ya)
       const ref = refEn?.(el.tx, el.ty) || '';
       if (ref && !String(el.texto || '').includes(ref)) { const ls = String(el.texto || '').split('\n'); ls[0] = `${ls[0]}: ${ref}`; el = { ...el, texto: ls.join('\n') }; }
@@ -491,7 +502,7 @@ function flechasTraslado(elementos, w) {
 }
 
 // Partes del SVG de la lámina: plano (fondo y capa de elementos) y cajetín. pantalla/ui: tiradores para editar
-export function svgLamina(d, { pantalla = false, ui = 1 } = {}) {
+export function svgLamina(d, { pantalla = false, ui = 1, letra = 0 } = {}) {
   const { w, h } = tamano(d);
   const conCajetin = d.lamina?.activa !== false;
   const H = h + (conCajetin ? altoCajetin(d) : 0);
@@ -499,20 +510,20 @@ export function svgLamina(d, { pantalla = false, ui = 1 } = {}) {
   const op = d.fondoOpacidad && d.fondoOpacidad < 1 ? ` opacity="${d.fondoOpacidad}"` : '';
   const fondo = d.fondo ? `<rect width="${w}" height="${h}" fill="#ffffff"/><image href="${d.fondo.src}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none"${op}/>` : `<rect width="${w}" height="${h}" fill="#ffffff"/>`;
   const l = d.lamina || {};
-  const ver = { calibre: l.verCalibre !== false, altura: l.verAltura !== false, estructuras: l.verEstructuras !== false, acometidas: l.verAcometidas !== false };
+  const verTodo = { calibre: l.verCalibre !== false, altura: l.verAltura !== false, estructuras: l.verEstructuras !== false, acometidas: l.verAcometidas !== false }; const ver = letra ? { calibre: false, altura: false, estructuras: false, acometidas: false } : verTodo;
   // Un poste con etiqueta lleva sus datos dentro de la etiqueta (un solo rótulo por poste, sin encimarse)
   const simbolosRed = d.elementos.filter(e => e.tipo === 'simbolo' && SIMBOLOS[e.simbolo]?.grupo === 'red');
   // Datos de cada punto (si hay poste y transformador en el mismo lugar, juntos en el mismo rótulo)
   const cerca = (a, x, y) => Math.hypot(a[0] - x, a[1] - y) < 2;
   const postes = [];
   simbolosRed.forEach(e => {
-    const x = e.x + 30 * e.escala; const y = e.y + 30 * e.escala; const texto = textoConCambio(e, ver, pantalla);
+    const x = e.x + 30 * e.escala; const y = e.y + 30 * e.escala; const texto = textoConCambio(e, verTodo, pantalla);
     const p = postes.find(q => cerca([q.x, q.y], x, y));
     const ref = referenciaDe(e);
     if (p) { p.r = Math.max(p.r, 30 * e.escala); p.ref ||= ref; if (texto && !p.texto.includes(texto)) p.texto = [p.texto, texto].filter(Boolean).join('\n'); } else postes.push({ x, y, r: 30 * e.escala, texto, ref });
   });
   const puntas = d.elementos.filter(e => e.tipo === 'etiqueta').map(e => [e.tx, e.ty]);
-  const opts = { escala: d.escala, distancias: l.distanciasEnTramos !== false, ver, pantalla,
+  const opts = { escala: d.escala, distancias: l.distanciasEnTramos !== false, ver, pantalla, letra,
     datoEn: (x, y) => postes.find(p => cerca([p.x, p.y], x, y))?.texto || '', refEn: (x, y) => postes.find(p => cerca([p.x, p.y], x, y))?.ref || '', conEtiqueta: (x, y) => puntas.some(p => cerca(p, x, y)),
     // La línea guía de una etiqueta termina en el borde del símbolo (no lo cruza ni lo tapa)
     radioEn: (x, y) => postes.find(p => cerca([p.x, p.y], x, y))?.r || 0 };

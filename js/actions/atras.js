@@ -25,7 +25,7 @@ function atras() {
   if (!state.sesionUsuario) return;
   if (!cerrarEncima()) {
     const b = volver();
-    if (b) b.click(); else if (state.tab === 'levantamiento' && state.levId) window.cerrarLevantamiento(); else if (state.tab === 'validaciones' && state.valView !== 'lista') window.setValView(state.valView === 'form' ? 'detalle' : 'lista'); else if (state.tab !== 'dashboard') window.switchTab('dashboard'); else showToast('Toca Atrás otra vez para salir');
+    if (b) b.click(); else if (state.tab === 'levantamiento' && state.levId) (state.lev?.picker ? window.cerrarPickerLev() : state.lev?.sel || (state.lev?.hoja && state.lev.hoja !== 'marcar') ? window.setHojaLev('marcar') : window.cerrarLevantamiento()); else if (document.querySelector('.dib-movil')) window.volverDib(true); else if (state.tab === 'validaciones' && state.valView !== 'lista') window.setValView(state.valView === 'form' ? 'detalle' : 'lista'); else if (state.tab !== 'dashboard') window.switchTab('dashboard'); else showToast('Toca Atrás otra vez para salir');
   }
   poner();
 }
