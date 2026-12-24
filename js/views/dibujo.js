@@ -6,7 +6,9 @@ import { cargarBorrador, partesSVG, viewBoxDib, zoomPct } from '../actions/dibuj
 import { COLORES, GROSORES, pideReferencia, SIMBOLOS, TAM_TEXTO } from '../domain/dibujo.js';
 import { ACCIONES_PUNTO, COLORES_RED, redDe, ESTILOS_ETIQUETA, fmtMetros, metrosTramo, metrosVano, nombreRed, nombresVanos, TIPOS_TRAMO } from '../domain/plano.js';
 import { ALTURAS_POSTE, CALIBRES, ESTRUCTURAS, grupoEstructurasDe, nombreEstructura, TIPOS_CONDUCTOR } from '../domain/red.js';
+import { OBRAS, obrasPara, POSTE_MATERIAL, UNIDADES_TRAFO } from '../domain/obras.js';
 import { ACCIONES, ACCIONES_ELEGIBLES, accionDe, kvaTexto, metrosTraslado, trabajos, trabajosOcultos } from '../domain/propuesta.js';
+import { avisosPlano, ventanasDib } from './bdi.js';
 import { dibMovil, dibujarMovil } from './dibujo-movil.js';
 import { esCorte, estructurasCorte, ladosDe, posteEn, trafosDe } from '../domain/seccionar.js';
 import { state } from '../state.js';
@@ -91,6 +93,7 @@ export function renderDibujar() {
   html += '</div>';
   html += barraEstado(d, pista);
   if (state.dibProyectos === 'lista') html += `<div class="modal-overlay dib-modal" onclick="if (event.target === this) setVistaProyectosDib(null)"><div class="modal hoja">${listaProyectos(d)}</div></div>`;
+  html += ventanasDib(d);
   if (state.dibProyectos === 'guardar') html += `<div class="modal-overlay dib-modal" onclick="if (event.target === this) setVistaProyectosDib(null)"><div class="modal hoja">${formGuardar()}</div></div>`;
   return html + '</div>';
 }
@@ -124,7 +127,8 @@ export function menusDib(d) {
     exportar: [
     item('Descargar PNG', 'descargarDib()', { sub: 'La lámina con su cajetín' }),
     item('Copiar imagen', 'copiarDib()', { sub: 'Para pegar en Word o en un correo' }),
-    item('Láminas de propuesta en PDF', "descargarPropuestaDib('pdf')", { sub: 'Comparación y propuesta, carta horizontal' }),
+    item('Tabla BDI', 'abrirBdiDib(true)', { sub: 'Se arma sola con lo dibujado; para Word o Excel' }),
+      item('Láminas de propuesta en PDF', "descargarPropuestaDib('pdf')", { sub: 'Comparación y propuesta, carta horizontal' }),
     item('Láminas de propuesta en PNG', "descargarPropuestaDib('png')"),
     ],
   };
@@ -233,6 +237,10 @@ export function lista(id, opciones, actual, fn, { vacio = '—', otro = 'Otro…
   return `<select id="${id}" ${aria ? `aria-label="${esc(aria)}"` : ''} onchange="if (this.value === '__otro') { this.hidden = true; const i = this.nextElementSibling; i.hidden = false; i.focus(); } else ${llamar('this.value')}">${opcion('', vacio, v)}${opciones.map(([k, t]) => opcion(k, t, v)).join('')}${fuera ? opcion(v, v, v) : ''}${otro ? `<option value="__otro">${otro}</option>` : ''}</select>${otro ? `<input id="${id}-otra" hidden placeholder="Escribe y Enter" aria-label="${esc(aria || 'Otro')}" onkeydown="if (event.key === 'Enter') this.blur()" onchange="${llamar('this.value')}">` : ''}`;
 }
 // Conductor (calibre y tipo) en listas, para el panel de Dibujar en la compu
+// Neutro (calibre y tipo) y número de fases del tramo: la BDI los pide por separado
+const neutroCompacto = (c, id, fn) => fila('Neutro', `<div class="dib-dos">${lista(`${id}-ncal`, CALIBRES.map(x => [x, x]), c?.calibre, `${fn}('calibre', `, { vacio: 'Calibre', aria: 'Calibre del neutro' })}${lista(`${id}-ntipo`, TIPOS_CONDUCTOR.filter(x => !/plex/.test(x)).map(x => [x, x]), c?.tipo, `${fn}('tipo', `, { vacio: 'Tipo', otro: '', aria: 'Tipo del neutro' })}</div>`, `${id}-ncal`);
+const TAPS = ['1', '2', '3', '4', '5'].map(t => [t, `TAP ${t}`]);
+const unidadYTap = (x, id, fn) => fila('Unidad', lista(`${id}-unidad`, UNIDADES_TRAFO.map(u => [u, u]), x?.unidad, `${fn}('unidad', `, { aria: 'Unidad (23T1C, 13T1C…)' }), `${id}-unidad`) + fila('TAP', lista(`${id}-tap`, [...TAPS, ['tapon', 'De tapón (no se ve)']], x?.tap, `${fn}('tap', `, { otro: '', aria: 'Posición del TAP' }), `${id}-tap`);
 const conductorCompacto = (c, id, fn) => fila('Calibre', lista(`${id}-calibre`, CALIBRES.map(x => [x, x]), c?.calibre, `${fn}('calibre', `, { aria: 'Calibre' }), `${id}-calibre`)
   + fila('Tipo', lista(`${id}-tipo`, TIPOS_CONDUCTOR.map(x => [x, x]), c?.tipo, `${fn}('tipo', `, { otro: '', aria: 'Tipo de conductor' }), `${id}-tipo`);
 const alturaCompacta = (altura, id, fn) => fila('Altura', lista(`${id}-altura`, ALTURAS_POSTE.map(a => [a, `${a}'`]), altura, `${fn}(`, { otro: 'Otra…', aria: 'Altura del poste en pies' }), `${id}-altura`);
@@ -314,7 +322,7 @@ export function panel(d, sel, h, p) {
       + fila('Nombre', `<input id="dib-nombre-red" value="${esc(sel.nombreRed || '')}" placeholder="${esc(TIPOS_TRAMO[sel.tramo]?.nombre || '')}" oninput="setNombreRedDib(this.value)" onchange="finEdicionDib()">`, 'dib-nombre-red')
       + fila('Color', coloresRed(sel.colorRed, sel.tramo))
       + nota(`Nombre y color distinguen redes del mismo tipo (por ejemplo, de dos transformadores) y salen aparte en la simbología.${nRed > 1 ? ' Se aplican a toda la red conectada.' : ''}`));
-    html += seccion('Conductor', conductorCompacto(sel.conductor, 'dib-cond', 'setConductorDib') + nota('Los tramos que traces después salen con este conductor.'));
+    html += seccion('Conductor', conductorCompacto(sel.conductor, 'dib-cond', 'setConductorDib') + (/plex/.test(sel.conductor?.tipo || '') || sel.tramo === 'acometida' ? '' : fila('Fases', lista('dib-fases', [['1', '1 fase'], ['2', '2 fases'], ['3', '3 fases']], sel.fases, `setDatoDib('fases', `, { otro: '', aria: 'Número de fases' }), 'dib-fases') + neutroCompacto(sel.neutro, 'dib-neu', 'setNeutroDib')) + nota('Los tramos que traces después salen con este conductor.'));
     if (d.tramo !== sel.id && sel.puntos.length > 1) {
       const nombres = nombresVanos(sel, d.elementos, 14 * Math.max(1, p.w / 1600));
       const anclados = sel.metrosAncla && Object.keys(sel.metrosAncla).length;
@@ -346,10 +354,12 @@ export function panel(d, sel, h, p) {
     // Transformador: referencia eléctrica (obligatoria en los existentes: si falta, se avisa en rojo), kVA y comentario
     const faltaRef = pideReferencia(sel) && !String(sel.referencia || '').trim();
     if (red) html += seccion(esTrafo ? `Transformador${faltaRef ? ' <span class="dib-falta">Falta referencia</span>' : ''}` : 'Datos', (esTrafo ? fila('Referencia', `<input id="dib-ref" class="${faltaRef ? 'dib-input-falta' : ''}" value="${esc(sel.referencia || '')}" placeholder="${pideReferencia(sel) ? 'Ej. DS102277 (obligatoria)' : 'Ej. DS102277'}" onchange="setReferenciaDib(this.value)" onkeydown="if (event.key === 'Enter') this.blur()">`, 'dib-ref')
-        + fila('kVA', `<input id="dib-kva" value="${esc((sel.trafos || []).join(', '))}" placeholder="Ej. 37.5 o 25, 25, 25" title="Uno por transformador" onchange="setKvaDib(this.value)">`, 'dib-kva') : '')
-      + fila(esTrafo ? 'Comentario' : 'Nota', `<input id="dib-nota" value="${esc(sel.nota || '')}" placeholder="${sel.simbolo === 'usuario' ? 'Ej. Medidor 12345678' : esTrafo ? 'Ej. sobrecargado al 118 %' : 'Ej. Medidor, poste deteriorado…'}" oninput="setNotaDib(this.value)" onchange="finEdicionDib()">`, 'dib-nota')
+        + fila('kVA', `<input id="dib-kva" value="${esc((sel.trafos || []).join(', '))}" placeholder="Ej. 37.5 o 25, 25, 25" title="Uno por transformador" onchange="setKvaDib(this.value)">`, 'dib-kva') + unidadYTap(sel, 'dib-tr', 'setDatoDib') : '')
+      + (['poste', 'poste_nuevo'].includes(sel.simbolo) ? fila('Placa', `<input id="dib-ref" value="${esc(sel.referencia || '')}" placeholder="Ej. CT6820, si tiene" onchange="setReferenciaDib(this.value)" onkeydown="if (event.key === 'Enter') this.blur()">`, 'dib-ref') : '')
+      + (sel.simbolo === 'usuario' ? fila('Medidor', `<input id="dib-medidor" value="${esc(sel.medidor || '')}" placeholder="Número del medidor" onchange="setDatoDib('medidor', this.value)">`, 'dib-medidor') + fila('Conectado en', lista('dib-fase', [['A', 'Fase A'], ['B', 'Fase B'], ['A y B', '240 V (A y B)']], sel.fase, `setDatoDib('fase', `, { otro: '', aria: 'Fase del usuario' }), 'dib-fase') : '')
+      + fila(esTrafo ? 'Comentario' : 'Nota', `<input id="dib-nota" value="${esc(sel.nota || '')}" placeholder="${sel.simbolo === 'usuario' ? 'Ej. restaurante, 240 V' : esTrafo ? 'Ej. sobrecargado al 118 %' : 'Ej. Medidor, poste deteriorado…'}" oninput="setNotaDib(this.value)" onchange="finEdicionDib()">`, 'dib-nota')
       + nota(esTrafo ? 'Salen en la etiqueta del punto, debajo del nombre. kVA: uno por transformador, separados por coma (banco).' : 'Sale junto al símbolo (o en su etiqueta) y en la lámina de propuesta.'));
-    if (red && conPoste) html += seccion('Poste', posteCompacto(sel, { id: 'dib-poste', altura: 'setAlturaDib', agregar: 'agregarEstructuraDib', quitar: 'quitarEstructuraDib', escrita: 'agregarEstructuraEscritaDib', clave: sel.id, grupo: grupoEstructurasDe(tramosEnPoste(d, sel)) }));
+    if (red && conPoste) html += seccion('Poste', fila('Material', lista('dib-material', POSTE_MATERIAL.map(m => [m, m]), sel.material, `setDatoDib('material', `, { otro: '', aria: 'Material del poste' }), 'dib-material') + posteCompacto(sel, { id: 'dib-poste', altura: 'setAlturaDib', agregar: 'agregarEstructuraDib', quitar: 'quitarEstructuraDib', escrita: 'agregarEstructuraEscritaDib', clave: sel.id, grupo: grupoEstructurasDe(tramosEnPoste(d, sel)) }));
     if (red) html += seccionPropuesta(sel, d);
     const tolP = 14 * Math.max(1, p.w / 1600); const cx = sel.x + 30 * sel.escala; const cy = sel.y + 30 * sel.escala;
     const corte = conPoste && d.elementos.find(e => esCorte(e) && Math.hypot(e.x + 30 * e.escala - cx, e.y + 30 * e.escala - cy) <= tolP);
@@ -432,6 +442,14 @@ const AYUDA_ACCION = {
   retirar: 'Se quita y no se repone: sale en rojo con una X y en los retiros de las cantidades de obra.',
   trasladar: 'Es el mismo, pero cambia de lugar. Marca dónde queda: en la propuesta sale ahí, con una flecha desde donde está hoy, y la red que llega se mueve con él.',
 };
+// Más trabajos en este punto, transformador, usuario o tramo (domain/obras.js): TAP, poda, fase, tierra, neutro…
+function obrasAqui(sel) {
+  const opciones = obrasPara(sel); if (!opciones.length) return '';
+  const campo = (o, [c, nombre, tipo]) => { const id = `obra-${o.id}-${c}`; const v = o[c] ?? ''; const fn = `setObraDib(${jsArg(o.id)}, ${jsArg(c)}, this.value)`;
+    return Array.isArray(tipo) ? `<select id="${id}" aria-label="${nombre}" onchange="${fn}">${tipo.map(([k, t]) => opcion(k, t, v)).join('')}</select>` : `<input id="${id}" ${tipo === 'num' ? 'inputmode="decimal"' : ''} value="${esc(v)}" placeholder="${nombre}" aria-label="${nombre}" onchange="${fn}">`; };
+  return `<div class="dib-obras"><h5>Otros trabajos aquí</h5>${(sel.obras || []).filter(o => OBRAS[o.k]).map(o => `<div class="dib-obra"><b>${OBRAS[o.k].nombre}</b><button class="b b-l" aria-label="Quitar ${OBRAS[o.k].nombre}" onclick="quitarObraDib(${jsArg(o.id)})">✕</button>${OBRAS[o.k].campos.length ? `<div>${OBRAS[o.k].campos.map(c => campo(o, c)).join('')}</div>` : ''}</div>`).join('')}
+    <div class="dib-acciones">${opciones.filter(([k]) => !(sel.obras || []).some(o => o.k === k)).map(([k, t]) => `<button class="dib-chip" onclick="agregarObraDib(${jsArg(k)})">+ ${t}</button>`).join('')}</div></div>`;
+}
 function seccionPropuesta(sel, d) {
   const actual = accionDe(sel) || 'existente';
   const tramo = sel.tipo === 'polilinea';
@@ -439,14 +457,14 @@ function seccionPropuesta(sel, d) {
   // Trasladar es para postes y símbolos (la red los sigue); en un tramo solo si ya lo tenía
   const opciones = Object.entries(ACCIONES_ELEGIBLES).filter(([k]) => k !== 'trasladar' || !tramo || actual === 'trasladar');
   let html = `<div class="dib-lista dib-acciones-prop">${op('existente', 'Sin cambio')}${opciones.map(([k, a]) => op(k, a.nombre)).join('')}</div>
-    <div class="page-sub dib-ayuda-accion">${AYUDA_ACCION[actual]}</div>`;
+    <div class="page-sub dib-ayuda-accion">${AYUDA_ACCION[actual]}</div>`; if (sel.simbolo === 'usuario') html = '';
   // Reemplazar: qué se pone en su lugar (con los mismos botones de siempre)
   if (actual === 'reemplazar') {
     const r = sel.reemplazo || {};
     const hoy = t => `<div class="page-sub">Hoy: <b>${esc(t || 'sin datos')}</b></div>`;
     let cuerpo = '';
-    if (tramo) cuerpo = hoy([sel.conductor?.calibre, sel.conductor?.tipo].filter(Boolean).join(' ')) + conductorCompacto(r.conductor, 'dib-remp', 'setReemplazoConductorDib');
-    else if (['trafo', 'trafo_nuevo', 'banco'].includes(sel.simbolo)) cuerpo = hoy(kvaTexto(sel.trafos)) + `<div class="field"><label>kVA nuevos (uno por transformador)</label><input id="dib-remp-kva" value="${esc((r.trafos || []).join(', '))}" placeholder="Ej. 50 o 25, 25, 25" onchange="setReemplazoKvaDib(this.value)"></div>`;
+    if (tramo) cuerpo = hoy([sel.conductor?.calibre, sel.conductor?.tipo].filter(Boolean).join(' ')) + conductorCompacto(r.conductor, 'dib-remp', 'setReemplazoConductorDib') + (/plex/.test(r.conductor?.tipo || '') ? '' : neutroCompacto(r.neutro, 'dib-remp-neu', 'setReemplazoNeutroDib'));
+    else if (['trafo', 'trafo_nuevo', 'banco'].includes(sel.simbolo)) cuerpo = hoy(kvaTexto(sel.trafos)) + `<div class="field"><label>kVA nuevos (uno por transformador)</label><input id="dib-remp-kva" value="${esc((r.trafos || []).join(', '))}" placeholder="Ej. 50 o 25, 25, 25" onchange="setReemplazoKvaDib(this.value)"></div>${unidadYTap(r, 'dib-remp-tr', 'setReemplazoDatoDib')}`;
     else if (['poste', 'poste_nuevo'].includes(sel.simbolo)) cuerpo = hoy([sel.altura ? `${sel.altura}'` : '', (sel.estructuras || []).join(' / ')].filter(Boolean).join(' · ')) + posteCompacto(r, { id: 'dib-remp', altura: 'setReemplazoAlturaDib', agregar: 'agregarReemplazoEstructuraDib', quitar: 'quitarReemplazoEstructuraDib', escrita: 'agregarReemplazoEstructuraEscritaDib', clave: `${sel.id}-remp`, grupo: grupoEstructurasDe(tramosEnPoste(d, sel)) });
     if (cuerpo) html += `<div class="dib-reemplazo"><h5>Se cambia por</h5>${cuerpo}</div>`;
   }
@@ -460,6 +478,7 @@ function seccionPropuesta(sel, d) {
         : `<div class="dib-acciones-el"><button class="b b-p" onclick="marcarTrasladoDib()">Marcar dónde queda</button></div>`}</div>`;
   }
   if (actual !== 'existente') html += `<div class="field"><label>Nota (opcional)</label><input id="dib-detalle-accion" value="${esc(sel.detalleAccion || '')}" placeholder="${actual === 'reemplazar' ? 'Ej. madera por concreto' : actual === 'retirar' ? 'Ej. se entrega a bodega' : 'Ej. por servidumbre'}" oninput="setDetalleAccionDib(this.value)" onchange="finEdicionDib()"></div>`;
+  html += obrasAqui(sel);
   html += '<div class="page-sub">Sale numerado en la lámina de propuesta, en los trabajos a ejecutar y en las cantidades de obra.</div>';
   return seccion('En la propuesta', html);
 }
@@ -494,7 +513,7 @@ function panelLamina(d) {
   const l = d.lamina || {};
   const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="dib-lam-${k}" value="${esc(l[k] || '')}" placeholder="${esc(ph)}" oninput="setLaminaDib(${jsArg(k)}, this.value)"></div>`;
   const check = (k, label) => `<label class="insp-check"><input type="checkbox" id="dib-lam-${k}" ${l[k] !== false ? 'checked' : ''} onchange="setLaminaDib(${jsArg(k)}, this.checked)"><span>${label}</span></label>`;
-  let html = seccion('Escala', `<div class="dib-acciones-el"><span class="tg ${d.escala ? 'verde' : 'ambar'}">${d.escala ? `1 m = ${(1 / d.escala).toFixed(1)} px` : 'Sin escala'}</span>
+  let html = avisosPlano(d) + seccion('Escala', `<div class="dib-acciones-el"><span class="tg ${d.escala ? 'verde' : 'ambar'}">${d.escala ? `1 m = ${(1 / d.escala).toFixed(1)} px` : 'Sin escala'}</span>
     <button class="b b-g" onclick="setHerramientaDib('calibrar')">${d.escala ? 'Recalibrar' : 'Calibrar'}</button>${d.escala ? '<button class="b b-l" onclick="quitarEscalaDib()">Quitar escala</button>' : ''}</div>
     <div class="page-sub">Sin escala también puedes escribir los metros de cada vano al seleccionar el tramo.</div>
     <label class="insp-check anclar-medidas"><input type="checkbox" id="dib-anclar" ${l.anclarMedidas ? 'checked' : ''} onchange="anclarMedidasDib(this.checked)"><span><b>Anclar medidas</b>: los metros de cada vano se quedan como están y puedes mover los postes para acomodar la red sin que cambien. Los tramos nuevos se anclan al terminarlos.</span></label>`);

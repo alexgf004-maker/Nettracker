@@ -4,13 +4,15 @@ import { acometidasLevantamiento, KVA_TRAFO, listaPuntos, listaVanos, metrosDeVa
 import { fmtMetros, TIPOS_TRAMO } from '../domain/plano.js';
 import { balanceAcometidas, CALIBRES, grupoEstructurasDe, textoAcometidas, textoAltura, textoEstructuras, TIPOS_ACOMETIDA, TIPOS_CONDUCTOR } from '../domain/red.js';
 import { CALIBRES_INSP, CONECTORES, DISPOSICION, ESTADO_VANO, hallazgosLevantamiento, MARCAS_POSTE, MARCAS_TRAFO, MARCAS_VANO, MATERIAL_POSTE, MATERIALES_INSP, resumenInspVano, TAP_INSP, textoTap, TIERRA } from '../domain/inspeccion-red.js';
+import { UNIDADES_TRAFO } from '../domain/obras.js';
 import { state } from '../state.js';
 import { controlesConductor, fila as filaC, lista as listaC, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
-import { levantamientoMovil } from './levantamiento-movil.js';
+import { distanciaHTML, levantamientoMovil } from './levantamiento-movil.js';
 
 const esc = s => escapeHtml(s ?? '');
+const textoFase = f => ({ A: 'Fase A', B: 'Fase B', 'A y B': '240 V (A y B)' }[f] || f);
 export const mini = (k, t = 20) => { const s = SIMBOLOS[k] || SIMBOLOS.poste; const c = s.color || 'currentColor'; return `<svg viewBox="-2 -2 64 64" width="${t}" height="${t}" color="${c}" stroke="${c}" stroke-width="4" fill="none">${s.svg}</svg>`; };
 // En la compu (panel a la derecha) los datos se editan ahí mismo con listas y campos, como en Dibujar;
 // en el celular siguen las filas que abren una ventana con botones grandes de un toque
@@ -113,15 +115,15 @@ export function hojaPunto(sel) {
     ${info ? `<span class="tg gris">${esc(info)}</span>` : ''}
     <div class="lev-acciones lev-acciones-punto"><button class="b b-p" onclick="seguirDesdeLev()">Seguir desde aquí</button><button class="b b-g" onclick="unirConLev()">Unir con otro punto</button><button class="b b-g" onclick="moverAGpsLev()">Mover a mi ubicación</button><button class="b b-l dib-borrar" onclick="borrarPuntoLev()">Borrar</button></div>
     <div class="lev-lista">
-      ${fila('Transformador', sel.trafos?.length ? esc([sel.referencia, textoTrafos(sel.trafos)].filter(Boolean).join(' · ')) : nada, 'trafos', 'aria-label="Transformador sobre el poste"')}
+      ${sel.tipo === 'usuario' ? `${fila('Medidor', sel.medidor ? esc(sel.medidor) : nada, 'medidor', 'aria-label="Medidor del usuario"')}${fila('Conectado en', sel.fase ? esc(textoFase(sel.fase)) : nada, 'fase', 'aria-label="Fase del usuario"')}` : `${fila('Transformador', sel.trafos?.length ? esc([sel.referencia, textoTrafos(sel.trafos)].filter(Boolean).join(' · ')) : nada, 'trafos', 'aria-label="Transformador sobre el poste"')}
       ${fila('Altura', sel.altura ? esc(textoAltura(sel.altura)) : nada, 'altura', 'aria-label="Altura del poste"')}
-      ${fila('Estructuras', sel.estructuras?.length ? esc(textoEstructuras(sel.estructuras).replace(/ \/ /g, ', ')) : nada, 'estructuras', 'aria-label="Estructuras del poste"')}
+      ${fila('Estructuras', sel.estructuras?.length ? esc(textoEstructuras(sel.estructuras).replace(/ \/ /g, ', ')) : nada, 'estructuras', 'aria-label="Estructuras del poste"')}${sel.trafos?.length ? '' : fila('Placa', sel.referencia ? esc(sel.referencia) : nada, 'referencia', 'aria-label="Placa del poste"')}`}
       ${fila('Tipo', `${mini(sel.tipo)}${esc(SIMBOLOS[sel.tipo]?.nombre || '')}`, 'tipoDelPunto', 'aria-label="Tipo del punto"')}
       ${fila('Nombre', esc(sel.nombre || ''), 'nombre', 'aria-label="Nombre del punto"')}
       ${fila('Nota', sel.nota ? esc(sel.nota) : nada, 'nota', 'aria-label="Nota del punto"')}
-      ${corteLev(sel)}
+      ${sel.tipo === 'usuario' ? '' : corteLev(sel)}
     </div>
-    ${inspPunto(sel)}
+    ${sel.tipo === 'usuario' ? '' : inspPunto(sel)}
     <div class="page-sub">Para corregir la posición, arrastra el punto en el mapa.</div></div>`;
 }
 
@@ -142,21 +144,22 @@ function panelPunto(sel, l) {
       ${filaC('Nombre', `<input id="lev-p-nombre" value="${esc(sel.nombre || '')}" placeholder="Ej. P3" onchange="datoPuntoLev('nombre', this.value)">`, 'lev-p-nombre')}
       ${filaC('Tipo', `<select id="lev-p-tipo" aria-label="Tipo del punto" onchange="datoPuntoLev('tipo', this.value)">${TIPOS_PUNTO.map(k => `<option value="${k}" ${sel.tipo === k ? 'selected' : ''}>${esc(SIMBOLOS[k].nombre)}</option>`).join('')}</select>`, 'lev-p-tipo')}
       ${filaC('Nota', `<input id="lev-p-nota" value="${esc(sel.nota || '')}" placeholder="Ej. poste de madera deteriorado" onchange="datoPuntoLev('nota', this.value)">`, 'lev-p-nota')}
-      <div class="lev-lista">${corteLev(sel)}</div></section>
-    <section class="dib-sec"><h4>Transformador <span class="dib-sec-extra">${esc(textoTrafos(trafos))}</span></h4>
-      ${filaC('Referencia', `<input id="lev-p-referencia" value="${esc(sel.referencia || '')}" placeholder="Ej. DS102277" onchange="datoPuntoLev('referencia', this.value.toUpperCase())">`, 'lev-p-referencia')}
+      ${sel.tipo === 'usuario' ? filaC('Medidor', `<input id="lev-p-medidor" value="${esc(sel.medidor || '')}" placeholder="Número del medidor" onchange="datoPuntoLev('medidor', this.value.toUpperCase())">`, 'lev-p-medidor') + filaC('Conectado en', listaC('lev-p-fase', ['A', 'B', 'A y B'].map(f => [f, textoFase(f)]), sel.fase, "datoPuntoLev('fase', ", { otro: '', aria: 'Fase del usuario' }), 'lev-p-fase') : `<div class="lev-lista">${corteLev(sel)}</div>`}</section>
+    ${sel.tipo === 'usuario' ? '' : `    <section class="dib-sec"><h4>Transformador <span class="dib-sec-extra">${esc(textoTrafos(trafos))}</span></h4>
+      ${filaC(trafos.length ? 'Referencia' : 'Placa', `<input id="lev-p-referencia" value="${esc(sel.referencia || '')}" placeholder="${trafos.length ? 'Ej. DS102277' : 'Ej. DS102277 o CT6820'}" onchange="datoPuntoLev('referencia', this.value.toUpperCase())">`, 'lev-p-referencia')}
+      ${trafos.length ? filaC('Unidad', listaC('lev-p-unidad', UNIDADES_TRAFO.map(k => [k, k]), sel.unidad, "datoPuntoLev('unidad', ", { aria: 'Unidad (23T1C, 13T1C…)' }), 'lev-p-unidad') : ''}
       ${filaC('Unidades', `<div class="dib-estructuras">${trafos.map((k, i) => `<span class="dib-estr">${esc(k)} kVA<button aria-label="Quitar ${esc(k)} kVA" onclick="quitarTrafoLev(${i})">✕</button></span>`).join('') || '<span class="page-sub">Ninguno</span>'}</div>`)}
       ${filaC('Agregar', listaC('lev-p-kva', KVA_TRAFO.map(k => [k, `${k} kVA`]), '', 'agregarTrafoLev(', { vacio: 'kVA…', aria: 'Agregar transformador (kVA)' }))}
       <div class="page-sub">Para un banco, agrega uno por cada unidad.</div></section>
     <section class="dib-sec"><h4>Poste</h4>${posteCompacto(sel, { id: 'lev-poste', altura: 'alturaPuntoLev', agregar: 'agregarEstructuraLev', quitar: 'quitarEstructuraLev', escrita: 'agregarEstructuraEscritaLev', clave: `lev-${sel.id}`, grupo: grupoEstructurasDe(tramos) })}</section>
-    ${inspPunto(sel)}
+    ${inspPunto(sel)}`}
     <div class="page-sub">Para corregir la posición, arrastra el punto en el mapa.</div></div>`;
 }
 
 // Vanos en la compu: una tarjeta corta por vano con listas
 function panelVanos(l, vanos) {
   if (!vanos.length) return '<div class="page-sub">Todavía no hay vanos: marca dos postes seguidos.</div>';
-  return `${vanos.map(v => {
+  return `${distanciaHTML(l)}${vanos.map(v => {
     const a = l.puntos?.[v.a]; const b = l.puntos?.[v.b]; const m = metrosDeVano(l, v);
     const gps = a && b ? metrosDeVano(l, { ...v, metros: null }).metros : null;
     return `<div class="lev-vano lev-vano-pc"><div class="lev-vano-nombre">${muestra(v.tramo)}<b>${esc(a?.nombre || '?')} – ${esc(b?.nombre || '?')}</b>
@@ -205,14 +208,17 @@ export function ventanaElegir(l, u, sel, vanos, actual) {
       ${lista.length ? `<div class="lev-trafo-texto">${esc(textoTrafos(lista))}</div>` : ''}
       <div class="lev-trafo-sub">Toca los kVA para agregar un transformador (para un banco, agrega uno por cada unidad)</div>
       <div class="lev-kva">${KVA_TRAFO.map(k => `<button class="b b-g" onclick="agregarTrafoLev(${jsArg(k)})">${k}</button>`).join('')}</div>
+      <div class="lev-trafo-sub">Unidad</div><div class="lev-kva">${UNIDADES_TRAFO.map(k => `<button class="b ${sel.unidad === k ? 'b-p' : 'b-g'}" aria-pressed="${sel.unidad === k}" onclick="datoPuntoLev('unidad', ${jsArg(sel.unidad === k ? '' : k)})">${k}</button>`).join('')}</div>
       <div class="dib-estr-otra lev-trafo-otro"><input id="lev-trafo-otro" inputmode="decimal" placeholder="Otro (kVA)" onkeydown="if (event.key === 'Enter') agregarTrafoEscritoLev()"><button class="b b-g" onclick="agregarTrafoEscritoLev()">Agregar</button></div>`;
-  } else if (sel && (p === 'nombre' || p === 'nota')) {
-    titulo = p === 'nombre' ? 'Nombre del punto' : 'Nota del punto'; listo = true;
-    cuerpo = `<input id="lev-p-${p}" class="lev-elegir-texto" value="${esc(sel[p] || '')}" placeholder="${p === 'nota' ? 'Ej. poste de madera deteriorado, retenida…' : 'Ej. P3'}" onchange="datoPuntoLev(${jsArg(p)}, this.value)" onkeydown="if (event.key === 'Enter') { datoPuntoLev(${jsArg(p)}, this.value); cerrarPickerLev(); }">`;
+  } else if (sel && p === 'fase') {
+    titulo = 'Conectado en'; cuerpo = ['A', 'B', 'A y B'].map(f => opcion(sel.fase === f, `<span>${textoFase(f)}</span>`, `elegirPuntoLev('fase', '${f}')`)).join('');
+  } else if (sel && ['nombre', 'nota', 'medidor', 'referencia'].includes(p)) {
+    titulo = { nombre: 'Nombre del punto', nota: 'Nota del punto', medidor: 'Medidor del usuario', referencia: 'Placa del poste' }[p]; listo = true;
+    cuerpo = `<input id="lev-p-${p}" class="lev-elegir-texto" value="${esc(sel[p] || '')}" placeholder="${{ nota: 'Ej. poste de madera deteriorado, retenida…', medidor: 'Número del medidor', referencia: 'Ej. CT6820' }[p] || 'Ej. P3'}" ${p === 'medidor' || p === 'referencia' ? 'autocapitalize="characters"' : ''} onchange="datoPuntoLev(${jsArg(p)}, this.value)" onkeydown="if (event.key === 'Enter') { datoPuntoLev(${jsArg(p)}, this.value); cerrarPickerLev(); }">`;
   } else return '';
   return `<div class="lev-elegir-fondo" onclick="if (event.target === this) cerrarPickerLev()"><div class="lev-elegir" role="dialog" aria-label="${titulo}">
     <div class="lev-elegir-cab"><b>${titulo}</b><button class="${listo ? 'b b-p' : 'lev-elegir-x'}" onclick="cerrarPickerLev()" aria-label="${listo ? 'Listo' : 'Cerrar'}">${listo ? 'Listo' : '✕'}</button></div>
-    <div class="lev-elegir-cuerpo ${p === 'altura' || p === 'estructuras' || p === 'trafos' || p === 'nombre' || p === 'nota' ? '' : 'lev-elegir-lista'}">${cuerpo}</div></div></div>`;
+    <div class="lev-elegir-cuerpo ${p === 'altura' || p === 'estructuras' || ['trafos', 'nombre', 'nota', 'medidor', 'referencia'].includes(p) ? '' : 'lev-elegir-lista'}">${cuerpo}</div></div></div>`;
 }
 
 // Los datos de un vano en el celular (en la tabla de Lista, al tocar su renglón)

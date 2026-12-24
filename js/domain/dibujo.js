@@ -472,14 +472,15 @@ function textoTrafo(el, pantalla, conRef) {
   const ref = String(el.referencia || '').trim();
   const kva = el.accion === 'reemplazar' && el.reemplazo?.trafos ? '' : textoKva(el.trafos); // el cambio de kVA ya va en el renglón del poste
   if (!ref && pantalla && pideReferencia(el)) return `!!Falta referencia${kva ? ` · ${kva}` : ''}`;
-  return [conRef ? ref : '', kva].filter(Boolean).join(' · ');
+  const tap = el.accion === 'reemplazar' && el.reemplazo?.trafos ? el.reemplazo.tap : el.tap;
+  return [conRef ? ref : '', [kva, tap === 'tapon' ? 'TAP de tapón' : tap ? `TAP ${tap}` : ''].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
 }
 function textoConCambio(el, ver, pantalla = false, conRef = false) {
-  const nota = String(el.nota || '').trim();
+  const nota = [el.medidor ? `Medidor ${el.medidor}` : '', el.fase ? `Fase ${el.fase}` : '', String(el.nota || '').trim()].filter(Boolean).join(' · ');
   return [textoConCambioPoste(el, ver), textoTrafo(el, pantalla, conRef), nota].filter(Boolean).join('\n');
 }
 // Referencia del transformador de un punto (para ponerla junto al nombre en su etiqueta)
-export const referenciaDe = el => (ES_TRAFO.includes(el?.simbolo) ? String(el.referencia || '').trim() : '');
+export const referenciaDe = el => (ES_TRAFO.includes(el?.simbolo) || ['poste', 'poste_nuevo'].includes(el?.simbolo) ? String(el.referencia || '').trim() : '');
 function textoConCambioPoste(el, ver) {
   const hoy = textoPoste(el, ver); const r = el.accion === 'reemplazar' ? el.reemplazo : null;
   const kva = t => ((t || []).filter(Boolean).length ? `${t.filter(Boolean).join(' + ')} kVA` : '');

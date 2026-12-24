@@ -107,3 +107,10 @@ export function textoHallazgos(h) {
   if (h.acometidas.v120 || h.acometidas.v240) partes.push(`Acometidas: ${h.acometidas.v120} de 120 V y ${h.acometidas.v240} de 240 V.`);
   return partes.join('\n');
 }
+
+// Lo que en campo se marcó mal o para atender en un vano, un poste o su transformador (llega a Dibujar para que ninguno se
+// quede sin su trabajo en la propuesta)
+export function vistoEnCampo(x) {
+  const de = (i, lista) => lista.filter(([k, , n]) => i?.marcas?.[k] && ['mal', 'reg'].includes(n)).map(([, t]) => minus(t)); const t = x.trafos?.length ? x.inspTrafo : null;
+  return [...(x.a && x.b ? [...(x.insp?.estado === 'alto' ? ['alto deterioro'] : []), ...de(x.insp, MARCAS_VANO)] : de(x.insp, MARCAS_POSTE)), ...de(t, MARCAS_TRAFO), ...(t?.tierra === 'no' ? ['sin puesta a tierra'] : t?.tierra === 'danada' ? ['puesta a tierra dañada'] : []), ...(t?.conectores && t.conectores !== 'bien' ? [`conectores ${minus(nombreDe(CONECTORES, t.conectores))}`] : [])];
+}
