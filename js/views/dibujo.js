@@ -7,18 +7,19 @@ import { COLORES, GROSORES, pideReferencia, SIMBOLOS, TAM_TEXTO } from '../domai
 import { ACCIONES_PUNTO, COLORES_RED, redDe, ESTILOS_ETIQUETA, fmtMetros, metrosTramo, metrosVano, nombreRed, nombresVanos, TIPOS_TRAMO } from '../domain/plano.js';
 import { ALTURAS_POSTE, CALIBRES, ESTRUCTURAS, grupoEstructurasDe, nombreEstructura, TIPOS_CONDUCTOR } from '../domain/red.js';
 import { ACCIONES, ACCIONES_ELEGIBLES, accionDe, kvaTexto, metrosTraslado, trabajos, trabajosOcultos } from '../domain/propuesta.js';
+import { dibMovil, dibujarMovil } from './dibujo-movil.js';
 import { esCorte, estructurasCorte, ladosDe, posteEn, trafosDe } from '../domain/seccionar.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 const ic = (d, t = 20) => `<svg viewBox="0 0 24 24" width="${t}" height="${t}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const mini = (k, tam = 22) => { const s = SIMBOLOS[k]; const c = s.color || 'currentColor'; return `<svg viewBox="-2 -2 64 64" width="${tam}" height="${tam}" color="${c}" stroke="${c}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round">${s.svg}</svg>`; };
+export const mini = (k, tam = 22) => { const s = SIMBOLOS[k]; const c = s.color || 'currentColor'; return `<svg viewBox="-2 -2 64 64" width="${tam}" height="${tam}" color="${c}" stroke="${c}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round">${s.svg}</svg>`; };
 const muestraTramo = (k, w = 34, color = null) => { const t = TIPOS_TRAMO[k]; return `<svg viewBox="0 0 ${w} 12" width="${w}" height="12"><line x1="2" y1="6" x2="${w - 2}" y2="6" stroke="${color || t.color}" stroke-width="${4 * t.ancho}" stroke-linecap="round" ${t.dash ? `stroke-dasharray="${t.dash.split(' ').map(v => v * 4).join(' ')}"` : ''}/></svg>`; };
 
 const SIMBOLOS_RED = Object.keys(SIMBOLOS).filter(k => SIMBOLOS[k].grupo === 'red');
 const SIMBOLOS_DIAGRAMA = Object.keys(SIMBOLOS).filter(k => SIMBOLOS[k].grupo === 'diagrama');
-const I = {
+export const I = {
   seleccionar: ic('<path d="M5 3l14 8-6 2-3 6z"/>'),
   tramo: ic('<path d="M3 19l6-8 5 4 7-10" stroke-width="3"/>'),
   etiqueta: ic('<rect x="11" y="3" width="10" height="7" rx="2"/><path d="M11 9L4 20"/><circle cx="4" cy="20" r="1.4" fill="currentColor"/>'),
@@ -70,9 +71,10 @@ const AYUDA = {
 export function renderDibujar() {
   state.dibujo ??= cargarBorrador();
   const d = state.dibujo;
-  const p = partesSVG(d);
   const sel = d.elementos.find(e => e.id === d.sel) || null;
   const h = d.herramienta;
+  if (dibMovil()) return dibujarMovil(d, sel, h);
+  const p = partesSVG(d);
   const panelAbierto = state.dibPanel !== false;
   let html = `<div class="dib-pagina dib-app ${state.dibAmpliado ? 'ampliada' : ''} ${panelAbierto ? '' : 'sin-panel'} ${state.dibPanelMovil ? 'panel-movil' : ''}">`;
   html += barraSuperior(d);
@@ -82,8 +84,7 @@ export function renderDibujar() {
   // ── Lienzo (la indicación de qué se puede hacer va en la barra de abajo, sin tapar el dibujo) ──
   const pista = h === 'simbolo' && d.simbolo === 'seccionamiento' ? 'Toca el poste donde se corta la red BT (o el punto de la línea)' : sel && h === 'seleccionar' ? PISTA_SEL[sel.tipo] || 'Arrástralo para moverlo · Supr para borrar' : AYUDA[h] || (!d.fondo && !d.elementos.length ? 'Empieza con "Imagen de fondo" (la captura del mapa) o elige una herramienta a la izquierda' : '');
   html += `<div class="dib-lienzo"><svg id="dib-svg" class="dib-svg herr-${h}" viewBox="${viewBoxDib(d)}" onwheel="dibRueda(event)" onpointerdown="dibPointerDown(event)" onpointermove="dibPointerMove(event)" onpointerup="dibPointerUp(event)" onpointercancel="dibPointerUp(event)"><rect width="${p.w}" height="${p.H}" fill="#ffffff"/>${p.fondo}<g id="dib-capa">${p.capa}</g><g id="dib-cajetin">${p.cajetin}</g></svg>
-    <input type="file" accept="image/*" hidden class="dib-soltar" aria-hidden="true" onchange="subirFondoDib(this.files); this.value=''">
-    <button class="dib-abrir-panel" onclick="abrirPanelMovilDib(true)">${I.ajustes}<span>${esc(tituloPanel(d, sel, h))}</span></button></div>`;
+    <input type="file" accept="image/*" hidden class="dib-soltar" aria-hidden="true" onchange="subirFondoDib(this.files); this.value=''"></div>`;
 
   html += `<aside class="dib-panel" aria-label="Propiedades">${cabeceraPanel(d, sel, h, p)}
     <div class="dib-panel-cuerpo">${panel(d, sel, h, p)}</div></aside>`;
@@ -102,34 +103,45 @@ const PISTA_SEL = {
 };
 
 // Menú desplegable de la barra de arriba (se cierra al elegir o al tocar fuera)
-const menu = (etiqueta, items, { clase = 'b-g', titulo = '' } = {}) => `<details class="dib-menu"><summary class="b ${clase}" title="${esc(titulo)}">${etiqueta}${I.chev}</summary><div class="dib-menu-lista">${items.filter(Boolean).join('')}</div></details>`;
-const item = (texto, accion, { sub = '', deshabilitado = false } = {}) => `<button class="dib-menu-item" onclick="cerrarMenusDib(); ${accion}" ${deshabilitado ? 'disabled' : ''}><span>${texto}</span>${sub ? `<small>${sub}</small>` : ''}</button>`;
+export const menu = (etiqueta, items, { clase = 'b-g', titulo = '', chev = true } = {}) => `<details class="dib-menu"><summary class="b ${clase}" title="${esc(titulo)}" ${chev ? '' : `aria-label="${esc(titulo)}"`}>${etiqueta}${chev ? I.chev : ''}</summary><div class="dib-menu-lista">${items.filter(Boolean).join('')}</div></details>`;
+export const item = (texto, accion, { sub = '', deshabilitado = false } = {}) => `<button class="dib-menu-item" onclick="cerrarMenusDib(); ${accion}" ${deshabilitado ? 'disabled' : ''}><span>${texto}</span>${sub ? `<small>${sub}</small>` : ''}</button>`;
 
-// ── Barra superior: el dibujo y su estado, Archivo, deshacer, imagen de fondo, medidas, lámina y exportar ──
-function barraSuperior(d) {
+// Lo que hay en cada menú (el mismo en la compu y en el celular)
+export function menusDib(d) {
   const n = Object.keys(state.dibujos || {}).length;
-  const nombre = d.proyecto?.nombre || d.lamina?.subtitulo || d.lamina?.titulo || 'Dibujo nuevo';
-  const estado = d.proyecto ? (d.sinGuardar ? ['ambar', 'Cambios sin guardar'] : ['verde', 'Guardado']) : ['gris', 'Borrador'];
-  const btn = (t, i, acc, extra = '') => `<button class="dib-btn" title="${t}" aria-label="${t}" onclick="${acc}" ${extra}>${i}</button>`;
-  const archivo = menu('Archivo', [
+  return {
+    archivo: [
     item(d.proyecto ? 'Guardar' : 'Guardar como proyecto', 'guardarProyectoDib()', { sub: d.proyecto ? esc(d.proyecto.nombre) : 'Para el equipo, en la base' }),
     item(`Abrir proyecto${n ? ` (${n})` : ''}`, "setVistaProyectosDib('lista')"),
     d.proyecto ? item('Cerrar proyecto', 'soltarProyectoDib()', { sub: 'El dibujo queda como borrador' }) : '',
     item('Nuevo dibujo', 'nuevoLienzoDib()'),
-  ]);
-  const fondo = menu(`${I.imagen}<span class="dib-menu-txt">Imagen de fondo</span>`, [
-    `<label class="dib-menu-item dib-subir" onclick="cerrarMenusDib()"><span>${d.fondo ? 'Cambiar la imagen' : 'Subir imagen'}</span><small>Captura del mapa, foto o plano (también se puede arrastrar o pegar)</small><input type="file" accept="image/*" hidden onchange="subirFondoDib(this.files); this.value=''"></label>`,
+    ],
+    fondo: [
+    `<label class="dib-menu-item dib-subir" onclick="cerrarMenusDib()"><span>${d.fondo ? 'Cambiar la imagen' : 'Subir imagen'}</span><small>Captura del mapa, foto o plano${dibMovil() ? '' : ' (también se puede arrastrar o pegar)'}</small><input type="file" accept="image/*" hidden onchange="subirFondoDib(this.files); this.value=''"></label>`,
     d.elementos.length ? item('Mover o girar todo', "setHerramientaDib('encajar')", { sub: 'Encajar el dibujo sobre la imagen (los metros no cambian)' }) : '',
     d.fondo ? item('Quitar imagen', 'quitarFondoDib()') : '',
-  ], { titulo: 'Imagen de fondo' });
-  const anclar = d.elementos.some(e => e.tipo === 'polilinea')
-    ? `<button class="b ${d.lamina?.anclarMedidas ? 'b-on' : 'b-g'} dib-anclar-btn" aria-label="${d.lamina?.anclarMedidas ? 'Medidas ancladas' : 'Anclar medidas'}" aria-pressed="${d.lamina?.anclarMedidas ? 'true' : 'false'}" onclick="anclarMedidasDib(${!d.lamina?.anclarMedidas})" title="${d.lamina?.anclarMedidas ? 'Los metros están anclados: al mover un poste no cambian. Toca para soltarlos.' : 'Anclar los metros de los vanos para mover los postes sin que cambien'}">${I.ancla}<span class="dib-menu-txt">${d.lamina?.anclarMedidas ? 'Medidas ancladas' : 'Anclar medidas'}</span></button>` : '';
-  const exportar = menu(`${I.exportar}<span class="dib-menu-txt">Exportar</span>`, [
+    ],
+    exportar: [
     item('Descargar PNG', 'descargarDib()', { sub: 'La lámina con su cajetín' }),
     item('Copiar imagen', 'copiarDib()', { sub: 'Para pegar en Word o en un correo' }),
     item('Láminas de propuesta en PDF', "descargarPropuestaDib('pdf')", { sub: 'Comparación y propuesta, carta horizontal' }),
     item('Láminas de propuesta en PNG', "descargarPropuestaDib('png')"),
-  ], { clase: 'b-p', titulo: 'Exportar' });
+    ],
+  };
+}
+export function estadoProyecto(d) {
+  const [color, texto] = d.proyecto ? (d.sinGuardar ? ['ambar', 'Cambios sin guardar'] : ['verde', 'Guardado']) : ['gris', 'Borrador'];
+  return { nombre: d.proyecto?.nombre || d.lamina?.subtitulo || d.lamina?.titulo || 'Dibujo nuevo', color, texto };
+}
+// ── Barra superior: el dibujo y su estado, Archivo, deshacer, imagen de fondo, medidas, lámina y exportar ──
+function barraSuperior(d) {
+  const e = estadoProyecto(d); const nombre = e.nombre; const estado = [e.color, e.texto];
+  const btn = (t, i, acc, extra = '') => `<button class="dib-btn" title="${t}" aria-label="${t}" onclick="${acc}" ${extra}>${i}</button>`;
+  const m = menusDib(d); const archivo = menu('Archivo', m.archivo);
+  const fondo = menu(`${I.imagen}<span class="dib-menu-txt">Imagen de fondo</span>`, m.fondo, { titulo: 'Imagen de fondo' });
+  const anclar = d.elementos.some(e => e.tipo === 'polilinea')
+    ? `<button class="b ${d.lamina?.anclarMedidas ? 'b-on' : 'b-g'} dib-anclar-btn" aria-label="${d.lamina?.anclarMedidas ? 'Medidas ancladas' : 'Anclar medidas'}" aria-pressed="${d.lamina?.anclarMedidas ? 'true' : 'false'}" onclick="anclarMedidasDib(${!d.lamina?.anclarMedidas})" title="${d.lamina?.anclarMedidas ? 'Los metros están anclados: al mover un poste no cambian. Toca para soltarlos.' : 'Anclar los metros de los vanos para mover los postes sin que cambien'}">${I.ancla}<span class="dib-menu-txt">${d.lamina?.anclarMedidas ? 'Medidas ancladas' : 'Anclar medidas'}</span></button>` : '';
+  const exportar = menu(`${I.exportar}<span class="dib-menu-txt">Exportar</span>`, m.exportar, { clase: 'b-p', titulo: 'Exportar' });
   return `<div class="dib-superior">
     <div class="dib-proyecto"><span class="dib-proy-nombre" title="${esc(d.proyecto?.referencia || nombre)}"><b>${esc(nombre)}</b></span><span class="tg ${estado[0]}">${estado[1]}</span>${d.proyecto && d.sinGuardar ? '<button class="b b-p" onclick="guardarProyectoDib()">Guardar</button>' : ''}</div>
     ${archivo}
@@ -162,17 +174,17 @@ function barraEstado(d, pista = '') {
 }
 
 // ── Herramientas (columna a la izquierda, con su nombre; tira de íconos abajo en el celular) ──
-function barraHerramientas(d, h) {
+export function barraHerramientas(d, h, todas = false) {
   const btn = (titulo, icono, activo, accion, tecla = '') => `<button class="dib-btn dib-herr ${activo ? 'activo' : ''}" title="${titulo}${tecla ? ` (${tecla})` : ''}" aria-label="${titulo}${tecla ? ` (${tecla})` : ''}" onclick="${accion}">${icono}<span class="dib-herr-nombre">${CORTO[titulo] || titulo}</span>${tecla ? `<kbd>${tecla}</kbd>` : ''}</button>`;
   const esUnifilar = h === 'simbolo' && SIMBOLOS[d.simbolo]?.grupo === 'diagrama';
   const grupo = (t, cuerpo) => `<div class="dib-herr-grupo"><small>${t}</small><div>${cuerpo}</div></div>`;
   const simb = k => btn(SIMBOLOS[k].nombre, mini(k), h === 'simbolo' && d.simbolo === k, `setSimboloDib('${k}')`, TECLA[k] || '');
   const extras = SIMBOLOS_RED.filter(k => !RED_PRINCIPALES.includes(k) && k !== 'seccionamiento');
-  const verExtras = state.dibMasSimbolos || (h === 'simbolo' && extras.includes(d.simbolo));
+  const verExtras = todas || state.dibMasSimbolos || (h === 'simbolo' && extras.includes(d.simbolo));
   return `<nav class="dib-herramientas" aria-label="Herramientas">
     ${grupo('', btn('Seleccionar y mover', I.seleccionar, h === 'seleccionar', "setHerramientaDib('seleccionar')", 'V'))}
     ${grupo('Red', btn('Tramo de red', I.tramo, h === 'tramo', "setHerramientaDib('tramo')", 'T') + RED_PRINCIPALES.map(simb).join('') + btn('Seccionar red', I.corte, h === 'simbolo' && d.simbolo === 'seccionamiento', "setSimboloDib('seccionamiento')")
-      + (verExtras ? extras.map(simb).join('') : '') + btn(verExtras ? 'Menos símbolos' : 'Más símbolos…', I.mas3, false, 'masSimbolosDib()'))}
+      + (verExtras ? extras.map(simb).join('') : '') + (todas ? '' : btn(verExtras ? 'Menos símbolos' : 'Más símbolos…', I.mas3, false, 'masSimbolosDib()')))}
     ${grupo('Anotar', btn('Etiqueta de punto', I.etiqueta, h === 'etiqueta', "setHerramientaDib('etiqueta')", 'E') + btn('Cota de medida', I.cota, h === 'cota', "setHerramientaDib('cota')", 'C')
       + btn('Texto', I.texto, h === 'texto', "setHerramientaDib('texto')", 'X') + btn('Flecha', I.flecha, h === 'flecha', "setHerramientaDib('flecha')"))}
     ${grupo('Dibujo libre', btn('Línea', I.linea, h === 'linea', "setHerramientaDib('linea')") + btn('Rectángulo', I.rect, h === 'rect', "setHerramientaDib('rect')") + btn('Círculo', I.elipse, h === 'elipse', "setHerramientaDib('elipse')")
@@ -182,7 +194,7 @@ function barraHerramientas(d, h) {
 }
 
 // Cabecera del panel: qué es (con su muestra), un resumen y Duplicar / Borrar
-function cabeceraPanel(d, sel, h, p) {
+export function cabeceraPanel(d, sel, h, p) {
   const icono = sel?.tipo === 'simbolo' ? mini(sel.simbolo, 30) : sel?.tipo === 'polilinea' ? muestraTramo(sel.tramo, 30, sel.colorRed) : h === 'simbolo' ? mini(d.simbolo, 30) : h === 'tramo' ? muestraTramo(d.tramoTipo, 30, d.colorRed) : '';
   let sub = '';
   if (sel?.tipo === 'polilinea' && sel.puntos.length > 1) {
@@ -198,7 +210,7 @@ function cabeceraPanel(d, sel, h, p) {
     ${quitar ? `<button class="dib-btn dib-btn-chico" title="Duplicar" aria-label="Duplicar" onclick="duplicarDib()">${I.duplicar}</button><button class="dib-btn dib-btn-chico dib-borrar" title="Borrar (Supr)" aria-label="Borrar" onclick="borrarDib()">${I.borrar}</button>` : ''}
     <button class="dib-btn dib-btn-chico dib-cerrar-movil" title="Cerrar" aria-label="Cerrar propiedades" onclick="abrirPanelMovilDib(false)">✕</button></div>`;
 }
-function tituloPanel(d, sel, h) {
+export function tituloPanel(d, sel, h) {
   if (h === 'calibrar') return 'Calibrar la escala';
   if (h === 'encajar') return 'Encajar el dibujo sobre la imagen';
   if (sel) return sel.tipo === 'simbolo' ? SIMBOLOS[sel.simbolo]?.nombre || 'Símbolo' : sel.tipo === 'polilinea' ? (d.tramo === sel.id ? 'Trazando tramo' : nombreRed(sel)) : NOMBRE_TIPO[sel.tipo] || 'Elemento';
@@ -260,7 +272,7 @@ export function controlesConductor(c, acc) {
       <input id="${acc.id}-calibre" class="dib-op-otra" value="${otro ? esc(c.calibre) : ''}" placeholder="Otro" aria-label="Otro calibre" onchange="${acc.fn('calibre', 'this.value')}"></div></div>
     <div class="field"><label>Conductor</label><div class="dib-opciones">${TIPOS_CONDUCTOR.map(t => `<button class="dib-op ${c?.tipo === t ? 'activo' : ''}" onclick="${acc.fn('tipo', q(c?.tipo === t ? '' : t))}">${t}</button>`).join('')}</div></div>`;
 }
-function panel(d, sel, h, p) {
+export function panel(d, sel, h, p) {
   const tiposTramo = actual => `<div class="dib-con-muestra">${muestraTramo(actual, 26)}<select id="dib-tipo-red" aria-label="Tipo de red" onchange="setTipoTramoDib(this.value)">${Object.entries(TIPOS_TRAMO).map(([k, t]) => opcion(k, t.nombre, actual)).join('')}</select></div>`;
   const coloresRed = (actual, tipo) => `<div class="dib-colores">
       <button class="dib-color-auto ${!actual ? 'activo' : ''}" title="El del tipo" aria-label="Color del tipo de red" onclick="setColorRedDib(null)">${muestraTramo(tipo, 26)}</button>
@@ -499,14 +511,14 @@ function panelLamina(d) {
 }
 
 // ── Proyectos (en una ventana encima del editor) ──
-function formGuardar() {
+export function formGuardar() {
   return `<div class="modal-head"><div class="modal-titulo">Guardar como proyecto</div><button class="modal-cerrar" onclick="setVistaProyectosDib(null)" title="Cerrar">✕</button></div>
     <div class="form-analisis"><div class="field"><label>Nombre</label><input id="dib-proy-nombre" placeholder="Ej. Propuesta nuevo transformador Col. Las Flores"></div>
     <div class="field"><label>Referencia (opcional)</label><input id="dib-proy-ref" placeholder="WO, NC, reclamo…"></div></div>
     <div class="barra-acciones"><button class="b b-p" onclick="guardarComoProyectoDib()">Guardar</button><button class="b b-l" onclick="setVistaProyectosDib(null)">Cancelar</button></div>
     <div class="page-sub">Queda guardado en la base para el equipo: cualquiera lo abre y lo modifica desde su celular o compu.</div>`;
 }
-function listaProyectos(d) {
+export function listaProyectos(d) {
   const lista = Object.entries(state.dibujos || {}).map(([id, x]) => ({ id, ...x }))
     .sort((a, b) => String(b.editado?.fecha || b.creado?.fecha || '').localeCompare(String(a.editado?.fecha || a.creado?.fecha || '')));
   let html = '<div class="modal-head"><div class="modal-titulo">Proyectos guardados</div><button class="modal-cerrar" onclick="setVistaProyectosDib(null)" title="Cerrar">✕</button></div>';

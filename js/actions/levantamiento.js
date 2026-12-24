@@ -11,6 +11,7 @@ import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { alRedibujar, render } from '../views/render.js';
+import { enCompu } from '../views/levantamiento.js';
 import { anclarTodo, cargarEnDibujo } from './dibujo.js';
 import { eliminarConCopia } from './papelera.js';
 
@@ -106,7 +107,7 @@ async function montarMapa() {
     contenedor.innerHTML = '<div class="lev-sin-mapa">Sin conexión para cargar el mapa. Puedes seguir marcando puntos con el GPS; se verán al volver la señal.</div>';
     contenedor = null; return;
   }
-  mapa = L.map(contenedor, { zoomControl: true, attributionControl: true }).setView([13.7, -89.2], 9);
+  mapa = L.map(contenedor, { zoomControl: true, attributionControl: true, zoomSnap: 0.5 }).setView([13.7, -89.2], 9);
   capaRed = L.layerGroup().addTo(mapa);
   mapa.on('click', e => alTocarMapa(e.latlng));
   mapa.on('zoomend moveend resize', () => dibujarRed()); // al acercar, alejar o cambiar el tamaño del mapa se ve qué distancias caben
@@ -122,6 +123,7 @@ function encuadrar() {
   const puntos = listaPuntos(lev());
   if (puntos.length) { mapa.fitBounds(puntos.map(p => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 19 }); if (ui()) ui().seguir = false; }
 }
+window.matchMedia?.('(min-width: 901px)').addEventListener?.('change', () => { if (state.tab === 'levantamiento' && state.levId) render(); });
 // Se registra desde handlers/levantamiento.js (cuando todos los módulos ya cargaron)
 export function instalarMapaLev() { alRedibujar(() => { montarMapa(); restaurarScrollLev(); }); }
 // La hoja de abajo se vuelve a dibujar con cada cambio (p. ej. al sumar una acometida): se queda donde estaba
@@ -132,12 +134,12 @@ function restaurarScrollLev() {
 }
 
 const COLOR_PUNTO = { puente: '#0f766e', poste: '#111827', poste_nuevo: '#2563eb', trafo: '#15803d', trafo_nuevo: '#2563eb', banco: '#15803d', usuario: '#dc2626', medidor_red: '#0f172a', seccionador: '#ea580c', medicion: '#f59e0b' };
-function icono(p, { actual, sel }) {
+function icono(p, { actual, sel, lado }) {
   const k = simboloPunto(p); const s = SIMBOLOS[k] || SIMBOLOS.poste; const c = COLOR_PUNTO[k] || '#111827';
   const kva = textoTrafos(p.trafos).replace(/^Trafo |^Banco /, '');
   return L.divIcon({
     className: 'lev-icono', iconSize: [44, 44], iconAnchor: [22, 22], // zona táctil grande para el dedo
-    html: `<div class="lev-punto ${actual ? 'actual' : ''} ${sel ? 'sel' : ''}"><svg viewBox="-4 -4 68 68" width="26" height="26" color="${c}" stroke="${c}" stroke-width="3" fill="none">${s.svg}</svg><span>${String(p.nombre || '').replace(/</g, '&lt;')}${kva ? `<em>${kva.replace(/</g, '&lt;')}</em>` : ''}${p.seccionar ? '<em class="lev-corte">Corte</em>' : ''}</span></div>`,
+    html: `<div class="lev-punto ${actual ? 'actual' : ''} ${sel ? 'sel' : ''} ${lado || ''}"><svg viewBox="-4 -4 68 68" width="26" height="26" color="${c}" stroke="${c}" stroke-width="3" fill="none">${s.svg}</svg><span>${String(p.nombre || '').replace(/</g, '&lt;')}${kva ? `<em>${kva.replace(/</g, '&lt;')}</em>` : ''}${p.seccionar ? '<em class="lev-corte">Corte</em>' : ''}</span></div>`,
   });
 }
 function dibujarRed() {
@@ -148,11 +150,11 @@ function dibujarRed() {
     capaFondo = L.tileLayer(CAPAS[u.fondo][0], CAPAS[u.fondo][1]).addTo(mapa); capaFondo.bringToBack(); fondoActual = u.fondo;
   }
   capaRed.clearLayers();
-  const conDistancia = u.distancias === false ? new Map() : distanciasQueCaben(l);
+  const rotulos = rotulosPuntos(l); const conDistancia = u.distancias === false ? new Map() : distanciasQueCaben(l, rotulos);
   listaVanos(l).forEach(v => {
     const a = l.puntos?.[v.a]; const b = l.puntos?.[v.b]; if (!a || !b) return;
     const t = TIPOS_TRAMO[v.tramo] || TIPOS_TRAMO.bt; const m = metrosDeVano(l, v);
-    L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { color: '#ffffff', weight: 9, opacity: 0.9, interactive: false }).addTo(capaRed);
+    L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { color: u.hoja === 'vanos' && u.vanoAbierto === v.id ? '#fbbf24' : '#ffffff', weight: u.hoja === 'vanos' && u.vanoAbierto === v.id ? 15 : 9, opacity: 0.9, interactive: false }).addTo(capaRed);
     L.polyline([[a.lat, a.lng], [b.lat, b.lng]], { color: t.color, weight: 5, dashArray: t.dash ? t.dash.split(' ').map(x => x * 5).join(' ') : null }).addTo(capaRed);
     // Distancia: solo las que no tapan postes, nombres u otras distancias (al acercar aparecen las de los vanos cortos)
     const texto = `${m.metros.toFixed(1)} m`;
@@ -164,7 +166,7 @@ function dibujarRed() {
   });
   listaPuntos(l).forEach(p => {
     // Cualquier punto se arrastra directo (sin seleccionarlo antes); la última movida se puede deshacer
-    const mk = L.marker([p.lat, p.lng], { icon: icono(p, { actual: u.actual === p.id, sel: u.sel === p.id }), draggable: true, autoPan: true, zIndexOffset: u.sel === p.id ? 1000 : 0 }).addTo(capaRed);
+    const mk = L.marker([p.lat, p.lng], { icon: icono(p, { actual: u.actual === p.id, sel: u.sel === p.id, lado: rotulos.get(p.id)?.lado }), draggable: true, autoPan: true, zIndexOffset: u.sel === p.id ? 1000 : 0 }).addTo(capaRed);
     mk.on('click', ev => { L.DomEvent.stopPropagation(ev); alTocarPunto(p.id); });
     mk.on('dragend', () => {
       const ll = mk.getLatLng();
@@ -177,15 +179,29 @@ function dibujarRed() {
 // Distancias que se pueden mostrar sin encimarse: la etiqueta va al centro del vano y no debe tapar el símbolo ni
 // el nombre de un punto ni otra distancia (se colocan primero las de los vanos más largos en pantalla)
 const HOLGURA = 3; // px que se pueden tocar los bordes
-function distanciasQueCaben(l) {
+const choca = (r, s) => r[0] + HOLGURA < s[2] && s[0] + HOLGURA < r[2] && r[1] + HOLGURA < s[3] && s[1] + HOLGURA < r[3];
+// Dónde va el nombre de cada punto (arriba a la derecha y, si ahí tapa a otro o a una línea, en otra esquina)
+function rotulosPuntos(l) {
+  const pt = p => { const c = mapa.latLngToContainerPoint([p.lat, p.lng]); return [c.x, c.y]; }; const puntos = listaPuntos(l); const donde = new Map(puntos.map(p => [p.id, pt(p)]));
+  const simbolos = puntos.map(p => { const [x, y] = donde.get(p.id); return { id: p.id, caja: [x - 9, y - 9, x + 9, y + 9] }; }); const lineas = listaVanos(l).filter(v => donde.has(v.a) && donde.has(v.b)).map(v => [donde.get(v.a), donde.get(v.b)]);
+  const cruza = (c, [[x1, y1], [x2, y2]]) => { for (let i = 0; i <= 12; i++) { const x = x1 + ((x2 - x1) * i) / 12; const y = y1 + ((y2 - y1) * i) / 12; if (x > c[0] && x < c[2] && y > c[1] && y < c[3]) return true; } return false; };
+  const r = new Map(); const puestos = [];
+  puntos.forEach(p => {
+    const [x, y] = donde.get(p.id); const kva = textoTrafos(p.trafos).replace(/^Trafo |^Banco /, ''); const w = Math.max(String(p.nombre || '').length, kva.length) * 7 + 12; const h = 16 + (kva ? 12 : 0) + (p.seccionar ? 12 : 0);
+    const op = [['', [x + 11, y - 21, x + 11 + w, y - 21 + h]], ['izq', [x - 11 - w, y - 21, x - 11, y - 21 + h]], ['abajo', [x + 11, y + 5, x + 11 + w, y + 5 + h]], ['izq abajo', [x - 11 - w, y + 5, x - 11, y + 5 + h]]]
+      .map(([lado, caja], i) => ({ lado, caja, malo: puestos.filter(q => choca(caja, q)).length * 4 + simbolos.filter(q => q.id !== p.id && choca(caja, q.caja)).length * 3 + lineas.filter(q => cruza(caja, q)).length + i / 10 })).sort((a, b) => a.malo - b.malo)[0];
+    puestos.push(op.caja); r.set(p.id, op);
+  });
+  return r;
+}
+function distanciasQueCaben(l, rotulos) {
   const pt = p => mapa.latLngToContainerPoint([p.lat, p.lng]);
   const ocupado = [];
   listaPuntos(l).forEach(p => {
-    const c = pt(p); const nombre = String(p.nombre || ''); const kva = textoTrafos(p.trafos) ? 12 : 0;
+    const c = pt(p);
     ocupado.push([c.x - 13, c.y - 13, c.x + 13, c.y + 13]); // símbolo
-    ocupado.push([c.x + 11, c.y - 21, c.x + 11 + nombre.length * 7 + 12, c.y - 5 + kva]); // nombre (y kVA)
+    ocupado.push(rotulos.get(p.id).caja); // nombre (y kVA)
   });
-  const choca = (r, s) => r[0] + HOLGURA < s[2] && s[0] + HOLGURA < r[2] && r[1] + HOLGURA < s[3] && s[1] + HOLGURA < r[3];
   const caben = new Map(); // vano → posición de la etiqueta a lo largo del vano (0.5 = al centro)
   listaVanos(l).map(v => {
     const a = l.puntos?.[v.a]; const b = l.puntos?.[v.b]; if (!a || !b) return null;
@@ -292,7 +308,7 @@ function alTocarPunto(id) {
     if (unir(u.actual, id)) showToast(`Unido con ${l.puntos[id]?.nombre || 'el punto'}`);
     u.actual = id; u.sel = null; render(); return;
   }
-  u.sel = u.sel === id ? null : id; render();
+  u.sel = u.sel === id ? null : id; if (u.sel && !enCompu()) u.hoja = 'punto'; render();
 }
 
 // ── Barra y panel ──
@@ -302,6 +318,7 @@ export function cerrarPickerLev() { const u = ui(); if (!u) return; u.picker = n
 export function elegirLev(campo, valor) {
   const u = ui(); if (!u) return;
   if (campo === 'vanoAcom') u.vanoAcom = valor || null; else u[campo] = valor;
+  if (campo === 'tramo' && !enCompu()) u.unir = true; // en el celular "Sin unir" está en la misma lista: elegir un tipo vuelve a unir
   u.picker = null; render();
 }
 export function elegirPuntoLev(campo, valor) { datoPuntoLev(campo, valor); const u = ui(); if (u) { u.picker = null; render(); } }
@@ -312,6 +329,9 @@ export function setHojaLev(k) {
   u.hoja = k; u.picker = null; u.hojaMin = false; if (k === 'marcar') u.sel = null;
   render();
 }
+// Lista del celular: abre o cierra un tramo (resaltado en el mapa) y va a los datos de un punto
+export function abrirVanoLev(id) { const u = ui(); if (!u) return; u.vanoAbierto = u.vanoAbierto === id ? null : id; render(); }
+export function verPuntoLev(id) { const u = ui(); if (!u || !lev()?.puntos?.[id]) return; u.sel = id; u.hoja = 'punto'; render(); }
 export function setLev(campo, valor) {
   const u = ui(); if (!u) return;
   u[campo] = valor;
@@ -503,6 +523,7 @@ export async function pasarADibujarLev() {
   // Del levantamiento las distancias son las medidas en campo: el dibujo llega con las medidas ancladas
   const dibujo = { elementos: d.elementos, escala: d.escala, lamina: {} }; anclarTodo(dibujo);
   cargarEnDibujo({ elementos: dibujo.elementos, escala: d.escala, fondo, lamina: { titulo: 'Levantamiento de red', subtitulo: l.nombre, proyecto: l.referencia || '', elaboro: l.creado?.por || por(), anclarMedidas: true } });
+  state.dibDeLev = state.levId; // en el celular, Volver regresa a este levantamiento
   state.levId = null; state.lev = null; detenerGPS();
   state.tab = 'dibujar'; state.view = 'lista';
   render();

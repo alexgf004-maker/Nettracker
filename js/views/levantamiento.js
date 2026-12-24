@@ -8,13 +8,14 @@ import { state } from '../state.js';
 import { controlesConductor, fila as filaC, lista as listaC, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
+import { levantamientoMovil } from './levantamiento-movil.js';
 
 const esc = s => escapeHtml(s ?? '');
-const mini = (k, t = 20) => { const s = SIMBOLOS[k] || SIMBOLOS.poste; const c = s.color || 'currentColor'; return `<svg viewBox="-2 -2 64 64" width="${t}" height="${t}" color="${c}" stroke="${c}" stroke-width="4" fill="none">${s.svg}</svg>`; };
+export const mini = (k, t = 20) => { const s = SIMBOLOS[k] || SIMBOLOS.poste; const c = s.color || 'currentColor'; return `<svg viewBox="-2 -2 64 64" width="${t}" height="${t}" color="${c}" stroke="${c}" stroke-width="4" fill="none">${s.svg}</svg>`; };
 // En la compu (panel a la derecha) los datos se editan ahí mismo con listas y campos, como en Dibujar;
 // en el celular siguen las filas que abren una ventana con botones grandes de un toque
 export const enCompu = () => !!window.matchMedia?.('(min-width: 901px)').matches;
-const muestra = k => { const t = TIPOS_TRAMO[k]; return `<svg viewBox="0 0 30 10" width="30" height="10"><line x1="2" y1="5" x2="28" y2="5" stroke="${t.color}" stroke-width="${4 * t.ancho}" stroke-linecap="round" ${t.dash ? `stroke-dasharray="${t.dash.split(' ').map(v => v * 4).join(' ')}"` : ''}/></svg>`; };
+export const muestra = k => { const t = TIPOS_TRAMO[k]; return `<svg viewBox="0 0 30 10" width="30" height="10"><line x1="2" y1="5" x2="28" y2="5" stroke="${t.color}" stroke-width="${4 * t.ancho}" stroke-linecap="round" ${t.dash ? `stroke-dasharray="${t.dash.split(' ').map(v => v * 4).join(' ')}"` : ''}/></svg>`; };
 
 export function renderLevantamientos() {
   const l = state.levId ? state.levantamientos?.[state.levId] : null;
@@ -43,7 +44,7 @@ export function renderLevantamientos() {
 
 // Pantalla del levantamiento pensada para el celular: el mapa en toda la pantalla con "Poste aquí" encima y una hoja
 // abajo con pestañas (Marcar siempre a la vista; Punto, Vanos y Más se abren). En la compu la hoja es un panel a la derecha.
-const ICONO = {
+export const ICONO = {
   atras: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
   deshacer: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg>',
   seguir: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
@@ -51,12 +52,13 @@ const ICONO = {
 function renderDetalle(id, l) {
   state.lev ??= nuevaPantallaLev();
   const u = state.lev;
+  if (!enCompu()) return levantamientoMovil(l, u);
   const puntos = listaPuntos(l); const vanos = listaVanos(l);
   const actual = u.actual && l.puntos?.[u.actual];
   const sel = u.sel && l.puntos?.[u.sel] ? { id: u.sel, ...l.puntos[u.sel] } : null;
   const r = resumenLevantamiento(l);
   // Pestaña activa: con un punto seleccionado se abre "Punto"
-  const hoja = sel && !['vanos', 'mas', 'hallazgos'].includes(u.hoja) ? 'punto' : u.hoja === 'punto' || !u.hoja ? 'marcar' : u.hoja;
+  const hoja = sel && !['vanos', 'mas', 'hallazgos'].includes(u.hoja) ? 'punto' : ['punto', 'postes'].includes(u.hoja) || !u.hoja ? 'marcar' : u.hoja;
   const abierta = hoja !== 'marcar';
   let html = `<div class="lev-app ${abierta ? 'hoja-abierta' : ''} ${u.hojaMin ? 'hoja-min' : ''}">`;
 
@@ -82,7 +84,7 @@ function renderDetalle(id, l) {
   // En el celular la hoja se baja con el asa para dejar casi todo el mapa (quedan las pestañas)
   html += `<section class="lev-hoja" aria-label="Controles del levantamiento"><button class="lev-asa" aria-label="${u.hojaMin ? 'Subir la hoja' : 'Bajar la hoja'}" onclick="setLev('hojaMin', ${!u.hojaMin})"><i></i></button><div class="lev-tabs">${pest('marcar', 'Marcar')}${pest('punto', sel ? esc(sel.nombre || 'Punto') : 'Punto', !sel)}${pest('vanos', `Vanos (${vanos.length})`)}${pest('hallazgos', 'Hallazgos')}${pest('mas', 'Más')}
       ${abierta ? '<button class="lev-tab-cerrar" aria-label="Cerrar" onclick="setHojaLev(\'marcar\')">✕</button>' : ''}</div>
-    <div class="lev-hoja-cuerpo" data-hoja="${hoja}${hoja === 'punto' ? u.sel : ''}" onscroll="guardarScrollLev(this)">${hoja === 'punto' ? (enCompu() ? panelPunto(sel, l) : hojaPunto(sel, l)) : hoja === 'vanos' ? (enCompu() ? panelVanos(l, vanos) : hojaVanos(l, vanos)) : hoja === 'hallazgos' ? hojaHallazgos(l) : hoja === 'mas' ? hojaMas(l, u) : hojaMarcar(l, u, vanos, actual)}</div></section>`;
+    <div class="lev-hoja-cuerpo" data-hoja="${hoja}${hoja === 'punto' ? u.sel : ''}" onscroll="guardarScrollLev(this)">${hoja === 'punto' ? panelPunto(sel, l) : hoja === 'vanos' ? panelVanos(l, vanos) : hoja === 'hallazgos' ? hojaHallazgos(l) : hoja === 'mas' ? hojaMas(l, u) : hojaMarcar(l, u, vanos, actual)}</div></section>`;
   html += '</div>' + ventanaElegir(l, u, sel, vanos, actual);
   return html + '</div>';
 }
@@ -91,30 +93,24 @@ function renderDetalle(id, l) {
 const fila = (k, valor, abrir, extra = '') => `<button class="lev-op" onclick="abrirPickerLev(${jsArg(abrir)})" ${extra}><span class="lev-op-k">${k}</span><span class="lev-op-v">${valor}</span><span class="lev-op-f" aria-hidden="true">›</span></button>`;
 
 function hojaMarcar(l, u, vanos, actual) {
-  const pc = enCompu();
-  let html = pc ? `<section class="dib-sec lev-marcar-pc">
+  let html = `<section class="dib-sec lev-marcar-pc">
     ${filaC('Punto', `<div class="dib-con-muestra">${mini(u.tipo)}<select id="lev-tipo" aria-label="Tipo de punto" onchange="elegirLev('tipo', this.value)">${TIPOS_PUNTO.map(k => `<option value="${k}" ${u.tipo === k ? 'selected' : ''}>${esc(SIMBOLOS[k].nombre)}</option>`).join('')}</select></div>`, 'lev-tipo')}
     ${filaC('Vano', `<div class="dib-con-muestra">${muestra(u.tramo)}<select id="lev-tramo" aria-label="Tipo de vano" onchange="elegirLev('tramo', this.value)">${Object.entries(TIPOS_TRAMO).map(([k, t]) => `<option value="${k}" ${u.tramo === k ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></div>`, 'lev-tramo')}
     ${filaC('Marcar con', `<div class="segmento dib-seg"><button class="${u.modo === 'gps' ? 'active' : ''}" aria-label="Marcar con GPS" onclick="setLev('modo', 'gps')">GPS</button><button class="${u.modo === 'tocar' ? 'active' : ''}" aria-label="Tocando el mapa" onclick="setLev('modo', 'tocar')">Tocar mapa</button></div>`)}
     ${filaC('Unir', `<label class="insp-check"><input type="checkbox" id="lev-unir" ${u.unir ? 'checked' : ''} onchange="setLev('unir', this.checked)"><span>Al anterior${actual ? ` (${esc(actual.nombre)})` : ''}</span></label>`)}
-  </section>` : `<div class="lev-lista">
-    ${fila('Punto', `${mini(u.tipo)}${esc(SIMBOLOS[u.tipo]?.nombre || '')}`, 'tipoPunto', 'aria-label="Tipo de punto"')}
-    ${fila('Vano', `${muestra(u.tramo)}${esc(TIPOS_TRAMO[u.tramo]?.nombre || '')}`, 'tipoVano', 'aria-label="Tipo de vano"')}
-    <div class="lev-op lev-op-sin"><span class="lev-op-k">Marcar con</span><div class="segmento lev-seg"><button class="${u.modo === 'gps' ? 'active' : ''}" aria-label="Marcar con GPS" onclick="setLev('modo', 'gps')">GPS</button><button class="${u.modo === 'tocar' ? 'active' : ''}" aria-label="Tocando el mapa" onclick="setLev('modo', 'tocar')">Tocar mapa</button></div></div>
-    <label class="lev-op lev-op-sin"><span class="lev-op-k">Unir al anterior</span><span class="lev-op-v">${actual && u.unir ? esc(actual.nombre) : ''}</span><input type="checkbox" class="lev-switch" id="lev-unir" ${u.unir ? 'checked' : ''} onchange="setLev('unir', this.checked)"></label>
-  </div>`;
+  </section>`;
   html += `
   <div class="lev-accion page-sub">${u.modo === 'gps' ? `Párate junto al poste y toca "Poste aquí".${actual && u.unir ? ` Se une a ${esc(actual.nombre)}.` : ''}` : `Toca el mapa donde está el punto.${actual && u.unir ? ` Se une a ${esc(actual.nombre)}.` : ''}`}</div>`;
   html += bloqueAcometidas(l, u, vanos, actual);
   return html;
 }
 
-function hojaPunto(sel, l) {
+export function hojaPunto(sel) {
   if (!sel) return '';
   const info = [sel.manual ? 'Marcado en el mapa' : sel.acc ? `GPS ±${Math.round(sel.acc)} m` : '', sel.movido ? 'ajustado' : '', textoTrafos(sel.trafos), textoAltura(sel.altura), textoEstructuras(sel.estructuras)].filter(Boolean).join(' · ');
   const nada = '<i class="lev-op-nada">Sin dato</i>';
   return `<div class="lev-panel">
-    <div class="lev-punto-cab">${mini(simboloPunto(sel), 28)}<div><b>${esc(sel.nombre || 'Punto')}</b><span>${esc(SIMBOLOS[sel.tipo]?.nombre || '')}</span></div>${info ? `<span class="tg gris">${esc(info)}</span>` : ''}</div>
+    ${info ? `<span class="tg gris">${esc(info)}</span>` : ''}
     <div class="lev-acciones lev-acciones-punto"><button class="b b-p" onclick="seguirDesdeLev()">Seguir desde aquí</button><button class="b b-g" onclick="unirConLev()">Unir con otro punto</button><button class="b b-g" onclick="moverAGpsLev()">Mover a mi ubicación</button><button class="b b-l dib-borrar" onclick="borrarPuntoLev()">Borrar</button></div>
     <div class="lev-lista">
       ${fila('Transformador', sel.trafos?.length ? esc([sel.referencia, textoTrafos(sel.trafos)].filter(Boolean).join(' · ')) : nada, 'trafos', 'aria-label="Transformador sobre el poste"')}
@@ -176,7 +172,7 @@ function panelVanos(l, vanos) {
 }
 
 // Ventana para elegir un solo dato (encima de la hoja). Las de una opción se cierran al elegir.
-function ventanaElegir(l, u, sel, vanos, actual) {
+export function ventanaElegir(l, u, sel, vanos, actual) {
   const p = u.picker; if (!p) return '';
   const opcion = (activo, contenido, accion, extra = '') => `<button class="lev-elegir-op ${activo ? 'activo' : ''}" onclick="${accion}" ${extra}>${contenido}${activo ? '<span class="lev-elegir-ok">✓</span>' : ''}</button>`;
   let titulo = ''; let cuerpo = ''; let listo = false;
@@ -186,7 +182,7 @@ function ventanaElegir(l, u, sel, vanos, actual) {
     cuerpo = TIPOS_PUNTO.map(k => opcion(actualTipo === k, `${mini(k, 24)}<span>${esc(SIMBOLOS[k].nombre)}</span>`, p === 'tipoPunto' ? `elegirLev('tipo', '${k}')` : `elegirPuntoLev('tipo', '${k}')`)).join('');
   } else if (p === 'tipoVano') {
     titulo = 'Tipo de vano';
-    cuerpo = Object.keys(TIPOS_TRAMO).map(k => opcion(u.tramo === k, `${muestra(k)}<span>${esc(TIPOS_TRAMO[k].nombre)}</span>`, `elegirLev('tramo', '${k}')`)).join('');
+    cuerpo = Object.keys(TIPOS_TRAMO).map(k => opcion(u.unir && u.tramo === k, `${muestra(k)}<span>${esc(TIPOS_TRAMO[k].nombre)}</span>`, `elegirLev('tramo', '${k}')`)).join('') + opcion(!u.unir, '<span>Sin unir<small>El próximo punto queda suelto, sin vano con el anterior</small></span>', "elegirLev('unir', false)");
   } else if (p === 'vanoAcom') {
     const nombre = id => esc(l.puntos?.[id]?.nombre || '?');
     const elegido = u.vanoAcom && l.vanos?.[u.vanoAcom] ? u.vanoAcom : '';
@@ -219,30 +215,23 @@ function ventanaElegir(l, u, sel, vanos, actual) {
     <div class="lev-elegir-cuerpo ${p === 'altura' || p === 'estructuras' || p === 'trafos' || p === 'nombre' || p === 'nota' ? '' : 'lev-elegir-lista'}">${cuerpo}</div></div></div>`;
 }
 
-function hojaVanos(l, vanos) {
-  if (!vanos.length) return '<div class="page-sub">Todavía no hay vanos: marca dos postes seguidos.</div>';
-  return `${vanos.map(v => {
-    const a = l.puntos?.[v.a]; const b = l.puntos?.[v.b]; const m = metrosDeVano(l, v);
-    const gps = a && b ? metrosDeVano(l, { ...v, metros: null }).metros : null;
-    return `<div class="lev-vano"><div class="lev-vano-nombre"><b>${esc(a?.nombre || '?')} – ${esc(b?.nombre || '?')}</b>
-        <span class="tg ${m.origen === 'medido' ? 'verde' : 'gris'}">${fmtMetros(m.metros)} ${m.origen === 'medido' ? 'medido' : 'GPS'}</span>${textoAcometidas(v.acom) ? `<span class="tg azul">${esc(textoAcometidas(v.acom))}</span>` : ''}
-        <button class="lev-vano-quitar" aria-label="Quitar vano" title="Quitar vano" onclick="borrarVanoLev(${jsArg(v.id)})">✕</button></div>
-      <div class="lev-vano-campos">
+// Los datos de un vano en el celular (en la tabla de Lista, al tocar su renglón)
+export function controlesVano(l, v) {
+  const gps = l.puntos?.[v.a] && l.puntos?.[v.b] ? metrosDeVano(l, { ...v, metros: null }).metros : null;
+  return `<div class="lev-vano-campos">
         <label><span>Metros medidos</span><input id="lev-v-${v.id}" inputmode="decimal" value="${v.metros ?? ''}" placeholder="${gps !== null ? `GPS ${gps.toFixed(1)}` : 'm'}" onchange="datoVanoLev(${jsArg(v.id)}, 'metros', this.value)" aria-label="Metros medidos"></label>
         <label><span>Tipo de vano</span><select onchange="datoVanoLev(${jsArg(v.id)}, 'tramo', this.value)" aria-label="Tipo de vano">${Object.entries(TIPOS_TRAMO).map(([k, t]) => `<option value="${k}" ${v.tramo === k ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}</select></label></div>
-      <div class="lev-vano-cond">${controlesConductor({ calibre: v.calibre, tipo: v.conductor }, { id: `lev-v-${v.id}`, fn: (c, val) => `conductorVanoLev('${v.id}', '${c}', ${val})` })}</div>${inspVano(v)}</div>`;
-  }).join('')}
-    <datalist id="lev-calibres">${CALIBRES.map(c => `<option value="${c}">`).join('')}</datalist>
-    <div class="page-sub">La distancia sale del GPS (3 a 10 m de precisión con buena señal). Si mediste el vano con cinta o telémetro, escríbelo: manda sobre el GPS.</div>`;
+      <div class="lev-vano-cond">${controlesConductor({ calibre: v.calibre, tipo: v.conductor }, { id: `lev-v-${v.id}`, fn: (c, val) => `conductorVanoLev('${v.id}', '${c}', ${val})` })}</div>${inspVano(v)}
+      <div class="lev-vano-pie">${textoAcometidas(v.acom) ? `<span>${esc(textoAcometidas(v.acom))}</span>` : ''}<button class="b b-l dib-borrar" aria-label="Quitar vano" onclick="borrarVanoLev(${jsArg(v.id)})">Quitar vano</button></div>`;
 }
 
-function hojaMas(l, u) {
+export function hojaMas(l, u, movil = false) {
   return `<div class="field"><label>Nombre del levantamiento</label><input class="lev-titulo" id="lev-titulo" value="${esc(l.nombre)}" onchange="guardarDatoLev('nombre', this.value)"></div>
     <div class="field"><label>Referencia</label><input class="lev-ref" id="lev-ref" value="${esc(l.referencia || '')}" placeholder="WO, NC, reclamo…" onchange="guardarDatoLev('referencia', this.value)"></div>
     <div class="field"><label>Mapa de fondo en Dibujar</label><div class="segmento segmento-ancho">${[['calles', 'Calles'], ['satelite', 'Satélite'], ['ninguno', 'Sin mapa']].map(([k, t]) => `<button class="${(u.fondoDibujo || 'calles') === k ? 'active' : ''}" onclick="setLev('fondoDibujo', ${jsArg(k)})">${t}</button>`).join('')}</div>
       <div class="page-sub">El mapa de la zona queda de fondo, a la misma escala del levantamiento (necesita conexión).</div></div>
-    <div class="lev-acciones lev-salidas"><button class="b b-p" onclick="pasarADibujarLev()"><i class="ic ic-editar"></i> Pasar a Dibujar (lámina)</button>
-      <button class="b b-g" onclick="descargarKmlLev()"><i class="ic ic-descargar"></i> KML para Google Earth</button></div>
+    ${movil ? '' : `<div class="lev-acciones lev-salidas"><button class="b b-p" onclick="pasarADibujarLev()"><i class="ic ic-editar"></i> Pasar a Dibujar (lámina)</button>
+      <button class="b b-g" onclick="descargarKmlLev()"><i class="ic ic-descargar"></i> KML para Google Earth</button></div>`}
     <div class="page-sub">Arrastra un punto para corregirlo. Toca una línea para poner un poste en medio de ese vano.</div>
     <div class="lev-acciones"><button class="b b-l dib-borrar" onclick="eliminarLevantamiento()">Eliminar levantamiento</button></div>`;
 }
@@ -257,8 +246,7 @@ function bloqueAcometidas(l, u, vanos, actual) {
   if (!actual && !vanos.length) return '';
   const donde = elegido ? `${esc(nombre(l.vanos[elegido].a))} – ${esc(nombre(l.vanos[elegido].b))}` : `Próximo vano desde ${esc(actual?.nombre || '')}`;
   return `<div class="lev-acom"><div class="lev-acom-titulo">Acometidas</div>
-    ${enCompu() ? filaC('Contando en', `<select id="lev-acom-donde" aria-label="Vano donde se cuentan" onchange="elegirLev('vanoAcom', this.value)">${actual ? `<option value="" ${!elegido ? 'selected' : ''}>Próximo vano desde ${esc(actual.nombre)}</option>` : !elegido ? '<option value="" selected disabled>Elige el vano</option>' : ''}${vanos.slice().reverse().map(v => `<option value="${v.id}" ${elegido === v.id ? 'selected' : ''}>${esc(nombre(v.a))} – ${esc(nombre(v.b))}${textoAcometidas(v.acom) ? ` (${esc(textoAcometidas(v.acom))})` : ''}</option>`).join('')}</select><span id="lev-acom-vano" hidden>${donde}</span>`, 'lev-acom-donde')
-      : `<button class="lev-op" onclick="abrirPickerLev('vanoAcom')" aria-label="Vano donde se cuentan"><span class="lev-op-k">Contando en</span><span class="lev-op-v" id="lev-acom-vano">${donde}</span><span class="lev-op-f" aria-hidden="true">›</span></button>`}
+    ${filaC('Contando en', `<select id="lev-acom-donde" aria-label="Vano donde se cuentan" onchange="elegirLev('vanoAcom', this.value)">${actual ? `<option value="" ${!elegido ? 'selected' : ''}>Próximo vano desde ${esc(actual.nombre)}</option>` : !elegido ? '<option value="" selected disabled>Elige el vano</option>' : ''}${vanos.slice().reverse().map(v => `<option value="${v.id}" ${elegido === v.id ? 'selected' : ''}>${esc(nombre(v.a))} – ${esc(nombre(v.b))}${textoAcometidas(v.acom) ? ` (${esc(textoAcometidas(v.acom))})` : ''}</option>`).join('')}</select><span id="lev-acom-vano" hidden>${donde}</span>`, 'lev-acom-donde')}
     <div class="lev-acom-botones">${TIPOS_ACOMETIDA.map(x => `<div class="lev-acom-tipo"><button class="lev-acom-mas" onclick="sumarAcometidaLev(${jsArg(x.k)}, 1)" aria-label="Sumar acometida ${x.nombre}"><span>${x.nombre}</span><b class="lev-acom-n" id="lev-acom-${x.k}">${Number(cuenta[x.k]) || 0}</b><small>toca para sumar</small></button>
       <button class="lev-acom-menos" onclick="sumarAcometidaLev(${jsArg(x.k)}, -1)" aria-label="Restar acometida ${x.nombre}">− 1</button></div>`).join('')}</div>
     ${b.total ? `<div class="lev-acom-total"><span>Total del levantamiento: fase A <b>${b.faseA}</b> · fase B <b>${b.faseB}</b></span><span class="${b.dif ? 'lev-acom-dif' : 'lev-acom-ok'}">${b.mayor ? `Diferencia ${b.dif} (más en ${b.mayor})` : 'Balanceadas'}</span></div>` : ''}</div>`;
@@ -308,13 +296,13 @@ function inspPunto(sel) {
 }
 
 // Pestaña Hallazgos: lo encontrado, agrupado por tramo seguido, listo para el memo
-function hojaHallazgos(l) {
+export function hojaHallazgos(l) {
   const h = hallazgosLevantamiento(l);
   const item = x => `<div class="lev-h ${x.nivel}"><b>${esc(x.titulo)}</b>${x.detalle ? `<small>${esc(x.detalle)}</small>` : ''}</div>`;
   const sec = (t, lista) => (lista.length ? `<div class="lev-h-sec">${t}</div>${lista.map(item).join('')}` : '');
   const ac = h.acometidas;
   let html = '<div class="lev-hallazgos">';
-  if (!h.total) html += '<div class="page-sub">Todavía no hay hallazgos. Marca el estado de los vanos (pestaña Vanos), de los postes y del transformador (al tocar el punto).</div>';
+  if (!h.total) html += '<div class="page-sub">Todavía no hay hallazgos. Marca el estado al abrir cada vano, cada poste y el transformador.</div>';
   html += sec('Red BT', h.red) + sec('Postes', h.postes) + sec('Transformador', h.trafos);
   if (ac.v120 || ac.v240) html += `<div class="lev-h-sec">Acometidas</div><div class="lev-h-acom"><span>120 V / 240 V</span><b>${ac.v120} / ${ac.v240}</b></div>`;
   if (h.total) html += '<div class="lev-acciones"><button class="b b-p" onclick="copiarHallazgosLev()">Copiar para el memo</button></div>';
