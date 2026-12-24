@@ -3,6 +3,8 @@
 // cada vano sale de las coordenadas (precisión del GPS del celular: 3 a 10 m con buena señal) salvo que se escriban los
 // metros medidos (cinta o telémetro), que mandan. Se pasa a la herramienta Dibujar como lámina y se exporta a KML.
 import { fmtMetros, TIPOS_TRAMO } from './plano.js';
+import { distanciaFuente } from './alimentacion.js';
+import { vistoEnCampo } from './inspeccion-red.js';
 import { lugarChip, medidaEtiqueta } from './dibujo.js';
 import { hayAcometidas, sumaAcometidas, textoAcometidas, textoPoste } from './red.js';
 
@@ -91,14 +93,15 @@ export function aDibujo(lev, { ancho = 1600, alto = 1000, margen = 140 } = {}) {
   listaVanos(lev).forEach(v => {
     if (!pos[v.a] || !pos[v.b]) return;
     const m = metrosDeVano(lev, v);
-    const conductor = v.calibre || v.conductor ? { ...(v.calibre ? { calibre: v.calibre } : {}), ...(v.conductor ? { tipo: v.conductor } : {}) } : null;
-    elementos.push({ id: id(), tipo: 'polilinea', tramo: TIPOS_TRAMO[v.tramo] ? v.tramo : 'bt', color: '#000000', grosor: 6, puntos: [pos[v.a], pos[v.b]], metros: m.origen === 'medido' ? { 1: m.metros } : {}, ...(conductor ? { conductor } : {}), ...(hayAcometidas(v.acom) ? { acometidas: { 1: { a: Number(v.acom.a) || 0, b: Number(v.acom.b) || 0, d: Number(v.acom.d) || 0 } } } : {}) });
+    const i = v.insp || {}; const tipoC = v.conductor || i.fasesMat; const visto = vistoEnCampo(v);
+    const conductor = v.calibre || tipoC ? { ...(v.calibre ? { calibre: v.calibre } : {}), ...(tipoC ? { tipo: tipoC } : {}) } : null; const neutro = i.neutroCal || i.neutroMat ? { ...(i.neutroCal ? { calibre: i.neutroCal } : {}), ...(i.neutroMat ? { tipo: i.neutroMat } : {}) } : null;
+    elementos.push({ id: id(), tipo: 'polilinea', tramo: TIPOS_TRAMO[v.tramo] ? v.tramo : 'bt', color: '#000000', grosor: 6, puntos: [pos[v.a], pos[v.b]], metros: m.origen === 'medido' ? { 1: m.metros } : {}, ...(conductor ? { conductor } : {}), ...(neutro ? { neutro } : {}), ...(visto.length ? { visto } : {}), ...(hayAcometidas(v.acom) ? { acometidas: { 1: { a: Number(v.acom.a) || 0, b: Number(v.acom.b) || 0, d: Number(v.acom.d) || 0 } } } : {}) });
   });
   puntos.forEach(p => {
     const [x, y] = pos[p.id]; const escala = p.tipo === 'usuario' ? 0.8 : 0.6;
     const sim = simboloPunto(p);
     elementos.push({ id: id(), tipo: 'simbolo', simbolo: sim, color: SIMBOLO_COLOR[sim] || '#111827', grosor: 3, escala, rot: 0, x: x - 30 * escala, y: y - 30 * escala,
-      ...(p.altura ? { altura: Number(p.altura) } : {}), ...(p.estructuras?.length ? { estructuras: [...p.estructuras] } : {}), ...(p.trafos?.length ? { trafos: [...p.trafos] } : {}), ...(p.referencia ? { referencia: p.referencia } : {}) });
+      ...(p.altura ? { altura: Number(p.altura) } : {}), ...(p.estructuras?.length ? { estructuras: [...p.estructuras] } : {}), ...(p.trafos?.length ? { trafos: [...p.trafos] } : {}), ...(p.referencia ? { referencia: p.referencia } : {}), ...(p.trafos?.length && p.inspTrafo?.tap ? { tap: p.inspTrafo.tap } : {}), ...(p.trafos?.length && p.unidad ? { unidad: p.unidad } : {}), ...(p.insp?.material ? { material: p.insp.material } : {}), ...(p.medidor ? { medidor: p.medidor } : {}), ...(p.fase ? { fase: p.fase } : {}), ...(vistoEnCampo(p).length ? { visto: vistoEnCampo(p) } : {}) });
     // Seccionamiento marcado en campo: el corte ya llega puesto (de través al primer vano; el lado se elige en Dibujar)
     if (p.seccionar) {
       const v = listaVanos(lev).find(q => (q.a === p.id || q.b === p.id) && pos[q.a] && pos[q.b]);
@@ -187,4 +190,10 @@ export function teselasLamina(geo, ancho, alto, { max = 48, zMax = 19, detalleMi
     teselas.push({ z, x: tx, y: ty, dx: (tx * 256 - p.xa) * p.sx, dy: (ty * 256 - p.ya) * p.sy, dw: 256 * p.sx, dh: 256 * p.sy });
   }
   return { z, teselas };
+}
+
+// Del usuario marcado a su transformador, por la red: { metros, trafo, poste } o null (la misma cuenta de Dibujar)
+export function distanciaUsuario(lev) {
+  if (!listaPuntos(lev).some(p => p.tipo === 'usuario') || !listaVanos(lev).length) return null;
+  const d = aDibujo(lev); return distanciaFuente(d.elementos, d.escala);
 }

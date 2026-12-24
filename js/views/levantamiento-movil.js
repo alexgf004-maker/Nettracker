@@ -2,7 +2,7 @@
 // se usa en cada poste: qué se marca, las acometidas del vano que sigue y "Poste aquí". Lista abre los tramos y postes en
 // tabla (y los hallazgos) para revisar antes de irse. Lo que casi no se usa va en el menú ⋯. En la compu: levantamiento.js
 import { SIMBOLOS } from '../domain/dibujo.js';
-import { acometidasLevantamiento, listaPuntos, listaVanos, metrosDeVano, resumenLevantamiento, simboloPunto, textoTrafos } from '../domain/levantamiento.js';
+import { distanciaUsuario, acometidasLevantamiento, listaPuntos, listaVanos, metrosDeVano, resumenLevantamiento, simboloPunto, textoTrafos } from '../domain/levantamiento.js';
 import { fmtMetros, TIPOS_TRAMO } from '../domain/plano.js';
 import { balanceAcometidas, textoAltura, textoEstructuras, TIPOS_ACOMETIDA } from '../domain/red.js';
 import { escapeHtml, jsArg } from '../utils.js';
@@ -64,9 +64,11 @@ function acometidas(l, u, vanos, actual) {
 // ── Lista ── (un renglón por tramo; al tocarlo se abre ahí mismo para llenarlo)
 const falta = t => `<i class="lev-falta">${t}</i>`;
 const total = a => (Number(a?.a) || 0) + (Number(a?.b) || 0) + (Number(a?.d) || 0);
+// Del usuario a su transformador por la red (lo primero que pide el memo)
+export function distanciaHTML(l) { const q = distanciaUsuario(l); return q ? `<div class="lev-dist-usuario"><b>${fmtMetros(q.metros)}</b><span>del usuario a ${esc(q.trafo.referencia || 'su transformador')} por la red</span></div>` : ''; }
 function tablaVanos(l, u, vanos) {
   if (!vanos.length) return '<div class="page-sub">Todavía no hay vanos: marca dos postes seguidos.</div>';
-  return `<div class="lev-tabla"><div class="lev-tr lev-th"><span>Tramo</span><span>Metros</span><span>Conductor</span><span>Acomet.</span></div>${vanos.map(v => {
+  return `${distanciaHTML(l)}<div class="lev-tabla"><div class="lev-tr lev-th"><span>Tramo</span><span>Metros</span><span>Conductor</span><span>Acomet.</span></div>${vanos.map(v => {
     const m = metrosDeVano(l, v); const abierto = u.vanoAbierto === v.id; const n = total(v.acom);
     return `<div class="lev-vano ${abierto ? 'on' : ''}"><button type="button" class="lev-tr" aria-expanded="${abierto}" onclick="abrirVanoLev(${jsArg(v.id)})"><b>${muestra(v.tramo)}${esc(l.puntos?.[v.a]?.nombre || '?')} – ${esc(l.puntos?.[v.b]?.nombre || '?')}</b><span class="${m.origen === 'medido' ? 'lev-medido' : ''}">${m.metros === null ? '' : m.metros.toFixed(1)}</span><span>${esc([v.calibre, v.conductor].filter(Boolean).join(' ')) || falta('Falta')}</span><span>${n || ''}</span></button>${abierto ? `<div class="lev-vano-abierto">${controlesVano(l, v)}</div>` : ''}</div>`;
   }).join('')}</div><div class="page-sub">En verde, los metros medidos a mano; los demás son del GPS (3 a 10 m de precisión).</div>`;

@@ -7,8 +7,10 @@
 // (lamina.trabajosExtra). Funciones puras: devuelven SVG (vectorial, en unidades de 1650 × 1275 = carta a 150 ppp).
 import { caja, SIMBOLOS, simbologiaUsada, svgLamina } from './dibujo.js';
 import { metrosTramo, metrosVano, nombrePunto, TIPOS_TRAMO } from './plano.js';
-import { conductorVano } from './red.js';
+import { conductorVano, sumaAcometidas } from './red.js';
 import { planoLimpio, simbolo as simboloLimpio } from './plano-limpio.js';
+import { esTrafo as conTrafo, nombreEnPunto, redesBT, textoTapDe } from './alimentacion.js';
+import { enumerar, OBRAS, puntosDeTramo, textoObra } from './obras.js';
 import { conEstructuraCorte, esCorte, estructurasCorte, ladosDe, posteEn } from './seccionar.js';
 
 export const ACCIONES = {
@@ -16,11 +18,14 @@ export const ACCIONES = {
   reemplazar: { nombre: 'Reemplazar', tinta: '#4338ca', fondo: '#e0e7ff' },
   retirar: { nombre: 'Retirar', tinta: '#be123c', fondo: '#ffe4e6' },
   trasladar: { nombre: 'Trasladar', tinta: '#b45309', fondo: '#fef3c7' },
+  // Los de domain/obras.js: regular el TAP, balancear, podar, reparar… (no se eligen en "En la propuesta")
+  ajustar: { nombre: 'Ajustar', tinta: '#6d28d9', fondo: '#ede9fe' },
+  mantener: { nombre: 'Mantenimiento', tinta: '#166534', fondo: '#dcfce7' },
   // Solo del símbolo de seccionamiento (no se elige en el panel)
   seccionar: { nombre: 'Seccionar', tinta: '#b91c1c', fondo: '#fee2e2' },
 };
 // Acciones que se eligen para un elemento en "En la propuesta"
-export const ACCIONES_ELEGIBLES = Object.fromEntries(Object.entries(ACCIONES).filter(([k]) => k !== 'seccionar'));
+export const ACCIONES_ELEGIBLES = Object.fromEntries(Object.entries(ACCIONES).filter(([k]) => !['seccionar', 'ajustar', 'mantener'].includes(k)));
 // Colores de la lámina de propuesta: lo existente en gris pizarra, lo nuevo en turquesa y lo que se retira en rojo
 export const PALETA = { existente: '#334155', nuevo: '#0e7490', retirar: '#e11d48', fondo: '#f4f1ea' };
 const NUEVOS = ['poste_nuevo', 'trafo_nuevo'];
@@ -79,6 +84,7 @@ function conReemplazo(el) {
   }
   const x = { ...el }; const antes = [];
   if (r.altura !== undefined || r.estructuras) { if (r.altura !== undefined) x.altura = r.altura; if (r.estructuras) x.estructuras = [...r.estructuras]; const a = datosCortos(el); if (a && a !== datosCortos(x)) antes.push(a); }
+  if (r.tap) x.tap = r.tap; if (r.unidad) x.unidad = r.unidad;
   if (r.trafos) { x.trafos = [...r.trafos]; const a = kvaTexto(el.trafos); if (a && a !== kvaTexto(r.trafos)) antes.push(a); }
   if (antes.length) x._antes = antes.join(' · ');
   return x;
@@ -138,9 +144,9 @@ function trabajoDe(el, d, tol) {
       // "Cambiar poste 35' con RS3 por 40' con TS3 (P2)"
       const nuevo = { altura: r.altura !== undefined ? r.altura : el.altura, estructuras: r.estructuras || el.estructuras };
       texto = `Cambiar poste${datos ? ` ${datos}` : ''} por ${datosPoste(nuevo) || 'otro'}${pt ? ` (${pt})` : ''}`;
-    } else if (r && esTrafo(k) && r.trafos) texto = `Cambiar ${trafoMin}${kvaTexto(el.trafos) ? ` ${kvaTexto(el.trafos)}` : ''} por ${kvaTexto(r.trafos)}${pt ? ` en ${pt}` : ''}`;
+    } else if (r && esTrafo(k) && r.trafos) texto = `Cambiar ${trafoMin}${kvaTexto(el.trafos) ? ` ${kvaTexto(el.trafos)}` : ''} por ${kvaTexto(r.trafos)}${r.unidad ? ` (${r.unidad})` : ''}${pt ? ` en ${pt}` : ''}${r.tap ? `, dejar en ${textoTapDe(r.tap)}` : ''}`;
     else if (esPoste(k)) texto = `Poste ${datos}${pt ? ` (${pt})` : ''}`.replace(/\s+/g, ' ').trim();
-    else if (esTrafo(k)) texto = `${trafo}${kvaTexto(el.trafos) ? ` ${kvaTexto(el.trafos)}` : ''}${pt ? ` en ${pt}` : ''}`;
+    else if (esTrafo(k)) texto = `${trafo}${kvaTexto(el.trafos) ? ` ${kvaTexto(el.trafos)}` : ''}${el.unidad ? ` (${el.unidad})` : ''}${pt ? ` en ${pt}` : ''}${accion === 'instalar' && el.tap ? `, dejar en ${textoTapDe(el.tap)}` : ''}`;
     else texto = `${nombre}${pt ? ` en ${pt}` : ''}`;
     if (el.detalleAccion) texto += `: ${el.detalleAccion}`;
     // Marca abajo a la derecha del símbolo (arriba suele ir su etiqueta); en un traslado, junto a su lugar nuevo
@@ -190,7 +196,7 @@ function juntarTramos(lista, tol) {
     const metros = grupo.every(g => g.metros !== null && g.metros !== undefined) ? grupo.reduce((a, g) => a + g.metros, 0) : null;
     const largo = grupo.reduce((m, g) => (g.tramo.largo > m.tramo.largo ? g : m), grupo[0]);
     let texto = t.tramo.base;
-    if (nombres.length === 2 && nombres.every(Boolean)) texto += `, ${nombres[0]}–${nombres[1]}`;
+    if (nombres.length === 2 && nombres.every(Boolean)) texto += `, ${nombres[0]}–${nombres[1]}`; else if (nombres.length > 2 && nombres.every(Boolean)) texto += `, entre ${enumerar(nombres.sort(ordenPunto))}`;
     if (t.tramo.detalle) texto += `: ${t.tramo.detalle}`;
     out.push({ ...t, texto, metros, cantidad: metros !== null ? `${fmt(metros)} m` : '— m', ancla: largo.ancla, ids: grupo.map(g => g.id) });
   });
@@ -198,11 +204,24 @@ function juntarTramos(lista, tol) {
 }
 
 const tolDe = d => 12 * Math.max(1, (d.fondo?.w || 1600) / 1600);
+// Trabajos agregados a un punto, transformador, usuario o tramo (domain/obras.js)
+function trabajosObras(d, tol) {
+  return d.elementos.filter(e => e.obras?.length).flatMap(el => el.obras.filter(o => OBRAS[o.k]).map((o, i) => {
+    const t = textoObra(o, el, d, tol); let ancla;
+    if (el.tipo === 'polilinea') { const k = Math.max(1, Math.round((el.puntos.length - 1) / 2)); const [a, b] = [el.puntos[k - 1], el.puntos[k]]; ancla = [(a[0] + b[0]) / 2 + 26, (a[1] + b[1]) / 2 + 26]; } else { const [x, y] = centro(el); const s = 30 * el.escala; ancla = [x - s * 1.45 - i * 8, y + s * 1.45 + i * 40]; }
+    return { id: `${el.id}:${o.id}`, el: el.id, accion: OBRAS[o.k].accion, texto: t.texto, cantidad: t.cantidad, bdi: t.bdi, ancla };
+  }));
+}
+// En el orden en que se hacen y en que van en los memos: seccionar, postes, red, transformadores, ajustes y lo demás
+const ORDEN = { seccionar: 0, ajustar: 4, mantener: 5 };
+const rango = (t, d) => { if (t.accion in ORDEN) return ORDEN[t.accion]; if (t.tramo) return 2; const e = d.elementos.find(x => x.id === (t.el || t.id)); return t.el ? 5 : esPoste(e?.simbolo) ? 1 : esTrafo(e?.simbolo) ? 3 : 4; };
+const enOrden = (l, d) => l.map((t, i) => [t, rango(t, d), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([t]) => t);
+const automaticos = (d, tol) => enOrden([...juntarTramos(d.elementos.filter(conAccion).map(el => trabajoDe(el, d, tol)).filter(Boolean), tol), ...trabajosObras(d, tol)], d);
 // Trabajos a ejecutar, numerados: los de los elementos (con las correcciones de la lámina) y luego los escritos a mano
 export function trabajos(d) {
   const l = d.lamina || {}; const tol = 12 * Math.max(1, (d.fondo?.w || 1600) / 1600);
   const cambios = l.trabajos || {};
-  const auto = juntarTramos(d.elementos.filter(conAccion).map(el => trabajoDe(el, d, tol)).filter(Boolean), tol)
+  const auto = automaticos(d, tol)
     .filter(t => !cambios[t.id]?.oculto)
     .map(t => ({ ...t, auto: { texto: t.texto, cantidad: t.cantidad }, texto: cambios[t.id]?.texto || t.texto, cantidad: cambios[t.id]?.cantidad || t.cantidad }));
   const extra = (l.trabajosExtra || []).filter(t => String(t.texto || '').trim()).map((t, i) => ({ id: `extra${i}`, extra: i, accion: ACCIONES[t.accion] ? t.accion : 'instalar', texto: t.texto, cantidad: t.cantidad || '' }));
@@ -211,7 +230,7 @@ export function trabajos(d) {
 // Trabajos que se quitaron de la lista (para volver a ponerlos)
 export function trabajosOcultos(d) {
   const tol = 12 * Math.max(1, (d.fondo?.w || 1600) / 1600); const cambios = d.lamina?.trabajos || {};
-  return juntarTramos(d.elementos.filter(conAccion).map(el => trabajoDe(el, d, tol)).filter(Boolean), tol).filter(t => cambios[t.id]?.oculto);
+  return automaticos(d, tol).filter(t => cambios[t.id]?.oculto);
 }
 
 // Cantidades de obra: postes por altura, estructuras, transformadores por kVA, conductor por calibre, retiros y traslados
@@ -269,6 +288,60 @@ export function cantidades(d) {
     .map(f => ({ ...f, texto: f.incompleto && !f.cantidad ? `— ${f.unidad}` : `${fmt(f.cantidad)}${f.incompleto ? '+' : ''} ${f.unidad}` }));
 }
 
+// ── BDI ── la tabla de los memos: qué se retira (R), qué se retira y se vuelve a instalar (IR) y qué se instala nuevo (I),
+// con sus puntos y cantidades. Sale de lo dibujado; se corrige en la app (lamina.bdi y lamina.bdiExtra).
+// Fila: { clave, nom, placa, r: { pts, n }, ir, i } (n: número o null si falta un dato)
+const calibreCorto = c => { const m = /^#(\d+\/0)$/.exec(String(c || '')); return m ? m[1] : c; };
+const cable = c => [c?.tipo, calibreCorto(c?.calibre)].filter(Boolean).join(' ');
+const ordenPunto = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
+export function filasBDI(d) {
+  const tol = tolDe(d); const E = d.elementos; const filas = []; const pto = el => nombreEnPunto(E, centro(el), tol);
+  const poner = (nom, { placa = '', junta = true, ...cols } = {}) => {
+    let f = junta && filas.find(x => x.nom === nom && x.placa === placa); if (!f) { f = { clave: `${nom}|${placa}`, nom, placa }; filas.push(f); }
+    ['r', 'ir', 'i'].forEach(k => { if (!cols[k]) return; const q = f[k] || { pts: [], n: 0 }; const [pts, n] = cols[k]; q.pts = [...new Set([...q.pts, ...pts.filter(Boolean)])].sort(ordenPunto); q.n = n === null || q.n === null ? null : q.n + n; f[k] = q; });
+  };
+  const tocados = new Set(); const activos = E.filter(e => (conAccion(e) && accionDe(e)) || e.obras?.length);
+  // 1. Apertura de los transformadores de hoy en las redes que se tocan (así empieza la BDI en todos los memos)
+  const redes = redesBT(elementosActuales(E), d.escala, tol);
+  activos.forEach(e => { const ps = e.tipo === 'polilinea' ? e.puntos : [centro(e)]; redes.forEach(r => { if (r.trafo && r.tramos.some(t => t.puntos.some(p => ps.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol)))) tocados.add(String(r.trafo.referencia || '').trim()); }); });
+  const placas = [...tocados].filter(Boolean).sort(); if (placas.length) poner(`Apertura del ${enumerar(placas)} (validar y aperturar CT aguas arriba)`, { placa: placas.join(', ') });
+  // 2. Seccionamientos, con el cambio de estructura del poste
+  E.filter(esCorte).forEach(c => { const p = pto(c); poner(`Seccionar red BT${p ? ` en ${p}` : ''}`, { r: [[p], 1] }); const poste = posteEn(E, c, tol); if (conEstructuraCorte(poste, c)) { const x = estructurasCorte(poste.estructuras); x.antes.forEach(s => poner(`Remover ${s}`, { r: [[p], 1] })); x.despues.forEach(s => poner(`Instalar ${s}`, { i: [[p], 1] })); } });
+  // 3. Postes con sus estructuras
+  const poste = (e, de) => `poste${e.material ? ` de ${e.material.toLowerCase()}` : ''}${de ? ` de ${de} ft` : ''}`;
+  E.filter(e => e.tipo === 'simbolo' && esPoste(e.simbolo)).forEach(e => {
+    const a = accionDe(e); if (!a) return; const p = pto(e); const n = conReemplazo(e);
+    if (a === 'retirar' || a === 'reemplazar') { poner(`Remover ${poste(e, e.altura)}`, { r: [[p], 1] }); (e.estructuras || []).forEach(s => poner(`Remover ${s}`, { r: [[p], 1] })); }
+    if (a === 'instalar' || a === 'reemplazar') { poner(`Instalar ${poste(n, n.altura)}`, { i: [[p], 1] }); (n.estructuras || []).forEach(s => poner(`Instalar ${s}`, { i: [[p], 1] })); }
+    if (a === 'trasladar') poner(`Reubicar ${poste(e, e.altura)}`, { r: [[p], 1], ir: [[p], 1] });
+  });
+  // 4. Conductor: fases y neutro por separado (metros × número de fases)
+  E.filter(e => e.tipo === 'polilinea' && e.tramo !== 'acometida' && accionDe(e)).forEach(e => {
+    const a = accionDe(e); const pts = puntosDeTramo(e, E, tol); const mt = /^mt/.test(e.tramo);
+    const linea = (verbo, t, col) => {
+      for (let i = 1; i < t.puntos.length; i++) { const m = metrosVano(e, i, d.escala); const c = conductorVano(t, i); const trenzado = /plex/i.test(c?.tipo || ''); const n = trenzado || mt ? 1 : Number(t.fases) || 1; poner(`${verbo} cable ${cable(c) || '(sin calibre)'}${mt ? ', red MT' : !trenzado && t.fases ? `, ${t.fases} ${Number(t.fases) === 1 ? 'fase' : 'fases'}` : ''}`, { [col]: [pts, m === null ? null : m * n] }); }
+      if (cable(t.neutro)) { let m = 0; for (let i = 1; i < e.puntos.length; i++) { const x = metrosVano(e, i, d.escala); m = x === null || m === null ? null : m + x; } poner(`${verbo} neutro ${cable(t.neutro)}`, { [col]: [pts, m] }); }
+    };
+    if (a === 'retirar' || a === 'reemplazar') linea('Remover', e, 'r');
+    if (a === 'instalar' || a === 'reemplazar') { const n = conReemplazo(e); linea('Instalar', { ...n, neutro: e.reemplazo?.neutro || (a === 'instalar' ? e.neutro : null), calibres: a === 'reemplazar' ? undefined : n.calibres }, 'i'); }
+    // Al cambiar el conductor, las acometidas del tramo se retiran y se vuelven a instalar
+    if (a === 'reemplazar') { const s = sumaAcometidas(Object.values(e.acometidas || {})); if (s.a + s.b) poner('RI acometidas 120 V', { r: [pts, s.a + s.b], ir: [pts, s.a + s.b] }); if (s.d) poner('RI acometidas 240 V', { r: [pts, s.d], ir: [pts, s.d] }); }
+  });
+  // 5. Transformadores
+  E.filter(conTrafo).forEach(e => {
+    const a = accionDe(e); if (!a) return; const p = pto(e); const ref = String(e.referencia || '').trim(); const n = conReemplazo(e); const kva = t => (t || []).filter(Boolean); const u = x => x.unidad || 'transformador'; const cada = (l, f) => (l.length ? l : ['']).forEach(f);
+    if (a === 'retirar' || a === 'reemplazar') cada(kva(e.trafos), k => poner(`Remover ${u(e)}${k ? ` de ${k} kVA` : ''}`, { placa: ref, r: [[p], 1] }));
+    if (a === 'instalar' || a === 'reemplazar') cada(kva(n.trafos), k => poner(`Instalar ${u(n)}${k ? ` de ${k} kVA` : ''}${n.tap && (a === 'instalar' || e.reemplazo?.tap) ? `, dejar en ${textoTapDe(n.tap)}` : ''}`, { i: [[p], 1] }));
+    if (a === 'trasladar') { const t = trasladoDe(e); const q = t && nombreEnPunto(E, t, tol); cada(kva(e.trafos), k => poner(`Reubicar ${u(e)}${k ? ` de ${k} kVA` : ''}`, { placa: ref, r: [[p], 1], ir: [[q || p], 1] })); }
+  });
+  // 6. Los demás trabajos (TAP, poda, fase, tierra, acometida…)
+  E.filter(e => e.obras?.length).flatMap(e => e.obras.filter(o => OBRAS[o.k]).map(o => ({ e, o }))).sort((a, b) => (OBRAS[a.o.k].accion !== 'ajustar') - (OBRAS[b.o.k].accion !== 'ajustar')).forEach(({ e, o }) => { const { bdi } = textoObra(o, e, d, tol); const cols = {}; ['r', 'ir', 'i'].forEach(k => { if (bdi[k] !== undefined) cols[k] = [bdi.pts, bdi[k]]; }); poner(bdi.nom, { placa: bdi.junta ? '' : bdi.placa, junta: true, ...cols }); });
+  const l = d.lamina || {}; const cambios = l.bdi || {}; const celda = c => (c ? { pts: enumerar(c.pts), n: c.n === null ? '' : String(Math.round(c.n * 10) / 10) } : { pts: '', n: '' });
+  const auto = filas.map(f => ({ clave: f.clave, nom: f.nom, placa: f.placa, r: celda(f.r), ir: celda(f.ir), i: celda(f.i), falta: ['r', 'ir', 'i'].some(k => f[k] && f[k].n === null) }));
+  const con = f => { const c = cambios[f.clave]; return c ? { ...f, ...c, r: { ...f.r, ...c.r }, ir: { ...f.ir, ...c.ir }, i: { ...f.i, ...c.i }, tocada: true } : f; };
+  return { filas: [...auto.filter(f => !cambios[f.clave]?.oculto).map(con), ...(l.bdiExtra || []).map((f, k) => ({ clave: `extra${k}`, extra: k, nom: '', placa: '', ...f, r: { pts: '', n: '', ...f.r }, ir: { pts: '', n: '', ...f.ir }, i: { pts: '', n: '', ...f.i } }))], ocultas: auto.filter(f => cambios[f.clave]?.oculto) };
+}
+
 // Cifras del encabezado: trabajos, metros de red nueva, postes nuevos y kVA que se agregan
 export function cifras(d, lista = trabajos(d)) {
   let red = 0; let redOk = false; let postes = 0; const kva = [];
@@ -300,7 +373,9 @@ function conPaleta(elementos) {
 // Situación actual: sin lo nuevo (ni sus etiquetas de punto proyectado) y lo que se retira o cambia, como existe hoy
 export function elementosActuales(elementos) {
   const nuevos = elementos.filter(el => conAccion(el) && accionDe(el) === 'instalar');
-  const puntas = nuevos.flatMap(el => (el.tipo === 'simbolo' ? [centro(el)] : []));
+  // (si en ese lugar ya hay un poste o transformador de hoy, su nombre se queda)
+  const quedan = elementos.filter(el => el.tipo === 'simbolo' && SIMBOLOS[el.simbolo]?.grupo === 'red' && !nuevos.includes(el) && !esCorte(el)).map(centro);
+  const puntas = nuevos.flatMap(el => (el.tipo === 'simbolo' && !quedan.some(([x, y]) => Math.hypot(centro(el)[0] - x, centro(el)[1] - y) < 3) ? [centro(el)] : []));
   const enNuevo = e => e.tipo === 'etiqueta' && (e.estilo === 'proyectado' || puntas.some(([x, y]) => Math.hypot(e.tx - x, e.ty - y) < 3));
   // Acometidas que salen de un poste nuevo (p. ej. la trasladada) tampoco existen hoy
   const deNuevo = el => el.tipo === 'polilinea' && el.tramo === 'acometida' && el.puntos.some(([px, py]) => puntas.some(([x, y]) => Math.hypot(px - x, py - y) < 3));

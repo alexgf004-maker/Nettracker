@@ -5,6 +5,7 @@ import { partesSVG, viewBoxDib } from '../actions/dibujo.js';
 import { SIMBOLOS } from '../domain/dibujo.js';
 import { state } from '../state.js';
 import { escapeHtml, jsArg } from '../utils.js';
+import { ventanasDib } from './bdi.js';
 import { barraHerramientas, cabeceraPanel, estadoProyecto, formGuardar, I, listaProyectos, menu, item, menusDib, mini, panel, tituloPanel } from './dibujo.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -52,6 +53,7 @@ export function dibujarMovil(d, sel, h) {
     ${tira(d, sel, h)}${abajo(d, h)}
     <aside class="dib-panel" aria-label="Propiedades">${cabeceraPanel(d, sel, h, p)}<div class="dib-panel-cuerpo">${panel(d, sel, h, p)}</div></aside>`;
   if (state.dibHoja) html += `<div class="dib-hoja-fondo" onclick="if (event.target === this) hojaHerramientasDib(false)"><div class="dib-hoja" role="dialog" aria-label="Herramientas"><div class="lev-hoja-cab"><b>Herramientas</b><button type="button" class="lev-hoja-x" aria-label="Cerrar" onclick="hojaHerramientasDib(false)"><i class="ic ic-x"></i></button></div>${barraHerramientas(d, h, true)}</div></div>`;
+  html += ventanasDib(d);
   if (state.dibProyectos) html += `<div class="modal-overlay dib-modal" onclick="if (event.target === this) setVistaProyectosDib(null)"><div class="modal hoja">${state.dibProyectos === 'lista' ? listaProyectos(d) : formGuardar()}</div></div>`;
   return html + '</div>';
 }

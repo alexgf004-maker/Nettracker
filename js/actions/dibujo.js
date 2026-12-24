@@ -9,8 +9,10 @@ import { leerAltura } from '../domain/red.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { abrirDoc, showToast } from '../ui.js';
-import { svgComparacion, svgPropuesta } from '../domain/propuesta.js';
+import { svgComparacion, svgPropuesta, filasBDI } from '../domain/propuesta.js';
 import { esCorte, ladosDe, seccionar } from '../domain/seccionar.js';
+import { OBRAS, obraNueva } from '../domain/obras.js';
+import { matrizBDI, tablaBDI } from '../domain/bdi.js';
 import { dibMovil } from '../views/dibujo-movil.js';
 import { alRedibujar, render } from '../views/render.js';
 import { eliminarConCopia } from './papelera.js';
@@ -1081,6 +1083,41 @@ export function setKvaDib(v) {
   const lista = String(v || '').split(/[,;+]|\s+y\s+/).map(x => x.trim().replace(/\s*kva$/i, '').replace(',', '.')).filter(Boolean);
   if (lista.some(x => Number.isNaN(Number(x)) || Number(x) <= 0)) return showToast('Escribe los kVA (solo números, separados por coma si son varios)');
   cambiarSel(el => { const { trafos, ...resto } = el; return lista.length ? { ...resto, trafos: lista.map(x => String(Number(x))) } : resto; });
+}
+// Datos sueltos del elemento (vacío = se quita): TAP y unidad del trafo, material del poste, medidor y fase del usuario, fases del tramo
+const DATOS_DIB = ['tap', 'unidad', 'material', 'medidor', 'fase', 'fases'];
+export function setDatoDib(campo, v) { if (!DATOS_DIB.includes(campo)) return; const t = String(v ?? '').trim(); cambiarSel(el => { const { [campo]: _x, ...resto } = el; return t ? { ...resto, [campo]: campo === 'unidad' || campo === 'medidor' ? t.toUpperCase() : t } : resto; }); }
+export function setNeutroDib(campo, v) { const t = String(v || '').trim(); cambiarSel(el => { const n = { ...(el.neutro || {}) }; if (t) n[campo] = t; else delete n[campo]; const { neutro, ...resto } = el; return Object.keys(n).length ? { ...resto, neutro: n } : resto; }); }
+export function setReemplazoNeutroDib(campo, v) { const t = String(v || '').trim(); cambiarReemplazo(r => { const n = { ...(r.neutro || {}) }; if (t) n[campo] = t; else delete n[campo]; return { ...r, neutro: n }; }); }
+export function setReemplazoDatoDib(campo, v) { if (campo === 'tap' || campo === 'unidad') cambiarReemplazo(r => ({ ...r, [campo]: String(v || '').trim() })); }
+// Otros trabajos en el elemento (domain/obras.js)
+export function agregarObraDib(k) { cambiarSel(el => (OBRAS[k] ? { ...el, obras: [...(el.obras || []), obraNueva(k, nuevoId())] } : el)); }
+export function setObraDib(id, campo, v) { cambiarSel(el => ({ ...el, obras: (el.obras || []).map(o => (o.id === id ? { ...o, [campo]: String(v ?? '').trim() } : o)) })); }
+export function quitarObraDib(id) { cambiarSel(el => { const l = (el.obras || []).filter(o => o.id !== id); const { obras, ...resto } = el; return l.length ? { ...resto, obras: l } : resto; }); }
+
+// ── BDI ── lo que se escribe encima queda en lamina.bdi (por fila) y las filas a mano en lamina.bdiExtra
+const cambiarLamina = c => { const d = dib(); if (!d) return; d.lamina = { ...d.lamina, ...c }; guardarBorrador(); };
+export function abrirBdiDib(v) { state.dibBdi = !!v; render(); }
+export function setBdiDib(clave, campo, v) {
+  const d = dib(); if (!d) return; const t = String(v ?? '').trim(); const [a, b] = campo.split('.'); const poner = f => (b ? { ...f, [a]: { ...(f[a] || {}), [b]: t } } : { ...f, [a]: t });
+  const x = /^extra(\d+)$/.exec(clave);
+  if (x) cambiarLamina({ bdiExtra: (d.lamina?.bdiExtra || []).map((f, i) => (i === Number(x[1]) ? poner(f) : f)) }); else cambiarLamina({ bdi: { ...(d.lamina?.bdi || {}), [clave]: poner(d.lamina?.bdi?.[clave] || {}) } });
+}
+export function ocultarBdiDib(clave, oculto) {
+  const d = dib(); const x = /^extra(\d+)$/.exec(clave);
+  if (x) cambiarLamina({ bdiExtra: (d.lamina?.bdiExtra || []).filter((_, i) => i !== Number(x[1])) }); else { const bdi = { ...(d.lamina?.bdi || {}) }; if (oculto) bdi[clave] = { ...(bdi[clave] || {}), oculto: true }; else delete bdi[clave]; cambiarLamina({ bdi }); }
+  render();
+}
+export function agregarBdiDib() { cambiarLamina({ bdiExtra: [...(dib()?.lamina?.bdiExtra || []), {}] }); render(); }
+export async function copiarBdiDib() {
+  const { html, texto } = tablaBDI(filasBDI(dib()).filas);
+  try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([texto], { type: 'text/plain' }) })]); showToast('BDI copiada: pégala en Word'); } catch { showToast('No se pudo copiar'); }
+}
+export function excelBdiDib() {
+  const X = window.XLSX; if (!X) return showToast('Falta la librería de Excel: revisa la conexión'); const { filas } = filasBDI(dib()); const ws = X.utils.aoa_to_sheet(matrizBDI(filas));
+  ws['!merges'] = ['A1:A2', 'B1:B2', 'C1:C2', 'D1:E1', 'F1:G1', 'H1:I1'].map(x => X.utils.decode_range(x)); ws['!cols'] = [5, 46, 14, 22, 12, 22, 12, 22, 12].map(wch => ({ wch }));
+  const borde = { style: 'thin', color: { rgb: '000000' } }; Object.keys(ws).filter(k => k[0] !== '!').forEach(k => { const { r: fr, c } = X.utils.decode_cell(k); ws[k].s = { font: { name: 'Calibri', sz: 10, bold: fr < 2 || c === 1 || c === 2 }, alignment: { vertical: 'center', horizontal: c === 1 && fr > 1 ? 'left' : 'center', wrapText: true }, border: { top: borde, bottom: borde, left: borde, right: borde } }; });
+  const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'BDI'); X.writeFile(wb, `BDI ${String(dib()?.lamina?.proyecto || dib()?.proyecto?.nombre || 'propuesta').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 60)}.xlsx`);
 }
 // "Se cambia por" (Reemplazar): lo nuevo que va en lugar de lo de hoy (conductor, altura y estructuras, kVA)
 function cambiarReemplazo(fn) {

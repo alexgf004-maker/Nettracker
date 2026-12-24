@@ -7522,13 +7522,13 @@ test.describe('Herramienta Dibujar', () => {
     await page.evaluate(async () => { const { state } = await import('/js/state.js'); const { render } = await import('/js/views/render.js'); state.dibujo.sel = null; render(); });
     const trab = page.locator('.dib-prop-trab');
     await expect(trab).toHaveCount(4);
-    await expect(trab.nth(0)).toContainText('Reemplazar');
-    await expect(trab.nth(0).locator('input').first()).toHaveAttribute('placeholder', 'Red BT #4 ACSR, P1–P3');
-    await expect(trab.nth(0).locator('.dib-prop-cant')).toHaveAttribute('placeholder', '78 m');
-    await expect(trab.nth(1).locator('input').first()).toHaveAttribute('placeholder', 'Red BT #2 Triplex, P3–P4');
-    await expect(trab.nth(2).locator('input').first()).toHaveAttribute('placeholder', 'Transformador 37.5 kVA en P3');
-    await expect(trab.nth(3).locator('input').first()).toHaveAttribute('placeholder', "Poste 26' con RS3 (P4)");
-    await trab.nth(0).locator('input').first().fill('Cambiar conductor a #2 Triplex, P1–P3');
+    await expect(trab.nth(1)).toContainText('Reemplazar');
+    await expect(trab.nth(1).locator('input').first()).toHaveAttribute('placeholder', 'Red BT #4 ACSR, P1–P3');
+    await expect(trab.nth(1).locator('.dib-prop-cant')).toHaveAttribute('placeholder', '78 m');
+    await expect(trab.nth(2).locator('input').first()).toHaveAttribute('placeholder', 'Red BT #2 Triplex, P3–P4');
+    await expect(trab.nth(3).locator('input').first()).toHaveAttribute('placeholder', 'Transformador 37.5 kVA en P3');
+    await expect(trab.nth(0).locator('input').first()).toHaveAttribute('placeholder', "Poste 26' con RS3 (P4)");
+    await trab.nth(1).locator('input').first().fill('Cambiar conductor a #2 Triplex, P1–P3');
     await page.getByRole('button', { name: 'Agregar trabajo' }).click();
     await page.getByLabel('Trabajo nuevo', { exact: true }).fill('Podar árbol entre P1 y P2'); await page.getByLabel('Trabajo nuevo', { exact: true }).press('Tab');
     await expect(trab).toHaveCount(5);
@@ -7540,9 +7540,9 @@ test.describe('Herramienta Dibujar', () => {
       return { t: pr.trabajos(d).map(t => [t.n, t.accion, t.texto, t.cantidad]), c: pr.cantidades(d).map(f => [f.material, f.texto]), cifras: pr.cifras(d), prop: pr.svgPropuesta(d), comp: pr.svgComparacion(d),
         actual: pr.elementosActuales(d.elementos).filter(e => e.tipo === 'simbolo').map(e => e.simbolo) };
     });
-    expect(r.t.map(t => t.slice(0, 3))).toEqual([[1, 'reemplazar', 'Cambiar conductor a #2 Triplex, P1–P3'], [2, 'instalar', 'Red BT #2 Triplex, P3–P4'],
-      [3, 'instalar', 'Transformador 37.5 kVA en P3'], [4, 'instalar', "Poste 26' con RS3 (P4)"], [5, 'instalar', 'Podar árbol entre P1 y P2']]);
-    expect(r.t.map(t => t[3])).toEqual(['78 m', expect.stringMatching(/^31[.,]5 m$/), '1 u', '1 u', '']);
+    expect(r.t.map(t => t.slice(0, 3))).toEqual([[1, 'instalar', "Poste 26' con RS3 (P4)"], [2, 'reemplazar', 'Cambiar conductor a #2 Triplex, P1–P3'], [3, 'instalar', 'Red BT #2 Triplex, P3–P4'],
+      [4, 'instalar', 'Transformador 37.5 kVA en P3'], [5, 'instalar', 'Podar árbol entre P1 y P2']]);
+    expect(r.t.map(t => t[3])).toEqual(['1 u', '78 m', expect.stringMatching(/^31[.,]5 m$/), '1 u', '']);
     expect(r.c.map(f => f[0])).toEqual(["Poste de 26'", 'Transformador 37.5 kVA', 'Estructura RS3', 'Conductor #2 Triplex', 'Conductor #4 ACSR', 'Retiro de conductor #4 ACSR']);
     expect(r.cifras.map(c => c[0])).toEqual(['Trabajos', 'Red nueva', 'Postes nuevos', 'Transformador']);
     for (const t of ['TRABAJOS A EJECUTAR', 'CANTIDADES DE OBRA', 'Cambiar conductor a #2 Triplex', 'Col. Las Brisas', '2/2', 'David García']) expect(r.prop).toContain(t);
@@ -7617,7 +7617,7 @@ test.describe('Herramienta Dibujar', () => {
         movido: Math.round(p3.x - p3n.x), tramoSigue: prop.some(x => x.tipo === 'polilinea' && x.puntos.some(([px]) => Math.abs(px - (p3n.x + 30 * p3n.escala)) < 1)),
         actual: pr.elementosActuales(d.elementos).some(x => x.reemplazo || x.traslado) };
     });
-    expect(r.t).toEqual(['Cambiar conductor #4 ACSR por #2 Triplex, P1–P2', 'Cambiar transformador 25 kVA por 50 kVA en P1', "Cambiar poste 35' con RS3 por 40' con TS3 (P2)", expect.stringMatching(/^Trasladar poste P3 \d+(\.\d)? m$/)]);
+    expect(r.t).toEqual(["Cambiar poste 35' con RS3 por 40' con TS3 (P2)", expect.stringMatching(/^Trasladar poste P3 \d+(\.\d)? m$/), 'Cambiar conductor #4 ACSR por #2 Triplex, P1–P2', 'Cambiar transformador 25 kVA por 50 kVA en P1']);
     expect(r.c).toEqual(expect.arrayContaining(["Poste de 40': 1 u", 'Transformador 50 kVA: 1 u', 'Estructura TS3: 1 u', 'Conductor #2 Triplex: 40 m', 'Retiro de conductor #4 ACSR: 40 m', 'Retiro de poste: 1 u', 'Retiro de transformador: 1 u', 'Traslado de poste: 1 u']));
     expect(r.c.some(f => f.startsWith('Conductor #4'))).toBe(false);
     expect(r.movido).toBe(150); expect(r.tramoSigue).toBe(true); expect(r.actual).toBe(false);
@@ -8446,6 +8446,45 @@ test.describe('Herramienta Dibujar', () => {
     expect(el.sort()).toEqual(['polilinea', 'simbolo']);
     await expect(page.locator('#dib-svg image')).toHaveCount(1);
     expect(errores).toEqual([]);
+  });
+
+  test('red del plano: qué trafo alimenta, distancia del usuario, trabajos de los memos, BDI, revisión y planos sin encimar', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const lv = await import('/js/domain/levantamiento.js'); const al = await import('/js/domain/alimentacion.js'); const pr = await import('/js/domain/propuesta.js'); const sc = await import('/js/domain/seccionar.js'); const pm = await import('/js/domain/plano-memo.js'); const bd = await import('/js/domain/bdi.js');
+      const xy = { P1: [0, 0], P2: [40, 0], P3: [80, 0], P4: [120, 0], P5: [0, 50], U: [120, 12] }; const puntos = {}; const vanos = {}; Object.entries(xy).forEach(([k, [x, y]], i) => { puntos[k] = { lat: 13.6 + y / 111320, lng: -89.2 + x / 108100, tipo: k === 'U' ? 'usuario' : 'poste', nombre: k === 'U' ? 'USUARIO' : k, orden: i, altura: 35, estructuras: ['TS2'] }; });
+      Object.assign(puntos.P1, { trafos: ['50'], referencia: 'DS900001', inspTrafo: { tap: '3' }, unidad: '23T1C' }); puntos.U.medidor = 'M-1'; puntos.P4.insp = { material: 'Concreto', marcas: { fisurado: true } };
+      [['P1', 'P2'], ['P2', 'P3'], ['P3', 'P4'], ['P1', 'P5']].forEach(([a, b], i) => { vanos['v' + i] = { a, b, tramo: 'bt', orden: i, metros: 40, calibre: '#4', insp: { fasesMat: 'ALFP', neutroCal: '#6', neutroMat: 'Copperweld', ...(i === 3 ? { marcas: { poda: true } } : {}) }, acom: { a: 1, b: 1, d: 2 } }; }); vanos.u = { a: 'P4', b: 'U', tramo: 'acometida', metros: 12, orden: 9 };
+      const lev = { puntos, vanos }; const d = { ...lv.aDibujo(lev), lamina: { titulo: 'X' }, fondo: null }; const E = () => d.elementos; const et = n => E().find(e => e.tipo === 'etiqueta' && e.texto.split('\n')[0] === n); const sim = n => E().find(e => e.tipo === 'simbolo' && Math.hypot(e.x + 30 * e.escala - et(n).tx, e.y + 30 * e.escala - et(n).ty) < 2); const tramo = (a, b) => E().find(e => e.tipo === 'polilinea' && [a, b].every(n => e.puntos.some(p => Math.hypot(p[0] - et(n).tx, p[1] - et(n).ty) < 2)));
+      const lejos = lv.distanciaUsuario(lev); const antes = al.revisarPlano(d, { accionDe: pr.accionDe }).map(x => x.texto); const llega = { trafo: [sim('P1').tap, sim('P1').unidad], neutro: tramo('P1', 'P2').neutro, medidor: E().find(e => e.simbolo === 'usuario').medidor, material: sim('P4').material };
+      // Propuesta: seccionar en P2 hacia P3, trafo nuevo en P3, cambiar el conductor P3–P4, poste P4 por uno de 40' y regular el TAP
+      const p2 = [et('P2').tx, et('P2').ty]; const s = sc.seccionar(E(), p2, 12, () => 'n1'); d.elementos = s.elementos; const lado = tramo('P2', 'P3').id; d.elementos.push({ id: 'corte', tipo: 'simbolo', simbolo: 'seccionamiento', escala: .6, x: p2[0] - 18, y: p2[1] - 18, lado, alimenta: 'P3' }); d.elementos.push({ ...sim('P3'), id: 'tn', simbolo: 'trafo_nuevo', trafos: ['25'], unidad: '13T1C', tap: '2', altura: undefined, estructuras: undefined });
+      Object.assign(tramo('P3', 'P4'), { accion: 'reemplazar', fases: '2', reemplazo: { conductor: { calibre: '#2', tipo: 'ALFP' }, neutro: { calibre: '#2', tipo: 'ACSR' } } }); Object.assign(sim('P4'), { accion: 'reemplazar', reemplazo: { altura: 40 } }); sim('P1').obras = [{ id: 'o', k: 'tap', modo: 'baja', n: '1' }]; tramo('P1', 'P5').obras = [{ id: 'q', k: 'poda', metros: '' }];
+      const luego = al.distanciaFuente(pr.elementosPropuestos(E()), d.escala); const bdi = pr.filasBDI(d).filas; const svg = pm.hojaFicha(d, 'propuesta');
+      // Escala equivocada: los mismos vanos a 4 m
+      const mala = { ...d, elementos: E().map(e => (e.tipo === 'polilinea' ? { ...e, metros: { 1: 4 } } : e)) };
+      return { lejos: [lejos.metros, lejos.trafo.referencia, lejos.poste], antes, llega, luego: [luego.metros, luego.trafo.id], redes: al.redesBT(E(), d.escala).map(q => [q.nombre, q.datos, q.metros]), trabajos: pr.trabajos(d).map(t => `${t.texto} | ${t.cantidad}`), bdi: bdi.map(f => [f.nom, f.placa, f.r.pts, f.r.n, f.ir.pts, f.ir.n, f.i.pts, f.i.n].join('|')), mala: al.revisarPlano(mala, { accionDe: pr.accionDe }).map(x => x.texto), svg, html: bd.tablaBDI(bdi).html, actual: pr.elementosActuales(E()).filter(e => e.tipo === 'etiqueta').map(e => e.texto) };
+    });
+    expect(r.lejos).toEqual([132, 'DS900001', 'P4']); expect(r.luego).toEqual([52, 'tn']); expect(r.llega).toEqual({ trafo: ['3', '23T1C'], neutro: { calibre: '#6', tipo: 'Copperweld' }, medidor: 'M-1', material: 'Concreto' });
+    expect(r.antes).toEqual(expect.arrayContaining(['En campo, P4: fisurado. No tiene trabajo', 'En campo, P1–P5: vegetación (poda). No tiene trabajo'])); expect(r.mala[0]).toBe('Los vanos miden de 4.0 a 4.0 m: revisa la escala');
+    expect(r.redes).toEqual([['Red BT DS900001', '50 kVA, TAP 3', 80], ['Red BT trafo P3', '25 kVA, TAP 2', 80]]); expect(r.actual).toContain('P3'); // donde va el trafo nuevo hoy ya hay un poste
+    expect(r.trabajos).toEqual(['Seccionar red BT en P2 (TS2 → CS2); hacia P3 pasa al trafo P3 | 1 u', "Cambiar poste 35' con TS2 por 40' con TS2 (P4) | 1 u", 'Cambiar conductor #4 ALFP por #2 ALFP, P3–P4 | 40 m', 'Transformador 25 kVA (13T1C) en P3, dejar en TAP 2 | 1 u', 'Regular TAP en DS900001, disminuir 1 TAP | 1 u', 'Realizar poda lineal de P1 a P5 | 40 m']);
+    expect(r.bdi).toEqual(['Apertura del DS900001 (validar y aperturar CT aguas arriba)|DS900001||||||', 'Seccionar red BT en P2||P2|1||||', 'Remover TS2||P2 y P4|2||||', 'Instalar CS2||||||P2|1', 'Remover poste de concreto de 35 ft||P4|1||||', 'Instalar poste de concreto de 40 ft||||||P4|1', 'Instalar TS2||||||P4|1',
+      'Remover cable ALFP #4, 2 fases||P3 y P4|80||||', 'Remover neutro Copperweld #6||P3 y P4|40||||', 'Instalar cable ALFP #2, 2 fases||||||P3 y P4|80', 'Instalar neutro ACSR #2||||||P3 y P4|40', 'RI acometidas 120 V||P3 y P4|2|P3 y P4|2||', 'RI acometidas 240 V||P3 y P4|2|P3 y P4|2||', 'Instalar 13T1C de 25 kVA, dejar en TAP 2||||||P3|1', 'Regular TAP en DS900001, disminuir 1 TAP|DS900001||||||', 'Realizar poda lineal||||||P1 y P5|40']);
+    expect(r.html).toContain('REMOCION DE INSTALACION ORIGINAL ( R )'); expect(r.svg).toContain('52 m'); expect(r.svg).not.toContain('NaN'); expect(r.svg).not.toContain('undefined');
+  });
+
+  test('otros trabajos en el panel y tabla BDI que se corrige: lo escrito encima se queda, filas a mano y copiar', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 }); app = await abrirApp(page, { excel: true }); await cerrarAlerta(page); await page.evaluate(() => localStorage.removeItem('nettracker_dibujo')); await nav(page, 'Dibujar');
+    await page.evaluate(async () => { const { cargarEnDibujo } = await import('/js/actions/dibujo.js'); const { render } = await import('/js/views/render.js'); const s = (id, x, k, m = {}) => ({ id, tipo: 'simbolo', simbolo: k, color: '#111827', grosor: 3, escala: 0.6, rot: 0, x: x - 18, y: 482, ...m }); const e = (id, x, t) => ({ id, tipo: 'etiqueta', estilo: 'existente', texto: t, tam: 22, tx: x, ty: 500, x: x - 20, y: 400 });
+      cargarEnDibujo({ elementos: [{ id: 't', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: [[300, 500], [700, 500]], metros: { 1: 40 } }, s('a', 300, 'trafo', { trafos: ['50'], referencia: 'DS900001' }), s('b', 700, 'poste'), e('ea', 300, 'P1'), e('eb', 700, 'P2')], lamina: {} }); render(); seleccionarDib('a'); });
+    await page.locator('#dib-tr-tap').selectOption('3'); await page.locator('#dib-tr-unidad').selectOption('23T1C'); await page.getByRole('button', { name: '+ Regular TAP' }).click(); await page.locator('.dib-obra select').selectOption('baja'); await page.locator('.dib-obra input').fill('2'); await page.locator('.dib-obra input').press('Tab');
+    await page.evaluate(() => seleccionarDib('b')); await page.getByRole('button', { name: '+ Reparar neutro' }).click(); await page.locator('.dib-menu > summary', { hasText: 'Exportar' }).click(); await page.locator('.dib-menu-item', { hasText: 'Tabla BDI' }).click();
+    const filas = page.locator('.bdi tbody tr'); await expect(filas).toHaveCount(3); await expect(filas.nth(1).locator('textarea').first()).toHaveValue('Regular TAP en DS900001, disminuir 2 TAP'); await expect(filas.nth(2).locator('textarea').first()).toHaveValue('Reparar neutro en P2, instalar camisa de compresión');
+    await filas.nth(1).locator('textarea').first().fill('Regular TAP con guantes'); await filas.nth(1).locator('textarea').first().press('Tab'); await page.getByRole('button', { name: 'Fila', exact: true }).click(); await expect(filas).toHaveCount(4); await filas.nth(3).locator('textarea').first().fill('Cable dúplex #6'); await filas.nth(3).locator('textarea').first().press('Tab');
+    await page.getByRole('button', { name: 'Quitar la fila 1' }).click(); await expect(filas).toHaveCount(3); await expect(page.getByRole('button', { name: /^Volver a poner: Apertura/ })).toBeVisible();
+    await page.evaluate(() => { window.__c = null; window.ClipboardItem = class { constructor(x) { this.x = x; } }; navigator.clipboard.write = async ([i]) => { window.__c = await i.x['text/plain'].text(); }; }); await page.getByRole('button', { name: 'Copiar para Word' }).click(); await expect.poll(() => page.evaluate(() => window.__c)).toContain('Regular TAP con guantes'); expect(await page.evaluate(() => window.__c)).toContain('Cable dúplex #6');
+    const baja = page.waitForEvent('download'); await page.getByRole('button', { name: 'Bajar en Excel' }).click(); expect((await baja).suggestedFilename()).toMatch(/^BDI .*\.xlsx$/);
   });
 
   test('imán: el poste cae sobre la línea, se pega a los vértices y arrastra lo que tiene pegado', async ({ page }) => {
