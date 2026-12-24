@@ -21,7 +21,7 @@ const ruta = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/ft` : `campan
 const ftActual = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id]?.ft : state.campanas?.[clave]?.casos?.[id]?.ft);
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
-export function setControlFiltro(f) { state.controlFiltro = f; state.controlBuscar = ''; render(); }
+export function setControlFiltro(f) { state.controlVista = 'casos'; state.controlFiltro = f; state.controlBuscar = ''; render(); }
 export function setControlBuscar(v) { state.controlBuscar = v; render(); }
 // Tabla de la compu: tocar el título de una columna ordena por ella; otra vez, al revés
 export function ordenarControlPor(col) { const o = state.controlOrden || { col: 'plazo', dir: 1 }; state.controlOrden = { col, dir: o.col === col ? -o.dir : 1 }; render(); }

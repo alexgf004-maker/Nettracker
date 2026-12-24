@@ -33,6 +33,8 @@ import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
 import { renderControl, renderControlReclamo } from './control.js';
+import { renderPorFirmar } from './por-firmar.js';
+import { renderAgendaDia } from './agenda-dia.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
 import { renderPermisoCerrado, renderPractica } from './practica.js';
 import { puede, vePractica } from '../actions/practica.js';
@@ -44,6 +46,8 @@ export const TAB_VIEWS = {
   requerimientos: renderRequerimientos,
   ft: renderFT,
   control: renderControl,
+  firmar: renderPorFirmar,
+  agenda: renderAgendaDia,
   instalaciones: renderInstalaciones,
   inventario: renderInventario,
   validaciones: renderValidaciones,

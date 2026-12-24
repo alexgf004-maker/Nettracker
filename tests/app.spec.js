@@ -9078,3 +9078,73 @@ test.describe('Práctica y permisos', () => {
     await page.evaluate(async () => { const { ref, set, db } = await import('/js/firebase.js'); await set(ref(db, 'bloqueos/bryan-francia'), null); }); await nav(page, 'Graficar'); await expect(aviso).toHaveCount(0); await expect(page.locator('.pra')).toHaveCount(0);
   });
 });
+
+// ─── Por firmar, revisar un memo, agenda del día, equipo y avisos (ideas de la revisión general) ───
+test.describe('Por firmar, revisor, agenda, equipo y avisos', () => {
+  const firma = (fecha, por = 'David García') => ({ fecha, por });
+  const datos = () => {
+    const d = JSON.parse(JSON.stringify(fixture)); d.analizadores = {}; d.reclamos = {};
+    const c = (codigo, nc, nombre, mas = {}) => ({ codigo, codigoEnte: codigo, tipo: codigo.slice(0, 2), nc, nombre, ct: 'DS900001', medidor: 'M-1', lat: 13.6, lng: -89.2, ...mas }); const res = (feb, fuera) => ({ medicion: 'valida', tolerancia: fuera ? 'fuera' : 'dentro', febNoPer: feb });
+    const ft = codigo => ({ aviso: firma('2026-09-15'), sistema: firma('2026-09-15'), estudio: { memo: { codigo, fecha: '2026-09-20' } }, solucion: { responsable: 'David García', hitos: { inspeccion: firma('2026-09-20') } } });
+    d.campanas = {
+      '2026-9_CPT-MT': { anio: 2026, mes: 9, area: 'CPT MT', casos: { CR1O2026091: c('CR1O2026091', '800001', 'HOTEL INVENTADO', { fechaInstalacion: '2026-09-02', fechaRetiro: '2026-09-10', resultado: res(7.5, true), ft: ft('CPT I-900-2026') }), CR1O2026092: c('CR1O2026092', '800002', 'MOLINO DE PRUEBA', { fechaInstalacion: '2026-09-02', fechaRetiro: '2026-09-10', resultado: res(9.1, true) }), CR1O2026093: c('CR1O2026093', '800003', 'COLEGIO DE EJEMPLO', { ct: 'DS900009', resultado: res(4.62, false) }), CR1O2026094: c('CR1O2026094', '800004', 'CLINICA INVENTADA', { ct: 'DS900009', resultado: res(3.99, false) }) } },
+      '2026-3_CPT-MT': { anio: 2026, mes: 3, area: 'CPT MT', casos: { CR1O2026031: c('CR1O2026031', '800001', 'HOTEL INVENTADO', { ct: 'DS900009', resultado: res(1.1, false) }) } },
+    };
+    const i = (serie, caso, ini, fin, mas = {}) => ({ serie, caso, lugar: `LUGAR ${serie}`, fechaInstalacion: ini, fechaRetiro: fin, areaInstalacion: 'CPT MT', fechaRegistro: ini, ...mas });
+    d.analizadores = { a0: i('SN-0', 'CR1O2026091', '2026-09-02', '2026-09-10', { retirado: true, fechaRetiroReal: '2026-09-10' }), a1: i('SN-1', 'X1', '2026-09-15', '2026-09-23', { lat: 13.60, lng: -89.20 }), a2: i('SN-2', 'X2', '2026-09-14', '2026-09-22', { lat: 13.90, lng: -89.60 }), a3: i('SN-3', 'X3', '2026-09-15', '2026-09-23', { lat: 13.61, lng: -89.21 }), a4: i('SN-4', 'X4', '2026-09-15', '2026-09-23'), a5: i('SN-5', 'X5', '2026-09-15', '2026-09-23', { areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT MT' }), a6: i('SN-6', 'X6', '2026-09-24', '2026-10-01', { lat: 13.6, lng: -89.2 }) };
+    return d;
+  };
+  const MEMO = `MEMORÁNDUM CPT I-900-2026
+San Salvador, 20 de septiembre de 2026
+Asunto: Resultados de medición CR1O2026091
+Se atendió el caso. El suministro corresponde a HOTEL INVENTADO, con número de contrato NC: 800077, medidor: 1234567, alimentado por el transformador código: DS900001. La medición resultó fuera de tolerancia con un FEBNOPER de 7.50 %.
+Resumen
+El usuario se alimenta de una unidad de 50 KVA con demanda máxima de 30.00 KVA, operando al 85.00 % de su capacidad. Se observo un trasformador en buen estado.
+Para solventar lo anterior se sugiere: Cambiar la unidad.
+Atentamente`;
+  const docx = async (page, texto) => page.evaluate(t => { const X = window.XLSX.CFB; const z = X.utils.cfb_new(); const xml = `<?xml version="1.0"?><w:document><w:body>${t.split('\n').map(p => `<w:p><w:r><w:t>${p}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`; X.utils.cfb_add(z, '/word/document.xml', new TextEncoder().encode(xml)); return Array.from(X.write(z, { type: 'array', fileType: 'zip' })); }, texto);
+
+  test('por firmar: revisar el Word de otra persona, copiar lo que falta y marcarlo firmado', async ({ page }) => {
+    app = await abrirApp(page, { datos: datos(), excel: true }); await cerrarAlerta(page);
+    await expect(page.locator('.ini-item', { hasText: 'Firmar 1 memo' })).toBeVisible(); await nav(page, 'Por firmar');
+    const fila = page.locator('.firm-fila', { hasText: 'CPT I-900-2026' }); await expect(fila).toContainText('HOTEL INVENTADO');
+    await fila.getByRole('button', { name: 'Revisar', exact: true }).click(); await expect(page.locator('.hero-titulo')).toHaveText('Revisar CPT I-900-2026');
+    await page.setInputFiles('#memo-archivo', { name: 'CPT I-900-2026.docx', mimeType: 'application/octet-stream', buffer: Buffer.from(await docx(page, MEMO)) });
+    await expect(page.locator('.rev-hero')).toContainText('No lo firmes todavía'); await expect(page.locator('.rev-g.rojo')).toContainText('800077'); await expect(page.locator('.rev-g.rojo')).toContainText('85.00 %'); await expect(page.locator('.rev-g.texto')).toContainText('transformador');
+    await expect(page.locator('.rev-nota')).toContainText('Comparado con CR1O2026091');
+    // Un archivo que no es Word lo dice, sin romper la pantalla
+    await page.setInputFiles('#memo-archivo', { name: 'malo.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('nada') }); await expect(page.locator('.cft-av.rojo')).toContainText('No se pudo leer malo.docx');
+    await page.locator('.back-btn').click(); await fila.getByRole('button', { name: /Marcar firmado/ }).click(); await expect(fila).toHaveCount(0);
+    expect(await page.evaluate(() => window.__DB__.campanas['2026-9_CPT-MT'].casos.CR1O2026091.ft.solucion.hitos.memoFirmado)).toMatchObject({ fecha: '2026-09-23', por: 'David García' });
+  });
+
+  test('revisar un memo en PDF: se lee en el navegador, sin guardar nada', async ({ page }) => {
+    app = await abrirApp(page, { datos: datos() }); await cerrarAlerta(page); await nav(page, 'Por firmar'); await page.getByRole('button', { name: /Revisar un memo en Word o PDF/ }).click();
+    const lineas = ['MEMORANDUM CPT I-900-2026', '20 de septiembre de 2026', 'Asunto: Resultados CR1O2026091', 'corresponde a HOTEL INVENTADO, con contrato NC: 800001', 'Atentamente']; const texto = `BT /F1 11 Tf 40 740 Td 16 TL ${lineas.map(l => `(${l}) Tj T*`).join(' ')} ET`;
+    const obj = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${texto.length} >>\nstream\n${texto}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    const pdf = `%PDF-1.4\n${obj.map((o, k) => `${k + 1} 0 obj\n${o}\nendobj\n`).join('')}trailer << /Root 1 0 R /Size 6 >>\n%%EOF`; const antes = app.escrituras ? (await app.escrituras()).length : 0;
+    await page.setInputFiles('#memo-archivo', { name: 'memo.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf) });
+    await expect(page.locator('.rev-hero')).toContainText('CPT I-900-2026, CR1O2026091', { timeout: 15000 }); await expect(page.locator('.rev-nota')).toContainText('Comparado con CR1O2026091'); if (app.escrituras) expect((await app.escrituras()).length).toBe(antes);
+  });
+
+  test('agenda del día: orden más corto, enlace a Google Maps y lo del contratista aparte', async ({ page }) => {
+    app = await abrirApp(page, { datos: datos() }); await cerrarAlerta(page); await nav(page, 'Agenda del día');
+    await expect(page.locator('.hero-titulo')).toHaveText('Hoy, miércoles 23'); const ruta = page.locator('.agd').first().locator('.agd-fila'); await expect(ruta).toHaveCount(3);
+    expect(await ruta.locator('.agd-tx b').allTextContents()).toEqual(['Retirar SN-1', 'Retirar SN-3', 'Retirar SN-2']); await expect(ruta.nth(2)).toContainText('1 día de atraso');
+    await expect(page.locator('.agd-ruta')).toHaveAttribute('href', /destination=13\.9,-89\.6&waypoints=13\.6%2C-89\.2%7C13\.61%2C-89\.21/);
+    await expect(page.locator('.agd', { hasText: 'Sin ubicación' })).toContainText('SN-4'); await expect(page.locator('.agd', { hasText: 'Campos y Servicios' })).toContainText('SN-5');
+    await page.locator('.agd-dias button', { hasText: 'jue 24' }).click(); await expect(page.locator('.agd-fila')).toHaveCount(1); await expect(page.locator('.agd-fila')).toContainText('Instalar SN-6');
+    await page.locator('.agd-dias button', { hasText: 'Hoy' }).click(); await ruta.first().getByRole('button', { name: 'Retirar' }).click(); await expect(page.locator('.modal-overlay')).toContainText('SN-1');
+  });
+
+  test('control de casos: equipo, avisos y el aviso dentro del caso', async ({ page }) => {
+    app = await abrirApp(page, { datos: datos() }); await cerrarAlerta(page); await nav(page, 'Control de casos');
+    await page.getByRole('tab', { name: 'Equipo' }).click(); await expect(page.locator('.eqt-p', { hasText: 'David García' })).toContainText('1 FT'); await expect(page.locator('.eqt-t', { hasText: 'Del retiro a la inspección' })).toContainText('10 días');
+    await page.locator('.eqt-p', { hasText: 'Sin asignar' }).click(); await expect(page.getByRole('tab', { name: 'Casos' })).toHaveAttribute('aria-selected', 'true'); await expect(page.locator('#app')).toContainText('CR1O2026092'); await expect(page.locator('#app')).not.toContainText('CR1O2026091');
+    await page.getByRole('tab', { name: /Avisos/ }).click(); const caja = t => page.locator('.eqf-caja', { hasText: t });
+    await expect(caja('Usuarios que se repiten')).toContainText('HOTEL INVENTADO'); await expect(caja('Transformadores con varios FT')).toContainText('DS900001'); await expect(caja('Cerca del 5 %').locator('.avs-c')).toHaveCount(1); await expect(caja('Cerca del 5 %')).toContainText('4.62 %');
+    await caja('Transformadores con varios FT').locator('summary').click(); await page.locator('.avs-c', { hasText: 'CR1O2026091' }).last().click();
+    const aviso = page.locator('.caso-avisos'); await expect(aviso).toContainText('Este usuario ya tuvo otro caso: CR1O2026031'); await expect(aviso).toContainText('El DS900001 tiene otro usuario FT: CR1O2026092');
+    await aviso.getByRole('button', { name: 'CR1O2026092' }).click(); await expect(page.locator('.cft-tit h1')).toHaveText('MOLINO DE PRUEBA');
+  });
+});

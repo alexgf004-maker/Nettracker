@@ -9,6 +9,7 @@ import { ladoALado } from '../handlers/ficha-lado.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { casoAncho } from './caso-ft.js';
+import { avisosDelCaso } from './equipo-avisos.js';
 import { vistaInspeccion } from './inspeccion.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -32,13 +33,14 @@ export function renderExpediente(e, hoy) {
   const cab = `<div class="cft-tit"><h1>${esc(e.nombre || codigo)}</h1><p>${[e.nombre ? `<b>${esc(codigo)}</b>` : '', esc(e.area), esc(e.motivo)].filter(Boolean).join(', ')}</p></div>`;
   const tab = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'on' : ''}" onclick="setExpedienteVista(${jsArg(k)})">${t}</button>`;
   const tabs = `<div class="cft-tabs" role="tablist">${tab('recorrido', 'Recorrido')}${tab('datos', 'Datos')}${tab('inspeccion', 'Inspección')}</div>`;
+  const otros = avisosDelCaso('reclamo', e.id);
   const forma = vista === 'datos' ? vistaDatos(e) : vista === 'inspeccion' ? vistaInspeccion(e) : '';
   if (ladoALado()) {
     const pasos = r.mediciones.map((m, i) => medicion(c, i)).join(''); const lado = siguiente(c) + trabajos(c) + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c);
-    const cuerpo = forma ? tabs + forma : plazo(c) + (casoAncho() ? `<div class="cft-dos"><div class="cft-hechas">${pasos}</div><div class="cft-faltan">${lado}</div></div>` : siguiente(c) + trabajos(c) + pasos + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c));
+    const cuerpo = forma ? tabs + forma : plazo(c) + otros + (casoAncho() ? `<div class="cft-dos"><div class="cft-hechas">${pasos}</div><div class="cft-faltan">${lado}</div></div>` : siguiente(c) + trabajos(c) + pasos + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c));
     return `<div class="content cft cft-pc exped"><div class="cft-izq">${cab}${cuerpo}</div><div class="cft-der">${acciones(c)}${vista === 'datos' ? '' : usuario(c)}${vista === 'inspeccion' ? '' : inspeccion(c)}</div></div>`;
   }
-  return `<div class="content cft exped">${cab}${forma ? tabs + forma : plazo(c) + acciones(c) + siguiente(c) + trabajos(c) + tabs + r.mediciones.map((m, i) => medicion(c, i)).join('') + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c)}</div>`;
+  return `<div class="content cft exped">${cab}${forma ? tabs + forma : plazo(c) + otros + acciones(c) + siguiente(c) + trabajos(c) + tabs + r.mediciones.map((m, i) => medicion(c, i)).join('') + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c)}</div>`;
 }
 
 // ── Arriba ──

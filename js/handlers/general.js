@@ -12,6 +12,7 @@ import { emptyEF, emptyForm, eqSt } from '../utils.js';
 import { cerrarFicha } from './ficha-lado.js';
 import { render } from '../views/render.js';
 import { darEstilo } from '../excel.js';
+import { abrirRevisarMemo, cerrarRevisarMemo, copiarObservaciones, subirMemoRevisar } from '../actions/revisar-memo.js';
 import { todosFT } from '../domain/expedientes.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { areaVista } from '../views/trabajo.js';
@@ -55,6 +56,20 @@ window.irACaso = (clave, id) => {
   if (todosFT({ [clave]: g }, {}, state.records, hoyLocal()).some(x => x.id === id)) { switchTab('ft'); verArea(g.area); return window.abrirFT(clave, id); }
   switchTab('campanas'); verArea(g.area); window.abrirCampanaTrabajo(clave); window.abrirCaso(clave, id);
 };
+
+// Por firmar, agenda del día, equipo y avisos
+Object.assign(window, { subirMemoRevisar, abrirRevisarMemo, cerrarRevisarMemo, copiarObservaciones });
+// Al caso de un memo: en BT, a su memo en el estudio; en MT, al caso
+window.irAMemo = (clave, id) => {
+  if (clave === 'reclamo') { const bt = state.reclamos?.[id]?.area === 'CPT BT'; irAReclamo(id); if (bt) window.estudioReclamo(id, 'memo'); return; }
+  const g = state.campanas?.[clave]; irACaso(clave, id); if (g?.area === 'CPT BT' && state.ftEdit) window.estudioCasoFT(clave, id, 'memo');
+};
+window.marcarMemoFirmado = (clave, id, codigo) => { if (confirm(`¿Marcar ${codigo} como firmado por la revisión? Queda con la fecha de hoy.`)) window.marcarHitoFT(clave, id, 'memoFirmado'); };
+window.irAInspeccion = id => { irAReclamo(id); window.setExpedienteVista('inspeccion'); };
+window.setAgendaDia = d => { state.agendaDia = d; render(); };
+window.setControlVista = v => { state.controlVista = v; state.avisosTodos = false; render(); };
+window.verCasosDe = n => window.setControlFiltro(n ? (n === state.sesionUsuario?.nombre ? 'mios' : 'p:' + n) : 'sinAsignar');
+window.verTodosAvisos = () => { state.avisosTodos = true; render(); };
 
 window.goToEquipo = el => {
   const id = typeof el === 'string' ? el : el.dataset.id;
@@ -119,6 +134,7 @@ window.generarReporteMensual = () => {
 };
 
 window.goBack = () => {
+  if (state.tab === 'firmar' && state.revMemo && !state.ftEdit && !state.estudio) return cerrarRevisarMemo();
   if (state.estudio) return window.cerrarEstudio();
   if (state.tab === 'practica' && state.practica?.leccion) return window.cerrarLeccion();
   if (state.analisisReclamo) return dejarAnalisis() ? window.cerrarAnalisisReclamo() : undefined;
@@ -137,6 +153,8 @@ window.switchTab = t => {
   if (!dejarAnalisis()) return;
   state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null; state.ftEdit = null; state.analisisReclamo = null; state.estudio = null;
   state.showMas = false; state.showCrear = false; state.invRegistrar = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = '';
+  if (t === 'firmar') state.revMemo = null;
+  if (t === 'agenda') state.agendaDia = '';
   if (t === 'instalaciones') { state.instDia = ''; state.instTerminadas = 0; }
   if (t === 'carga') { state.cargaSubView = state.cargaView === 'preview' ? 'subir' : 'historial'; state.despachoDetalle = null; state.cargaBusqueda = ''; state.cargaMas = {}; }
   if (t === 'validaciones') { state.valView = 'lista'; state.valCampanaId = null; state.valUsuarioIdx = null; }
