@@ -125,11 +125,13 @@ export function menusDib(d) {
     d.fondo ? item('Quitar imagen', 'quitarFondoDib()') : '',
     ],
     exportar: [
-    item('Descargar PNG', 'descargarDib()', { sub: 'La lámina con su cajetín' }),
-    item('Copiar imagen', 'copiarDib()', { sub: 'Para pegar en Word o en un correo' }),
-    item('Tabla BDI', 'abrirBdiDib(true)', { sub: 'Se arma sola con lo dibujado; para Word o Excel' }),
-      item('Láminas de propuesta en PDF', "descargarPropuestaDib('pdf')", { sub: 'Comparación y propuesta, carta horizontal' }),
-    item('Láminas de propuesta en PNG', "descargarPropuestaDib('png')"),
+    ...(d.elementos.some(e => e.tipo === 'polilinea') ? [
+      item('Copiar el plano', "planoMemoDib('copiar')", { sub: 'Hoy y la propuesta en una hoja; para pegar en el memo' }),
+      item('Plano en PNG', "planoMemoDib('png')"),
+      item('Plano en PDF', "planoMemoDib('pdf')", { sub: 'Carta horizontal' }),
+      item('Tabla BDI', 'abrirBdiDib(true)', { sub: 'Se arma sola con lo dibujado; para Word o Excel' })] : []),
+    item('Solo el dibujo en PNG', 'descargarDib()', { sub: 'Lo que ves en el lienzo, con su cajetín' }),
+    item('Copiar solo el dibujo', 'copiarDib()'),
     ],
   };
 }
@@ -145,13 +147,14 @@ function barraSuperior(d) {
   const fondo = menu(`${I.imagen}<span class="dib-menu-txt">Imagen de fondo</span>`, m.fondo, { titulo: 'Imagen de fondo' });
   const anclar = d.elementos.some(e => e.tipo === 'polilinea')
     ? `<button class="b ${d.lamina?.anclarMedidas ? 'b-on' : 'b-g'} dib-anclar-btn" aria-label="${d.lamina?.anclarMedidas ? 'Medidas ancladas' : 'Anclar medidas'}" aria-pressed="${d.lamina?.anclarMedidas ? 'true' : 'false'}" onclick="anclarMedidasDib(${!d.lamina?.anclarMedidas})" title="${d.lamina?.anclarMedidas ? 'Los metros están anclados: al mover un poste no cambian. Toca para soltarlos.' : 'Anclar los metros de los vanos para mover los postes sin que cambien'}">${I.ancla}<span class="dib-menu-txt">${d.lamina?.anclarMedidas ? 'Medidas ancladas' : 'Anclar medidas'}</span></button>` : '';
+  const ordenar = d.elementos.some(e => e.tipo === 'etiqueta' || e.tipo === 'polilinea') ? '<button class="b b-g dib-ordenar" onclick="ordenarRotulosDib()" title="Poner cada rótulo junto a su punto, sin que se tapen">Ordenar rótulos</button>' : '';
   const exportar = menu(`${I.exportar}<span class="dib-menu-txt">Exportar</span>`, m.exportar, { clase: 'b-p', titulo: 'Exportar' });
   return `<div class="dib-superior">
     <div class="dib-proyecto"><span class="dib-proy-nombre" title="${esc(d.proyecto?.referencia || nombre)}"><b>${esc(nombre)}</b></span><span class="tg ${estado[0]}">${estado[1]}</span>${d.proyecto && d.sinGuardar ? '<button class="b b-p" onclick="guardarProyectoDib()">Guardar</button>' : ''}</div>
     ${archivo}
     <div class="dib-sup-grupo">${btn('Deshacer (Ctrl+Z)', I.deshacer, 'deshacerDib()', d.historial.length ? '' : 'disabled')}${btn('Rehacer (Ctrl+Y)', I.rehacer, 'rehacerDib()', d.rehacer.length ? '' : 'disabled')}</div>
     <span class="dib-sep"></span>
-    ${fondo}${anclar}
+    ${fondo}${anclar}${ordenar}
     <div class="dib-sup-grupo dib-sup-fin">
       <button class="b ${state.dibVerLamina ? 'b-on' : 'b-g'}" aria-pressed="${state.dibVerLamina ? 'true' : 'false'}" onclick="verLaminaDib()" title="Datos de la lámina, cajetín y lámina de propuesta">${I.lamina}<span class="dib-menu-txt">Lámina</span></button>
       ${exportar}
@@ -433,14 +436,14 @@ function panelCorte(d, c, p, { tamano, acciones, alFrente, nota }) {
   return html + apariencia(tamano() + `<div class="dib-acciones-el">${alFrente}</div>`, 'tamaño');
 }
 
-// Qué se hace con el elemento en la propuesta (para la lámina de propuesta: trabajos, cantidades y colores)
+// Qué se hace con el elemento en la propuesta (para el plano del memo y la BDI)
 // Qué hace cada acción (se lee debajo de los botones al elegirla)
 const AYUDA_ACCION = {
-  existente: 'No se toca: sale en gris como está hoy.',
-  instalar: 'Es nuevo: sale en turquesa con los datos que le pongas aquí (altura, estructuras, conductor o kVA).',
-  reemplazar: 'Se quita lo de hoy y se pone otro en el mismo lugar. Elige abajo lo nuevo: en la lámina sale en turquesa y lo de hoy tachado en rojo.',
-  retirar: 'Se quita y no se repone: sale en rojo con una X y en los retiros de las cantidades de obra.',
-  trasladar: 'Es el mismo, pero cambia de lugar. Marca dónde queda: en la propuesta sale ahí, con una flecha desde donde está hoy, y la red que llega se mueve con él.',
+  existente: 'No se toca: queda como está hoy.',
+  instalar: 'Es nuevo: sale solo en la propuesta, con los datos que le pongas aquí (altura, estructuras, conductor o kVA).',
+  reemplazar: 'Se quita lo de hoy y se pone otro en el mismo lugar. Elige abajo lo nuevo: el trabajo dice qué había y qué se pone.',
+  retirar: 'Se quita y no se repone: sale en rojo y punteado, y en la columna de retiro de la BDI.',
+  trasladar: 'Es el mismo, pero cambia de lugar. Marca dónde queda: en la propuesta sale ahí y la red que llega se mueve con él.',
 };
 // Más trabajos en este punto, transformador, usuario o tramo (domain/obras.js): TAP, poda, fase, tierra, neutro…
 function obrasAqui(sel) {
@@ -479,14 +482,12 @@ function seccionPropuesta(sel, d) {
   }
   if (actual !== 'existente') html += `<div class="field"><label>Nota (opcional)</label><input id="dib-detalle-accion" value="${esc(sel.detalleAccion || '')}" placeholder="${actual === 'reemplazar' ? 'Ej. madera por concreto' : actual === 'retirar' ? 'Ej. se entrega a bodega' : 'Ej. por servidumbre'}" oninput="setDetalleAccionDib(this.value)" onchange="finEdicionDib()"></div>`;
   html += obrasAqui(sel);
-  html += '<div class="page-sub">Sale numerado en la lámina de propuesta, en los trabajos a ejecutar y en las cantidades de obra.</div>';
+  html += '<div class="page-sub">Sale numerado en el plano para el memo y en la tabla BDI.</div>';
   return seccion('En la propuesta', html);
 }
-// Lámina de propuesta: datos, trabajos (armados solos y corregibles), problema y resultado, y descarga
-function seccionLaminaPropuesta(d) {
+// Plano para el memo: trabajos (armados solos y corregibles) y descarga
+function seccionPlanoMemo(d) {
   const l = d.lamina || {}; const lista = trabajos(d); const ocultos = trabajosOcultos(d);
-  const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="dib-lam-${k}" value="${esc(l[k] || '')}" placeholder="${esc(ph)}" oninput="setLaminaDib(${jsArg(k)}, this.value)"></div>`;
-  const area = (k, label, ph) => `<div class="field"><label>${label}</label><textarea id="dib-lam-${k}" rows="3" placeholder="${esc(ph)}" oninput="setLaminaDib(${jsArg(k)}, this.value)">${esc(l[k] || '')}</textarea></div>`;
   const pastilla = k => `<span class="dib-prop-acc" style="background:${ACCIONES[k].fondo};color:${ACCIONES[k].tinta}">${ACCIONES[k].nombre}</span>`;
   const filas = lista.map(t => t.extra !== undefined
     ? `<div class="dib-prop-trab"><b>${t.n}</b><div><select aria-label="Acción del trabajo ${t.n}" onchange="setTrabajoExtraDib(${t.extra}, 'accion', this.value)">${Object.entries(ACCIONES).map(([k, a]) => `<option value="${k}" ${t.accion === k ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select>
@@ -499,32 +500,30 @@ function seccionLaminaPropuesta(d) {
   const vacias = (l.trabajosExtra || []).map((t, i) => ({ ...t, i })).filter(t => !String(t.texto || '').trim()).map(t => `<div class="dib-prop-trab"><b>+</b><div><select aria-label="Acción del trabajo nuevo" onchange="setTrabajoExtraDib(${t.i}, 'accion', this.value)">${Object.entries(ACCIONES).map(([k, a]) => `<option value="${k}" ${t.accion === k ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select>
       <input value="" placeholder="Ej. Podar árbol entre P3 y P4" aria-label="Trabajo nuevo" onchange="setTrabajoExtraDib(${t.i}, 'texto', this.value, true)"><input class="dib-prop-cant" value="${esc(t.cantidad || '')}" placeholder="Cant." aria-label="Cantidad del trabajo nuevo" oninput="setTrabajoExtraDib(${t.i}, 'cantidad', this.value)"></div>
       <button class="b b-l" onclick="quitarTrabajoExtraDib(${t.i})" aria-label="Quitar el trabajo nuevo">✕</button></div>`).join('');
-  return seccion('Lámina de propuesta', `<div class="page-sub">Dos láminas en carta horizontal: situación actual contra propuesta y la propuesta para ejecutar, con los trabajos numerados y las cantidades de obra.</div>
-    ${campo('etiquetaPropuesta', 'Tipo de propuesta', 'Propuesta de mejora · Red de distribución')}${campo('referencia', 'Referencia', 'Ej. Reclamo RE192026456 · CT10001')}
-    <div class="dib-dos">${campo('reviso', 'Revisó')}${campo('aprobo', 'Aprobó')}</div>
+  return seccion('Plano para el memo', `<div class="page-sub">Una hoja con la red como está hoy y con la propuesta, los trabajos numerados y lo que cambia. Los rótulos se acomodan solos.</div>
     <div class="field"><label>Trabajos a ejecutar (${lista.length})</label>${filas || '<div class="page-sub">Selecciona un poste, transformador o tramo y elige en "En la propuesta" si se instala, reemplaza, retira o traslada. Lo proyectado sale solo.</div>'}${vacias}
       <div class="dib-acciones-el"><button class="b b-g" onclick="agregarTrabajoDib()"><i class="ic ic-plus"></i> Agregar trabajo</button>${ocultos.map(t => `<button class="b b-l" onclick="ocultarTrabajoDib(${jsArg(t.id)}, false)">Volver a poner: ${esc(t.texto.slice(0, 28))}</button>`).join('')}</div>
       <div class="page-sub">Los textos y cantidades se arman solos; escribe encima para cambiarlos.</div></div>
-    ${area('problema', 'Problema encontrado (una línea por dato)', 'Transformador P1: 25 kVA al 118 % de carga')}${area('solucion', 'Con la propuesta (una línea por dato)', 'Transformadores: 25 kVA + 37.5 kVA nuevo en P4')}
-    <div class="dib-acciones-el"><button class="b b-p" onclick="descargarPropuestaDib('pdf')"><i class="ic ic-archivo"></i> Láminas en PDF</button><button class="b b-g" onclick="descargarPropuestaDib('png')"><i class="ic ic-descargar"></i> Láminas en PNG</button></div>`);
+    <div class="dib-acciones-el"><button class="b b-p" onclick="planoMemoDib('copiar')">Copiar el plano</button><button class="b b-g" onclick="planoMemoDib('png')"><i class="ic ic-descargar"></i> PNG</button><button class="b b-g" onclick="planoMemoDib('pdf')"><i class="ic ic-archivo"></i> PDF</button></div>`);
 }
 
 function panelLamina(d) {
   const l = d.lamina || {};
   const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="dib-lam-${k}" value="${esc(l[k] || '')}" placeholder="${esc(ph)}" oninput="setLaminaDib(${jsArg(k)}, this.value)"></div>`;
   const check = (k, label) => `<label class="insp-check"><input type="checkbox" id="dib-lam-${k}" ${l[k] !== false ? 'checked' : ''} onchange="setLaminaDib(${jsArg(k)}, this.checked)"><span>${label}</span></label>`;
+  const extra = (k, label) => `<label class="insp-check"><input type="checkbox" id="dib-lam-${k}" ${l[k] === true ? 'checked' : ''} onchange="setLaminaDib(${jsArg(k)}, this.checked)"><span>${label}</span></label>`;
   let html = avisosPlano(d) + seccion('Escala', `<div class="dib-acciones-el"><span class="tg ${d.escala ? 'verde' : 'ambar'}">${d.escala ? `1 m = ${(1 / d.escala).toFixed(1)} px` : 'Sin escala'}</span>
     <button class="b b-g" onclick="setHerramientaDib('calibrar')">${d.escala ? 'Recalibrar' : 'Calibrar'}</button>${d.escala ? '<button class="b b-l" onclick="quitarEscalaDib()">Quitar escala</button>' : ''}</div>
     <div class="page-sub">Sin escala también puedes escribir los metros de cada vano al seleccionar el tramo.</div>
     <label class="insp-check anclar-medidas"><input type="checkbox" id="dib-anclar" ${l.anclarMedidas ? 'checked' : ''} onchange="anclarMedidasDib(this.checked)"><span><b>Anclar medidas</b>: los metros de cada vano se quedan como están y puedes mover los postes para acomodar la red sin que cambien. Los tramos nuevos se anclan al terminarlos.</span></label>`);
-  html += seccion('Cajetín de la lámina', `<div class="insp-checks">${check('activa', 'Incluir el cajetín (título, simbología, distancias, escala y norte)')}${check('norte', 'Flecha de norte (la captura tiene el norte arriba)')}${check('distanciasEnTramos', 'Metros sobre cada vano de los tramos')}${check('verCalibre', 'Calibre y tipo de conductor en los vanos')}${check('verAltura', 'Altura de los postes')}${check('verEstructuras', 'Estructuras de los postes')}${check('verAcometidas', 'Acometidas por vano y su resumen')}</div>
+  html += seccion('Cajetín de la lámina', `<div class="insp-checks">${check('activa', 'Incluir el cajetín (título, simbología, distancias, escala y norte)')}${check('norte', 'Flecha de norte (la captura tiene el norte arriba)')}${check('distanciasEnTramos', 'Metros sobre cada vano de los tramos')}${extra('verCalibre', 'Calibre y tipo de conductor en los vanos')}${extra('verAltura', 'Altura de los postes')}${extra('verEstructuras', 'Estructuras de los postes')}${extra('verAcometidas', 'Acometidas por vano')}</div>
     ${l.activa !== false ? `${campo('titulo', 'Título', 'Ej. Referencia eléctrica o Propuesta')}${campo('subtitulo', 'Descripción', 'Ej. Nuevo transformador para el usuario')}${campo('proyecto', 'Proyecto / WO', 'Ej. WO-01-2025/638')}${campo('fecha', 'Fecha')}${campo('elaboro', 'Elaboró')}
       <div class="field"><label>Tabla de distancias</label><select id="dib-lam-distancias" onchange="setLaminaDib('distancias', this.value)"><option value="auto" ${l.distancias !== 'manual' ? 'selected' : ''}>Automática (entre puntos etiquetados)</option><option value="manual" ${l.distancias === 'manual' ? 'selected' : ''}>Manual</option></select></div>
       ${l.distancias === 'manual' ? `<div class="field"><label>Filas: tramo y metros, una por línea (o pegadas de Excel)</label><textarea id="dib-lam-filas" rows="3" placeholder="P1 – W1, 50" onchange="setLaminaDib('filas', this.value)">${esc((l.filas || []).map(f => f.join(', ')).join('\n'))}</textarea></div>` : ''}
       <div class="page-sub">${l.distancias === 'manual' ? 'Escribe las distancias a mano.' : 'La tabla se arma sola entre los puntos etiquetados que están sobre cada tramo, con los metros de los vanos.'}</div>` : ''}`);
   if (d.fondo) html += seccion('Imagen de fondo', `<label class="dib-opacidad">Más tenue para que la red se lea encima<input id="dib-opacidad" type="range" min="0.2" max="1" step="0.05" value="${d.fondoOpacidad || 1}" oninput="setOpacidadFondoDib(this.value)"></label>
     <div class="dib-acciones-el">${d.elementos.length ? `<button class="b b-g" onclick="setHerramientaDib('encajar')">Encajar el dibujo sobre la imagen</button>` : ''}<button class="b b-l" onclick="quitarFondoDib()">Quitar imagen</button></div>`);
-  html += seccionLaminaPropuesta(d);
+  html += seccionPlanoMemo(d);
   html += seccion('Atajos', '<div class="page-sub">V seleccionar · T tramo · P poste · R transformador · U usuario · E etiqueta · C cota · X texto · Supr borrar · Ctrl+Z deshacer · + / − zoom · 0 ajustar · barra espaciadora + arrastrar para moverte · Ctrl + rueda zoom · Esc soltar</div>');
   return html;
 }

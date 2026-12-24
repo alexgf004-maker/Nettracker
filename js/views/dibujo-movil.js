@@ -41,6 +41,7 @@ export function dibujarMovil(d, sel, h) {
     ...m.archivo, tit('Imagen de fondo'), ...m.fondo, tit('Lámina'),
     item('Datos de la lámina', 'verLaminaDib()', { sub: 'Título, cajetín, simbología y propuesta' }),
     hayTramos ? item(d.lamina?.anclarMedidas ? 'Soltar las medidas' : 'Anclar las medidas', `anclarMedidasDib(${!d.lamina?.anclarMedidas})`, { sub: d.lamina?.anclarMedidas ? 'Los metros no cambian al mover los postes' : 'Para mover los postes sin que cambien los metros' }) : '',
+    d.elementos.length ? item('Ordenar rótulos', 'ordenarRotulosDib()', { sub: 'Cada uno junto a su punto, sin que se tapen' }) : '',
     item(d.escala ? 'Recalibrar la escala' : 'Calibrar la escala', "setHerramientaDib('calibrar')", { sub: d.escala ? `1 m = ${(1 / d.escala).toFixed(1)} px` : 'Para que los tramos digan sus metros' }),
     item('Rehacer', 'rehacerDib()', { deshabilitado: !d.rehacer.length }),
   ], { titulo: 'Más opciones', chev: false });

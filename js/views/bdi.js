@@ -1,6 +1,5 @@
 // Ventana de la BDI (se arma con lo dibujado; se escribe encima para corregir) y la revisión del plano antes de exportar
 import { distanciaFuente, revisarPlano, tolDibujo } from '../domain/alimentacion.js';
-import { medidaEtiqueta } from '../domain/dibujo.js';
 import { fmtMetros } from '../domain/plano.js';
 import { accionDe, elementosActuales, elementosPropuestos, filasBDI } from '../domain/propuesta.js';
 import { state } from '../state.js';
@@ -22,7 +21,7 @@ export function ventanasDib(d) {
 // Avisos del plano y la distancia del usuario a la fuente, hoy y con la propuesta (arriba del panel de la lámina)
 export function avisosPlano(d) {
   if (!d.elementos.some(e => e.tipo === 'polilinea' && e.puntos.length > 1)) return '';
-  const w = d.fondo?.w || d.lienzo?.w || 1600; const h = d.fondo?.h || d.lienzo?.h || 1000; const avisos = revisarPlano(d, { accionDe, hoja: { w, h, medida: e => medidaEtiqueta(e) } });
+  const avisos = revisarPlano(d, { accionDe });
   const tol = tolDibujo(d); const hoy = distanciaFuente(elementosActuales(d.elementos), d.escala, tol); const luego = distanciaFuente(elementosPropuestos(d.elementos, tol), d.escala, tol); const cambia = hoy && luego && Math.abs(hoy.metros - luego.metros) > 1;
   const dist = hoy ? `<div class="dib-dist"><b>${fmtMetros(hoy.metros)}</b><span>del usuario a ${esc(hoy.trafo.referencia || 'su transformador')} por la red${cambia ? `. Con la propuesta, <b>${fmtMetros(luego.metros)}</b>` : ''}${hoy.aprox ? ', desde el poste más cercano' : ''}</span></div>` : '';
   if (!dist && !avisos.length) return '';

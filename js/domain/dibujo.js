@@ -3,6 +3,7 @@
 // (título, simbología, distancias, escala y norte). Funciones puras: el estado es
 // { fondo: { src, w, h } | null, elementos: [...], escala (m por px) | null, lamina: {...} } y de aquí sale el SVG
 // que se ve en pantalla y el que se exporta a PNG. Coordenadas en píxeles de la imagen.
+import { acomodar } from './rotulos.js';
 import { balanceAcometidas, conductorVano, hayAcometidas, sumaAcometidas, textoAcometidas, textoConductor, textoPoste } from './red.js';
 import { nombreRed, ESTILOS_ETIQUETA, fmtMetros, largoEscala, longitud, metrosVano, nombrePunto, tablaDistancias, TIPOS_TRAMO, totalesPorTipo } from './plano.js';
 
@@ -191,10 +192,77 @@ function trazosTramo(d, color, ancho, dash) {
   return `<path d="${d}" stroke="#ffffff" stroke-opacity="0.92" stroke-width="${r1(ancho + Math.max(3, ancho * 0.75))}" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" stroke="${color}" stroke-width="${r1(ancho)}" fill="none" stroke-linecap="round" stroke-linejoin="round"${guiones}/>`;
 }
 
+// Rótulos de un tramo: por vano, [metros, conductor y acometidas] y su lugar de siempre (al lado de la línea)
+function chipsTramo(el, { escala, distancias, ver, letra }) {
+  const out = []; const tp = TIPOS_TRAMO[el.tramo] || null; const ancho = el.grosor * (tp ? tp.ancho : 1);
+  if (!distancias && !(ver.calibre && (el.conductor || el.calibres)) && !(ver.acometidas && el.acometidas)) return out;
+  for (let i = 1; i < el.puntos.length; i++) {
+    const [x0, y0] = el.puntos[i - 1]; const [x1, y1] = el.puntos[i];
+    // Metros de cada vano: los escritos a mano o, con escala, los medidos
+    const m = distancias ? metrosVano(el, i, escala) : null;
+    // Conductor que se cambia en la propuesta: "#4 ACSR → #2 Tpx"
+    const cambio = el.accion === 'reemplazar' && el.reemplazo?.conductor ? textoConductor(el.reemplazo.conductor) : '';
+    const cond = ver.calibre ? [textoConductor(conductorVano(el, i)), cambio].filter(Boolean).join(' → ') : '';
+    // Metros arriba (grande); conductor y acometidas debajo (más chico)
+    const detalle = [cond, ver.acometidas ? textoAcometidas(el.acometidas?.[i]) : ''].filter(Boolean).join(' · ');
+    const texto = m !== null ? [fmtMetros(m), detalle] : [detalle, '']; const largo = Math.hypot(x1 - x0, y1 - y0);
+    if (!texto[0] || largo < ancho * 10) continue;
+    const c = lugarChip([x0, y0], [x1, y1], ancho, texto, letra ? Math.max(14, ancho * 2.5, letra) : undefined); if (letra && largo < c.w * 0.8) continue;
+    out.push({ i, c, texto, linea: [[x0, y0], [x1, y1]], ancho });
+  }
+  return out;
+}
+// Datos de un símbolo sin etiqueta: van junto a él, arriba a la derecha (lejos de los tramos que entran por los lados)
+function chipSimbolo(el, { ver, pantalla, conEtiqueta }) {
+  if (conEtiqueta?.(el.x + 30 * el.escala, el.y + 30 * el.escala)) return null;
+  const datos = textoConCambio(el, { altura: !!ver.altura, estructuras: !!ver.estructuras }, pantalla, true).replace(/\n/g, ' · ').replace(/!!/g, ''); if (!datos) return null;
+  const tam = Math.max(15, 27 * el.escala); const w = datos.length * tam * 0.6 + tam;
+  return { datos, tam, w, h: tam * 1.5, cx: el.x + 60 * el.escala + w / 2, cy: el.y - tam * 0.4 };
+}
+// Lo que dice una etiqueta y dónde está: { el, datos }
+function rotuloEtiqueta(el, { sel, letra, datoEn, refEn }) {
+  let datos = datoEn?.(el.tx, el.ty) || '';
+  // De lejos en el celular (letra: el tamaño mínimo que se lee): solo el nombre, más grande y en el mismo lugar
+  if (letra > el.tam && !sel) {
+    const o = medidaEtiqueta(el, datos); const corto = { ...el, texto: String(el.texto || '').split('\n')[0], tam: letra }; const c = medidaEtiqueta(corto);
+    // cerca de su punto, hacia el lado donde está; si se puso lejos a propósito, en su lugar
+    const dx = o.w / 2 + el.x - el.tx; const dy = o.h / 2 + el.y - el.ty; const L = Math.hypot(dx, dy) || 1;
+    if (L < Math.hypot(o.w, o.h) / 2 + 90) { const ux = dx / L; const uy = dy / L; const q = 24 + Math.abs(ux) * c.w / 2 + Math.abs(uy) * c.h / 2; return { el: { ...corto, x: el.tx + ux * q - c.w / 2, y: el.ty + uy * q - c.h / 2 }, datos: '' }; }
+    const junto = (a, ancho, t, n) => (t < a ? a : t > a + ancho ? a + ancho - n : a + (ancho - n) / 2); // pegado al lado del punto
+    return { el: { ...corto, x: junto(el.x, o.w, el.tx, c.w), y: junto(el.y, o.h, el.ty, c.h) }, datos: '' };
+  }
+  // La referencia del transformador del punto va junto al nombre: "P2: DS102277" (si la etiqueta no la dice ya)
+  const ref = refEn?.(el.tx, el.ty) || '';
+  if (ref && !String(el.texto || '').includes(ref)) { const ls = String(el.texto || '').split('\n'); ls[0] = `${ls[0]}: ${ref}`; el = { ...el, texto: ls.join('\n') }; }
+  // Si la etiqueta ya dice los kVA (p. ej. venida de un levantamiento antiguo), los datos no los repiten
+  if (/kva/i.test(el.texto || '')) datos = datos.split('\n').map(t => t.replace(/(^| · )(Trafo|Banco)[^·]*kVA/, '').replace(/^ · /, '')).filter(t => t && t !== '!!Falta referencia · ').join('\n');
+  return { el, datos };
+}
+// Nada encima de nada: cuánto se corre cada rótulo para no tapar a otro, a un símbolo ni a la red. El que no estorba se queda
+// donde está; el que alguien puso a mano (etiqueta `fija`, metros con desfase) no se mueve: se acomodan los demás.
+// { "id:k": [dx, dy] } y null para los metros que no caben (siguen en el panel y en la tabla)
+function acomodo(d, opts, w, h) {
+  const k = Math.max(w / 1600, (opts.letra || 0) / 19); const u = v => v / k; const clave = (x, y) => `${Math.round(x / 3)},${Math.round(y / 3)}`; const fijos = []; const items = []; const lineas = []; const fijo = (x, y, ww, hh, de) => fijos.push({ x: u(x), y: u(y), w: u(ww), h: u(hh), de }); const red = {};
+  const poner = (it, x, y, ww, hh, resto) => items.push({ it, w: u(ww), h: u(hh), inicio: { x: u(x), y: u(y) }, x0: x, y0: y, ...resto });
+  d.elementos.forEach(e => {
+    if (e.tipo === 'polilinea') e.puntos.slice(1).forEach((b, i) => lineas.push([e.puntos[i].map(u), b.map(u)])); else if (['linea', 'flecha', 'cota'].includes(e.tipo)) lineas.push([[e.x1, e.y1].map(u), [e.x2, e.y2].map(u)]);
+    else if (e.tipo === 'simbolo') { const x = e.x + 30 * e.escala; const y = e.y + 30 * e.escala; const q = 30 * e.escala * (/^poste/.test(e.simbolo) ? 0.45 : 0.85); fijo(x - q, y - q, q * 2, q * 2, clave(x, y)); red[clave(x, y)] = Math.max(red[clave(x, y)] || 0, u(q)); } else if (['texto', 'leyenda', 'tabla'].includes(e.tipo)) { const b = caja(e); fijo(b.x, b.y, b.w, b.h); }
+  });
+  d.elementos.filter(e => e.tipo === 'etiqueta').forEach(e => { const { el, datos } = rotuloEtiqueta(e, { ...opts, sel: opts.pantalla && e.id === d.sel }); const m = medidaEtiqueta(el, datos); const de = clave(e.tx, e.ty); if (e.fija) fijo(el.x, el.y, m.w, m.h, de); else poner(`${e.id}:0`, el.x, el.y, m.w, m.h, { p: [u(e.tx), u(e.ty)], de, r: red[de] || 0, orden: datos ? 0 : 1 }); });
+  d.elementos.filter(e => e.tipo === 'simbolo').forEach(e => { const q = chipSimbolo(e, opts); if (!q) return; const x = e.x + 30 * e.escala; const y = e.y + 30 * e.escala; const [ox, oy] = e.desfase || [0, 0]; if (e.desfase) fijo(q.cx + ox - q.w / 2, q.cy + oy - q.h / 2, q.w, q.h); else poner(`${e.id}:0`, q.cx - q.w / 2, q.cy - q.h / 2, q.w, q.h, { p: [u(x), u(y)], de: clave(x, y), r: red[clave(x, y)] || 0, orden: 2 }); });
+  d.elementos.forEach(e => {
+    if (e.tipo === 'cota') { const w1 = 7 * e.tam * 0.6 + e.tam; const [ox, oy] = e.desfase || [0, 0]; fijo((e.x1 + e.x2) / 2 + ox - w1 / 2, (e.y1 + e.y2) / 2 + oy - e.tam * 0.75, w1, e.tam * 1.5); }
+    if (e.tipo === 'polilinea') chipsTramo(e, opts).forEach(({ i, c, linea, ancho }) => { const off = e.desfases?.[i]; if (off) fijo(c.x + off[0] - c.w / 2, c.y + off[1] - c.h / 2, c.w, c.h); else poner(`${e.id}:${i}`, c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, { p: [u(c.mx), u(c.my)], linea: linea.map(q => q.map(u)), sep: u(ancho * 0.8 + c.tam * 0.25), de: '', omitible: e.id !== d.sel && e.id !== d.tramo, orden: 3 }); });
+  });
+  items.sort((a, b) => a.orden - b.orden); const cajas = acomodar(items, fijos, lineas, { x: 0, y: 0, w: u(w), h: u(h) }, 3); const out = {};
+  items.forEach(it => { const c = cajas.get(it); out[it.it] = c ? [c.x * k - it.x0, c.y * k - it.y0].map(v => (Math.abs(v) < 0.05 ? 0 : v)) : null; });
+  return out;
+}
+
 // SVG de un elemento. sel: tiradores de edición; ui: tamaño de tiradores; escala y distancias: metros por vano
 // ver: qué datos técnicos salen en el plano (calibre de los vanos, altura y estructuras de los postes)
 // datoEn(x, y): datos del poste en ese punto (para la etiqueta que apunta a él); conEtiqueta(x, y): hay una etiqueta ahí
-export function svgElemento(el, { sel = false, ui = 1, escala = null, distancias = false, ver = {}, datoEn = null, refEn = null, conEtiqueta = null, radioEn = null, pantalla = false, letra = 0 } = {}) {
+export function svgElemento(el, { sel = false, ui = 1, escala = null, distancias = false, ver = {}, datoEn = null, refEn = null, conEtiqueta = null, radioEn = null, pantalla = false, letra = 0, lugarDe = null } = {}) {
   const st = `stroke="${el.color}" stroke-width="${el.grosor || 3}" fill="none" stroke-linecap="round" stroke-linejoin="round"`;
   const id = `data-id="${el.id}"`;
   let s = '';
@@ -216,25 +284,7 @@ export function svgElemento(el, { sel = false, ui = 1, escala = null, distancias
       const tp = TIPOS_TRAMO[el.tramo] || null;
       const color = el.colorRed || (tp ? tp.color : el.color); const ancho = el.grosor * (tp ? tp.ancho : 1); // colorRed: otra red del mismo tipo
       const d = el.puntos.map(([x, y], i) => `${i ? 'L' : 'M'}${r1(x)} ${r1(y)}`).join(' ');
-      let chips = '';
-      if (distancias || (ver.calibre !== false && (el.conductor || el.calibres)) || (ver.acometidas !== false && el.acometidas)) {
-        // Metros de cada vano: los escritos a mano o, con escala, los medidos
-        for (let i = 1; i < el.puntos.length; i++) {
-          const [x0, y0] = el.puntos[i - 1]; const [x1, y1] = el.puntos[i];
-          const m = distancias ? metrosVano(el, i, escala) : null;
-          // Conductor que se cambia en la propuesta: "#4 ACSR → #2 Tpx"
-          const cambio = el.accion === 'reemplazar' && el.reemplazo?.conductor ? textoConductor(el.reemplazo.conductor) : '';
-          const cond = ver.calibre !== false ? [textoConductor(conductorVano(el, i)), cambio].filter(Boolean).join(' → ') : '';
-          const acom = ver.acometidas !== false ? textoAcometidas(el.acometidas?.[i]) : '';
-          // Metros arriba (grande); conductor y acometidas debajo (más chico)
-          const detalle = [cond, acom].filter(Boolean).join(' · ');
-          const texto = m !== null ? [fmtMetros(m), detalle] : [detalle, ''];
-          const largo = Math.hypot(x1 - x0, y1 - y0);
-          if (!texto[0] || largo < ancho * 10) continue;
-          const c = lugarChip([x0, y0], [x1, y1], ancho, texto, letra ? Math.max(14, ancho * 2.5, letra) : undefined); if (letra && largo < c.w * 0.8) continue;
-          chips += chipMovible(i, c.mx, c.my, el.desfases?.[i], texto, c.tam, color, [c.x, c.y]);
-        }
-      }
+      const chips = chipsTramo(el, { escala, distancias, ver, letra }).map(({ i, c, texto }) => { const off = el.desfases?.[i] || lugarDe?.(el.id, i); return off === null ? '' : chipMovible(i, c.mx, c.my, off, texto, c.tam, color, [c.x, c.y]); }).join('');
       s = `<g ${id}><path d="${d}" stroke="transparent" stroke-width="${Math.max(18, ancho * 3)}" fill="none"/>${trazosTramo(d, color, ancho, tp?.dash)}${el.puntos.length === 1 ? `<circle cx="${r1(el.puntos[0][0])}" cy="${r1(el.puntos[0][1])}" r="${r1(ancho)}" fill="${color}"/>` : ''}${chips}</g>`;
       break;
     }
@@ -251,36 +301,17 @@ export function svgElemento(el, { sel = false, ui = 1, escala = null, distancias
       const sim = SIMBOLOS[el.simbolo]; if (!sim) return '';
       const sw = 3 / el.escala;
       const dibujo = `<g transform="translate(${r1(el.x)} ${r1(el.y)}) scale(${el.escala}) rotate(${el.rot || 0} 30 30)" color="${el.color}" stroke="${el.color}" stroke-width="${r1(sw * (el.grosor || 3) / 3)}" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="0" y="0" width="60" height="60" fill="transparent" stroke="none"/>${sim.svg}</g>`;
-      // Altura y estructuras del poste debajo de él (se arrastran como los metros)
-      const centro = [el.x + 30 * el.escala, el.y + 30 * el.escala];
-      const datos = conEtiqueta?.(...centro) ? '' : textoConCambio(el, { altura: ver.altura !== false, estructuras: ver.estructuras !== false }, pantalla, true).replace(/\n/g, ' · ').replace(/!!/g, '');
-      // Por defecto arriba a la derecha del símbolo (lejos de los tramos que entran por los lados)
-      const tam = Math.max(15, 27 * el.escala); const ancho = String(datos).length * tam * 0.6 + tam;
-      const cx = el.x + 60 * el.escala + ancho / 2; const cy = el.y - tam * 0.4;
-      s = datos ? `<g ${id}>${dibujo}${chipMovible(0, cx, cy, el.desfase, datos, tam, NEGRO)}</g>` : dibujo.replace('<g ', `<g ${id} `);
+      const q = chipSimbolo(el, { ver, pantalla, conEtiqueta }); const off = el.desfase || lugarDe?.(el.id, 0) || [0, 0];
+      s = q ? `<g ${id}>${dibujo}${chipMovible(0, ...(Math.hypot(...off) > q.tam ? [el.x + 30 * el.escala, el.y + 30 * el.escala] : [q.cx + off[0], q.cy + off[1]]), off, q.datos, q.tam, NEGRO, [q.cx, q.cy])}</g>` : dibujo.replace('<g ', `<g ${id} `);
       break;
     }
     case 'etiqueta': {
-      // De lejos en el celular (letra: el tamaño mínimo que se lee): solo el nombre, más grande y en el mismo lugar
-      if (letra > el.tam && !sel) {
-        const o = medidaEtiqueta(el, datoEn?.(el.tx, el.ty) || ''); const corto = { ...el, texto: String(el.texto || '').split('\n')[0], tam: letra }; const c = medidaEtiqueta(corto);
-        // cerca de su punto, hacia el lado donde está; si se puso lejos a propósito, en su lugar
-        const dx = o.w / 2 + el.x - el.tx; const dy = o.h / 2 + el.y - el.ty; const L = Math.hypot(dx, dy) || 1;
-        if (L < Math.hypot(o.w, o.h) / 2 + 90) { const ux = dx / L; const uy = dy / L; const q = 24 + Math.abs(ux) * c.w / 2 + Math.abs(uy) * c.h / 2; return svgElemento({ ...corto, x: el.tx + ux * q - c.w / 2, y: el.ty + uy * q - c.h / 2 }, { radioEn }); }
-        const junto = (a, ancho, t, n) => (t < a ? a : t > a + ancho ? a + ancho - n : a + (ancho - n) / 2); // pegado al lado del punto
-        return svgElemento({ ...corto, x: junto(el.x, o.w, el.tx, c.w), y: junto(el.y, o.h, el.ty, c.h) }, { radioEn });
-      }
-      // La referencia del transformador del punto va junto al nombre: "P2: DS102277" (si la etiqueta no la dice ya)
-      const ref = refEn?.(el.tx, el.ty) || '';
-      if (ref && !String(el.texto || '').includes(ref)) { const ls = String(el.texto || '').split('\n'); ls[0] = `${ls[0]}: ${ref}`; el = { ...el, texto: ls.join('\n') }; }
+      const rot = rotuloEtiqueta(el, { sel, letra, datoEn, refEn }); const [ox, oy] = lugarDe?.(el.id, 0) || [0, 0]; el = { ...rot.el, x: rot.el.x + ox, y: rot.el.y + oy };
       // Chip redondeado con línea guía hasta el punto
       const est = ESTILOS_ETIQUETA[el.estilo] || null;
       const fondo = est ? est.fondo : el.fondo || '#ffffff'; const tinta = est ? est.texto : NEGRO;
       const linea = est && fondo.toLowerCase() !== '#ffffff' && fondo.toLowerCase() !== '#facc15' ? fondo : NEGRO;
-      // Si la etiqueta ya dice los kVA (p. ej. venida de un levantamiento antiguo), los datos no los repiten
-      let datosPunto = datoEn?.(el.tx, el.ty) || '';
-      if (/kva/i.test(el.texto || '')) datosPunto = datosPunto.split('\n').map(t => t.replace(/(^| · )(Trafo|Banco)[^·]*kVA/, '').replace(/^ · /, '')).filter(t => t && t !== '!!Falta referencia · ').join('\n');
-      const m = medidaEtiqueta(el, datosPunto); const [sx, sy] = salidaEtiqueta(el, m);
+      const m = medidaEtiqueta(el, rot.datos); const [sx, sy] = salidaEtiqueta(el, m);
       const lw = r1(Math.max(1.5, el.tam * 0.09));
       // Si apunta a un símbolo, la línea llega hasta su borde (sin el punto en la punta) para no taparlo
       const rs = radioEn?.(el.tx, el.ty) || 0; const L = Math.hypot(el.tx - sx, el.ty - sy);
@@ -376,7 +407,6 @@ export function filasDistancias(d) {
 const totalesCajetin = d => (d.lamina?.distancias !== 'manual' ? totalesPorTipo(d.elementos, d.escala).map(t => [`Total ${t.nombre.charAt(0).toLowerCase()}${t.nombre.slice(1)}`, (Math.round(t.metros * 10) / 10).toFixed(1)]) : []);
 // Acometidas de toda la lámina (por fase y diferencia) para el cajetín
 export function filasAcometidas(d) {
-  if (d.lamina?.verAcometidas === false) return [];
   const t = sumaAcometidas(d.elementos.filter(e => e.tipo === 'polilinea' && e.acometidas).flatMap(e => Object.values(e.acometidas)));
   if (!hayAcometidas(t)) return [];
   const b = balanceAcometidas(t);
@@ -503,7 +533,8 @@ function flechasTraslado(elementos, w) {
 }
 
 // Partes del SVG de la lámina: plano (fondo y capa de elementos) y cajetín. pantalla/ui: tiradores para editar
-export function svgLamina(d, { pantalla = false, ui = 1, letra = 0 } = {}) {
+// lugares: dónde quedaron los rótulos la última vez (mientras se arrastra algo no se reacomodan)
+export function svgLamina(d, { pantalla = false, ui = 1, letra = 0, lugares = null } = {}) {
   const { w, h } = tamano(d);
   const conCajetin = d.lamina?.activa !== false;
   const H = h + (conCajetin ? altoCajetin(d) : 0);
@@ -511,7 +542,8 @@ export function svgLamina(d, { pantalla = false, ui = 1, letra = 0 } = {}) {
   const op = d.fondoOpacidad && d.fondoOpacidad < 1 ? ` opacity="${d.fondoOpacidad}"` : '';
   const fondo = d.fondo ? `<rect width="${w}" height="${h}" fill="#ffffff"/><image href="${d.fondo.src}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none"${op}/>` : `<rect width="${w}" height="${h}" fill="#ffffff"/>`;
   const l = d.lamina || {};
-  const verTodo = { calibre: l.verCalibre !== false, altura: l.verAltura !== false, estructuras: l.verEstructuras !== false, acometidas: l.verAcometidas !== false }; const ver = letra ? { calibre: false, altura: false, estructuras: false, acometidas: false } : verTodo;
+  // En el lienzo, lo que se lee de un vistazo: nombre, transformador y metros. Lo demás está en el panel y sale si se pide
+  const verTodo = { calibre: l.verCalibre === true, altura: l.verAltura === true, estructuras: l.verEstructuras === true, acometidas: l.verAcometidas === true }; const ver = letra ? {} : verTodo;
   // Un poste con etiqueta lleva sus datos dentro de la etiqueta (un solo rótulo por poste, sin encimarse)
   const simbolosRed = d.elementos.filter(e => e.tipo === 'simbolo' && SIMBOLOS[e.simbolo]?.grupo === 'red');
   // Datos de cada punto (si hay poste y transformador en el mismo lugar, juntos en el mismo rótulo)
@@ -528,6 +560,7 @@ export function svgLamina(d, { pantalla = false, ui = 1, letra = 0 } = {}) {
     datoEn: (x, y) => postes.find(p => cerca([p.x, p.y], x, y))?.texto || '', refEn: (x, y) => postes.find(p => cerca([p.x, p.y], x, y))?.ref || '', conEtiqueta: (x, y) => puntas.some(p => cerca(p, x, y)),
     // La línea guía de una etiqueta termina en el borde del símbolo (no lo cruza ni lo tapa)
     radioEn: (x, y) => postes.find(p => cerca([p.x, p.y], x, y))?.r || 0 };
+  const quedan = lugares || acomodo(d, opts, w, h); opts.lugarDe = (id, k) => quedan[`${id}:${k}`];
   // Orden de dibujo: primero las líneas, encima los postes, luego transformadores y demás símbolos, y arriba los textos
   // (así un transformador sobre el poste no queda tapado). Dentro de cada capa se respeta el orden ("Al frente").
   // El seleccionado va al final para que sus tiradores se puedan tocar.
@@ -538,7 +571,7 @@ export function svgLamina(d, { pantalla = false, ui = 1, letra = 0 } = {}) {
     + (pantalla && d.iman ? `<circle class="dib-iman" cx="${r1(d.iman[0])}" cy="${r1(d.iman[1])}" r="${r1(8 * ui)}"/>` : '')
     + (pantalla && d.calibracion ? `<line x1="${r1(d.calibracion.x1)}" y1="${r1(d.calibracion.y1)}" x2="${r1(d.calibracion.x2)}" y2="${r1(d.calibracion.y2)}" stroke="#f97316" stroke-width="${r1(4 * ui)}" stroke-dasharray="${r1(10 * ui)} ${r1(6 * ui)}"/>` : '');
   const marco = `<rect x="0" y="0" width="${w}" height="${h}" fill="none" stroke="#0f2a43" stroke-width="${r1(3 * w / 1600)}"/>`;
-  return { w, h, H, fondo, capa, cajetin: conCajetin ? `<g pointer-events="none">${svgCajetin(d, h)}${marco}</g>` : '' };
+  return { w, h, H, fondo, capa, lugares: quedan, cajetin: conCajetin ? `<g pointer-events="none">${svgCajetin(d, h)}${marco}</g>` : '' };
 }
 // k: tamaño en píxeles × k (para exportar con más resolución; el dibujo es vectorial)
 export function svgExportable(d, k = 1) {
