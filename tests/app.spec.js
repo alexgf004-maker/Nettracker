@@ -7467,6 +7467,8 @@ test.describe('Herramienta Dibujar', () => {
     await page.locator('label', { hasText: /Subir imagen|Cambiar la imagen/ }).locator('input').setInputFiles({ name: 'mapa.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
     await expect(page.locator('#dib-svg')).toHaveAttribute('viewBox', new RegExp(`^0 0 ${w} `));
   }
+  // El detalle técnico en el lienzo (conductor, altura, estructuras, acometidas) viene apagado: se pide en Lámina
+  const conDetalle = page => page.evaluate(async () => { const { state } = await import('/js/state.js'); Object.assign(state.dibujo.lamina, { verCalibre: true, verAltura: true, verEstructuras: true, verAcometidas: true }); (await import('/js/views/render.js')).render(); });
   // Opción de un menú de la barra de arriba (Archivo, Imagen de fondo, Exportar)
   const menuDib = async (page, menu, opcion) => {
     await page.locator('.dib-menu > summary', { hasText: menu }).click();
@@ -7489,7 +7491,7 @@ test.describe('Herramienta Dibujar', () => {
     await page.mouse.move(...pa); await page.mouse.down(); await page.mouse.move(...pb, { steps: 6 }); await page.mouse.up();
   };
 
-  test('lámina de propuesta: acción por elemento, trabajos numerados y corregibles, cantidades y dos láminas en PDF', async ({ page }) => {
+  test('lámina de propuesta: acción por elemento, trabajos numerados y corregibles, y el plano para el memo en una hoja', async ({ page }) => {
     const errores = []; page.on('pageerror', e => errores.push(e.message));
     await page.setViewportSize({ width: 1400, height: 1000 });
     app = await abrirApp(page);
@@ -7532,33 +7534,22 @@ test.describe('Herramienta Dibujar', () => {
     await page.getByRole('button', { name: 'Agregar trabajo' }).click();
     await page.getByLabel('Trabajo nuevo', { exact: true }).fill('Podar árbol entre P1 y P2'); await page.getByLabel('Trabajo nuevo', { exact: true }).press('Tab');
     await expect(trab).toHaveCount(5);
-    await page.locator('#dib-lam-problema').fill('Usuario: 104 V en demanda máxima');
-    await page.locator('#dib-lam-solucion').fill('Usuario: tensión dentro de tolerancia');
     const r = await page.evaluate(async () => {
-      const { state } = await import('/js/state.js'); const pr = await import('/js/domain/propuesta.js');
-      const d = state.dibujo;
-      return { t: pr.trabajos(d).map(t => [t.n, t.accion, t.texto, t.cantidad]), c: pr.cantidades(d).map(f => [f.material, f.texto]), cifras: pr.cifras(d), prop: pr.svgPropuesta(d), comp: pr.svgComparacion(d),
-        actual: pr.elementosActuales(d.elementos).filter(e => e.tipo === 'simbolo').map(e => e.simbolo) };
+      const { state } = await import('/js/state.js'); const pr = await import('/js/domain/propuesta.js'); const { hojaMemo } = await import('/js/domain/plano-memo.js'); const d = state.dibujo;
+      return { t: pr.trabajos(d).map(t => [t.n, t.accion, t.texto, t.cantidad]), hoja: hojaMemo(d), actual: pr.elementosActuales(d.elementos).filter(e => e.tipo === 'simbolo').map(e => e.simbolo) };
     });
     expect(r.t.map(t => t.slice(0, 3))).toEqual([[1, 'instalar', "Poste 26' con RS3 (P4)"], [2, 'reemplazar', 'Cambiar conductor a #2 Triplex, P1–P3'], [3, 'instalar', 'Red BT #2 Triplex, P3–P4'],
       [4, 'instalar', 'Transformador 37.5 kVA en P3'], [5, 'instalar', 'Podar árbol entre P1 y P2']]);
     expect(r.t.map(t => t[3])).toEqual(['1 u', '78 m', expect.stringMatching(/^31[.,]5 m$/), '1 u', '']);
-    expect(r.c.map(f => f[0])).toEqual(["Poste de 26'", 'Transformador 37.5 kVA', 'Estructura RS3', 'Conductor #2 Triplex', 'Conductor #4 ACSR', 'Retiro de conductor #4 ACSR']);
-    expect(r.cifras.map(c => c[0])).toEqual(['Trabajos', 'Red nueva', 'Postes nuevos', 'Transformador']);
-    for (const t of ['TRABAJOS A EJECUTAR', 'CANTIDADES DE OBRA', 'Cambiar conductor a #2 Triplex', 'Col. Las Brisas', '2/2', 'David García']) expect(r.prop).toContain(t);
-    for (const t of ['1 · SITUACIÓN ACTUAL', '2 · SITUACIÓN PROPUESTA', 'PROBLEMA ENCONTRADO', '104 V en demanda máxima', 'tensión dentro de tolerancia', '1/2']) expect(r.comp).toContain(t);
-    // Plano en estilo de presentación: un rótulo por poste (con su transformador nuevo) y metros en recuadro con el conductor debajo
-    for (const t of ['Trafo nuevo 37.5 kVA', '>31.5 m<', '>#2 Triplex<', '>40.0 m<', '>#4 ACSR<']) expect(r.prop).toContain(t);
-    expect(r.prop).not.toContain('rotate('); // metros derechos, en recuadro (como en el editor)
-    expect(r.prop.match(/>P3</g)).toHaveLength(1);
-    expect(r.actual).not.toContain('trafo_nuevo'); expect(r.actual).not.toContain('poste_nuevo');
-    // Descarga en PDF: una página con las dos láminas en carta horizontal
-    await page.evaluate(() => { window.__docs = []; const crear = URL.createObjectURL.bind(URL); URL.createObjectURL = b => { b.text().then(t => window.__docs.push(t)); return crear(b); }; });
-    await page.getByRole('button', { name: 'Láminas en PDF' }).click();
+    for (const t of ['Como está hoy', 'Con la propuesta', 'Trabajos', 'Qué cambia', 'Cambiar conductor a #2 Triplex', 'Podar árbol', 'Col. Las Brisas', 'David García']) expect(r.hoja.svg).toContain(t);
+    expect(r.hoja.encimados).toBe(0); expect(r.actual).not.toContain('trafo_nuevo'); expect(r.actual).not.toContain('poste_nuevo');
+    // Una sola hoja, siempre la misma: en PDF, en PNG y copiada
+    await page.evaluate(() => { window.__docs = []; const crear = URL.createObjectURL.bind(URL); URL.createObjectURL = b => { if (/html/.test(b.type)) b.text().then(t => window.__docs.push(t)); return crear(b); }; });
+    await page.locator('.dib-panel').getByRole('button', { name: 'PDF' }).click();
     await expect.poll(() => page.evaluate(() => window.__docs.length)).toBe(1);
-    const html = (await page.evaluate(() => window.__docs))[0];
-    expect(html).toContain('size: letter landscape');
-    expect(html.match(/<div class="hoja"><svg/g)).toHaveLength(2);
+    const html = (await page.evaluate(() => window.__docs))[0]; expect(html).toContain('size: letter landscape'); expect(html.match(/<div class="hoja"><svg/g)).toHaveLength(1);
+    const baja = page.waitForEvent('download'); await menuDib(page, 'Exportar', 'Plano en PNG'); const png = require('fs').readFileSync(await (await baja).path()); expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([3300, r.hoja.h * 2]);
+    await page.evaluate(() => { window.ClipboardItem = class { constructor(x) { this.x = x; } }; navigator.clipboard.write = async ([i]) => { window.__c = (await i.x['image/png']).type; }; }); await page.locator('.dib-panel').getByRole('button', { name: 'Copiar el plano' }).click(); await expect.poll(() => page.evaluate(() => window.__c)).toBe('image/png');
     expect(errores).toEqual([]);
   });
 
@@ -7607,23 +7598,19 @@ test.describe('Herramienta Dibujar', () => {
     await page.mouse.click(pos[0], pos[1]);
     await expect(page.locator('.dib-reemplazo')).toContainText('se mueve');
     // En el editor: lo nuevo junto a lo de hoy y la flecha del traslado
-    await expect(page.locator('#dib-capa')).toContainText("35' · RS3 → 40' · TS3");
+    await conDetalle(page); await expect(page.locator('#dib-capa')).toContainText("35' · RS3 → 40' · TS3");
     await expect(page.locator('#dib-capa')).toContainText('25 kVA → 50 kVA');
     await expect(page.locator('#dib-capa')).toContainText('#4 ACSR → #2 Tpx');
     const r = await page.evaluate(async () => {
       const { state } = await import('/js/state.js'); const pr = await import('/js/domain/propuesta.js'); const d = state.dibujo;
       const prop = pr.elementosPropuestos(d.elementos); const p3 = d.elementos.find(x => x.tipo === 'simbolo' && x.altura === 30); const p3n = prop.find(x => x.id === p3.id);
-      return { t: pr.trabajos(d).map(t => t.texto), c: pr.cantidades(d).map(f => `${f.material}: ${f.texto}`), svg: pr.svgPropuesta(d), comp: pr.svgComparacion(d),
+      return { t: pr.trabajos(d).map(t => t.texto), b: pr.filasBDI(d).filas.map(f => f.nom),
         movido: Math.round(p3.x - p3n.x), tramoSigue: prop.some(x => x.tipo === 'polilinea' && x.puntos.some(([px]) => Math.abs(px - (p3n.x + 30 * p3n.escala)) < 1)),
         actual: pr.elementosActuales(d.elementos).some(x => x.reemplazo || x.traslado) };
     });
     expect(r.t).toEqual(["Cambiar poste 35' con RS3 por 40' con TS3 (P2)", expect.stringMatching(/^Trasladar poste P3 \d+(\.\d)? m$/), 'Cambiar conductor #4 ACSR por #2 Triplex, P1–P2', 'Cambiar transformador 25 kVA por 50 kVA en P1']);
-    expect(r.c).toEqual(expect.arrayContaining(["Poste de 40': 1 u", 'Transformador 50 kVA: 1 u', 'Estructura TS3: 1 u', 'Conductor #2 Triplex: 40 m', 'Retiro de conductor #4 ACSR: 40 m', 'Retiro de poste: 1 u', 'Retiro de transformador: 1 u', 'Traslado de poste: 1 u']));
-    expect(r.c.some(f => f.startsWith('Conductor #4'))).toBe(false);
+    expect(r.b).toEqual(expect.arrayContaining(['Instalar poste de 40 ft', 'Remover poste de 35 ft', 'Instalar cable Triplex #2', 'Remover cable ACSR #4']));
     expect(r.movido).toBe(150); expect(r.tramoSigue).toBe(true); expect(r.actual).toBe(false);
-    // En la lámina: lo de hoy tachado y el kVA nuevo
-    for (const t of ['Trafo nuevo 50 kVA', '25 kVA', "35' · RS3", '#4 ACSR', '#2 Triplex']) expect(r.svg).toContain(t);
-    expect(r.comp).toContain('Trafo 25 kVA');
     expect(errores).toEqual([]);
   });
 
@@ -7675,7 +7662,7 @@ test.describe('Herramienta Dibujar', () => {
     await page.locator('#dib-lam-activa').uncheck();
     await expect(page.locator('#dib-svg')).toHaveAttribute('viewBox', '0 0 800 400');
     const descarga = page.waitForEvent('download');
-    await menuDib(page, 'Exportar', 'Descargar PNG');
+    await menuDib(page, 'Exportar', 'Solo el dibujo en PNG');
     const buf = require('fs').readFileSync(await (await descarga).path());
     expect(buf.slice(1, 4).toString()).toBe('PNG');
     expect([buf.readUInt32BE(16), buf.readUInt32BE(20)]).toEqual([2400, 1200]); // al triple de resolución
@@ -7751,7 +7738,7 @@ test.describe('Herramienta Dibujar', () => {
     await expect(exacto('Red BT existente')).toHaveCount(0);
     // PNG de la lámina completa (imagen + cajetín)
     const descarga = page.waitForEvent('download');
-    await menuDib(page, 'Exportar', 'Descargar PNG');
+    await menuDib(page, 'Exportar', 'Solo el dibujo en PNG');
     const dl = await descarga;
     expect(dl.suggestedFilename()).toMatch(/^referencia_electrica-\d{4}-\d{2}-\d{2}\.png$/);
     const buf = require('fs').readFileSync(await dl.path());
@@ -7828,7 +7815,7 @@ test.describe('Herramienta Dibujar', () => {
     // Menús de arriba: se abren, se cierran al tocar fuera y no se salen de la pantalla
     await page.locator('.dib-menu > summary', { hasText: 'Exportar' }).click();
     const lista = page.locator('.dib-menu[open] .dib-menu-lista');
-    await expect(lista).toContainText('Láminas de propuesta en PDF');
+    await expect(lista).toContainText('Solo el dibujo en PNG'); await expect(lista).not.toContainText('Plano en PDF'); // el plano sale cuando ya hay red
     const caja = await lista.boundingBox();
     expect(caja.x + caja.width).toBeLessThanOrEqual(1440);
     await page.locator('.dib-estado').click({ position: { x: 5, y: 5 } });
@@ -7935,7 +7922,7 @@ test.describe('Herramienta Dibujar', () => {
     await expect(page.locator('.dib-panel-cab')).toContainText('Hacia P4 pasa a trafo P6');
     // Trabajo y cantidades: TS3 → CS3 en el poste del corte
     expect(await pr(() => window.__pr((m, d) => m.trabajos(d).map(t => t.texto)))).toContain('Seccionar red BT en P3 (TS3 → CS3); hacia P4 pasa al trafo P6');
-    expect(await pr(() => window.__pr((m, d) => m.cantidades(d).map(f => f.material + ' ' + f.texto)))).toEqual(expect.arrayContaining(['Estructura CS3 1 u', 'Seccionamiento de red BT 1 u']));
+    expect(await pr(() => window.__pr((m, d) => m.filasBDI(d).filas.map(f => f.nom)))).toEqual(expect.arrayContaining(['Seccionar red BT en P3', 'Remover TS3', 'Instalar CS3']));
     expect(await pr(() => window.__pr((m, d) => m.elementosPropuestos(d.elementos).find(x => x.id === 'p3')))).toMatchObject({ estructuras: ['CS3'], _antes: 'TS3' });
     // Situación actual: sin el corte y como una sola red (sin el color ni el nombre nuevos)
     const act = await pr(() => window.__pr((m, d) => m.elementosActuales(d.elementos)));
@@ -7996,7 +7983,7 @@ test.describe('Herramienta Dibujar', () => {
     await page.locator('#dib-nota').fill('Sobrecargado'); await page.locator('#dib-nota').press('Tab');
     await expect(page.locator('.dib-panel .dib-falta')).toHaveCount(0);
     // La etiqueta: "P1: DS102277" y debajo los datos del poste, los kVA y el comentario
-    for (const t of [/^P1: DS102277$/, /^35' · TS3$/, /^Trafo 37\.5 kVA$/, /^Sobrecargado$/]) await expect(page.locator('#dib-capa text', { hasText: t })).toHaveCount(1);
+    await conDetalle(page); for (const t of [/^P1: DS102277$/, /^35' · TS3$/, /^Trafo 37\.5 kVA$/, /^Sobrecargado$/]) await expect(page.locator('#dib-capa text', { hasText: t })).toHaveCount(1);
     // Un trafo proyectado suelto: lleva su etiqueta (W1) y no pide referencia
     await page.getByRole('button', { name: 'Transformador proyectado' }).click();
     await tocar(page, 1000, 250);
@@ -8005,9 +7992,9 @@ test.describe('Herramienta Dibujar', () => {
     await expect(page.locator('.dib-panel .dib-falta')).toHaveCount(0);
     // En la propuesta: la referencia va en el rótulo y en el trabajo del transformador existente
     await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.dibujo.elementos.find(x => x.id === 'p1').accion = 'retirar'; });
-    const r = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const m = await import('/js/domain/propuesta.js'); return { t: m.trabajos(state.dibujo).map(x => x.texto), svg: m.svgComparacion(state.dibujo) }; });
+    const r = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const m = await import('/js/domain/propuesta.js'); return { t: m.trabajos(state.dibujo).map(x => x.texto), svg: (await import('/js/domain/plano-memo.js')).hojaMemo(state.dibujo).svg }; });
     expect(r.t).toContain('Transformador DS102277 37.5 kVA en P1');
-    for (const t of ['P1: DS102277', 'Trafo 37.5 kVA']) expect(r.svg).toContain(t);
+    for (const t of ['P1: DS102277', '37.5 kVA']) expect(r.svg).toContain(t);
   });
 
   test('zoom: acercar y dibujar en el lugar correcto, desplazar el fondo, Ctrl + rueda, pellizco con dos dedos y pantalla completa', async ({ page }) => {
@@ -8175,6 +8162,7 @@ test.describe('Herramienta Dibujar', () => {
     await page.locator('.dib-agregar-estr summary').click();
     // Sin tramos llegando al poste se abre Secundaria; un toque agrega la estructura
     await page.locator('#dib-poste-lista .dib-estr-op[data-q^="rs3 "]').click();
+    await expect(page.locator('#dib-capa')).not.toContainText('RS3'); await conDetalle(page); // en el lienzo solo si se pide
     await expect(page.locator('#dib-capa text', { hasText: "40' · RS3" })).toHaveCount(1);
     await page.locator('.dib-estr button').click(); // quitar RS3
     await expect(page.locator('#dib-capa text', { hasText: /^40'$/ })).toHaveCount(1);
@@ -8358,9 +8346,9 @@ test.describe('Herramienta Dibujar', () => {
     await page.locator('#dib-ver-cajetin').check();
     await expect(page.locator('#dib-cajetin text', { hasText: /^Red BT trafo P1$/ })).toHaveCount(1);
     await expect(page.locator('#dib-cajetin text', { hasText: /^Red BT trafo P4$/ })).toHaveCount(1);
-    const svg = await page.evaluate(async () => (await import('/js/domain/propuesta.js')).svgPropuesta((await import('/js/state.js')).state.dibujo));
+    const svg = await page.evaluate(async () => (await import('/js/domain/plano-memo.js')).hojaMemo((await import('/js/state.js')).state.dibujo).svg);
     expect(svg).toContain('>Red BT trafo P1<'); expect(svg).toContain('>Red BT trafo P4<');
-    expect(svg).toContain('stroke="#2563eb"'); // la red del trafo P4 con su color también en el plano
+    for (const c of ['#1d4ed8', '#15803d']) expect(svg).toContain(`stroke="${c}"`); // cada red con su color también en el plano
     expect(errores).toEqual([]);
   });
 
@@ -8395,7 +8383,7 @@ test.describe('Herramienta Dibujar', () => {
     await expect(page.locator('.dib-panel')).not.toContainText('Datos del poste');
     await page.locator('#dib-nota').fill('Medidor 12345678'); await page.locator('#dib-nota').press('Tab');
     await expect(page.locator('#dib-capa [data-id="u"] text', { hasText: 'Medidor 12345678' })).toHaveCount(1);
-    const svg = await page.evaluate(async () => (await import('/js/domain/propuesta.js')).svgPropuesta((await import('/js/state.js')).state.dibujo));
+    const svg = await page.evaluate(async () => (await import('/js/domain/plano-memo.js')).hojaMemo((await import('/js/state.js')).state.dibujo).svg);
     expect(svg).toContain('Medidor 12345678');
     // La simbología usa solo el nombre corto del punto
     await page.locator('#dib-ver-cajetin').check();
@@ -8460,7 +8448,7 @@ test.describe('Herramienta Dibujar', () => {
       // Propuesta: seccionar en P2 hacia P3, trafo nuevo en P3, cambiar el conductor P3–P4, poste P4 por uno de 40' y regular el TAP
       const p2 = [et('P2').tx, et('P2').ty]; const s = sc.seccionar(E(), p2, 12, () => 'n1'); d.elementos = s.elementos; const lado = tramo('P2', 'P3').id; d.elementos.push({ id: 'corte', tipo: 'simbolo', simbolo: 'seccionamiento', escala: .6, x: p2[0] - 18, y: p2[1] - 18, lado, alimenta: 'P3' }); d.elementos.push({ ...sim('P3'), id: 'tn', simbolo: 'trafo_nuevo', trafos: ['25'], unidad: '13T1C', tap: '2', altura: undefined, estructuras: undefined });
       Object.assign(tramo('P3', 'P4'), { accion: 'reemplazar', fases: '2', reemplazo: { conductor: { calibre: '#2', tipo: 'ALFP' }, neutro: { calibre: '#2', tipo: 'ACSR' } } }); Object.assign(sim('P4'), { accion: 'reemplazar', reemplazo: { altura: 40 } }); sim('P1').obras = [{ id: 'o', k: 'tap', modo: 'baja', n: '1' }]; tramo('P1', 'P5').obras = [{ id: 'q', k: 'poda', metros: '' }];
-      const luego = al.distanciaFuente(pr.elementosPropuestos(E()), d.escala); const bdi = pr.filasBDI(d).filas; const svg = pm.hojaFicha(d, 'propuesta');
+      const luego = al.distanciaFuente(pr.elementosPropuestos(E()), d.escala); const bdi = pr.filasBDI(d).filas; const svg = pm.hojaMemo(d).svg;
       // Escala equivocada: los mismos vanos a 4 m
       const mala = { ...d, elementos: E().map(e => (e.tipo === 'polilinea' ? { ...e, metros: { 1: 4 } } : e)) };
       return { lejos: [lejos.metros, lejos.trafo.referencia, lejos.poste], antes, llega, luego: [luego.metros, luego.trafo.id], redes: al.redesBT(E(), d.escala).map(q => [q.nombre, q.datos, q.metros]), trabajos: pr.trabajos(d).map(t => `${t.texto} | ${t.cantidad}`), bdi: bdi.map(f => [f.nom, f.placa, f.r.pts, f.r.n, f.ir.pts, f.ir.n, f.i.pts, f.i.n].join('|')), mala: al.revisarPlano(mala, { accionDe: pr.accionDe }).map(x => x.texto), svg, html: bd.tablaBDI(bdi).html, actual: pr.elementosActuales(E()).filter(e => e.tipo === 'etiqueta').map(e => e.texto) };
@@ -8485,6 +8473,25 @@ test.describe('Herramienta Dibujar', () => {
     await page.getByRole('button', { name: 'Quitar la fila 1' }).click(); await expect(filas).toHaveCount(3); await expect(page.getByRole('button', { name: /^Volver a poner: Apertura/ })).toBeVisible();
     await page.evaluate(() => { window.__c = null; window.ClipboardItem = class { constructor(x) { this.x = x; } }; navigator.clipboard.write = async ([i]) => { window.__c = await i.x['text/plain'].text(); }; }); await page.getByRole('button', { name: 'Copiar para Word' }).click(); await expect.poll(() => page.evaluate(() => window.__c)).toContain('Regular TAP con guantes'); expect(await page.evaluate(() => window.__c)).toContain('Cable dúplex #6');
     const baja = page.waitForEvent('download'); await page.getByRole('button', { name: 'Bajar en Excel' }).click(); expect((await baja).suggestedFilename()).toMatch(/^BDI .*\.xlsx$/);
+  });
+
+  test('nada encima de nada: lienzo y plano del memo con una red apretada, con y sin detalle; lo puesto a mano se respeta', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 }); app = await abrirApp(page); await cerrarAlerta(page); await page.evaluate(() => localStorage.removeItem('nettracker_dibujo')); await nav(page, 'Dibujar');
+    const choques = detalle => page.evaluate(async detalle => {
+      const { state } = await import('/js/state.js'); const { svgLamina } = await import('/js/domain/dibujo.js'); const l = Object.fromEntries(['verCalibre', 'verAltura', 'verEstructuras', 'verAcometidas'].map(k => [k, detalle])); const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 1600 1000'); s.style.cssText = 'position:fixed;inset:0;width:1600px;height:1000px'; s.innerHTML = svgLamina({ ...state.dibujo, sel: null, lamina: { activa: false, ...l } }).capa; document.body.appendChild(s);
+      const cajas = [...s.querySelectorAll('[data-chip] rect'), ...state.dibujo.elementos.filter(e => e.tipo === 'etiqueta').map(e => s.querySelector(`[data-id="${e.id}"] rect`))].map(e => e.getBBox()); let mal = 0; cajas.forEach((a, i) => { cajas.slice(i + 1).forEach(b => { if (a.x + 1 < b.x + b.width && b.x + 1 < a.x + a.width && a.y + 1 < b.y + b.height && b.y + 1 < a.y + a.height) mal++; }); if (a.x < 0 || a.y < 0 || a.x + a.width > 1600 || a.y + a.height > 1000) mal++; }); s.remove(); return mal;
+    }, detalle);
+    const hoja = await page.evaluate(async () => {
+      const { cargarEnDibujo } = await import('/js/actions/dibujo.js'); const { render } = await import('/js/views/render.js'); const E = []; const P = [[700, 200], [760, 260], [800, 340], [830, 420], [880, 470], [820, 540], [760, 600], [700, 640], [640, 600], [600, 540], [560, 470], [620, 400], [690, 350]];
+      P.forEach(([x, y], i) => { E.push({ id: 's' + i, tipo: 'simbolo', simbolo: i ? 'poste' : 'trafo', color: '#111', grosor: 3, escala: 0.6, rot: 0, x: x - 18, y: y - 18, altura: 35, estructuras: ['TS2'], ...(i ? {} : { trafos: ['50'], tap: '3', referencia: 'DS900001' }) }, { id: 'e' + i, tipo: 'etiqueta', estilo: 'existente', texto: 'P' + (i + 1), tam: 22, tx: x, ty: y, x: 720, y: 420 }); if (i) E.push({ id: 't' + i, tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: [P[i - 1], [x, y]], conductor: { calibre: '#4', tipo: 'ACSR' }, acometidas: { 1: { a: 2, b: 1, d: 1 } } }); });
+      E.push({ id: 'u', tipo: 'simbolo', simbolo: 'usuario', color: '#dc2626', grosor: 3, escala: 0.8, rot: 0, x: 620, y: 660, medidor: 'M-1' }, { id: 'ac', tipo: 'polilinea', tramo: 'acometida', color: '#000', grosor: 6, puntos: [P[7], [644, 684]] }); E.find(e => e.id === 's4').obras = [{ id: 'o', k: 'neutro' }, { id: 'p', k: 'tierra' }];
+      cargarEnDibujo({ elementos: E, escala: 0.4, lamina: {} }); render(); const { hojaMemo } = await import('/js/domain/plano-memo.js'); return hojaMemo((await import('/js/state.js')).state.dibujo).encimados;
+    }); expect(hoja).toBe(0); expect(await choques(false)).toBe(0); expect(await choques(true)).toBeLessThanOrEqual(1);
+    // Lo que se arrastra se queda donde se suelta y los demás se acomodan alrededor
+    const et = id => page.evaluate(async id => (await import('/js/state.js')).state.dibujo.elementos.find(e => e.id === id), id); const ver = id => page.evaluate(id => document.querySelector(`#dib-capa [data-id="${id}"] rect`).getBoundingClientRect().toJSON(), id);
+    const a = await ver('e3'); const b = await ver('e5'); await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + 2, b.y + b.height / 2, { steps: 4 }); await page.mouse.up();
+    const c = await ver('e3'); expect(Math.abs(c.x + c.width / 2 - (b.x + b.width / 2 + 2))).toBeLessThan(3); expect((await et('e3')).fija).toBe(true); expect(await choques(false)).toBe(0);
+    await page.getByRole('button', { name: 'Ordenar rótulos' }).click(); expect((await et('e3')).fija).toBeUndefined(); expect(await choques(false)).toBe(0); await page.keyboard.press('Control+z'); expect((await et('e3')).fija).toBe(true);
   });
 
   test('imán: el poste cae sobre la línea, se pega a los vértices y arrastra lo que tiene pegado', async ({ page }) => {
@@ -8639,6 +8646,7 @@ test.describe('Levantamiento en campo', () => {
     await expect(page.locator('#dib-capa text', { hasText: /^P1$/ })).toHaveCount(1);
     await expect(page.locator('#dib-capa text', { hasText: /^Poste de madera deteriorado$/ })).toHaveCount(1);
     // Pasan a la lámina: altura y estructuras junto al poste y el conductor junto a los metros del vano
+    for (const k of ['verAltura', 'verEstructuras', 'verCalibre']) await page.locator(`#dib-lam-${k}`).check();
     await expect(page.locator('#dib-capa text', { hasText: "35' · 23TS3 / TS3" })).toHaveCount(1);
     await expect(page.locator('#dib-capa [data-chip] text', { hasText: /^#2 ACSR$/ })).toHaveCount(3); // debajo de los metros; los vanos siguientes heredan el conductor
     // Se pueden ocultar desde la lámina
@@ -8889,7 +8897,7 @@ test.describe('Levantamiento en campo', () => {
     await page.getByRole('button', { name: 'KML para Google Earth' }).click();
     expect(require('fs').readFileSync(await (await kml).path(), 'utf8')).toContain('Acom. A:2 B:1 240:1');
     await page.locator('.lev-menu summary').click(); await page.getByRole('button', { name: 'Pasar a Dibujar' }).click(); await page.setViewportSize({ width: 1280, height: 1000 });
-    await expect(page.locator('#dib-capa text', { hasText: 'Acom. A:2 B:1 240:1' })).toHaveCount(1);
+    await expect(page.locator('#dib-capa')).not.toContainText('Acom.'); await page.locator('#dib-lam-verAcometidas').check(); await expect(page.locator('#dib-capa text', { hasText: 'Acom. A:2 B:1 240:1' })).toHaveCount(1);
     const caj = page.locator('#dib-cajetin');
     await page.locator('#dib-ver-cajetin').check();
     await expect(caj.locator('text', { hasText: /^Cant\.$/ })).toHaveCount(1); // tabla de acometidas
@@ -8918,7 +8926,7 @@ test.describe('Levantamiento en campo', () => {
     const caja = await page.locator('.dib-movil').boundingBox(); expect([caja.y, caja.height]).toEqual([0, 844]); expect((await page.locator('.dib-lienzo').boundingBox()).height).toBeGreaterThan(560);
     // De lejos, solo el nombre y los metros, legibles; al acercar sale todo
     await expect(page.locator('#dib-capa')).not.toContainText('Tpx'); await expect(page.locator('#dib-capa text', { hasText: /^P3$/ })).toHaveCount(1); expect((await page.locator('#dib-capa text', { hasText: /^P3$/ }).boundingBox()).height).toBeGreaterThan(9);
-    await page.evaluate(() => { zoomDib(3); }); await expect(page.locator('#dib-capa')).toContainText('Tpx'); await page.getByRole('button', { name: 'Ver todo el dibujo' }).click(); await expect(page.locator('#dib-capa')).not.toContainText('Tpx');
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); Object.assign(state.dibujo.lamina, { verCalibre: true, verAltura: true, verEstructuras: true, verAcometidas: true }); (await import('/js/views/render.js')).render(); }); await page.evaluate(() => { zoomDib(3); }); await expect(page.locator('#dib-capa')).toContainText('Tpx'); await page.getByRole('button', { name: 'Ver todo el dibujo' }).click(); await expect(page.locator('#dib-capa')).not.toContainText('Tpx');
     // Nada se sale del ancho; Exportar y ⋯ a la vista
     for (const t of ['Exportar', 'Más opciones']) await expect(page.locator(`.dib-arriba summary[title="${t}"]`)).toBeInViewport({ ratio: 1 });
     // Trazar un tramo con el dedo y terminarlo desde la tira

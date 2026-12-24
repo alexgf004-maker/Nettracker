@@ -9,7 +9,8 @@ import { leerAltura } from '../domain/red.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { abrirDoc, showToast } from '../ui.js';
-import { svgComparacion, svgPropuesta, filasBDI } from '../domain/propuesta.js';
+import { filasBDI } from '../domain/propuesta.js';
+import { hojaMemo } from '../domain/plano-memo.js';
 import { esCorte, ladosDe, seccionar } from '../domain/seccionar.js';
 import { OBRAS, obraNueva } from '../domain/obras.js';
 import { matrizBDI, tablaBDI } from '../domain/bdi.js';
@@ -119,7 +120,26 @@ function pegadosA([cx, cy], excluir) {
 // En el editor el cajetín se ve solo si se pide ("Ver el cajetín" o al editar la lámina); al exportar va siempre (si está activo)
 const conCajetinPantalla = d => d.lamina?.activa !== false && (!!state.dibCajetin || verLamina());
 const verLamina = () => !!state.dibVerLamina;
-export const partesSVG = d => svgLamina(conCajetinPantalla(d) ? d : { ...d, lamina: { ...(d.lamina || {}), activa: false } }, { pantalla: true, ui: uiDe(d), letra: letraDe(d) });
+// Mientras se arrastra, los demás rótulos no se mueven; al soltar se acomodan
+let lugares = {};
+export function partesSVG(d) {
+  const p = svgLamina(conCajetinPantalla(d) ? d : { ...d, lamina: { ...(d.lamina || {}), activa: false } }, { pantalla: true, ui: uiDe(d), letra: letraDe(d), lugares: arrastre && !['pellizco', 'esperar', 'desplazar'].includes(arrastre.modo) ? lugares : null });
+  lugares = p.lugares; return p;
+}
+// Lo que se agarra está donde se ve: el corrimiento automático de su rótulo pasa a ser su lugar
+function agarrarRotulo(id, k = 0) {
+  const e = dib().elementos.find(x => x.id === id); const o = lugares[`${id}:${k}`]; if (!e || !o || (!o[0] && !o[1])) return;
+  if (e.tipo === 'etiqueta') { reemplazar({ ...e, x: e.x + o[0], y: e.y + o[1] }); lugares = { ...lugares, [`${id}:${k}`]: [0, 0] }; }
+}
+// Todos los rótulos junto a su punto y los metros a su vano, sin encimarse (también los que se habían movido a mano)
+export function ordenarRotulosDib() {
+  const d = dib(); if (!d) return; memorizar();
+  d.elementos = d.elementos.map(e => {
+    if (e.tipo === 'polilinea' && e.desfases) { const { desfases, ...r } = e; return r; } if (e.tipo === 'simbolo' && e.desfase) { const { desfase, ...r } = e; return r; } if (e.tipo !== 'etiqueta') return e;
+    const { fija, ...r } = e; return { ...r, x: e.tx + e.tam, y: e.ty - e.tam * 2.2 };
+  });
+  guardarBorrador(); render(); showToast('Rótulos ordenados');
+}
 // En el celular, de lejos, los rótulos completos no se leen: solo el nombre y los metros, a 10 px de pantalla. Al acercarse sale todo
 function letraDe(d) {
   if (!dibMovil() || conCajetinPantalla(d)) return 0; const { w, h } = tamano(d); const r = document.querySelector('.dib-lienzo')?.getBoundingClientRect();
@@ -264,11 +284,11 @@ export function dibPointerDown(ev) {
     // Los metros de un vano o de una cota se arrastran para que no queden encimados
     const chip = ev.target.closest?.('[data-chip]'); const idChip = chip?.closest('[data-id]')?.dataset.id;
     if (!tirador && chip && idChip) {
-      d.sel = idChip; memorizar();
-      arrastre = { modo: 'chip', k: Number(chip.dataset.chip), ultimo: [x, y], cambio: false };
+      d.sel = idChip; memorizar(); const o = lugares[`${idChip}:${Number(chip.dataset.chip)}`] || [0, 0];
+      arrastre = { modo: 'chip', k: Number(chip.dataset.chip), desde: o, ultimo: [x, y], cambio: false };
       repintar(); return;
     }
-    if (tirador && seleccionado()) { memorizar(); arrastre = { modo: 'tirador', tirador, cambio: false, ajuste: tirador === 'destino' || /^v\d+$/.test(tirador) || seleccionado().tipo === 'cota' }; return; }
+    if (tirador && seleccionado()) { memorizar(); agarrarRotulo(d.sel); arrastre = { modo: 'tirador', tirador, cambio: false, ajuste: tirador === 'destino' || /^v\d+$/.test(tirador) || seleccionado().tipo === 'cota' }; return; }
     // Tocando justo sobre un poste o transformador se agarra el símbolo (no la punta de una etiqueta o el vértice encima)
     const id = simboloCerca(x, y)?.id || ev.target.closest?.('[data-id]')?.dataset.id;
     d.sel = id || null;
@@ -276,7 +296,7 @@ export function dibPointerDown(ev) {
     if (!id && vista) { iniciarDesplazamiento(ev); repintar(); return; }
     // Con algo seleccionado se puede arrastrar: se repinta solo el SVG (render() al soltar, para no perder el arrastre)
     if (id) {
-      memorizar();
+      memorizar(); agarrarRotulo(id);
       arrastre = { modo: 'mover', ultimo: [x, y], cambio: false };
       // Un poste o transformador arrastra lo que tiene pegado y su centro se pega a otros puntos o a los tramos
       const el = seleccionado();
@@ -325,7 +345,7 @@ export function dibPointerDown(ev) {
     // Se toca el poste (se ajusta a su centro) y se arrastra hasta donde va la etiqueta; con un toque queda arriba a la derecha
     [x, y] = ajustarPunto([x, y]); marcaBreve();
     const tam = Math.round(19 * escalaBase());
-    el = { id: base.id, tipo: 'etiqueta', estilo: d.estiloEtiqueta, texto: siguienteEtiqueta(d.elementos, d.prefijo), tam, tx: x, ty: y, x: x + tam * 1.4, y: y - tam * 3.6 };
+    el = { id: base.id, tipo: 'etiqueta', estilo: d.estiloEtiqueta, texto: siguienteEtiqueta(d.elementos, d.prefijo), tam, tx: x, ty: y, x: x + tam, y: y - tam * 2.2 };
     d.elementos.push(el); d.sel = el.id;
     arrastre = { modo: 'etiqueta', cambio: false };
     repintar();
@@ -428,8 +448,8 @@ export function dibPointerMove(ev) {
       });
     } else if (arrastre.modo === 'chip') {
       const dx = x - arrastre.ultimo[0]; const dy = y - arrastre.ultimo[1]; arrastre.ultimo = [x, y];
-      if (el.tipo === 'cota' || el.tipo === 'simbolo') { const [ox, oy] = el.desfase || [0, 0]; reemplazar({ ...el, desfase: [ox + dx, oy + dy] }); } else {
-        const [ox, oy] = el.desfases?.[arrastre.k] || [0, 0];
+      if (el.tipo === 'cota' || el.tipo === 'simbolo') { const [ox, oy] = el.desfase || arrastre.desde; reemplazar({ ...el, desfase: [ox + dx, oy + dy] }); } else {
+        const [ox, oy] = el.desfases?.[arrastre.k] || arrastre.desde;
         reemplazar({ ...el, desfases: { ...(el.desfases || {}), [arrastre.k]: [ox + dx, oy + dy] } });
       }
     } else if (arrastre.modo === 'mover') {
@@ -457,6 +477,8 @@ export function dibPointerUp(ev) {
     const b = caja(el);
     if (b.w < 4 && b.h < 4) { d.elementos = d.elementos.filter(e => e.id !== el.id); d.sel = null; d.historial.pop(); }
   } else if (!a.cambio && a.modo !== 'trazo') d.historial.pop();
+  // La etiqueta que se puso a mano se queda ahí: las demás se acomodan alrededor
+  if (a.cambio && el?.tipo === 'etiqueta' && ['mover', 'etiqueta', 'tirador'].includes(a.modo) && !el.fija) reemplazar({ ...el, fija: true });
   guardarBorrador();
   repintar(); render();
 }
@@ -617,7 +639,7 @@ function etiquetaDe(el) {
   const d = dib(); const [cx, cy] = centroSimbolo(el);
   if (d.elementos.some(e => e.tipo === 'etiqueta' && Math.hypot(e.tx - cx, e.ty - cy) < 3)) return;
   const estilo = el.simbolo === 'trafo_nuevo' ? 'proyectado' : 'existente'; const tam = Math.round(19 * escalaBase());
-  d.elementos.push({ id: nuevoId(), tipo: 'etiqueta', estilo, texto: siguienteEtiqueta(d.elementos, ESTILOS_ETIQUETA[estilo].prefijo), tam, tx: cx, ty: cy, x: cx + tam * 1.4, y: cy - tam * 4.6 });
+  d.elementos.push({ id: nuevoId(), tipo: 'etiqueta', estilo, texto: siguienteEtiqueta(d.elementos, ESTILOS_ETIQUETA[estilo].prefijo), tam, tx: cx, ty: cy, x: cx + tam, y: cy - tam * 2.6 });
 }
 // Al poner un transformador se escribe ahí mismo su referencia (o los kVA si es proyectado)
 function enfocarDatosTrafo() { const i = document.getElementById('dib-ref') || document.getElementById('dib-kva'); if (i) i.focus(); }
@@ -1072,7 +1094,7 @@ export function buscarEstructuras(id, q) {
   caja.querySelector('.dib-estr-nada').hidden = n > 0;
 }
 
-// ── Lámina de propuesta (domain/propuesta.js) ──
+// ── Trabajos de la propuesta (domain/propuesta.js) ──
 // Qué se hace con el elemento seleccionado en la propuesta: '' (el de su tipo), existente, instalar, reemplazar, retirar, trasladar
 export function setAccionDib(v) {
   cambiarSel(el => { const { accion, ...resto } = el; return v ? { ...resto, accion: v } : resto; });
@@ -1180,27 +1202,25 @@ function pngDeSvg(svg, w, h, k = 2) {
     img.src = url;
   });
 }
-export async function descargarPropuestaDib(formato) {
+// El plano para el memo (una hoja: hoy y con la propuesta), en PNG, copiado o para imprimir
+const bajar = (b, nombre) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+export async function planoMemoDib(como) {
   const d = dib(); if (!d) return;
-  if (!d.elementos.length) return showToast('Todavía no hay nada dibujado');
-  const laminas = [svgComparacion(d), svgPropuesta(d)];
-  const base = nombreArchivo(d).replace(/\.png$/, '');
-  if (formato === 'pdf') {
-    const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${base}</title><style>
-      @page { size: letter landscape; margin: 0; } * { margin: 0; padding: 0; } html, body { background: #e6edf0; }
-      .barra { position: sticky; top: 0; text-align: center; padding: 10px; background: #0b2e3b; } .barra button { font: 700 14px Arial; padding: 9px 20px; border: 0; border-radius: 8px; cursor: pointer; }
-      .hoja { width: 11in; height: 8.5in; margin: 16px auto; background: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.15); page-break-after: always; break-after: page; }
-      .hoja:last-child { page-break-after: auto; break-after: auto; } .hoja svg { width: 100%; height: 100%; display: block; }
-      @media print { html, body { background: #fff; } .barra { display: none; } .hoja { margin: 0; box-shadow: none; } }
-    </style></head><body><div class="barra"><button onclick="window.print()">Imprimir o guardar como PDF</button></div>${laminas.map(s => `<div class="hoja">${s.replace(/ width="1650" height="1275"/, '')}</div>`).join('')}</body></html>`;
-    abrirDoc(html, `${base}.html`);
+  if (!d.elementos.some(e => e.tipo === 'polilinea')) return showToast('Dibuja la red primero: el plano sale de los tramos');
+  const h = hojaMemo(d); const base = `plano-${nombreArchivo(d).replace(/\.png$/, '')}`;
+  if (como === 'pdf') {
+    abrirDoc(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>${base}</title><style>
+      @page { size: letter landscape; margin: 0.3in; } * { margin: 0; padding: 0; box-sizing: border-box; } html, body { background: #e6edf0; }
+      .barra { position: sticky; top: 0; text-align: center; padding: 10px; background: #0f1f3d; } .barra button { font: 700 14px Arial; padding: 9px 20px; border: 0; border-radius: 8px; cursor: pointer; }
+      .hoja { width: 11in; height: 8.5in; padding: 0.3in; margin: 16px auto; background: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.15); } .hoja svg { width: 100%; height: 100%; display: block; }
+      @media print { html, body { background: #fff; } .barra { display: none; } .hoja { width: 10.4in; height: 7.8in; padding: 0; margin: 0; box-shadow: none; } }
+    </style></head><body><div class="barra"><button onclick="window.print()">Imprimir o guardar como PDF</button></div><div class="hoja">${h.svg}</div></body></html>`, `${base}.html`);
     return;
   }
-  try {
-    for (const [i, svg] of laminas.entries()) {
-      const b = await pngDeSvg(svg, 1650, 1275);
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${base}-lamina${i + 1}.png`;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    }
-  } catch (err) { showToast(err.message); }
+  if (como === 'copiar') {
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') return showToast('Este navegador no permite copiar imágenes; usa Plano en PNG');
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngDeSvg(h.svg, h.w, h.h) })]); showToast('Plano copiado: pégalo en Word con Ctrl+V'); } catch { showToast('No se pudo copiar; usa Plano en PNG'); }
+    return;
+  }
+  try { bajar(await pngDeSvg(h.svg, h.w, h.h), `${base}.png`); } catch (err) { showToast(err.message); }
 }

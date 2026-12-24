@@ -71,7 +71,7 @@ export function distanciaFuente(elementos, escala, tol = 14) {
 
 // ── Revisión antes de exportar ── { nivel: 'mal' | 'ojo', texto, id? }
 const VANO_MIN = 12; const VANO_MAX = 110; // metros: la mitad de los vanos fuera de este rango es señal de escala equivocada
-export function revisarPlano(d, { accionDe, hoja } = {}) {
+export function revisarPlano(d, { accionDe } = {}) {
   const E = d.elementos; const tol = tolDibujo(d); const out = []; const mal = (texto, id) => out.push({ nivel: 'mal', texto, id }); const ojo = (texto, id) => out.push({ nivel: 'ojo', texto, id }); const accion = e => accionDe?.(e) || null;
   const lineas = E.filter(e => e.tipo === 'polilinea' && e.tramo !== 'acometida' && TIPOS_TRAMO[e.tramo] && e.puntos.length > 1); const vanos = lineas.flatMap(t => t.puntos.slice(1).map((_, i) => ({ t, m: metrosVano(t, i + 1, d.escala) })));
   const con = vanos.map(v => v.m).filter(m => m !== null).sort((a, b) => a - b); const mediana = con[Math.floor(con.length / 2)];
@@ -89,6 +89,5 @@ export function revisarPlano(d, { accionDe, hoja } = {}) {
   E.filter(e => accion(e) === 'trasladar' && !e.traslado && e.tipo === 'simbolo').forEach(e => mal(`${nombreEnPunto(E, centroDe(e), tol) || 'Un punto'} se traslada, pero no dice adónde`, e.id));
   // Lo que en campo se vio mal y no tiene ningún trabajo en la propuesta
   E.filter(e => e.visto?.length && !accion(e) && !e.obras?.length).forEach(e => { const n = e.tipo === 'polilinea' ? [e.puntos[0], e.puntos.at(-1)].map(p => nombreEnPunto(E, p, tol)).filter(Boolean).join('–') : nombreEnPunto(E, centroDe(e), tol); ojo(`En campo, ${n || 'un punto'}: ${e.visto.join(', ')}. No tiene trabajo`, e.id); });
-  if (hoja) E.filter(e => e.tipo === 'etiqueta').forEach(e => { const m = hoja.medida(e); if (e.x < -2 || e.y < -2 || e.x + m.w > hoja.w + 2 || e.y + m.h > hoja.h + 2) mal(`El rótulo ${nombrePunto(e.texto).slice(0, 24)} se sale de la hoja`, e.id); });
   return out.sort((a, b) => (a.nivel !== 'mal') - (b.nivel !== 'mal'));
 }
