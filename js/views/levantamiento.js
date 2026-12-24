@@ -279,7 +279,7 @@ function inspVano(v) {
     grupoInsp('Fases · material (el calibre va arriba)', MATERIALES_INSP.map(x => chip(i.fasesMat === x, x, `inspVanoLev('${id}', 'fasesMat', '${x}')`)).join('')),
     grupoInsp('Neutro · calibre', CALIBRES_INSP.map(c => chip(i.neutroCal === c, c, `inspVanoLev('${id}', 'neutroCal', '${c}')`)).join('')),
     grupoInsp('Neutro · material', MATERIALES_INSP.map(x => chip(i.neutroMat === x, x, `inspVanoLev('${id}', 'neutroMat', '${x}')`)).join('')),
-    `<label class="lev-insp-g"><span class="lev-insp-t">Según el sistema</span><input class="lev-insp-sistema" value="${esc(i.sistema || '')}" placeholder="Ej. ALFP 1/0 (lo que dice el sistema)" onchange="inspVanoLev(${jsArg(id)}, 'sistema', this.value)"></label>`,
+    `<label class="lev-insp-g"><span class="lev-insp-t">Según el sistema</span><input class="lev-insp-sistema" value="${esc(i.sistema || '')}" placeholder="Ej. WP 1/0 (lo que dice el sistema)" onchange="inspVanoLev(${jsArg(id)}, 'sistema', this.value)"></label>`,
     grupoInsp('Estado', ESTADO_VANO.map(([k, t]) => chip(i.estado === k, t, `inspVanoLev('${id}', 'estado', '${k}')`, { bueno: 'ok', leve: 'reg', alto: 'mal' }[k])).join('')),
     grupoInsp('Problemas', MARCAS_VANO.map(([k, t, n]) => chip(!!m[k], t, `marcaVanoLev('${id}', '${k}')`, n)).join('')),
   ].join('');

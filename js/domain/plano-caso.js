@@ -3,6 +3,7 @@
 import { distanciaFuente, revisarPlano, tolDibujo } from './alimentacion.js';
 import { hojaMemo } from './plano-memo.js';
 import { accionDe, elementosActuales, filasBDI } from './propuesta.js';
+import { conWP } from './red.js';
 
 const plano = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 // Dibujos guardados del equipo, el más reciente primero; los del caso (su código, NC o reclamo en el nombre o la referencia) van antes
@@ -14,7 +15,7 @@ export function dibujosParaCaso(dibujos = {}, caso = {}) {
 
 // El dibujo como está en la base ({ fondo, datos }) listo para el memo. Sin red dibujada: { vacio: true }
 export function prepararDibujo(g, { codigo = '', nombre = '' } = {}) {
-  const datos = g?.datos ? JSON.parse(g.datos) : {};
+  const datos = g?.datos ? conWP(JSON.parse(g.datos)) : {};
   const d = { elementos: datos.elementos || [], escala: datos.escala || null, fondoOpacidad: datos.fondoOpacidad || 1, fondo: g?.fondo || null, lamina: { ...(datos.lamina || {}) } };
   if (!d.elementos.some(e => e.tipo === 'polilinea' && e.puntos?.length > 1)) return { vacio: true, nombre };
   // El encabezado de la hoja lleva el código del caso; si el dibujo dice otro, se avisa (puede ser el plano de otro caso)

@@ -4,7 +4,9 @@
 
 export const ALTURAS_POSTE = [26, 35, 40, 50, 55, 60]; // pies
 export const CALIBRES = ['#6', '#4', '#2', '#1/0', '#2/0'];
-export const TIPOS_CONDUCTOR = ['ACSR', 'ALFP', 'Triplex', 'Cuádruplex', 'Aluminio desnudo', 'Cobre', 'Copperweld'];
+// Confirmado: el cable forrado de aluminio se llama WP. Lo guardado antes como ALFP (el mismo cable) se lee como WP: conWP
+export const conWP = x => { const t = JSON.stringify(x); return t?.includes('"ALFP"') ? JSON.parse(t.replaceAll('"ALFP"', '"WP"')) : x; };
+export const TIPOS_CONDUCTOR = ['ACSR', 'WP', 'Triplex', 'Cuádruplex', 'Aluminio desnudo', 'Cobre', 'Copperweld'];
 const ABREV_CONDUCTOR = { ACSR: 'ACSR', Triplex: 'Tpx', Cuádruplex: 'Cpx', 'Aluminio desnudo': 'Al', Cobre: 'Cu' };
 
 // Pliegos de estructuras. El sufijo 1/2/3 sale tal cual del pliego (no se interpreta).

@@ -12,7 +12,7 @@ const METAL = { aluminio: 0.028172 * (1 + 0.00403 * 30), cobre: 0.017774 * (1 + 
 export const CALIBRES_CAIDA = Object.keys(MM2);
 const metalDe = m => (/cobre/i.test(m || '') ? 'cobre' : /copperweld/i.test(m || '') ? null : 'aluminio'); // sin material anotado, aluminio
 export const ohmKm = (cal, mat = '') => { const k = metalDe(mat); return MM2[cal] && k ? (METAL[k] * 1.02 * 1000) / MM2[cal] : null; };
-// "ALFP 1/0", "ACSR #4", "WP 2" (secundario forrado): el calibre y el material de lo que dice el sistema
+// "WP 1/0", "ACSR #4", "ALFP 2" (el nombre anterior del WP): el calibre y el material de lo que dice el sistema
 export function leerConductor(texto) {
   const t = String(texto || ''); const c = (t.match(/([123]\/0)/) || t.match(/#\s*([246])(?!\d)/) || t.match(/(?:acsr|alfp|wp|cobre|copperweld)\s*([246])(?!\d)/i) || [])[1];
   return { cal: c ? `#${c}` : '', mat: (t.match(/copperweld|cobre|acsr|alfp/i) || [''])[0] };

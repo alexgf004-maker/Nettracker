@@ -10,7 +10,7 @@ import { CALIBRES, textoAltura } from './red.js';
 // Los mismos calibres de Dibujar (el de las fases es el mismo dato del vano) y el 3/0
 export const CALIBRES_INSP = [...CALIBRES, '#3/0'];
 export const CALIBRES_BAJADA = [...CALIBRES_INSP, '#4/0', '250 MCM']; // de delgado a grueso
-export const MATERIALES_INSP = ['ALFP', 'ACSR', 'Copperweld', 'Cobre'];
+export const MATERIALES_INSP = ['WP', 'ACSR', 'Copperweld', 'Cobre'];
 // Confirmado: "entorchado" es cuando las fases van trenzadas
 export const DISPOSICION = [['abierta', 'Abierta (separados)'], ['entorchado', 'Entorchado (trenzado)']];
 export const ESTADO_VANO = [['bueno', 'Bueno'], ['leve', 'Leve deterioro'], ['alto', 'Alto deterioro']];
@@ -48,7 +48,10 @@ const minus = s => s.charAt(0).toLowerCase() + s.slice(1);
 const marcasDe = (m, lista, nivel) => lista.filter(([k, , n]) => m?.[k] && (!nivel || n === nivel)).map(([k]) => k);
 const conductor = (cal, mat) => [mat, cal].filter(Boolean).join(' ');
 
-// Texto del conductor de un vano: "ALFP #4 y neutro Copperweld #6"
+// Para comparar lo del sistema con lo visto: "ALFP 1/0" y "WP #1/0" son lo mismo
+const igualar = s => s.toUpperCase().replace(/\bALFP\b/g, 'WP').replace(/[#\s]/g, '');
+
+// Texto del conductor de un vano: "WP #4 y neutro Copperweld #6"
 export function textoConductorVano(v) {
   const i = v.insp || {};
   const fases = conductor(v.calibre, i.fasesMat); const neutro = conductor(i.neutroCal, i.neutroMat);
@@ -90,7 +93,7 @@ export function hallazgosLevantamiento(l) {
     const cond = textoConductorVano(v);
     const disp = { abierta: 'red abierta', entorchado: 'entorchado' }[i.disp] || '';
     const detalle = [[cond, disp].filter(Boolean).join(', '), enumerar(marcas)].filter(Boolean).join('; ');
-    const sistema = i.sistema && i.sistema.trim().toUpperCase() !== conductor(v.calibre, i.fasesMat).toUpperCase() ? ` El sistema dice ${i.sistema.trim()}.` : '';
+    const sistema = i.sistema && igualar(i.sistema) !== igualar(conductor(v.calibre, i.fasesMat)) ? ` El sistema dice ${i.sistema.trim()}.` : '';
     red.push({ nivel: i.estado === 'leve' && !marcas.length ? 'reg' : 'mal', titulo: `${t.desde} – ${t.hasta}: ${estado ? minus(estado) : enumerar(marcas)} (${m1(t.metros)})`, detalle: (detalle ? `${detalle[0].toUpperCase()}${detalle.slice(1)}.` : '') + sistema, metros: t.metros, desde: t.desde, hasta: t.hasta });
   });
   tramosSeguidos(l, vanos.filter(v => v.insp?.marcas?.poda), () => 'poda').forEach(t => {

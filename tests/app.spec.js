@@ -5650,10 +5650,10 @@ test.describe('Análisis de reclamos', () => {
       const x = caidaCalibre(c, T, U(110)); const red = n => Math.round(n * 100) / 100;
       const mono = { faseConexion: 'a', analisis: an({ 1: 110 }, { 1: 0 }) }; const T2 = { analisis: an({ 1: 122, 2: 122 }, { 1: 70, 2: 30 }) };
       return {
-        ohm: ['#4', '#2', '#1/0'].map(k => red(ohmKm(k, 'ACSR'))), cobre: red(ohmKm('#2', 'Cobre')), cw: ohmKm('#6', 'Copperweld'), lee: ['ALFP 1/0', 'ACSR #4', '2 hilos #6', 'WP 2', 'nada'].map(s => leerConductor(s).cal),
+        ohm: ['#4', '#2', '#1/0'].map(k => red(ohmKm(k, 'ACSR'))), cobre: red(ohmKm('#2', 'Cobre')), cw: ohmKm('#6', 'Copperweld'), lee: ['WP 1/0', 'ACSR #4', '2 hilos #6', 'ALFP 2', 'nada'].map(s => leerConductor(s).cal),
         metros: Math.round(c.metros), sinUnir: c.sinUnir, partes: c.tramos.map(y => red(y.parte.prom)), caidas: x.tramos.map(y => red(y.caida)), calc: red(x.calc), medida: x.medida, estado: x.estado, peor: [x.peor.desde, x.peor.hasta, x.peor.cal], cambio: [x.cambio.desde, x.cambio.hasta, red(x.cambio.queda), red(x.cambio.todo)],
         explica: caidaCalibre(c, T, U(122 - x.calc)).estado, sobra: caidaCalibre(c, T, U(120)).estado, carga: red(caidaCalibre(c, T, U(110, 20)).calc), fase: red(caidaCalibre(c, T2, mono).calc), prom: red(caidaCalibre(c, T2, U(110)).calc),
-        tope: caidaCalibre(con(y => Object.values(y.vanos).forEach(v => { delete v.acom; })), T, U(120)).estado, falta: caidaCalibre(con(y => { delete y.vanos.v3.calibre; }), T, U(110)).sinCal.map(y => y.a), sistema: caidaCalibre(con(y => { delete y.vanos.v3.calibre; y.vanos.v3.insp = { sistema: 'ALFP 1/0' }; }), T, U(110)).sistema.length,
+        tope: caidaCalibre(con(y => Object.values(y.vanos).forEach(v => { delete v.acom; })), T, U(120)).estado, falta: caidaCalibre(con(y => { delete y.vanos.v3.calibre; }), T, U(110)).sinCal.map(y => y.a), sistema: caidaCalibre(con(y => { delete y.vanos.v3.calibre; y.vanos.v3.insp = { sistema: 'WP 1/0' }; }), T, U(110)).sistema.length,
         motivos: [con(y => { delete y.puntos.p1.trafos; }), con(y => { delete y.puntos.u; }), con(y => { delete y.vanos.v2; })].map(y => y.motivo), proyectada: con(y => { y.vanos.v2.tramo = 'bt_nueva'; }).motivo,
         dos: [con(y => { y.puntos.p4.trafos = ['25']; y.puntos.p4.referencia = 'DS900555'; }), con(y => { y.puntos.p4.trafos = ['25']; }, { caso: 'DS900107' })].map(y => [y.trafo.nombre, y.tramos.length]),
         solo: levantamientoDelCaso({ a: l, b: { nombre: 'Otra', referencia: 'RE192026778' } }, {}, { codigo: 'RE192026777' })?.id, varios: levantamientoDelCaso({ a: l, b: l }, {}, { codigo: 'RE192026777' }), quitado: levantamientoDelCaso({ a: l }, { levantamiento: { quitado: true } }, { codigo: 'RE192026777' }),
@@ -5673,7 +5673,7 @@ test.describe('Análisis de reclamos', () => {
       const P = (v, i) => ({ analisis: { fases: ['1', '2'], lectura: { inicio: '08/09/2026 10:00:00', t, U: { 1: serie(v), 2: serie(v) }, I: { 1: serie(i), 2: serie(i) } } } }); const q = (v, inf = 111.6) => { const x = calibreQueAlcanza(caminoUsuario(l), P(122, 70), P(v, 0), { inf }); return x && [x.cal, Math.round(x.queda * 10) / 10]; };
       return {
         norma: ['5', '15', '25', '37.5', '50', '75', '100', '167'].map(k => { const n = normaBajadas([k]); return n && [n.cal, n.ohm, n.electrodos].join(' '); }), banco: normaBajadas(['25', '25']), sin: normaBajadas([]),
-        estados: [e('#2', 'Cobre', '25'), e('#2', 'ALFP', '25'), e('#2/0', 'Cobre', '25'), e('#4/0', 'Cobre', '25'), e('#2/0', 'ALFP', '25'), e('#2/0', '', '25'), e('', 'Cobre', '25'), e('#4/0', 'Cobre', '100'), e('#2', 'Cobre', '167')],
+        estados: [e('#2', 'Cobre', '25'), e('#2', 'WP', '25'), e('#2/0', 'Cobre', '25'), e('#4/0', 'Cobre', '25'), e('#2/0', 'WP', '25'), e('#2/0', '', '25'), e('', 'Cobre', '25'), e('#4/0', 'Cobre', '100'), e('#2', 'Cobre', '167')],
         hallazgo: hallazgosLevantamiento(l).trafos.map(x => x.titulo + '|' + x.detalle), red: [q(112), q(105), q(115, 115.5), q(115, 116.5), q(114, 119), q(105, 116.5)],
       };
     }, redCaso());
@@ -5684,8 +5684,19 @@ test.describe('Análisis de reclamos', () => {
     await page.evaluate(() => { switchTab('levantamiento'); }); await page.locator('.lev-card', { hasText: 'Red de prueba' }).click(); await page.locator('.leaflet-marker-icon', { hasText: 'P1' }).first().click();
     const trafo = page.locator('.lev-insp', { hasText: 'Inspección del transformador' }); await trafo.locator('summary').click(); const dice = trafo.locator('.lev-norma');
     await expect(dice).toHaveText(['Para 50 kVA: cobre #2/0. Tiene #2: es más delgado. SIGET 66-E-2001', 'Para 50 kVA: hasta 12 Ω, con 1 electrodo como mínimo. SIGET 66-E-2001']);
-    await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · calibre' }).getByRole('button', { name: '#2/0' }).click(); await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'ALFP' }).click(); await expect(dice.first()).toContainText('Es ALFP: las bajadas van de cobre.');
+    await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · calibre' }).getByRole('button', { name: '#2/0' }).click(); await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'WP' }).click(); await expect(dice.first()).toContainText('Es WP: las bajadas van de cobre.');
     await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'Cobre' }).click(); await expect(dice.first()).toContainText('Cumple. '); await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'Cobre' }).click(); await expect(dice.first()).toContainText('Cumple si es de cobre.'); expect(app.errores).toEqual([]);
+  });
+
+  test('WP: lo guardado antes como ALFP (el mismo cable) se lee como WP en el levantamiento, el dibujo y lo que dice el sistema', async ({ page }) => {
+    const l = redCaso(); l.vanos.v4.insp = { fasesMat: 'ALFP', estado: 'alto', sistema: 'ALFP 4' }; const linea = { id: 's', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: [[300, 300], [600, 300]], conductor: { calibre: '#2', tipo: 'ALFP' } };
+    app = await abrirApp(page, { leaflet: true, datos: { ...fixture, levantamientos: { L1: l }, dibujos: { d1: { nombre: 'Plano viejo' } }, dibujosDatos: { d1: { datos: JSON.stringify({ elementos: [linea], lamina: { verCalibre: true } }) } } } }); await cerrarAlerta(page);
+    const r = await page.evaluate(async () => {
+      const { state } = await import('/js/state.js'); const { hallazgosLevantamiento, MATERIALES_INSP } = await import('/js/domain/inspeccion-red.js'); const { TIPOS_CONDUCTOR } = await import('/js/domain/red.js'); const L = state.levantamientos.L1;
+      const { abrirProyectoDib } = await import('/js/actions/dibujo.js'); switchTab('dibujar'); await abrirProyectoDib('d1');
+      return { vano: [L.vanos.v4.conductor, L.vanos.v4.insp.fasesMat], red: hallazgosLevantamiento(L).red.map(x => x.detalle), dib: state.dibujo.elementos[0].conductor, listas: [MATERIALES_INSP, TIPOS_CONDUCTOR].map(x => [x.includes('WP'), x.includes('ALFP')]) };
+    });
+    expect(r).toEqual({ vano: ['WP', 'WP'], red: ['WP #4.', expect.any(String)], dib: { calibre: '#2', tipo: 'WP' }, listas: [[true, false], [true, false]] }); expect(app.errores).toEqual([]);
   });
 
   test('estudio: el levantamiento del caso se enlaza solo y muestra el camino del transformador al usuario; ir a corregirlo y volver', async ({ page }) => {
@@ -8583,12 +8594,12 @@ test.describe('Herramienta Dibujar', () => {
       const lv = await import('/js/domain/levantamiento.js'); const al = await import('/js/domain/alimentacion.js'); const pr = await import('/js/domain/propuesta.js'); const sc = await import('/js/domain/seccionar.js'); const pm = await import('/js/domain/plano-memo.js'); const bd = await import('/js/domain/bdi.js');
       const xy = { P1: [0, 0], P2: [40, 0], P3: [80, 0], P4: [120, 0], P5: [0, 50], U: [120, 12] }; const puntos = {}; const vanos = {}; Object.entries(xy).forEach(([k, [x, y]], i) => { puntos[k] = { lat: 13.6 + y / 111320, lng: -89.2 + x / 108100, tipo: k === 'U' ? 'usuario' : 'poste', nombre: k === 'U' ? 'USUARIO' : k, orden: i, altura: 35, estructuras: ['TS2'] }; });
       Object.assign(puntos.P1, { trafos: ['50'], referencia: 'DS900001', inspTrafo: { tap: '3' }, unidad: '23T1C' }); puntos.U.medidor = 'M-1'; puntos.P4.insp = { material: 'Concreto', marcas: { fisurado: true } };
-      [['P1', 'P2'], ['P2', 'P3'], ['P3', 'P4'], ['P1', 'P5']].forEach(([a, b], i) => { vanos['v' + i] = { a, b, tramo: 'bt', orden: i, metros: 40, calibre: '#4', insp: { fasesMat: 'ALFP', neutroCal: '#6', neutroMat: 'Copperweld', ...(i === 3 ? { marcas: { poda: true } } : {}) }, acom: { a: 1, b: 1, d: 2 } }; }); vanos.u = { a: 'P4', b: 'U', tramo: 'acometida', metros: 12, orden: 9 };
+      [['P1', 'P2'], ['P2', 'P3'], ['P3', 'P4'], ['P1', 'P5']].forEach(([a, b], i) => { vanos['v' + i] = { a, b, tramo: 'bt', orden: i, metros: 40, calibre: '#4', insp: { fasesMat: 'WP', neutroCal: '#6', neutroMat: 'Copperweld', ...(i === 3 ? { marcas: { poda: true } } : {}) }, acom: { a: 1, b: 1, d: 2 } }; }); vanos.u = { a: 'P4', b: 'U', tramo: 'acometida', metros: 12, orden: 9 };
       const lev = { puntos, vanos }; const d = { ...lv.aDibujo(lev), lamina: { titulo: 'X' }, fondo: null }; const E = () => d.elementos; const et = n => E().find(e => e.tipo === 'etiqueta' && e.texto.split('\n')[0] === n); const sim = n => E().find(e => e.tipo === 'simbolo' && Math.hypot(e.x + 30 * e.escala - et(n).tx, e.y + 30 * e.escala - et(n).ty) < 2); const tramo = (a, b) => E().find(e => e.tipo === 'polilinea' && [a, b].every(n => e.puntos.some(p => Math.hypot(p[0] - et(n).tx, p[1] - et(n).ty) < 2)));
       const lejos = lv.distanciaUsuario(lev); const antes = al.revisarPlano(d, { accionDe: pr.accionDe }).map(x => x.texto); const llega = { trafo: [sim('P1').tap, sim('P1').unidad], neutro: tramo('P1', 'P2').neutro, medidor: E().find(e => e.simbolo === 'usuario').medidor, material: sim('P4').material };
       // Propuesta: seccionar en P2 hacia P3, trafo nuevo en P3, cambiar el conductor P3–P4, poste P4 por uno de 40' y regular el TAP
       const p2 = [et('P2').tx, et('P2').ty]; const s = sc.seccionar(E(), p2, 12, () => 'n1'); d.elementos = s.elementos; const lado = tramo('P2', 'P3').id; d.elementos.push({ id: 'corte', tipo: 'simbolo', simbolo: 'seccionamiento', escala: .6, x: p2[0] - 18, y: p2[1] - 18, lado, alimenta: 'P3' }); d.elementos.push({ ...sim('P3'), id: 'tn', simbolo: 'trafo_nuevo', trafos: ['25'], unidad: '13T1C', tap: '2', altura: undefined, estructuras: undefined });
-      Object.assign(tramo('P3', 'P4'), { accion: 'reemplazar', fases: '2', reemplazo: { conductor: { calibre: '#2', tipo: 'ALFP' }, neutro: { calibre: '#2', tipo: 'ACSR' } } }); Object.assign(sim('P4'), { accion: 'reemplazar', reemplazo: { altura: 40 } }); sim('P1').obras = [{ id: 'o', k: 'tap', modo: 'baja', n: '1' }]; tramo('P1', 'P5').obras = [{ id: 'q', k: 'poda', metros: '' }];
+      Object.assign(tramo('P3', 'P4'), { accion: 'reemplazar', fases: '2', reemplazo: { conductor: { calibre: '#2', tipo: 'WP' }, neutro: { calibre: '#2', tipo: 'ACSR' } } }); Object.assign(sim('P4'), { accion: 'reemplazar', reemplazo: { altura: 40 } }); sim('P1').obras = [{ id: 'o', k: 'tap', modo: 'baja', n: '1' }]; tramo('P1', 'P5').obras = [{ id: 'q', k: 'poda', metros: '' }];
       const luego = al.distanciaFuente(pr.elementosPropuestos(E()), d.escala); const bdi = pr.filasBDI(d).filas; const svg = pm.hojaMemo(d).svg;
       // Escala equivocada: los mismos vanos a 4 m
       const mala = { ...d, elementos: E().map(e => (e.tipo === 'polilinea' ? { ...e, metros: { 1: 4 } } : e)) };
@@ -8597,9 +8608,9 @@ test.describe('Herramienta Dibujar', () => {
     expect(r.lejos).toEqual([132, 'DS900001', 'P4']); expect(r.luego).toEqual([52, 'tn']); expect(r.llega).toEqual({ trafo: ['3', '23T1C'], neutro: { calibre: '#6', tipo: 'Copperweld' }, medidor: 'M-1', material: 'Concreto' });
     expect(r.antes).toEqual(expect.arrayContaining(['En campo, P4: fisurado. No tiene trabajo', 'En campo, P1–P5: vegetación (poda). No tiene trabajo'])); expect(r.mala[0]).toBe('Los vanos miden de 4.0 a 4.0 m: revisa la escala');
     expect(r.redes).toEqual([['Red BT DS900001', '50 kVA, TAP 3', 80], ['Red BT trafo P3', '25 kVA, TAP 2', 80]]); expect(r.actual).toContain('P3'); // donde va el trafo nuevo hoy ya hay un poste
-    expect(r.trabajos).toEqual(['Seccionar red BT en P2 (TS2 → CS2); hacia P3 pasa al trafo P3 | 1 u', "Cambiar poste 35' con TS2 por 40' con TS2 (P4) | 1 u", 'Cambiar conductor #4 ALFP por #2 ALFP, P3–P4 | 40 m', 'Transformador 25 kVA (13T1C) en P3, dejar en TAP 2 | 1 u', 'Regular TAP en DS900001, disminuir 1 TAP | 1 u', 'Realizar poda lineal de P1 a P5 | 40 m']);
+    expect(r.trabajos).toEqual(['Seccionar red BT en P2 (TS2 → CS2); hacia P3 pasa al trafo P3 | 1 u', "Cambiar poste 35' con TS2 por 40' con TS2 (P4) | 1 u", 'Cambiar conductor #4 WP por #2 WP, P3–P4 | 40 m', 'Transformador 25 kVA (13T1C) en P3, dejar en TAP 2 | 1 u', 'Regular TAP en DS900001, disminuir 1 TAP | 1 u', 'Realizar poda lineal de P1 a P5 | 40 m']);
     expect(r.bdi).toEqual(['Apertura del DS900001 (validar y aperturar CT aguas arriba)|DS900001||||||', 'Seccionar red BT en P2||P2|1||||', 'Remover TS2||P2 y P4|2||||', 'Instalar CS2||||||P2|1', 'Remover poste de concreto de 35 ft||P4|1||||', 'Instalar poste de concreto de 40 ft||||||P4|1', 'Instalar TS2||||||P4|1',
-      'Remover cable ALFP #4, 2 fases||P3 y P4|80||||', 'Remover neutro Copperweld #6||P3 y P4|40||||', 'Instalar cable ALFP #2, 2 fases||||||P3 y P4|80', 'Instalar neutro ACSR #2||||||P3 y P4|40', 'RI acometidas 120 V||P3 y P4|2|P3 y P4|2||', 'RI acometidas 240 V||P3 y P4|2|P3 y P4|2||', 'Instalar 13T1C de 25 kVA, dejar en TAP 2||||||P3|1', 'Regular TAP en DS900001, disminuir 1 TAP|DS900001||||||', 'Realizar poda lineal||||||P1 y P5|40']);
+      'Remover cable WP #4, 2 fases||P3 y P4|80||||', 'Remover neutro Copperweld #6||P3 y P4|40||||', 'Instalar cable WP #2, 2 fases||||||P3 y P4|80', 'Instalar neutro ACSR #2||||||P3 y P4|40', 'RI acometidas 120 V||P3 y P4|2|P3 y P4|2||', 'RI acometidas 240 V||P3 y P4|2|P3 y P4|2||', 'Instalar 13T1C de 25 kVA, dejar en TAP 2||||||P3|1', 'Regular TAP en DS900001, disminuir 1 TAP|DS900001||||||', 'Realizar poda lineal||||||P1 y P5|40']);
     expect(r.html).toContain('REMOCION DE INSTALACION ORIGINAL ( R )'); expect(r.svg).toContain('52 m'); expect(r.svg).not.toContain('NaN'); expect(r.svg).not.toContain('undefined');
   });
 
@@ -8879,11 +8890,11 @@ test.describe('Levantamiento en campo', () => {
       const insp = vano(n).locator('.lev-insp');
       await insp.locator('.lev-insp-g', { hasText: 'Disposición' }).getByRole('button', { name: 'Abierta (separados)' }).click();
       await vano(n).locator('.lev-vano-cond').getByRole('button', { name: '#4', exact: true }).click();
-      await insp.locator('.lev-insp-g', { hasText: 'Fases · material' }).getByRole('button', { name: 'ALFP' }).click();
+      await insp.locator('.lev-insp-g', { hasText: 'Fases · material' }).getByRole('button', { name: 'WP' }).click();
       await insp.locator('.lev-insp-g', { hasText: 'Neutro · calibre' }).getByRole('button', { name: '#6' }).click();
       await insp.locator('.lev-insp-g', { hasText: 'Neutro · material' }).getByRole('button', { name: 'Copperweld' }).click();
       await expect(insp.locator('.lev-insp-g', { hasText: 'Neutro · material' }).getByRole('button', { name: 'Copperweld' })).toHaveAttribute('aria-pressed', 'true');
-      await insp.locator('.lev-insp-sistema').fill('ALFP 1/0'); await insp.locator('.lev-insp-sistema').press('Tab');
+      await insp.locator('.lev-insp-sistema').fill('WP 1/0'); await insp.locator('.lev-insp-sistema').press('Tab');
       await insp.getByRole('button', { name: 'Alto deterioro' }).click();
       await insp.getByRole('button', { name: 'Tramos desnudos' }).click();
       await insp.getByRole('button', { name: 'Empalmes' }).click();
@@ -8891,7 +8902,7 @@ test.describe('Levantamiento en campo', () => {
     }
     // El plegable sigue abierto después de cada toque y resume la inspección
     await abrirVano(page, 'P1 – P2'); await expect(vano(0).locator('.lev-insp')).toHaveAttribute('open', '');
-    await expect(vano(0).locator('.lev-insp > summary')).toContainText('Alto deterioro · ALFP #4 y neutro Copperweld #6 · Tramos desnudos, Empalmes');
+    await expect(vano(0).locator('.lev-insp > summary')).toContainText('Alto deterioro · WP #4 y neutro Copperweld #6 · Tramos desnudos, Empalmes');
     // Tocar la opción elegida la quita
     await vano(0).getByRole('button', { name: 'Tramos desnudos' }).click();
     await expect(vano(0).getByRole('button', { name: 'Tramos desnudos' })).toHaveAttribute('aria-pressed', 'false');
@@ -8899,7 +8910,7 @@ test.describe('Levantamiento en campo', () => {
     await abrirVano(page, 'P3 – P4'); await vano(2).locator('.lev-insp > summary').click();
     await vano(2).getByRole('button', { name: 'Vegetación (poda)' }).click();
     const L = () => page.evaluate(async () => (await import('/js/state.js')).state.levantamientos.L1);
-    await expect.poll(async () => (await L()).vanos.v1).toMatchObject({ calibre: '#4', insp: { disp: 'abierta', fasesMat: 'ALFP', neutroCal: '#6', neutroMat: 'Copperweld', sistema: 'ALFP 1/0', estado: 'alto', marcas: { desnudos: true, empalmes: true } } });
+    await expect.poll(async () => (await L()).vanos.v1).toMatchObject({ calibre: '#4', insp: { disp: 'abierta', fasesMat: 'WP', neutroCal: '#6', neutroMat: 'Copperweld', sistema: 'WP 1/0', estado: 'alto', marcas: { desnudos: true, empalmes: true } } });
     // Poste P2 fisurado ("Bueno" se quita al marcar un daño) y transformador en P1
     await page.locator('.leaflet-marker-icon', { hasText: 'P2' }).click();
     await expect(page.locator('.lev-hoja-cab')).toContainText('P2');
@@ -8922,7 +8933,7 @@ test.describe('Levantamiento en campo', () => {
     await pestana(page, 'Hallazgos');
     const h = page.locator('.lev-hallazgos');
     await expect(h.locator('.lev-h')).toHaveText([
-      'P1 – P3: alto deterioro (85.5 m)ALFP #4 y neutro Copperweld #6, red abierta; tramos desnudos y empalmes. El sistema dice ALFP 1/0.',
+      'P1 – P3: alto deterioro (85.5 m)WP #4 y neutro Copperweld #6, red abierta; tramos desnudos y empalmes. El sistema dice WP 1/0.',
       'P3 – P4: vegetaciónPoda en 30.0 m',
       "P2: poste 26' fisuradoConcreto",
       'DS100001: sin puesta a tierraConectores recalentados; bajada con forro dañado',
@@ -8932,7 +8943,7 @@ test.describe('Levantamiento en campo', () => {
     await page.evaluate(() => { window.__copiado = null; navigator.clipboard.writeText = t => { window.__copiado = t; return Promise.resolve(); }; });
     await h.getByRole('button', { name: 'Copiar para el memo' }).click();
     await expect.poll(() => page.evaluate(() => window.__copiado)).toBe([
-      'Red BT:', '- P1 – P3: alto deterioro (85.5 m). ALFP #4 y neutro Copperweld #6, red abierta; tramos desnudos y empalmes. El sistema dice ALFP 1/0.', '- P3 – P4: vegetación. Poda en 30.0 m.',
+      'Red BT:', '- P1 – P3: alto deterioro (85.5 m). WP #4 y neutro Copperweld #6, red abierta; tramos desnudos y empalmes. El sistema dice WP 1/0.', '- P3 – P4: vegetación. Poda en 30.0 m.',
       'Postes:', "- P2: poste 26' fisurado. Concreto.",
       'Transformador:', '- DS100001: sin puesta a tierra. Conectores recalentados; bajada con forro dañado.', '- DS100001: TAP con tapón. Validar la posición en el estudio.',
       'Acometidas: 9 de 120 V y 3 de 240 V.',

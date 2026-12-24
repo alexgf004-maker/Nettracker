@@ -5,7 +5,7 @@
 import { altoCajetin, caja, girar, transformar, COLORES, coloresTramos, GROSORES, leerFilasTabla, medidaEtiqueta, medidaReducida, mover, nuevoId, redimensionar, siguienteEtiqueta, SIMBOLOS, svgExportable, svgLamina, tamano, TAM_TEXTO } from '../domain/dibujo.js';
 import { anclarTramo, anclas, COLORES_RED, escalaDe, ESTILOS_ETIQUETA, familiaTramo, redDe, seTocan, soltarTramo, TIPOS_TRAMO, fmtMetros, imanar, metrosTramo, nombrePunto, segmentosTramos } from '../domain/plano.js';
 import { db, get, push, ref, set, update } from '../firebase.js';
-import { leerAltura } from '../domain/red.js';
+import { conWP, leerAltura } from '../domain/red.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { abrirDoc, showToast } from '../ui.js';
@@ -44,7 +44,7 @@ export function cargarEnDibujo(datos) {
 export function cargarBorrador() {
   const d = nuevoDibujo();
   try {
-    const g = JSON.parse(localStorage.getItem(CLAVE) || 'null');
+    const g = conWP(JSON.parse(localStorage.getItem(CLAVE) || 'null'));
     if (g && Array.isArray(g.elementos)) Object.assign(d, { fondo: g.fondo || null, fondoOpacidad: g.fondoOpacidad || 1, elementos: g.elementos, escala: g.escala || null, lamina: { ...d.lamina, ...(g.lamina || {}) }, proyecto: g.proyecto || null, sinGuardar: !!g.sinGuardar, paraCaso: g.paraCaso || null });
   } catch { /* sin borrador */ }
   return d;
@@ -1057,7 +1057,7 @@ export async function abrirProyectoDib(id) {
   try {
     const snap = await get(ref(db, `dibujosDatos/${id}`));
     const g = snap.exists() ? snap.val() : null;
-    const datos = g?.datos ? JSON.parse(g.datos) : {};
+    const datos = g?.datos ? conWP(JSON.parse(g.datos)) : {};
     state.dibujo = { ...nuevoDibujo(), fondo: g?.fondo || null, elementos: datos.elementos || [], escala: datos.escala || null, fondoOpacidad: datos.fondoOpacidad || 1, lamina: { ...nuevaLamina(), ...(datos.lamina || {}) }, proyecto: { id, nombre: meta.nombre, referencia: meta.referencia || '' } };
     state.dibProyectos = null; vista = null; bien = true;
     guardarBorrador(false);
