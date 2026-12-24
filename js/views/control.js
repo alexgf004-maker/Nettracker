@@ -12,6 +12,7 @@ import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, jsArg } from '../utils.js';
 import { listaFTVista } from './ft.js';
+import { avisosVista, cuentaAvisos, renderAvisos, renderEquipoTrabajo } from './equipo-avisos.js';
 
 const esc = s => escapeHtml(s ?? '');
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
@@ -66,6 +67,7 @@ export function renderControl() {
   const hoy = hoyLocal();
   const filas = filasControl([...listaFTVista(hoy), ...reclamosDelControl(hoy)], hoy);
   const r = resumenControl(filas);
+  const vista = state.controlVista || 'casos'; const avisos = avisosVista(); const nAvisos = cuentaAvisos(avisos);
   const yo = state.sesionUsuario?.nombre || '';
   const f = state.controlFiltro || 'abiertos';
   const q = (state.controlBuscar || '').trim();
@@ -85,6 +87,10 @@ export function renderControl() {
   html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Control de casos</h1>${areaHero()}
     <details class="ctl-reportes"><summary title="MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div>
     <div class="hero-kpis">${kpi('rojo', r.rojo, 'En rojo', r.rojo)}${kpi('amarillo', r.amarillo, 'En amarillo')}${kpi('verde', r.verde, 'En plazo')}${kpi('trabados', r.sinAvance, pc ? 'Sin avance en 7 días' : 'Sin avance', r.sinAvance)}</div></div>`;
+  const pest = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'active' : ''}" onclick="setControlVista(${jsArg(k)})">${t}</button>`;
+  html += `<div class="inv-vistas" role="tablist">${pest('casos', 'Casos')}${pest('equipo', 'Equipo')}${pest('avisos', `Avisos <small>${nAvisos}</small>`)}</div>`;
+  if (vista === 'equipo') return html + renderEquipoTrabajo(filas) + '</div>';
+  if (vista === 'avisos') return html + renderAvisos(avisos) + '</div>';
   html += `<div class="ctl-barra"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="ctl-buscar" type="text" autocomplete="off" placeholder="Buscar nombre, NC, medidor, DS, caso, memo…" value="${esc(state.controlBuscar || '')}" oninput="setControlBuscar(this.value)" aria-label="Buscar caso">${q ? '<button class="ctl-limpiar" onclick="setControlBuscar(\'\')" title="Limpiar">✕</button>' : ''}</div>`;
   html += q ? `<div class="ctl-resultados">${lista.length} caso${lista.length === 1 ? '' : 's'} con "${esc(q)}" (abiertos y cerrados)</div>`
     : `<div class="memo-chips ctl-filtros">${chip('abiertos', `Abiertos <b>${r.abiertas}</b>`)}${chip('mios', 'Míos')}${responsables.filter(n => n !== yo).map(n => chip('p:' + n, esc(n.split(' ')[0]))).join('')}${chip('sinAsignar', 'Sin asignar')}${chip('campanas', 'Campañas')}${chip('reclamos', 'Reclamos')}${chip('cerrados', 'Cerrados')}</div>`;

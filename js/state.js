@@ -152,6 +152,10 @@ export const state = {
   retiroId: null,
   historial: null, // eliminados y cambios (administrador): { vista, dia, buscar, lista }
   inicioAbierto: {}, // tareas abiertas en Inicio: { 'vencido-retiro': true }
+  revMemo: null, // revisar un memo: { de, archivo, cargando, error, r }
+  agendaDia: '', // día de la agenda en campo ('' = hoy)
+  controlVista: 'casos', // Control de casos: casos | equipo | avisos
+  avisosTodos: false,
   versionNueva: false, // hay una versión publicada después de la que está abierta
   ultimoRespaldo: undefined, // config/respaldo (solo se lee para el administrador)
   porEnviarAntes: null, // cambios que quedaron sin enviar al cerrar la app: { claves, datos }

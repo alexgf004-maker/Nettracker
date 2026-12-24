@@ -10,9 +10,10 @@ import { state } from '../state.js';
 import { calcSt, escapeHtml, eqEnCampo, eqSt, fmtDate, jsArg } from '../utils.js';
 import { areaVista, textoPlazo } from './trabajo.js';
 import { areaHero } from './componentes.js';
+import { listaPorFirmar } from './por-firmar.js';
 
 const esc = s => escapeHtml(s ?? '');
-const ICONO_PENDIENTE = { ft: 'ft', retiro: 'ruta', descarga: 'descargar', informe: 'reclamos', reclamo: 'reclamos', requerimiento: 'requerimientos', campana: 'campanas' };
+const ICONO_PENDIENTE = { ft: 'ft', retiro: 'ruta', descarga: 'descargar', informe: 'reclamos', reclamo: 'reclamos', requerimiento: 'requerimientos', campana: 'campanas', firma: 'archivo-editar' };
 const CLASE_GRUPO = { vencido: 'rojo', hoy: 'rojo', proximo: 'amarillo', sin_fecha: 'gris' };
 
 export function renderDashboard() {
@@ -115,6 +116,10 @@ function itemsInicio(hoy, ft, informes, pend) {
       cuerpo: `<b>${esc(p.titulo)}</b>${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}`,
       plazo: p.fecha && p.urgencia !== 'sin_fecha' ? `<span class="tg ${{ vencido: 'rojo', hoy: 'ambar', proximo: 'azul' }[p.urgencia]}" title="${fmtDate(p.fecha)}">${textoPlazo(p.fecha, hoy)}</span>` : '' });
   });
+  // Los memos que esperan firma, en un solo renglón (administrador)
+  const memos = isAdmin() ? listaPorFirmar(areaVista(), hoy).filter(x => x.clase === 'memo') : []; const f = memos[0]?.limite;
+  if (memos.length) items.push({ grupo: f && urgencia(f, hoy) === 'vencido' ? 'vencido' : f && urgencia(f, hoy) === 'hoy' ? 'hoy' : 'sin_fecha', fecha: f || hoy, clase: 'pendiente', tipo: 'firma', tarea: 'firma', corto: '', onclick: "switchTab('firmar')", plazo: '',
+    cuerpo: `<b>${memos.length === 1 ? 'Firmar 1 memo' : `Firmar ${memos.length} memos`}</b><small>${esc(memos.slice(0, 3).map(x => x.titulo).join(', '))}${memos.length > 3 ? ` y ${memos.length - 3} más` : ''}</small>` });
   return items.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
 }
 

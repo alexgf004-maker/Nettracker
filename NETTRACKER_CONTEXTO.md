@@ -927,6 +927,13 @@ sesionUsuario = { nombre }  // null = pantalla de perfiles
 9. **Sin emojis** en la interfaz: usar íconos `<i class="ic ic-nombre"></i>` (o `<i class=ic-nombre></i>` dentro de textos JS). Para uno nuevo, agregarlo a `tools/gen-icons.js` y correr `npm run icons`. En avisos (`showToast`, `confirm`) y documentos generados (memos, Excel), solo texto
 10. **Reglas del trabajo** (plazos, tipos de caso) van en `js/domain/` como funciones puras, con su prueba en "Reglas del trabajo"
 
+## Por firmar, revisar un memo, agenda, equipo y avisos (ideas elegidas por el equipo)
+- Cálculos en `js/domain/equipo-trabajo.js` y `js/domain/revisar-memo.js` (funciones puras).
+- Por firmar (`js/views/por-firmar.js`): memos CPT I con código y sin el paso "Memo firmado" (`porFirmar`), y memos de equipos, despachos y equipos dañados con firmas en blanco de los últimos 30 días (`DIAS_FIRMAS_EQUIPOS`). "Firmado" marca `ft/solucion/hitos/memoFirmado`. En Inicio, el administrador ve "Firmar N memos".
+- Revisar un memo (`js/actions/revisar-memo.js`): lee el Word (con `XLSX.CFB`) o el PDF (pdf.js en `js/lib`, versión fija, se carga solo al abrir un PDF) en el navegador. No guarda ni envía el archivo. Compara con el caso (`casoDeMemo`), rehace las cuentas y agrupa por gravedad: No cuadra, Confírmalo, Redacción, Sí cuadra. Solo señala, no corrige. No ve lo que está pegado como imagen.
+- Agenda del día (`js/views/agenda-dia.js`): retiros, instalaciones, inspecciones y trabajos con fecha ese día (hoy suma lo atrasado), en el orden más corto en línea recta, con enlace a Google Maps (máximo 10 paradas). Lo de Campos y Servicios va aparte.
+- Control de casos tiene tres vistas (`state.controlVista`): Casos, Equipo (barras por persona y mediana de días por etapa) y Avisos (`js/views/equipo-avisos.js`): mismo NC en meses distintos (si alguno es FT o reclamo), DS con dos o más usuarios FT, y resultados de 4 a 5 % de FebNoPer (`MARGEN_LIMITE`, confirmado por el equipo). Últimos 12 meses. El aviso sale también dentro de cada caso (`avisosDelCaso`).
+
 ## Menú, tarjeta de reclamo e Inicio (elegidos por el equipo en la revisión general)
 - Menú (`SECCIONES`, js/views/layout.js): Inicio y tres grupos, Casos, Campo y Análisis (los mismos en "Más" del celular). En la compu lleva los nombres desde 1280 px (214 px de ancho); de 1024 a 1279 y en Dibujar y Levantamiento, solo íconos. Las listas llegan a 1500 px de ancho y van centradas.
 - Tarjeta de reclamo (`tarjetaReclamo`, js/views/expedientes.js): línea de pasos con sus fechas, barra de días y etiqueta del plazo. Se probó una versión con "lo que sigue, en grande" y el equipo prefirió volver a esta: no cambiarla sin preguntar.
