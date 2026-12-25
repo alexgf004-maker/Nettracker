@@ -4,6 +4,7 @@ import { buildMemoCargaMasiva } from '../pdf/memos.js';
 import { state } from '../state.js';
 import { abrirMemo, showToast } from '../ui.js';
 import { eqEnCampo, today } from '../utils.js';
+import { noMidePerturbacion } from '../views/clase-a.js';
 import { render } from '../views/render.js';
 import { agregarA } from '../domain/listas.js';
 
@@ -101,6 +102,8 @@ export function validarFilaCarga(fila) {
   else if (eqEnCampo(eq)) { status = 'error'; problema = 'Ya está instalado'; }
   else if (!caso) { status = 'error'; problema = 'Sin número SIGET'; }
   else if (!fechaRetiro) { status = 'error'; problema = 'Sin fecha de retiro'; }
+  // Una DA o DF con un equipo que no es clase A no se va a poder analizar: se avisa, pero se deja despachar
+  else if (noMidePerturbacion(eq, caso)) { status = 'warning'; problema = 'No es clase A'; }
   return { ...fila, status, problema, sinRetiro: problema === 'Sin fecha de retiro', equipoId: eq?.id, modelo: eq?.modelo||'', vineta: eq?.vineta||'' };
 }
 

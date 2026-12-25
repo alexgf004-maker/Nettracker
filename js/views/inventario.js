@@ -3,6 +3,7 @@ import { CONDICIONES, SEDES } from '../config.js';
 import { state } from '../state.js';
 import { jsArg } from '../utils.js';
 import { AREAS_DUENAS } from '../domain/inventario.js';
+import { segmentoClaseA } from './clase-a.js';
 import { renderListaEquipos, renderMemoNuevo, renderOrdenar } from './equipos.js';
 
 export function renderInventario() {
@@ -24,6 +25,10 @@ export function renderInventario() {
         <div class="field"><label>Modelo / marca *</label>
           <input placeholder="Ej: ECAPLUS / DRANETZ" value="${state.equipoForm.modelo}" oninput="setEF('modelo',this.value)">
         </div>
+        <div class="field"><label>¿Es clase A?</label>
+          <div class="segmento segmento-ancho" id="ef-clase-a">${segmentoClaseA(state.equipoForm)}</div>
+          <small class="cft-nota">Solo los clase A miden perturbaciones (DA y DF).</small>
+        </div>
         <div class="field"><label>Área dueña *</label>
           <div class="segmento segmento-ancho">${AREAS_DUENAS.map(a => `<button class="${state.equipoForm.area === a ? 'active' : ''}" onclick="setEF('area', ${jsArg(a)})">${a}</button>`).join('')}</div>
         </div>
@@ -36,7 +41,7 @@ export function renderInventario() {
           <div style="display:flex;gap:8px">
             ${CONDICIONES.map(c => {
             const sel = state.equipoForm.condicion === c.key;
-            return '<div onclick="setEF(\'condicion\',\''+c.key+'\')" style="flex:1;padding:10px 6px;border-radius:10px;border:2px solid '+(sel?c.color:'var(--border)')+';background:'+(sel?c.bg:'#fff')+';text-align:center;cursor:pointer"><div style="font-size:18px">'+c.icon+'</div><div style="font-size:10px;font-weight:700;color:'+(sel?c.color:'var(--text3)')+'">'+c.label+'</div></div>';
+            return '<div onclick="setEF(\'condicion\',\''+c.key+'\')" style="flex:1;padding:10px 6px;border-radius:10px;border:2px solid '+(sel?c.color:'var(--border)')+';background:'+(sel?c.bg:'#fff')+';text-align:center;cursor:pointer"><div style="font-size:18px">'+c.icon+'</div><div style="font-size:11px;font-weight:700;color:'+(sel?c.color:'var(--text3)')+'">'+c.label+'</div></div>';
           }).join('')}
           </div>
         </div>

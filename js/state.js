@@ -136,6 +136,8 @@ export const state = {
   invVista: 'equipos', // pestaña de Equipos: 'equipos' | 'memos'
   invArea: '', // filtro por área dueña ('' = todas)
   ordenar: null, // pantalla Ordenar equipos: { mt: [ids de CPT MT], busqueda }
+  claseA: null, // ventana para marcar los equipos clase A: { marcas: { modelo: sí o no } } (actions/clase-a.js)
+  asignarFecha: null, // { clave, n, filas: [{ id, serie }] } equipos propuestos para los casos de una Fecha que no tienen (actions/asignar-fecha.js)
   cargaData: [], // preview rows from excel
   cargaView: 'upload', // upload | preview
   cargaSubView: 'historial', // historial (la lista) | despacho (con el detalle) | subir (nuevo) | accesorios

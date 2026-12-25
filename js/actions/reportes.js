@@ -1,7 +1,7 @@
 // Reportes que salen del Control de casos: el MCI semanal (desde el MCI anterior que sube el equipo)
 import { filasControl, reclamosControl } from '../domain/control.js';
 import { listaExpedientes, todosFT } from '../domain/expedientes.js';
-import { COLUMNAS_FECHA, COLUMNAS_MCI, fechaDeHoja, filasPrevias, generarMCI, nombreHojaMCI, resumenMCI, ultimaHojaDatos } from '../domain/mci.js';
+import { COLUMNAS_FECHA, COLUMNAS_MCI, fechaDeHoja, filasPrevias, generarMCI, nombreHojaMCI, resumenMCI, ultimaHojaDatos, vencidosSinMonto } from '../domain/mci.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { hojaCuadro, llenarCuadro } from '../domain/cuadro.js';
 import { state } from '../state.js';
@@ -28,9 +28,11 @@ export async function generarMCIDesdeArchivo(files) {
   if (!hoja) return showToast('El archivo no tiene una hoja "DATA AL …": sube el MCI de la semana anterior');
   const aoa = XLSX.utils.sheet_to_json(wb.Sheets[hoja], { header: 1, defval: '', raw: true });
   const hoy = hoyLocal();
-  const filas = generarMCI({ filas: filasControlBT(hoy), previas: filasPrevias(aoa), hoy, desde: fechaDeHoja(hoja) });
+  const casos = filasControlBT(hoy);
+  const filas = generarMCI({ filas: casos, previas: filasPrevias(aoa), hoy, desde: fechaDeHoja(hoja) });
   descargarMCI(filas, hoy);
-  showToast(`MCI armado desde "${hoja}": ${cuantos(filas.length, 'caso', 'casos')}`);
+  const sin = vencidosSinMonto(filas, casos);
+  showToast(`MCI armado desde "${hoja}": ${cuantos(filas.length, 'caso', 'casos')}${!sin.length ? '' : sin.length === 1 ? `. ${sin[0]} va sin monto: falta su compensación diaria` : `. ${sin.length} vencidos van sin monto: anota su compensación diaria en Costo`}`);
 }
 
 function descargarMCI(filas, hoy) {

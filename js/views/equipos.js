@@ -1,7 +1,7 @@
 // Equipos: lista por estado, memos de préstamo/devolución (nuevo y guardados) y asignación del área dueña
 import { renderLiberacion } from './liberacion.js';
 import { isAdmin } from '../config.js';
-import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, estadoEquipo, motivoNoMovimiento, enSedeVieja, pendientesDevolverCampos, planOrdenar } from '../domain/inventario.js';
+import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, esClaseA, estadoEquipo, motivoNoMovimiento, enSedeVieja, pendientesDevolverCampos, planOrdenar } from '../domain/inventario.js';
 import { equipoEnCampo } from '../domain/liberacion.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -23,7 +23,7 @@ function filaEquipo({ eq, est }, hoy) {
   if (pend) der.push('<span class="pil man">Descarga pend.</span>');
   return `<button class="eq-item ${state.view === 'equipo_detalle' && state.editEqId === eq.id ? 'sel' : ''}" onclick="openEqDetalle(${jsArg(eq.id)})">
     <span class="eq-ico ${COLOR_ESTADO[est.clave]}"><i class="ic ic-${ICONO_ESTADO[est.clave]}"></i></span>
-    <span class="eq-item-main"><span class="eq-item-top"><b>${esc(eq.serie)}</b>${eq.area ? `<span class="eq-area">${esc(eq.area.replace('CPT ', ''))}</span>` : '<span class="eq-area falta">Sin área</span>'}${eq.vineta ? `<span class="eq-vineta">${esc(eq.vineta)}</span>` : ''}</span>
+    <span class="eq-item-main"><span class="eq-item-top"><b>${esc(eq.serie)}</b>${eq.area ? `<span class="eq-area">${esc(eq.area.replace('CPT ', ''))}</span>` : '<span class="eq-area falta">Sin área</span>'}${esClaseA(eq) ? '<span class="eq-area ca">Clase A</span>' : ''}${eq.vineta ? `<span class="eq-vineta">${esc(eq.vineta)}</span>` : ''}</span>
       <span class="eq-item-sub">${esc(sub)}</span></span>
     ${der.length ? `<span class="eq-item-tags">${der.join('')}</span>` : ''}</button>`;
 }
@@ -48,7 +48,7 @@ function menuRegistrar() {
     ${state.invRegistrar ? `<div class="perfil-menu-fondo" onclick="toggleRegistrarEq()"></div><div class="perfil-menu">
       ${op("abrirMemoNuevo({ tipo: 'prestamo' })", 'repetir', 'Nuevo préstamo')}${op("abrirMemoNuevo({ tipo: 'devolucion' })", 'check', 'Nueva devolución')}${op('newEquipo()', 'plus', 'Agregar equipo')}
       <label class="eqp-reg-excel"><i class="ic ic-bandeja"></i> Importar desde Excel<input type="file" accept=".xlsx,.xls" onchange="handleImportEquipos(event)" hidden></label>
-      ${isAdmin() ? op('abrirOrdenar()', 'ajustes', 'Ordenar equipos (MT / BT)') : ''}</div>` : ''}</div>`;
+      ${isAdmin() ? op('abrirOrdenar()', 'ajustes', 'Ordenar equipos (MT / BT)') + op('abrirClaseA()', 'grafica', 'Marcar los clase A') : ''}</div>` : ''}</div>`;
 }
 
 // Lista de equipos (rediseño elegido por el equipo, "barra y listas"). Con `ficha`, el equipo abierto va a la derecha

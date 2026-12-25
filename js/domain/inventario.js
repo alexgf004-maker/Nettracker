@@ -90,8 +90,26 @@ export function planOrdenar(equipos, registros, idsMT) {
 // Equipos que quedaron guardados en la sede vieja (Subestación Cucumacayán): se pasan a Plantel Central
 export const enSedeVieja = equipos => equipos.filter(eq => eq.sede === 'Subestación Cucumacayán');
 
-// Texto para buscar: serie, viñeta y modelo
-export const coincideBusqueda = (eq, q) => !q || [eq.serie, eq.vineta, eq.modelo].some(v => String(v || '').toLowerCase().includes(q.toLowerCase()));
+// Clase A (confirmado): solo esos equipos miden perturbaciones (DA y DF). Va en el equipo (claseA: true). Como es del
+// modelo, se marca por modelo de una vez; los que no tienen modelo escrito salen uno por uno.
+export const esClaseA = eq => eq?.claseA === true;
+export const claveModelo = eq => { const m = String(eq?.modelo || '').trim().replace(/\s+/g, ' ').toUpperCase(); return m || `SERIE ${eq?.serie || ''}`; };
+// [{ clave, nombre, n, conA }], primero los modelos de los que hay más
+export function modelosInventario(equipos) {
+  const por = new Map();
+  equipos.forEach(eq => {
+    const k = claveModelo(eq); const m = por.get(k) || { clave: k, nombre: String(eq.modelo || '').trim().replace(/\s+/g, ' ') || `${eq.serie || 'Sin serie'}, sin modelo`, n: 0, conA: 0 };
+    m.n++; if (esClaseA(eq)) m.conA++; por.set(k, m);
+  });
+  return [...por.values()].sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+}
+// Equipos que cambian al guardar. marcas: { clave del modelo: true | false }; los modelos que no se tocaron quedan igual
+export const planClaseA = (equipos, marcas) => equipos.filter(eq => claveModelo(eq) in marcas && esClaseA(eq) !== marcas[claveModelo(eq)]).map(eq => ({ eq, claseA: marcas[claveModelo(eq)] || null }));
+// Un equipo nuevo es clase A si lo son todos los de su modelo
+export function modeloEsClaseA(modelo, equipos) { const k = claveModelo({ modelo }); const l = String(modelo || '').trim() ? equipos.filter(e => claveModelo(e) === k) : []; return l.length > 0 && l.every(esClaseA); }
+
+// Texto para buscar: serie, viñeta, modelo y "clase A"
+export const coincideBusqueda = (eq, q) => !q || [eq.serie, eq.vineta, eq.modelo, esClaseA(eq) ? 'clase A' : ''].some(v => String(v || '').toLowerCase().includes(q.toLowerCase()));
 
 // Equipos que ya volvieron de campo pero siguen como prestados a Campos y Servicios (de antes de la devolución automática)
 export const pendientesDevolverCampos = (equipos, registros) =>

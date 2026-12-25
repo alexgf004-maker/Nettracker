@@ -1,4 +1,7 @@
-// Apoyo para decidir: resumen del mes y costo de esperar (Control de casos) y escanear la viñeta de un equipo
+// Apoyo para decidir: resumen del mes y costo de esperar (Control de casos), escanear la viñeta de un equipo, marcar los
+// clase A y asignar de una vez los equipos de una Fecha
+import { abrirAsignarFecha, cerrarAsignarFecha, guardarAsignarFecha, setAsignarFecha } from '../actions/asignar-fecha.js';
+import { abrirClaseA, cerrarClaseA, guardarClaseA, marcarClaseA } from '../actions/clase-a.js';
 import { abrirEscaner, buscarEscaner, cerrarEscaner, elegirEscaner, encenderCamara, linternaEscaner } from '../actions/escaner.js';
 import { abrirResumenMes, cerrarResumenMes, copiarResumenMes, corregirResumenMes, moverResumenMes, setResumenMes } from '../actions/resumen-mes.js';
 import { state } from '../state.js';
@@ -17,4 +20,5 @@ function accionEscaner(k, id) {
 }
 const setTextoEscaner = v => { state.escaner.texto = v; };
 Object.assign(window, { abrirEscaner, accionEscaner, buscarEscaner, cerrarEscaner, elegirEscaner, encenderCamara, linternaEscaner, setTextoEscaner });
+Object.assign(window, { abrirAsignarFecha, cerrarAsignarFecha, guardarAsignarFecha, setAsignarFecha, abrirClaseA, cerrarClaseA, guardarClaseA, marcarClaseA });
 Object.assign(window, { abrirResumenMes, anotarCosto, cerrarResumenMes, copiarResumenMes, corregirResumenMes, moverResumenMes, setResumenMes });

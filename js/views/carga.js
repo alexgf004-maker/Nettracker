@@ -97,13 +97,13 @@ function nuevo() {
 
 // ── Revisión antes de despachar ──
 function revision() {
-  const filas = state.cargaData; const listos = filas.filter(r => r.status !== 'error'); const sinFecha = filas.filter(r => r.status === 'error' && r.sinRetiro); const malos = filas.filter(r => r.status === 'error' && !r.sinRetiro);
+  const filas = state.cargaData; const listos = filas.filter(r => r.status !== 'error'); const noA = listos.filter(r => r.status === 'warning'); const sinFecha = filas.filter(r => r.status === 'error' && r.sinRetiro); const malos = filas.filter(r => r.status === 'error' && !r.sinRetiro);
   const faltan = filas.filter(r => !r.fechaRetiro).length;
   const f = (r, c) => `<div class="des-r"><b>${esc(r.lugar || 'Sin lugar')}</b><span class="des-rd"><span>${esc(r.caso || 'Sin caso')}</span><span class="s">${esc(r.serie || 'Sin serie')}</span><span class="v">${esc(r.vineta)}</span><span class="i"><em>Instala </em>${esc(r.fechaInst || 'sin fecha')}</span><span class="t"><em>retira </em>${esc(r.fechaRetiro || 'sin fecha')}</span></span><span class="pil ${c}">${esc(r.problema || 'Listo')}</span></div>`;
   const grupo = (t, l, c, clase = '') => (l.length ? `<section class="ag-grupo ${clase}"><h3>${t} <small>${equipos(l.length)}</small></h3><div class="ag-caja des-tabla"><div class="des-r des-th"><b>Usuario</b><span class="des-rd"><span>Caso</span><span>Equipo</span><span>Viñeta</span><span>Instala</span><span>Retira</span></span><span></span></div>${l.map(r => f(r, c)).join('')}</div></section>` : '');
   return `<div class="content des-hoja"><div class="des-cols rev"><div class="des-col">
       <div class="inst-tit"><h2>Revisa antes de despachar</h2><p>${equipos(filas.length)} de ${esc(state.cargaAreaOrigen)} a Campos y Servicios</p></div>
-      ${grupo('No se despachan', malos, 'roj', 'tarde')}${grupo('Falta la fecha de retiro', sinFecha, 'man')}${grupo('Listos', listos, 'dis')}</div>
+      ${grupo('No se despachan', malos, 'roj', 'tarde')}${grupo('Falta la fecha de retiro', sinFecha, 'man')}${grupo('No miden DA ni DF', noA, 'man')}${grupo('Listos', listos.filter(r => r.status !== 'warning'), 'dis')}</div>
     <div class="des-lado">${faltan ? `<div class="ag-caja des-fecha"><b>${equipos(faltan)} sin fecha de retiro</b><small>Se pone a todos los que no la tienen.</small><div><input type="date" id="carga-retiro" aria-label="Fecha de retiro"><button class="inst-prim sec" onclick="aplicarRetiroCarga(document.getElementById('carga-retiro').value)">Poner fecha</button></div></div>` : ''}
       <div class="ag-caja des-suma"><div><b>Se despachan</b><strong>${listos.length}</strong></div><p>Se crean sus instalaciones, los equipos quedan prestados a Campos y Servicios y se abre el memo para firmar.</p></div></div>
     <div class="des-pie"><button class="inst-prim sec" onclick="cancelarCarga()">Cancelar</button>${listos.length ? `<button class="inst-prim" onclick="confirmarCarga()">Despachar ${equipos(listos.length)}</button>` : ''}</div></div></div>`;

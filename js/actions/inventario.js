@@ -5,6 +5,7 @@ import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { emptyEF, today } from '../utils.js';
 import { render } from '../views/render.js';
+import { modeloEsClaseA } from '../domain/inventario.js';
 import { agregarA } from '../domain/listas.js';
 import { eliminarConCopia } from './papelera.js';
 
@@ -18,7 +19,7 @@ export function handleSaveEq() {
   const duplicate = state.equipos.find(e => e.serie.trim().toUpperCase() === serieTrim && e.id !== state.editEqId);
   if (duplicate) return showToast('Ya existe un equipo con ese número de serie');
   const usuario = state.sesionUsuario?.nombre || 'Desconocido';
-  const data = { ...state.equipoForm, serie: serieTrim };
+  const data = { ...state.equipoForm, serie: serieTrim, claseA: (state.equipoForm.claseA ?? modeloEsClaseA(state.equipoForm.modelo, state.equipos)) || null };
   if (state.editEqId) {
     // Al editar se conservan la fecha de registro y quién lo creó
     const id = state.editEqId;
@@ -96,7 +97,7 @@ export function confirmarImportInventario() {
   const nuevos = state.importData.filter(r => r.status === 'ok');
   if (nuevos.length === 0) return showToast('No hay equipos nuevos para importar');
   nuevos.forEach(r => {
-    push(equiposRef, { serie: r.serie, modelo: r.modelo, vineta: r.vineta, condicion: r.condicion, sede: r.sede, notas: r.notas, fechaRegistro: today() });
+    push(equiposRef, { serie: r.serie, modelo: r.modelo, vineta: r.vineta, condicion: r.condicion, sede: r.sede, notas: r.notas, claseA: modeloEsClaseA(r.modelo, state.equipos) || null, fechaRegistro: today() });
   });
   showToast('' + nuevos.length + ' equipos importados');
   state.showImportModal = false; state.importData = [];

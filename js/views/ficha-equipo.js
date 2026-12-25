@@ -2,12 +2,13 @@
 // sus datos y un solo historial con todo lo que le ha pasado. En la compu va a la derecha de la lista; en el celular, sola.
 import { CONDICIONES, isAdmin } from '../config.js';
 import { eventosEquipo, fallasEquipo, FILTROS_HISTORIAL } from '../domain/historial-equipo.js';
-import { CAMPOS, estadoEquipo, motivoNoDevolucion, motivoNoPrestamo, tenedor } from '../domain/inventario.js';
+import { CAMPOS, esClaseA, estadoEquipo, motivoNoDevolucion, motivoNoPrestamo, tenedor } from '../domain/inventario.js';
 import { equipoEnCampo } from '../domain/liberacion.js';
 import { diasEntre, hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { badgeSt } from '../ui.js';
 import { calcSt, escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { hayClaseA } from './clase-a.js';
 
 const esc = s => escapeHtml(s ?? '');
 export const COLOR_ESTADO = { disponible: 'dis', campo: 'cam', prestado: 'pre', mantenimiento: 'man', fuera: 'roj' };
@@ -58,7 +59,7 @@ function acciones(eq, est) {
 function datos(eq) {
   const d = (l, v) => `<div><small>${l}</small><b>${v}</b></div>`;
   return `<section class="eqf-caja"><div class="eqf-t">Datos${isAdmin() ? `<button class="eqf-link" onclick="editEquipo(${jsArg(eq.id)})"><i class="ic ic-editar"></i> Editar equipo</button>` : ''}</div>
-    <div class="eqf-datos">${d('Modelo', esc(eq.modelo || '—'))}${d('Viñeta', esc(eq.vineta || '—'))}${d('Área dueña', eq.area ? esc(eq.area) : '<span class="falta">Sin área</span>')}${d('Condición', esc(etiquetaCondicion(eq.condicion)))}
+    <div class="eqf-datos">${d('Modelo', `${esc(eq.modelo || '—')}${esClaseA(eq) ? '<em>Clase A, mide DA y DF</em>' : hayClaseA() ? '<em>No es clase A</em>' : ''}`)}${d('Viñeta', esc(eq.vineta || '—'))}${d('Área dueña', eq.area ? esc(eq.area) : '<span class="falta">Sin área</span>')}${d('Condición', esc(etiquetaCondicion(eq.condicion)))}
       ${d('Sede', esc(eq.sede || 'Plantel Central'))}${d('Registrado', `${fmtDate(eq.fechaRegistro)}${eq.creadoPor ? `<em>${esc(eq.creadoPor)}</em>` : ''}`)}</div>
     ${eq.notas ? `<div class="eqf-notas"><small>Notas</small>${esc(eq.notas)}</div>` : ''}</section>`;
 }
