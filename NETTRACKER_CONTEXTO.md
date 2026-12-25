@@ -420,7 +420,7 @@ En el detalle de la campaña:
 - Cuentan los casos FT y los reclamos (aunque salgan dentro); las campañas dentro solo se mencionan. El DS y el alimentador salen de `casosConocidos` (`claveAlim`: "AL013-23000" y "AL 13" son AL013). Los casos sin DS o sin alimentador se dicen al pie de la lista.
 - Lo anotado va en el caso, `ft/solucion/arreglo` = { tipo: 'fondo' | 'temporal', hecho, pendiente, porque, nota, fecha, por, resuelto }. Se pregunta al marcar "Trabajo ejecutado"; también desde la historia o el caso, para los ya cerrados. Al anotar uno de fondo se ofrece cerrar lo pendiente de otros casos del mismo DS. "Ya se corrigió el primario" lo quita de todos los transformadores del alimentador.
 - Problemas conocidos (sin caso): `notasRed/{DS o AL}/{id}` = { texto, fecha, por, resuelto }.
-- En un caso o reclamo nuevo y en la Solución del estudio sale `avisoRed` con lo pendiente de su transformador y su alimentador. Con el TAP regulado en `TAP_VARIOS` (3) o más transformadores se sugiere revisar el primario; el 3 lo puso Claude, falta confirmarlo.
+- En un caso o reclamo nuevo y en la Solución del estudio sale `avisoRed` con lo pendiente de su transformador y su alimentador. Con el TAP regulado en `TAP_VARIOS` (3) o más transformadores se sugiere revisar el primario (el 3, confirmado por el equipo).
 - En pantalla se dice "arreglo temporal", no "parche". Es un dato interno: no va en el memo, el MCI, la bitácora ni el cuadro de CPT DELSUR. Lo ven todas las cuentas autorizadas.
 
 ## MCI semanal (desde el Control de casos)
