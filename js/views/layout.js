@@ -4,6 +4,7 @@ import { franjaRecibidos } from './archivos-recibidos.js';
 import { isAdmin, userArea, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { iniciales } from './login.js';
+import { LOGO_CHICO } from './logo.js';
 import { mostrarInstalar } from '../actions/instalar.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
 import { vePractica } from '../actions/practica.js';
@@ -19,8 +20,6 @@ export const SECCIONES = [
 // En celular solo caben estas; el resto va en "Más"
 export const PRINCIPALES = ['dashboard', 'campanas', 'reclamos'];
 
-const LOGO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="2" width="18" height="20" rx="2" stroke="white" stroke-width="1.8" fill="none"/><path d="M8 7h8M8 10h5" stroke="white" stroke-width="1.5" stroke-linecap="round"/><path d="M12 14l-2 4h4l-2 4" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-
 // Práctica solo la ve quien el encargado elija
 const visibles = items => items.filter(([t]) => t !== 'practica' || vePractica());
 const todasLasPestanas = () => SECCIONES.flatMap(s => s.items);
@@ -35,7 +34,7 @@ export function renderHeader() {
       ${showBack ? `<button class="back-btn" onclick="goBack()" title="Volver"><i class="ic ic-chevron-left"></i></button>` : ''}
       <div class="logo-wrap">
         <div id="conn-dot" class="conn-dot"></div>
-        <div class="logo-mark">${LOGO}</div>
+        <div class="logo-mark">${LOGO_CHICO}</div>
       </div>
       <div>
         <div class="logo-text">CPT INNOVA</div>
