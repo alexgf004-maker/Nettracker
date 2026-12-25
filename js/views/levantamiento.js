@@ -7,7 +7,7 @@ import { CALIBRES_BAJADA, CALIBRES_INSP, CONECTORES, DISPOSICION, ESTADO_VANO, h
 import { UNIDADES_TRAFO } from '../domain/obras.js';
 import { state } from '../state.js';
 import { controlesConductor, fila as filaC, lista as listaC, listaBajadas, normaTrafo, posteCompacto, selectorAltura, selectorEstructuras } from './dibujo.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
 import { casoDelLevantamiento, casosParaLevantar } from '../actions/levantamiento-caso.js';
 import { distanciaHTML, levantamientoMovil } from './levantamiento-movil.js';
@@ -67,7 +67,7 @@ function renderDetalle(id, l) {
 
   // Barra de arriba: volver, nombre, GPS y quitar el último
   html += `<div class="lev-top"><button class="lev-top-btn" aria-label="${esc(volverDeLev())}" title="${esc(volverDeLev())}" onclick="cerrarLevantamiento()">${ICONO.atras}</button>
-    <div class="lev-top-nombre"><b>${esc(l.nombre)}</b><small>${r.puntos} puntos · ${r.vanos} vanos${r.vanos ? ` · ${fmtMetros(r.metros)}` : ''}</small></div>
+    <div class="lev-top-nombre"><b>${esc(l.nombre)}</b><small>${cuantos(r.puntos, 'punto', 'puntos')} · ${cuantos(r.vanos, 'vano', 'vanos')}${r.vanos ? ` · ${fmtMetros(r.metros)}` : ''}</small></div>
     <span id="lev-gps" class="tg gris">Buscando señal GPS…</span>
     ${vanos.length ? `<div class="lev-top-pc"><button class="b b-g" onclick="descargarKmlLev()" title="KML para Google Earth">Google Earth (KML)</button><button class="b b-p" onclick="pasarADibujarLev()" title="Pasar a Dibujar como lámina">Pasar a Dibujar</button></div>` : ''}
     <button class="lev-top-btn" aria-label="Quitar el último" title="Quitar el último punto" onclick="deshacerUltimoLev()" ${puntos.length ? '' : 'disabled'}>${ICONO.deshacer}</button></div>`;

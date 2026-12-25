@@ -20,7 +20,7 @@ export function renderLiberacion() {
   // Disponibles por día
   const max = Math.max(1, ...r.porDia.map(d => d.disponibles));
   html += `<div class="lib-card"><div class="lib-t">Disponibles por día (próximas 2 semanas)</div><div class="lib-dias">` + r.porDia.map((d, i) => `<div class="lib-dia ${i === 0 ? 'hoy' : ''}" title="${dm(d.fecha)}: ${d.disponibles} disponibles${d.liberan ? `, se liberan ${d.liberan}` : ''}">
-      <b>${d.disponibles}</b><div class="lib-col" style="height:${(d.disponibles - d.liberan) / max * 100}%"></div>${d.liberan ? `<div class="lib-col libera" style="height:${d.liberan / max * 100}%"></div>` : ''}<span>${diaSemana(d.fecha)}${Number(d.fecha.slice(8, 10))}</span></div>`).join('') + `</div>
+      <b>${d.disponibles}</b><div class="lib-col" style="height:${(d.disponibles - d.liberan) / max * 100}%"></div>${d.liberan ? `<div class="lib-col libera" style="height:${d.liberan / max * 100}%"></div>` : ''}<span><em>${diaSemana(d.fecha)}</em>${Number(d.fecha.slice(8, 10))}</span></div>`).join('') + `</div>
     <div class="lib-leyenda"><span><i style="background:#bfdbfe"></i>Ya disponibles</span><span><i style="background:#1d4ed8"></i>Se liberan ese día</span><span>Sin contar los que se instalen ni los atrasados</span></div></div>`;
   // Diagrama
   html += '<div class="lib-card"><div class="lib-t"><span>Equipos en campo</span><span class="lib-t2">Tocar uno abre la instalación</span></div>';
@@ -36,7 +36,7 @@ export function renderLiberacion() {
       const texto = c.estado === 'atrasado' ? `atrasado ${-c.faltan} d` : c.estado === 'sinFecha' ? 'sin fecha de retiro' : `retiro ${dm(c.ret)}`;
       html += `<button class="lib-fila" data-serie="${esc(c.eq.serie)}" data-estado="${c.estado}" title="${esc(`${c.eq.serie} · ${c.inst.caso || ''} · instalado ${dm(c.ini)} · retiro ${c.ret ? dm(c.ret) : 'sin fecha'}`)}" onclick="abrirInstalacionLib(${jsArg(c.inst.id)})">
         <span class="lib-lab"><b>${esc(c.eq.serie)}</b><small>${esc(c.inst.caso || '')}${c.inst.lugar ? ` · ${esc(c.inst.lugar)}` : ''}</small></span>
-        <span class="lib-pista"><i class="lib-hoy" style="left:${pct(ANTES + 0.5)}"></i><i class="lib-bar" style="left:${pct(a)};width:${pct(Math.max(1, fin - a))};background:${COLOR[c.estado]}">${esc(texto)}</i></span></button>`;
+        <span class="lib-pista"><i class="lib-hoy" style="left:${pct(ANTES + 0.5)}"></i><i class="lib-bar ${['pronto', 'sinFecha'].includes(c.estado) ? 'osc' : ''} ${fin - a < 11 ? 'corta' : ''}" style="left:${pct(a)};width:${pct(Math.max(1, fin - a))};background:${COLOR[c.estado]}"><span>${esc(texto)}</span></i></span></button>`;
     });
   });
   html += `<div class="lib-leyenda"><span><i style="background:${COLOR.midiendo}"></i>Midiendo</span><span><i style="background:${COLOR.pronto}"></i>Se retira en 2 días o menos</span><span><i style="background:${COLOR.atrasado}"></i>Pasó la fecha y sigue instalado</span></div></div>`;

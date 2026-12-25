@@ -8,6 +8,7 @@ import { state } from '../state.js';
 import { render } from '../views/render.js';
 import { reimprimirMemoDanio } from './danio.js';
 import { reimprimirMemoEquipos } from './memos-equipos.js';
+import { cuantos } from '../utils.js';
 
 // Datos de cada tipo de memo: dónde se guarda, sus firmas y cómo se abre
 const TIPOS = {
@@ -21,7 +22,7 @@ const TIPOS = {
   despacho: {
     memo: id => state.historialCargas.find(c => c.id === id),
     ruta: id => `historialCargas/${id}`,
-    titulo: c => `Despacho a ${CAMPOS} · ${c.total || 0} equipos`,
+    titulo: c => `Despacho a ${CAMPOS} · ${cuantos(c.total || 0, 'equipo', 'equipos')}`,
     roles: c => [{ k: 'entrega', eti: 'Entrega', de: c.areaOrigen }, { k: 'recibe', eti: 'Recibe', de: CAMPOS }],
     abrir: id => window.verMemo?.(id),
   },

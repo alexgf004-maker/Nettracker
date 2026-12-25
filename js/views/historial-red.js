@@ -7,13 +7,13 @@ import { avisosRed, faltaDe, HECHO, historialRed, PENDIENTE, PORQUE, TAP_VARIOS,
 import { MESES } from '../domain/trabajo.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { areaHero } from './componentes.js';
 import { areaVista } from './trabajo.js';
 
 const esc = s => escapeHtml(s ?? ''); const ic = i => `<i class="ic ic-${i}"></i>`;
 const mesTexto = m => (/^\d{4}-\d{2}/.test(m) ? `${MESES[Number(m.slice(5, 7)) - 1].toLowerCase()} de ${m.slice(0, 4)}` : ''); const Mes = m => { const t = mesTexto(m); return t[0]?.toUpperCase() + t.slice(1); };
-const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`; const pil = (c, t) => `<span class="pil ${c}">${esc(t)}</span>`;
+const pil = (c, t) => `<span class="pil ${c}">${esc(t)}</span>`;
 const unir = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l.at(-1)}`); const punto = s => (s && !/[.!?]$/.test(s) ? `${s}.` : s);
 const enlace = (t, accion, aria = '') => `<button type="button" class="eqf-link" ${aria ? `aria-label="${esc(aria)}"` : ''} onclick="${accion}">${esc(t)}</button>`;
 const irA = c => (c.ft ? `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})` : `irAReclamo(${jsArg(c.id)})`);

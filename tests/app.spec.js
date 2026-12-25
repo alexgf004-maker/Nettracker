@@ -2011,7 +2011,7 @@ test.describe('Precampaña', () => {
     await page.locator('.modal input[type=file]').setInputFiles(LISTADOS);
     const modal = page.locator('.modal');
     await expect(modal).toContainText('Media tensión (CR) · 3 casos');
-    await expect(modal).toContainText('Flicker (DF) · 1 casos');
+    await expect(modal).toContainText('Flicker (DF) · 1 caso');
     await expect(modal.locator('.fila', { hasText: 'Octubre 2026 · CPT MT' })).toContainText('3 CR · 1 DA · 1 DF');
     await expect(modal.locator('.fila', { hasText: 'Octubre 2026 · CPT BT' })).toContainText('2 CR · 1 DA');
     await expect(modal.locator('.avisos-lista')).toContainText('1 DA no se va a guardar');
@@ -2062,7 +2062,7 @@ test.describe('Precampaña', () => {
     const modal = page.locator('.modal');
     await expect(modal).toContainText('Media tensión (CR) · 3 casos · 2 obligatorios · 1 de reemplazo');
     await expect(modal).toContainText('Flicker (DF) · 2 casos · 2 a medir');
-    await expect(modal).toContainText('Armónicos (DA) · 1 casos · 1 a medir');
+    await expect(modal).toContainText('Armónicos (DA) · 1 caso · 1 a medir');
     await expect(modal.locator('.avisos-lista')).toContainText('Falta el control de puntos: 2 DF y 1 DA no se van a guardar');
     await expect(modal.locator('.avisos-lista')).toContainText('Sin área: DF112027011O00, DF112027021O00, DA112027011O00');
     // Con el control de puntos (agregado después: se suma a los listados), cada una va a MT o BT según su nivel de tensión
@@ -2582,7 +2582,7 @@ test.describe('Precampaña', () => {
     await expect(modal).toContainText('3 casos');
     await expect(modal).toContainText('Ya tenían multiplicador y se reemplaza con el del archivo: CR1O2026202');
     await expect(modal).toContainText('DA1O2026011O00 → DA1O2026013O00');
-    await expect(modal).toContainText('1 filas no coinciden con ningún caso importado: CR1O2026299');
+    await expect(modal).toContainText('1 fila no coincide con ningún caso importado: CR1O2026299');
     await expect(modal).toContainText('Fecha 101/10/2026 al 09/10/2026 · 2 casos');
     await expect(modal).toContainText('Fecha 205/10/2026 · 1 caso');
     await expect(modal).toContainText('2 casos con equipo asignado');
@@ -2763,11 +2763,11 @@ test.describe('Precampaña', () => {
     await page.locator('label', { hasText: 'Importar programación' }).locator('input').setInputFiles(programacion);
     const modal = page.locator('.modal');
     await expect(modal).toContainText('Fecha 1');
-    await expect(modal).toContainText('01/10/2026 · 1 casos');
+    await expect(modal).toContainText('01/10/2026 · 1 caso');
     await expect(modal).toContainText('02/10/2026 · 2 casos');
     await expect(modal).toContainText('DA1O2026011O00 → DA1O2026013O00');
     await expect(modal).toContainText('CR1O2026201 (999)');
-    await expect(modal).toContainText('1 filas no coinciden con ningún caso importado: CR1O2026999');
+    await expect(modal).toContainText('1 fila no coincide con ningún caso importado: CR1O2026999');
     await page.getByRole('button', { name: 'Guardar programación' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT', {
       'fechas/1/instalacion': '2026-10-01', 'fechas/2/instalacion': '2026-10-02',
@@ -2843,6 +2843,28 @@ test.describe('Precampaña', () => {
     });
     expect(r[0]).toEqual({ codigo: 'CR039', contados: 38, faltan: 0 }); // CR005 fallida no cuenta
     expect(r[1]).toEqual({ codigo: null, contados: 8, faltan: 30 });
+  });
+
+  test('mientras faltan CR válidas dice cuántos de los que quedan pueden fallar, y qué se sube de cada caso', async ({ page }) => {
+    const datos = conCampanaBT(); const casos = datos.campanas['2026-10_CPT-BT'].casos; const g = datos.campanas['2026-10_CPT-BT']; Object.keys(casos).forEach(k => delete casos[k]); g.obligatorios = 3;
+    const poner = (n, medicion) => { const codigo = `CR1O202690${n}`; casos[codigo] = { codigo, codigoEnte: codigo, tipo: 'CR', nc: String(n), nombre: `USUARIO ${n}`, ...(medicion ? { resultado: { medicion, ...(medicion === 'valida' ? { tolerancia: 'dentro' } : {}) } } : {}) }; };
+    poner(1, 'valida'); poner(2, 'fallida'); poner(3); poner(4, 'revisar'); poner(5); poner(6);
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos }); await cerrarAlerta(page);
+    await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
+    const meta = page.locator('.meta', { hasText: 'CR obligatorios' });
+    await expect(meta).toContainText('Faltan 2 CR válidas y quedan 4 por medir o analizar: pueden fallar hasta 2');
+    // Conforme se anotan resultados: justo los que hacen falta, no alcanzan y completo
+    const anotar = (n, medicion) => page.evaluate(async ([k, m]) => { const { state } = await import('/js/state.js'); state.campanas['2026-10_CPT-BT'].casos[k].resultado = { medicion: m }; (await import('/js/views/render.js')).render(); }, [`CR1O202690${n}`, medicion]);
+    await anotar(3, 'fallida'); await anotar(4, 'fallida'); await expect(meta).toContainText('Faltan 2 CR válidas y quedan 2 por medir o analizar: no puede fallar ninguna');
+    await anotar(5, 'fallida'); await expect(meta).toContainText('Faltan 2 CR válidas y queda 1 por medir o analizar: no alcanzan');
+    const r = await page.evaluate(async () => {
+      const { margenCR, subidaCR } = await import('/js/domain/resultados.js'); const fila = (n, medicion, situacion = '') => ({ caso: { codigo: `CR${n}`, tipo: 'CR' }, resultado: { medicion }, situacion: { clave: situacion } });
+      const filas = [fila(1, 'valida'), fila(2, 'fallida'), fila(3, ''), fila(4, 'valida'), fila(5, 'valida'), fila(6, '', 'sin_medir')];
+      return [subidaCR(filas, 2), subidaCR(filas, 9), margenCR(filas, 9), margenCR(filas, 2)];
+    });
+    expect(r[0]).toEqual({ CR1: 'sube', CR2: 'no_entra', CR3: 'pendiente', CR4: 'sube', CR5: 'no_sube', CR6: 'no_sube' });
+    expect(r[1]).toEqual({ CR1: 'sube', CR2: 'no_entra', CR3: 'pendiente', CR4: 'sube', CR5: 'sube', CR6: 'no_entra' });
+    expect([r[2], r[3]]).toEqual([{ faltan: 6, quedan: 1, margen: -5 }, { faltan: 0, quedan: 1, margen: 1 }]);
   });
 
   // Campaña de BT: sin precampaña ni multiplicadores; cartas por Fecha
@@ -3520,7 +3542,7 @@ test.describe('Precampaña', () => {
     await page.locator('.control input[type=file]').nth(1).setInputFiles(archivo);
     const d = await descarga;
     expect(d.suggestedFilename()).toBe('Cuadro_CPT_DELSUR_Resumen_23-09-2026.xlsx');
-    await expect(page.locator('.toast')).toContainText('Cuadro llenado desde "Resumen 10-09-2026": 1 casos con estado y avance; 1 para llenar a mano');
+    await expect(page.locator('.toast')).toContainText('Cuadro llenado desde "Resumen 10-09-2026": 1 caso con estado y avance; 1 para llenar a mano');
     const wb = XLSX.read(fs.readFileSync(await d.path()), { type: 'buffer' });
     const filas = XLSX.utils.sheet_to_json(wb.Sheets['Resumen 23-09-2026'], { header: 1, defval: '' });
     expect(filas[0][11]).toBe('Avance al 23-09-2026');
@@ -4029,12 +4051,13 @@ test.describe('Precampaña', () => {
     const copiado = await (await page.waitForFunction(() => window.__copiado)).jsonValue();
     expect(copiado.split('\n')).toEqual(['Código\tInstalación\tRetiro\tEnergía inicial (kWh)\tEnergía final (kWh)',
       'CR1O2026001\t01/10/2026 08:10\t01/10/2026 12:30\t48000\t50000', 'CR1O2026002\t01/10/2026 07:55\t01/10/2026 12:50\t60\t70']);
-    // Los TXT listos para DELSUR: el recortado sin los registros de fuera
-    const bajadas = [];
-    page.on('download', d => bajadas.push(d));
-    await modal.getByRole('button', { name: /Bajar TXT para DELSUR \(2\)/ }).click();
-    await expect.poll(() => bajadas.length).toBe(2);
-    const t1 = require('fs').readFileSync(await bajadas.find(d => d.suggestedFilename() === 'CR1O2026001.txt').path(), 'utf8').trim().split(/\r?\n/);
+    // Los TXT listos para DELSUR en un solo ZIP, por carpetas: el recortado va sin los registros de fuera
+    const bajada = page.waitForEvent('download'); await modal.getByRole('button', { name: /Bajar TXT para DELSUR \(2\)/ }).click(); const zip = await bajada;
+    expect(zip.suggestedFilename()).toBe('TXT DELSUR CPT BT Octubre 2026.zip');
+    const dentro = XLSX.CFB.read(require('fs').readFileSync(await zip.path()), { type: 'buffer' }); const rutas = dentro.FullPaths.map(r => r.replace(/^Root Entry\//, '')).filter(r => r.endsWith('.txt'));
+    expect(rutas).toEqual(['No se suben/CR1O2026001.txt', 'No se suben/CR1O2026002.txt']); // 20 registros: las dos salieron fallidas
+    await expect(page.locator('.toast')).toContainText('ZIP con 2 TXT: 2 no se suben');
+    const t1 = Buffer.from(dentro.FileIndex.find(f => f.name === 'CR1O2026001.txt').content).toString('utf8').trim().split(/\r?\n/);
     expect(t1.length).toBe(18);
     expect(t1[1]).toMatch(/^01\/10\/2026 08:15:00,/);
     expect(t1.at(-1)).toMatch(/^01\/10\/2026 12:15:00,/);
@@ -4115,7 +4138,7 @@ test.describe('Precampaña', () => {
     const txt = hacerTXT({ v: i => (i % 10 === 0 ? [130, 120, 120] : [120, 120, 120]) });
     await page.locator('label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([{ name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }]);
     const modal = page.locator('.modal');
-    await expect(modal).toContainText('1 válidas');
+    await expect(modal).toContainText('1 válida');
     await expect(modal).toContainText('1 fuera de tolerancia');
     await expect(modal).toContainText('120 V · U');
     await page.getByRole('button', { name: 'Guardar resultados' }).click();
@@ -4225,7 +4248,7 @@ test.describe('Precampaña', () => {
     await page.getByRole('button', { name: 'Recalcular con los datos actuales' }).click();
     const modal = page.locator('.modal');
     await expect(modal).toContainText('Recalculado con los registros guardados');
-    await expect(modal).toContainText('1 válidas');
+    await expect(modal).toContainText('1 válida');
     await expect(modal.getByLabel('Instalación de CR1O2026001')).toHaveValue('2');
   });
 
@@ -4269,7 +4292,7 @@ test.describe('Precampaña', () => {
     await expect(modal).toContainText('1 por revisar');
     await expect(modal).toContainText('Verificar con planilla física');
     await modal.getByLabel('Instalación de CR1O2026001').selectOption('2');
-    await expect(modal).toContainText('1 válidas');
+    await expect(modal).toContainText('1 válida');
     await expect(modal).toContainText('0 por revisar');
   });
 
@@ -4554,7 +4577,7 @@ test.describe('Precampaña', () => {
     await expect(modal).toContainText('1 fuera de tolerancia');
     await modal.getByLabel('Alimentador de CR1O2026201').fill('AL013-23000');
     await modal.getByLabel('Alimentador de CR1O2026201').press('Tab');
-    await expect(modal).toContainText('1 válidas');
+    await expect(modal).toContainText('1 válida');
     await expect(modal).not.toContainText('fuera de tolerancia');
     await expect(modal).toContainText('23000 V · U');
   });

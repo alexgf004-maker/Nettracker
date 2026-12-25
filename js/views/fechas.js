@@ -1,14 +1,14 @@
 // Pestaña Fechas de una campaña: grupos de instalación (Fecha 1, 2 y 3) con su equipo por caso
 import { ACCESORIOS_DEFECTO, casosDeFecha, fechasDe, revisarFecha } from '../domain/fechas.js';
-import { flujoBT, MESES } from '../domain/trabajo.js';
-import { fmtDate, jsArg } from '../utils.js';
+import { choquesFecha, equiposParaFecha } from '../domain/equipos-fecha.js';
+import { flujoBT, hoyLocal, MESES, nombreCampana } from '../domain/trabajo.js';
 import { ordenarCasos } from '../domain/listados.js';
 import { redDeCaso, calcularMultiplicador, grupoDeEstado } from '../domain/multiplicadores.js';
 import { avisoCodigosSistema } from './multiplicadores.js';
 import { state } from '../state.js';
 import { descargable } from '../actions/descargas.js';
 import { instalacionDeCaso } from '../domain/resultados.js';
-import { eqEnCampo, escapeHtml } from '../utils.js';
+import { cuantos, eqEnCampo, escapeHtml, fmtDate, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 const TG_GRUPO = { listos: 'verde', por_resolver: 'ambar', no_se_miden: 'gris' };
@@ -17,6 +17,19 @@ const TG_GRUPO = { listos: 'verde', por_resolver: 'ambar', no_se_miden: 'gris' }
 export const equiposLibres = () => state.equipos
   .filter(e => e.serie && !eqEnCampo(e) && !['fuera', 'mantenimiento'].includes(e.condicion || 'bueno'))
   .sort((a, b) => a.serie.localeCompare(b.serie));
+
+// Lo que hace falta para saber qué equipos hay para una Fecha (id: el caso que se está programando)
+const datosFecha = (clave, n, id = null) => ({ equipos: state.equipos, registros: state.records, campanas: state.campanas || {}, hoy: hoyLocal(), clave, n, id });
+const dm = f => fmtDate(f).slice(0, 5);
+// "SN-100 sigue en campo hasta el 10/10 (C-001)"
+const textoChoque = (x, clave) => {
+  const caso = x.caso ? ` (${x.caso})` : '';
+  if (x.tipo === 'campo' && x.desde) return `${x.serie} está programado${x.caso ? ` en ${x.caso}` : ''} desde el ${dm(x.desde)}${x.retiro ? ` hasta el ${dm(x.retiro)}` : ''}`;
+  if (x.tipo === 'campo') return x.atrasado ? `${x.serie} sigue en campo con el retiro atrasado${caso}` : x.retiro ? `${x.serie} sigue en campo hasta el ${dm(x.retiro)}${caso}` : `${x.serie} sigue en campo sin fecha de retiro${caso}`;
+  const g = state.campanas?.[x.clave] || {};
+  return x.clave === clave ? `${x.serie} también está en la Fecha ${x.n || '—'}${caso}` : `${x.serie} también está en ${nombreCampana(g)} de ${g.area}${caso}`;
+};
+const textoPocos = (hay, faltan, area) => `${hay.dia > hoyLocal() ? `Para el ${dm(hay.dia)}` : 'Hoy'} ${hay.propios ? `hay ${cuantos(hay.propios, 'equipo libre', 'equipos libres')}` : 'no hay equipos libres'} de ${area} y ${faltan === 1 ? 'falta 1' : `faltan ${faltan}`}${hay.otros ? `. De otra área hay ${hay.otros}` : ''}`;
 
 export function renderFechas(c) {
   const g = state.campanas?.[c.clave] || {};
@@ -63,6 +76,8 @@ export function renderFechas(c) {
     const n = tab; const f = g.fechas?.[n] || {};
     const avisos = lista.length ? revisarFecha(lista, f, bt) : [];
     const faltan = lista.length - conEquipo(lista);
+    if (lista.length) avisos.push(...choquesFecha(datosFecha(c.clave, n)).map(x => textoChoque(x, c.clave)));
+    const hay = faltan ? equiposParaFecha(datosFecha(c.clave, n)) : null; const pocos = !!hay && state.equipos.length > 0 && hay.propios < faltan;
     // Equipos de la fecha que se pueden descargar (instalados o retirados con la descarga pendiente)
     const porDescargar = lista.map(x => instalacionDeCaso(x, state.records)).filter(descargable).length;
     html += `<div class="fecha-cab"><div class="fecha-cab-t"><b>Fecha ${n}</b><span>${lista.length} ${lista.length === 1 ? 'caso' : 'casos'}</span></div>
@@ -78,7 +93,7 @@ export function renderFechas(c) {
         ${porDescargar ? `<button class="b b-g" onclick="abrirDescargaFecha(${jsArg(c.clave)}, ${jsArg(n)})"><i class="ic ic-descargar"></i> Registrar descargas (${porDescargar})</button>` : ''}
         ${bt ? `<button class="b b-g" ${lista.length ? '' : 'disabled'} onclick="abrirDocumentos(${jsArg(c.clave)}, 'cartas', ${jsArg(n)})"><i class="ic ic-correo"></i> ${f.cartas ? 'Cartas de nuevo' : 'Cartas'}</button>` : ''}
       </div></div>`;
-    if (avisos.length || faltan) html += `<div class="boleto-avisos fecha-avisos">${avisos.map(t => `<span class="tg ambar">${esc(t)}</span>`).join('')}${faltan ? `<span class="fecha-aviso-tx">Asigna los equipos que faltan para enviar a Despachos. Al elegir uno, pasa solo al siguiente caso sin equipo.</span>` : ''}</div>`;
+    if (avisos.length || faltan) html += `<div class="boleto-avisos fecha-avisos">${avisos.map(t => `<span class="tg ambar">${esc(t)}</span>`).join('')}${pocos ? `<span class="tg ambar">${esc(textoPocos(hay, faltan, c.area))}</span>` : ''}${faltan ? `<span class="fecha-aviso-tx">Asigna los equipos que faltan para enviar a Despachos. Al elegir uno, pasa solo al siguiente caso sin equipo.</span>` : ''}</div>`;
     if (bt && f.cartas) html += `<div class="boleto-nota"><i class="ic ic-check"></i> Cartas generadas ${fmtDate(f.cartas.fecha)}${f.cartas.por ? ' · ' + esc(f.cartas.por) : ''}</div>`;
   } else html += `<div class="fecha-cab"><div class="fecha-cab-t"><b>Sin fecha</b><span>Elige la Fecha de cada caso en la última columna</span></div></div>`;
 
@@ -108,20 +123,18 @@ export function renderEquipoFechaModal() {
   const g = state.campanas?.[clave] || {};
   const caso = g.casos?.[id] || {};
   const actual = caso.programa?.equipo || '';
-  const usados = {};
-  Object.entries(g.casos || {}).forEach(([k, c]) => { const e = c.programa?.equipo; if (e && k !== id) (usados[e] ??= []).push(`${c.codigo || c.codigoEnte}${c.programa?.fecha ? ` (Fecha ${c.programa.fecha})` : ''}`); });
-  const libres = equiposLibres();
-  const lista = [...(actual && !libres.some(e => e.serie === actual) ? [{ serie: actual }] : []), ...libres]
-    .sort((a, b) => Number(!!usados[a.serie]) - Number(!!usados[b.serie]) || a.serie.localeCompare(b.serie));
+  // Los que estarán libres el día de la Fecha: primero los del área (los que ya están libres y luego los que se retiran antes), después los de la otra y al final los comprometidos
+  const { equipos, dia, libres } = equiposParaFecha(datosFecha(clave, caso.programa?.fecha || '', id));
+  const lista = [...(actual && !equipos.some(x => x.eq.serie === actual) ? [{ eq: { serie: actual }, choca: [] }] : []), ...equipos];
   const q = e => esc([e.serie, e.modelo, e.vineta, e.sede, e.area].filter(Boolean).join(' ').toLowerCase());
   let html = '<div class="modal-overlay" onclick="if (event.target === this) cerrarEquipoFecha()"><div class="modal hoja eqf-modal" role="dialog" aria-label="Elegir equipo">';
-  html += `<div class="modal-head"><div><div class="modal-titulo">Equipo para ${esc(caso.codigo || caso.codigoEnte)}</div><div class="page-sub">${esc(caso.nombre)} · ${libres.length} disponibles</div></div><button class="modal-cerrar" onclick="cerrarEquipoFecha()" title="Cerrar">✕</button></div>`;
+  html += `<div class="modal-head"><div><div class="modal-titulo">Equipo para ${esc(caso.codigo || caso.codigoEnte)}</div><div class="page-sub">${esc(caso.nombre)} · ${cuantos(libres, 'disponible', 'disponibles')}${dia > hoyLocal() ? ` para el ${dm(dia)}` : ''}</div></div><button class="modal-cerrar" onclick="cerrarEquipoFecha()" title="Cerrar">✕</button></div>`;
   html += '<div class="search-wrap eqf-buscar"><span class="search-icon"><i class="ic ic-buscar"></i></span><input id="eq-fecha-buscar" class="search-input" placeholder="Buscar serie, modelo, viñeta o sede" oninput="buscarEquipoFecha(this.value)" onkeydown="if (event.key === \'Enter\') { const b = document.querySelector(\'#eq-fecha-lista .eqf-op:not([hidden])\'); if (b) b.click(); }"></div>';
   html += '<div id="eq-fecha-lista" class="eqf-lista">';
-  lista.forEach(e => {
+  lista.forEach(({ eq: e, libera, inst, choca }) => {
     const datos = [e.modelo, e.vineta ? 'Viñeta ' + e.vineta : '', e.sede, e.area].filter(Boolean).map(esc).join(' · ');
-    html += `<button class="eqf-op ${e.serie === actual ? 'activo' : ''} ${usados[e.serie] ? 'usado' : ''}" data-q="${q(e)}" onclick="elegirEquipoFecha(${jsArg(e.serie)})">
-      <span class="eqf-op-tx"><b>${esc(e.serie)}</b>${datos ? `<small>${datos}</small>` : ''}${usados[e.serie] ? `<small class="txt-ambar">Ya asignado a ${usados[e.serie].map(esc).join(', ')}</small>` : ''}</span>${e.serie === actual ? '<i class="ic ic-check"></i>' : ''}</button>`;
+    html += `<button class="eqf-op ${e.serie === actual ? 'activo' : ''} ${choca.length ? 'usado' : ''}" data-q="${q(e)}" onclick="elegirEquipoFecha(${jsArg(e.serie)})">
+      <span class="eqf-op-tx"><b>${esc(e.serie)}</b>${datos ? `<small>${datos}</small>` : ''}${inst ? `<small class="txt-azul">${inst.fechaInstalacion > hoyLocal() ? `Programado${inst.caso ? ` en ${esc(inst.caso)}` : ''} desde el ${dm(inst.fechaInstalacion)}` : `En campo${inst.caso ? ` con ${esc(inst.caso)}` : ''}, se retira ${libera === hoyLocal() ? 'hoy' : `el ${dm(libera)}`}`}</small>` : ''}${choca.length ? `<small class="txt-ambar">Ya asignado a ${choca.map(o => esc(`${o.codigo}${o.n ? ` (Fecha ${o.n})` : ''}`)).join(', ')}</small>` : ''}</span>${e.serie === actual ? '<i class="ic ic-check"></i>' : ''}</button>`;
   });
   html += `<div class="eqf-nada page-sub" ${lista.length ? 'hidden' : ''}>No hay equipos con esa búsqueda</div></div>`;
   if (actual) html += `<button class="btn btn-secondary" onclick="elegirEquipoFecha('')">Quitar equipo (${esc(actual)})</button>`;
@@ -137,15 +150,15 @@ export function renderProgramacionModal() {
   imp.planes.forEach(p => {
     const g = state.campanas?.[p.clave] || {};
     const corregidos = p.asignaciones.filter(a => a.codigoNuevo);
-    html += `<div class="panel" style="margin-top:10px"><div class="panel-titulo">${MESES[(g.mes || 1) - 1]} ${g.anio} · ${esc(g.area)} <span class="chip-dato"><b>${p.asignaciones.length}</b> casos</span></div>`;
-    html += '<div class="filas">' + p.dias.map((d, i) => `<div class="panel-fila"><span>Fecha ${i + 1}</span><b>${fmtDate(d)} · ${p.asignaciones.filter(a => a.fecha === String(i + 1)).length} casos</b></div>`).join('') + '</div>';
+    html += `<div class="panel" style="margin-top:10px"><div class="panel-titulo">${MESES[(g.mes || 1) - 1]} ${g.anio} · ${esc(g.area)} <span class="chip-dato"><b>${p.asignaciones.length}</b> ${p.asignaciones.length === 1 ? 'caso' : 'casos'}</span></div>`;
+    html += '<div class="filas">' + p.dias.map((d, i) => `<div class="panel-fila"><span>Fecha ${i + 1}</span><b>${fmtDate(d)} · ${cuantos(p.asignaciones.filter(a => a.fecha === String(i + 1)).length, 'caso', 'casos')}</b></div>`).join('') + '</div>';
     if (corregidos.length) html += `<div class="aviso aviso-azul avisos-lista"><i class="ic ic-info"></i><div>Se actualiza el código (tipo de sistema verificado): ${corregidos.map(a => `${esc(a.codigo)} → ${esc(a.codigoNuevo)}`).join(', ')}</div></div>`;
     const otroNC = p.asignaciones.filter(a => a.ncArchivo);
     if (otroNC.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>Mismo código con otro NC en el archivo (revisa si cambió el contrato): ${otroNC.map(a => `${esc(a.codigo)} (${esc(a.ncArchivo)})`).join(', ')}</div></div>`;
     if (p.sinFecha.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>No vienen en el archivo (quedan como están): ${p.sinFecha.map(esc).join(', ')}</div></div>`;
     html += '</div>';
   });
-  if (imp.sinCampana.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>${imp.sinCampana.length} filas no coinciden con ningún caso importado: ${imp.sinCampana.slice(0, 12).map(f => esc(f.codigo)).join(', ')}${imp.sinCampana.length > 12 ? '…' : ''}</div></div>`;
+  if (imp.sinCampana.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>${cuantos(imp.sinCampana.length, 'fila no coincide', 'filas no coinciden')} con ningún caso importado: ${imp.sinCampana.slice(0, 12).map(f => esc(f.codigo)).join(', ')}${imp.sinCampana.length > 12 ? '…' : ''}</div></div>`;
   html += `<button class="btn btn-primary" style="margin-top:12px" ${imp.planes.length ? '' : 'disabled'} onclick="guardarProgramacion()">Guardar programación</button>`;
   html += '<button class="btn btn-secondary" onclick="cerrarProgramacion()">Cancelar</button>';
   return html + '</div></div>';

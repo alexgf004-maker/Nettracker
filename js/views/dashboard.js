@@ -7,13 +7,13 @@ import { DIAS_SOLUCION_FT, faltaAviso } from '../domain/ft.js';
 import { resumenCaso } from '../domain/linea-caso.js';
 import { cuando } from '../domain/recorrido.js';
 import { state } from '../state.js';
-import { calcSt, escapeHtml, eqEnCampo, eqSt, fmtDate, jsArg } from '../utils.js';
+import { calcSt, cuantos, eqEnCampo, eqSt, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { areaVista, textoPlazo } from './trabajo.js';
 import { areaHero } from './componentes.js';
 import { listaPorFirmar } from './por-firmar.js';
 
 const esc = s => escapeHtml(s ?? '');
-const ICONO_PENDIENTE = { ft: 'ft', retiro: 'ruta', descarga: 'descargar', informe: 'reclamos', reclamo: 'reclamos', requerimiento: 'requerimientos', campana: 'campanas', firma: 'archivo-editar' };
+const ICONO_PENDIENTE = { ft: 'ft', retiro: 'ruta', descarga: 'descargar', informe: 'reclamos', reclamo: 'reclamos', requerimiento: 'requerimientos', campana: 'campanas', fecha: 'calendario-dias', margen: 'alerta', firma: 'archivo-editar' };
 const CLASE_GRUPO = { vencido: 'rojo', hoy: 'rojo', proximo: 'amarillo', sin_fecha: 'gris' };
 
 export function renderDashboard() {
@@ -21,7 +21,6 @@ export function renderDashboard() {
   const area = areaVista();
   const nombre = state.sesionUsuario?.nombre?.split(' ')[0] || '';
   const fechaLarga = new Date().toLocaleDateString('es-SV', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase());
-  const pend = calcularPendientes({ registros: state.records, campanasGuardadas: state.campanas || {}, reclamos: state.reclamos || {}, hoy, area, desde: state.seguimientoDesde });
 
   // Estado del trabajo (no repite los pendientes)
   const delArea = r => !area || areaDeInstalacion(r) === area;
@@ -30,11 +29,7 @@ export function renderDashboard() {
   const campAbiertas = agruparCampanas(state.records, hoy, state.campanas).filter(c => (!area || c.area === area) && !state.campanas?.[c.clave]?.entrega).length;
   const ftAbiertos = todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !x.cerrado && (!area || x.area === area)).length;
 
-  // Todo lo que hay que hacer en una sola lista por urgencia: casos FT (su siguiente paso), informes de reclamos y
-  // los demás pendientes (retiros, descargas, campañas, requerimientos…)
-  const ft = todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !x.cerrado && (!area || x.area === area));
-  const informes = informesPorEntregar(state.reclamos, state.records, hoy).filter(x => (!area || x.area === area) && (!state.seguimientoDesde || x.retiro >= state.seguimientoDesde));
-  const items = itemsInicio(hoy, ft, informes, pend.filter(p => p.clase !== 'ft' && p.clase !== 'informe'));
+  const items = pendientesInicio(hoy, area);
 
   let html = '<div class="content inicio">';
   const expedientes = listaExpedientes(state.reclamos, state.records, hoy).filter(e => (!area || e.area === area) && e.resumen.estado !== 'cerrado');
@@ -59,9 +54,18 @@ export function renderDashboard() {
   return html + '</div>';
 }
 
+// Todo lo que hay que hacer en una sola lista por urgencia: casos FT (su siguiente paso), informes de reclamos y
+// los demás pendientes (retiros, descargas, campañas, requerimientos…)
+export function pendientesInicio(hoy = hoyLocal(), area = areaVista()) {
+  const pend = calcularPendientes({ registros: state.records, campanasGuardadas: state.campanas || {}, reclamos: state.reclamos || {}, hoy, area, desde: state.seguimientoDesde });
+  const ft = todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !x.cerrado && (!area || x.area === area));
+  const informes = informesPorEntregar(state.reclamos, state.records, hoy).filter(x => (!area || x.area === area) && (!state.seguimientoDesde || x.retiro >= state.seguimientoDesde));
+  return itemsInicio(hoy, ft, informes, pend.filter(p => p.clase !== 'ft' && p.clase !== 'informe'));
+}
+
 // Bienvenida (rediseño elegido por el equipo): anillo con los pendientes repartidos por urgencia junto al saludo,
 // y debajo los números del trabajo (cada uno lleva a su pantalla)
-const COLOR_ANILLO = [['vencido', '#e11d48', 'vencidas', 'vencida'], ['hoy', '#fbbf24', 'para hoy', 'para hoy'], ['proximo', '#60a5fa', 'próximos días', 'próximos días'], ['sin_fecha', '#94a3b8', 'por hacer', 'por hacer']];
+const COLOR_ANILLO = [['vencido', '#e11d48', 'vencidas', 'vencida'], ['hoy', '#fbbf24', 'para hoy', 'para hoy'], ['proximo', '#60a5fa', 'en los próximos días', 'en los próximos días'], ['sin_fecha', '#94a3b8', 'por hacer', 'por hacer']];
 function bienvenida(fecha, nombre, items, kpis) {
   const total = items.length;
   let ini = 0;
@@ -114,7 +118,7 @@ function itemsInicio(hoy, ft, informes, pend) {
       hacer: p.clase === 'retiro' ? `openRetiroModal(${jsArg(p.id)})` : p.clase === 'descarga' ? `openDescargaModal(${jsArg(p.id)})` : '',
       lugar: ['retiro', 'descarga'].includes(p.clase) ? esc(state.records.find(r => r.id === p.id)?.lugar || '') : '',
       cuerpo: `<b>${esc(p.titulo)}</b>${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}`,
-      plazo: p.fecha && p.urgencia !== 'sin_fecha' ? `<span class="tg ${{ vencido: 'rojo', hoy: 'ambar', proximo: 'azul' }[p.urgencia]}" title="${fmtDate(p.fecha)}">${textoPlazo(p.fecha, hoy)}</span>` : '' });
+      plazo: p.fecha && p.urgencia !== 'sin_fecha' ? `<span class="tg ${{ vencido: 'rojo', hoy: 'ambar', proximo: 'azul' }[p.urgencia]}" title="${fmtDate(p.fecha)}">${p.clase === 'fecha' ? `se instala ${cuando(p.fecha, hoy)}` : textoPlazo(p.fecha, hoy)}</span>` : '' });
   });
   // Los memos que esperan firma, en un solo renglón (administrador)
   const memos = isAdmin() ? listaPorFirmar(areaVista(), hoy).filter(x => x.clase === 'memo') : []; const f = memos[0]?.limite;
@@ -125,9 +129,9 @@ function itemsInicio(hoy, ft, informes, pend) {
 
 // Varios del mismo tipo: cómo se dicen juntos
 const JUNTOS = { retiro: n => `Retirar ${n} equipos`, descarga: n => `Descargar ${n} mediciones`, inspeccion: n => `Hacer ${n} inspecciones`, informe: n => `Entregar ${n} informes`, ft: n => `Seguir ${n} casos FT`,
-  campana: n => `Cargar ${n} campañas`, requerimiento: n => `Entregar ${n} requerimientos`, reclamo: n => `Ubicar e instalar ${n} reclamos` };
-const corto = p => String(p.titulo || '').replace(/^(Retirar|Descargar medición de|Entregar requerimiento|Ubicar e instalar el reclamo) /, '').replace(/^Cargar la campaña (.*) en el sistema.*$/, '$1');
-const femenino = new Set(['descarga', 'inspeccion', 'campana']);
+  campana: n => `Cargar ${n} campañas`, fecha: n => `Preparar ${n} Fechas`, margen: n => `${n} campañas sin CR suficientes`, requerimiento: n => `Entregar ${n} requerimientos`, reclamo: n => `Ubicar e instalar ${n} reclamos` };
+const corto = p => String(p.titulo || '').replace(/^(Retirar|Descargar medición de|Entregar requerimiento|Ubicar e instalar el reclamo|Preparar la|Ya no alcanzan las CR de) /, '').replace(/^Cargar la campaña (.*) en el sistema.*$/, '$1');
+const femenino = new Set(['descarga', 'inspeccion', 'campana', 'fecha']);
 function resumenGrupo(clave, tarea, lista, hoy) {
   const dias = lista.map(i => i.dia).filter(d => typeof d === 'number');
   if (tarea === 'ft' && dias.length) return `El más avanzado, día ${Math.max(...dias)} de ${DIAS_SOLUCION_FT}`;
@@ -174,6 +178,8 @@ function renderDesde(hoy, desde) {
 
 function accionPendiente(p) {
   if (p.clase === 'campana') return `abrirCampanaTrabajo('${p.clave}')`;
+  if (p.clase === 'fecha') return `abrirCampanaTrabajo(${jsArg(p.clave)}); setCampanaVista('fechas'); setFechaTab(${jsArg(p.clave)}, ${jsArg(p.n)})`;
+  if (p.clase === 'margen') return `abrirCampanaTrabajo(${jsArg(p.clave)}); setCampanaVista('resultados')`;
   if (p.clase === 'ft') return `switchTab('ft'); abrirFT('${p.clave}', '${p.id}')`;
   if (p.clase === 'informe' || p.clase === 'reclamo') return `switchTab('reclamos'); abrirExpediente('${p.id}')`;
   if (p.clase === 'requerimiento') return "switchTab('requerimientos')";
@@ -244,7 +250,7 @@ function actividadPorDia() {
     if (r.retirado) add(r.fechaRetiroReal, 'retiro', cual, sub);
     (r.descargas || []).forEach(d => add(d.fecha, 'descarga', cual + (d.medicionOk === false ? ' (falló)' : ''), sub));
   });
-  state.historialCargas.forEach(h => add(h.fecha, 'despacho', h.total ? `${h.total} equipos` : '', h.areaOrigen));
+  state.historialCargas.forEach(h => add(h.fecha, 'despacho', h.total ? cuantos(h.total, 'equipo', 'equipos') : '', h.areaOrigen));
   state.validaciones.forEach(v => (v.usuarios || []).forEach(u => add(u.fechaValidacion, 'validacion', u.siget || u.nombre || '')));
   return mapa;
 }

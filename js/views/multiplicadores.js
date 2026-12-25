@@ -7,7 +7,7 @@ import {
 import { MESES, nombreCampana } from '../domain/trabajo.js';
 import { obligatoriosDe } from '../domain/resultados.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -128,12 +128,12 @@ export function renderImportMultModal() {
     const g = state.campanas?.[p.clave] || {};
     const porEstado = {};
     p.asignaciones.forEach(a => { const e = a.mult.estado || 'Sin estado'; porEstado[e] = (porEstado[e] || 0) + 1; });
-    html += `<div class="panel" style="margin-top:10px"><div class="panel-titulo">${MESES[(g.mes || 1) - 1]} ${g.anio} · ${esc(g.area)} <span class="chip-dato"><b>${p.asignaciones.length}</b> casos</span></div>`;
+    html += `<div class="panel" style="margin-top:10px"><div class="panel-titulo">${MESES[(g.mes || 1) - 1]} ${g.anio} · ${esc(g.area)} <span class="chip-dato"><b>${p.asignaciones.length}</b> ${p.asignaciones.length === 1 ? 'caso' : 'casos'}</span></div>`;
     html += `<div class="chips-linea">${Object.entries(porEstado).sort((a, b) => b[1] - a[1]).map(([e, n]) => `<span class="chip-dato"><b>${n}</b> ${esc(e)}</span>`).join('')}</div>`;
     if (p.dias.length) {
       html += '<div class="filas">' + p.dias.map(d => `<div class="panel-fila"><span>Fecha ${d.n}</span><b>${fmtDate(d.instalacion)}${d.retiro ? ' al ' + fmtDate(d.retiro) : ''} · ${d.casos} ${d.casos === 1 ? 'caso' : 'casos'}</b></div>`).join('') + '</div>';
       const conEquipo = p.asignaciones.filter(a => a.equipo).length;
-      html += `<div class="page-sub" style="margin:6px 0">${conEquipo} casos con equipo asignado</div>`;
+      html += `<div class="page-sub" style="margin:6px 0">${cuantos(conEquipo, 'caso', 'casos')} con equipo asignado</div>`;
     }
     const reemplaza = p.asignaciones.filter(a => a.reemplaza);
     if (reemplaza.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>Ya tenían multiplicador y se reemplaza con el del archivo: ${reemplaza.map(a => esc(a.codigo)).join(', ')}</div></div>`;
@@ -143,7 +143,7 @@ export function renderImportMultModal() {
     html += '</div>';
   });
   if (imp.estadosRaros.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>Estados que la app no conoce (se guardan tal cual): ${imp.estadosRaros.map(esc).join(', ')}</div></div>`;
-  if (imp.sinCaso.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>${imp.sinCaso.length} filas no coinciden con ningún caso importado: ${imp.sinCaso.slice(0, 12).map(f => esc(f.codigo)).join(', ')}${imp.sinCaso.length > 12 ? '…' : ''}</div></div>`;
+  if (imp.sinCaso.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>${cuantos(imp.sinCaso.length, 'fila no coincide', 'filas no coinciden')} con ningún caso importado: ${imp.sinCaso.slice(0, 12).map(f => esc(f.codigo)).join(', ')}${imp.sinCaso.length > 12 ? '…' : ''}</div></div>`;
   html += `<button class="btn btn-primary" style="margin-top:12px" ${imp.planes.length ? '' : 'disabled'} onclick="guardarImportMultiplicadores()">Guardar multiplicadores</button>`;
   html += '<button class="btn btn-secondary" onclick="cerrarImportMultiplicadores()">Cancelar</button>';
   return html + '</div></div>';

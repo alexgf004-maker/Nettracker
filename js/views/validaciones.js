@@ -1,6 +1,6 @@
 // Pestaña Validaciones de TAP: campañas de validación, sus usuarios y el cálculo del TAP estimado
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion } from './componentes.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -40,7 +40,7 @@ function nuevaCampana() {
   return `<div class="modal-overlay"><div class="modal hoja cft"><div class="modal-head"><div class="modal-titulo">Nueva campaña de validación</div><button class="modal-cerrar" onclick="cerrarValImport()" title="Cerrar">✕</button></div>
     <div class="cft-form"><label class="cft-campo"><span>Nombre de la campaña</span><input id="val-nombre" type="text" placeholder="Ej: Campaña Abril 2026"></label>
     <div class="cft-campo"><span>Excel con los usuarios a validar</span><label class="zona-archivo"><i class="ic ic-subir"></i><span>${n ? 'Elegir otro archivo' : 'Elegir archivo de Excel'}</span><input type="file" accept=".xlsx,.xls" onchange="procesarExcelVal(this)" hidden></label></div>
-    ${n ? `<div class="cft-av verde"><i class="ic ic-check"></i><span>${n} usuarios cargados</span></div>` : ''}
+    ${n ? `<div class="cft-av verde"><i class="ic ic-check"></i><span>${cuantos(n, 'usuario cargado', 'usuarios cargados')}</span></div>` : ''}
     <button class="inst-prim" ${n ? '' : 'disabled'} onclick="confirmarNuevaValidacion()">Crear campaña</button><button class="inst-prim sec" onclick="cerrarValImport()">Cancelar</button></div></div></div>`;
 }
 

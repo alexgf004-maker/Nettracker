@@ -11,7 +11,7 @@ import { PLACAS_TAP, POSICIONES, placaDe, tapPorVecino } from '../domain/tap.js'
 import { hoyLocal } from '../domain/trabajo.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
 import { state } from '../state.js';
-import { escapeHtml, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, jsArg } from '../utils.js';
 import { casoAncho } from './caso-ft.js';
 import { htmlPistas } from './componentes.js';
 import { bloqueCierre, bloqueFotosMemo, bloqueInformeNP, bloqueMemo } from './estudio-memo.js';
@@ -47,7 +47,6 @@ const desplegable = (k, titulo, detalle, cuerpo, { lado = '', on = abierto(k) } 
 
 // ── Los pasos ── ok: ya tiene lo suyo; detalle: en qué va
 const CORTO_DIAG = { distribucion: 'Distribución de la carga', tap: 'Se corrige con el TAP', red_bt: 'Caída en la red de baja' };
-const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 export function pasosEstudio(ctx) {
   const { est, puntos } = ctx; const sin = puntos.filter(p => !p.analisis).length;
   const recs = recomendacionesMemo(ctx).length - 1; const fotos = Object.keys(est.fotos?.items || {}).length; const diag = String(est.diagnostico || '').trim();
@@ -124,7 +123,7 @@ function tarjetaPunto(p, { e, est }) {
         ${meds.length ? `<select aria-label="Usar una medición del reclamo" onchange="usarMedicionPunto(${pid}, this.value)"><option value="">O una medición del reclamo</option>${meds.map(m => opcion(m.id, m.nombre, p.instId)).join('')}</select>` : ''}
         <small>${p.archivo ? esc(p.archivo) : p.instId ? 'Medición del reclamo' : 'Sin TXT'}</small></div>
       <div class="cft-par est-tres">${campo('Tipo de instalación', `<select ${poner('fases')}>${opcion(1, 'Monofásico', p.fases)}${opcion(2, 'Bifásico', p.fases)}${opcion(3, 'Trifásico', p.fases)}</select>`)}
-        ${campo('Urbanidad', `<select ${poner('urbanidad')}>${opcion('U', 'Urbano (±7 %)', p.urbanidad)}${opcion('R', 'Rural (±8 %)', p.urbanidad)}</select>`)}
+        ${campo('Urbanidad', `<select ${poner('urbanidad')}>${opcion('U', 'Urbano ±7 %', p.urbanidad)}${opcion('R', 'Rural ±8 %', p.urbanidad)}</select>`)}
         ${texto('kva', 'kVA de placa', 'inputmode="decimal"')}${texto('kvaSistema', 'kVA en el sistema', 'inputmode="decimal"')}${texto('vll', 'Voltaje L-L (V)', 'inputmode="decimal"')}
         ${texto('distancia', 'Distancia a la fuente (m)', 'inputmode="decimal"')}${p.rol === 'usuario' ? texto('faseConexion', 'Fase de conexión') : ''}</div>
       ${p.rol === 'transformador' ? `<label class="est-marca"><input type="checkbox" ${p.tapon ? 'checked' : ''} onchange="setPuntoEstudio(${pid}, 'tapon', this.checked)"><span>TAP con tapón o no visible</span></label>

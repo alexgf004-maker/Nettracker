@@ -118,6 +118,18 @@ export function corteSubida(filas, obligatorios) {
   }
   return { codigo: null, contados: n, faltan: obligatorios - n };
 }
+// Mientras faltan válidas: cuántos CR quedan por medir o analizar y cuántos de esos pueden fallar sin quedarse cortos (negativo: no alcanzan)
+export function margenCR(filas, obligatorios) {
+  const cr = filas.filter(f => f.caso.tipo === 'CR'); const validas = cr.filter(f => f.resultado.medicion === 'valida').length;
+  const quedan = cr.filter(f => f.resultado.medicion !== 'valida' && !noSeMide(f)).length; const faltan = Math.max(0, obligatorios - validas);
+  return { faltan, quedan, margen: quedan - faltan };
+}
+// Cada CR para la subida al sistema: 'sube' (válido hasta el corte), 'pendiente' (sin resultado), 'no_entra' (fallido o sin medir) o 'no_sube' (después del corte)
+export function subidaCR(filas, obligatorios) {
+  const corte = obligatorios ? corteSubida(filas, obligatorios).codigo : null; let paso = false; const estado = {};
+  filas.filter(f => f.caso.tipo === 'CR').forEach(f => { const id = codigoFila(f); estado[id] = paso ? 'no_sube' : f.resultado.medicion === 'valida' ? 'sube' : noSeMide(f) ? 'no_entra' : 'pendiente'; if (corte && id === corte) paso = true; });
+  return estado;
+}
 
 // Filas del cuadro resumen: CR por un lado y DA/DF por otro
 export function cuadroResumen(filas) {

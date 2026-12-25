@@ -20,6 +20,7 @@ import { avisosVista, cuentaAvisos, renderAvisos, renderEquipoTrabajo } from './
 const esc = s => escapeHtml(s ?? '');
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const COLOR = { rojo: '#dc2626', amarillo: '#d97706', verde: '#16a34a', gris: '#64748b', cerrado: '#64748b' };
+const COLOR_TX = { ...COLOR, amarillo: '#b45309', verde: '#15803d', gris: '#5b6b82', cerrado: '#5b6b82' }; // para leer: el texto, o el fondo con letra blanca
 const iniciales = n => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 
 // Ancho de compu: tabla; en el celular, lista compacta agrupada por color
@@ -30,7 +31,7 @@ const GRUPO = { rojo: 'En rojo', amarillo: 'En amarillo', verde: 'En plazo', gri
 // Datos que muestran la lista y la tabla
 function datosFila(x) {
   const c = x.x; const dt = c.tipo === 'reclamoDT';
-  const color = COLOR[x.semaforo];
+  const color = COLOR[x.semaforo]; const tinta = COLOR_TX[x.semaforo];
   const memo = c.ft?.estudio?.memo?.codigo || (c.tipo === 'reclamo' ? state.reclamos?.[c.id]?.estudio?.memo?.codigo : '') || c.memo || '';
   const aviso = x.avisos[0];
   const plazo = x.cerrado ? 'Cerrado' : aviso ? aviso.texto : c.limite ? `Vence el ${dm(c.limite)}` : '';
@@ -39,13 +40,13 @@ function datosFila(x) {
   const abrir = dt ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`;
   const avance = x.ultimo ? `${esc(x.ultimo.texto)} <small>· ${dm(x.ultimo.fecha)}${x.ultimo.por ? ` · ${esc(x.ultimo.por.split(' ')[0])}` : ''}</small>` : '<small class="ctl-sin">Sin avances</small>';
   const resp = `<span class="ctl-resp ${x.responsable ? '' : 'nadie'}" title="${esc(x.responsable || 'Sin asignar')}">${x.responsable ? esc(iniciales(x.responsable)) : '—'}</span>`;
-  return { c, dt, color, memo, aviso, plazo, dias, pct, abrir, avance, resp, nivel: x.cerrado ? '' : aviso?.nivel || '' };
+  return { c, dt, color, tinta, memo, aviso, plazo, dias, pct, abrir, avance, resp, nivel: x.cerrado ? '' : aviso?.nivel || '' };
 }
 
 function filaMovil(x) {
   const d = datosFila(x);
   return `<button class="ctl-fila" data-codigo="${esc(d.c.codigo)}" onclick="${d.abrir}">
-    <span class="ctl-l1"><i class="ctl-sem" style="background:${d.color}" title="${GRUPO[x.semaforo] || ''}"></i><b class="mono">${esc(d.c.codigo)}</b><span class="ctl-dias ${d.dt ? 'dt' : ''}" style="${d.dt ? `color:${d.color}` : `background:${d.color}`}">${esc(d.dias)}</span>${x.sinAvance ? '<span class="tg rojo">sin avance</span>' : ''}</span>
+    <span class="ctl-l1"><i class="ctl-sem" style="background:${d.color}" title="${GRUPO[x.semaforo] || ''}"></i><b class="mono">${esc(d.c.codigo)}</b><span class="ctl-dias ${d.dt ? 'dt' : ''}" style="${d.dt ? 'color' : 'background'}:${d.tinta}">${esc(d.dias)}</span>${x.sinAvance ? '<span class="tg rojo">sin avance</span>' : ''}</span>
     ${d.resp}
     <span class="ctl-caso">${esc(TIPO(d.c))}${d.memo ? ` · ${esc(d.memo)}` : ''} · ${esc(d.c.caso?.nombre || '')}</span>
     <span class="ctl-l3"><span class="ctl-estado tg">${esc(x.estado)}</span><span class="ctl-plazo ${d.nivel}" title="${esc(d.plazo)}">${esc(d.plazo)}</span></span>
@@ -59,7 +60,7 @@ function filaTabla(x) {
     <td class="ctl-caso"><b class="mono">${esc(d.c.codigo)}</b><small class="ctl-tipo-chico">${esc(TIPO(d.c))}</small>${d.memo ? `<small>${esc(d.memo)}</small>` : ''}</td>
     <td class="ctl-tipo">${esc(TIPO(d.c))}</td>
     <td class="ctl-cliente" title="${esc(d.c.caso?.nombre || '')}">${esc(d.c.caso?.nombre || '')}</td>
-    <td class="ctl-dias" style="color:${d.color}"><b>${esc(d.dias)}</b>${d.dt ? '' : `<i class="ctl-bar"><i style="width:${d.pct}%;background:${d.color}"></i></i>`}</td>
+    <td class="ctl-dias" style="color:${d.tinta}"><b>${esc(d.dias)}</b>${d.dt ? '' : `<i class="ctl-bar"><i style="width:${d.pct}%;background:${d.color}"></i></i>`}</td>
     <td class="ctl-plazo ${d.nivel}" title="${esc(d.plazo)}"><div>${esc(d.plazo)}</div></td>
     <td><span class="ctl-estado tg">${esc(x.estado)}</span></td>
     <td class="ctl-avance" title="${esc(x.ultimo?.texto || '')}"><div>${d.avance}${x.sinAvance && x.ultimo ? ' <span class="tg rojo">sin avance</span>' : ''}</div></td>

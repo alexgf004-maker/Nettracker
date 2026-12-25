@@ -1,6 +1,6 @@
 // Ventana "Planillas del contratista" (Resultados de la campaña): revisión del Excel contra los TXT y datos para DELSUR
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { nombreCampana } from '../domain/trabajo.js';
 import { textoFechaHora } from '../domain/planillas-contratista.js';
 import { revisionPlanillas } from '../actions/planillas-contratista.js';
@@ -22,7 +22,7 @@ export function renderPlanillasContratista() {
   const cuenta = k => rev.lista.filter(x => x.estado === k).length;
   const porRecortar = rev.lista.filter(x => x.recorte && x.enMemoria).length;
   const enMemoria = rev.lista.filter(x => x.enMemoria).length;
-  html += `<div class="pc-resumen"><span class="tg verde">${cuenta('ok')} listas</span><span class="tg ambar">${cuenta('aviso')} por revisar</span><span class="tg rojo">${cuenta('error')} por corregir</span>
+  html += `<div class="pc-resumen"><span class="tg verde">${cuantos(cuenta('ok'), 'lista', 'listas')}</span><span class="tg ambar">${cuenta('aviso')} por revisar</span><span class="tg rojo">${cuenta('error')} por corregir</span>
     <span class="page-sub">${esc(rev.archivo || '')}${rev.subido ? ` · subido el ${fmtDate(rev.subido.fecha)} por ${esc(rev.subido.por)}` : ''}</span></div>`;
   html += `<div class="barra-acciones pc-acciones">
     <button class="b b-p" onclick="copiarTablaPlanillas(${jsArg(clave)})"><i class="ic ic-clipboard"></i> Copiar tabla para DELSUR</button>
@@ -36,9 +36,9 @@ export function renderPlanillasContratista() {
   html += '<div class="pc-tabla-env"><table class="pc-tabla"><thead><tr><th>Código</th><th>Instalación</th><th>Retiro</th><th>Energía inicial (kWh)</th><th>Energía final (kWh)</th><th>Estado</th></tr></thead><tbody>';
   for (const x of rev.lista) {
     const r = x.r; const e = x.energia; const [clase, texto] = ETIQUETA[x.estado];
-    html += `<tr class="pc-${x.estado}"><td class="mono"><b>${copiable(r.codigo)}</b></td><td>${copiable(textoFechaHora(r.fInst, r.hInst))}</td><td>${copiable(textoFechaHora(r.fRet, r.hRet))}</td>
-      <td>${copiable(e.inicial ?? '')}${e.calculada ? `<small>${esc(e.lecturas.map(v => n(v)).join(' + '))} × ${e.x ?? '?'}</small>` : ''}</td><td>${copiable(e.final ?? '')}</td>
-      <td><span class="tg ${clase}">${texto}</span>${x.recortado ? `<small>TXT recortado (−${x.recortado.ini} / −${x.recortado.fin})</small>` : ''}</td></tr>`;
+    html += `<tr class="pc-${x.estado}"><td class="mono"><b>${copiable(r.codigo)}</b></td><td data-l="Instalación">${copiable(textoFechaHora(r.fInst, r.hInst))}</td><td data-l="Retiro">${copiable(textoFechaHora(r.fRet, r.hRet))}</td>
+      <td data-l="Energía inicial (kWh)">${copiable(e.inicial ?? '')}${e.calculada ? `<small>${esc(e.lecturas.map(v => n(v)).join(' + '))} × ${e.x ?? '?'}</small>` : ''}</td><td data-l="Energía final (kWh)">${copiable(e.final ?? '')}</td>
+      <td class="pc-est"><span class="tg ${clase}">${texto}</span>${x.recortado ? `<small>TXT recortado (−${x.recortado.ini} / −${x.recortado.fin})</small>` : ''}</td></tr>`;
     if (x.avisos.length || x.correccion) {
       html += `<tr class="pc-detalle pc-${x.estado}"><td colspan="6"><ul>${x.avisos.map(a => `<li class="${a.nivel}">${esc(a.texto)}</li>`).join('')}</ul>`;
       if (x.recorte) html += `<div class="pc-recorte">Recorte para que cuadre: quitar ${x.recorte.ini} ${x.recorte.ini === 1 ? 'registro' : 'registros'} al inicio y ${x.recorte.fin} al final (quedan ${x.recorte.quedan} de ${x.recorte.total}).</div>`;

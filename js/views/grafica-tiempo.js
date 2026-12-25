@@ -145,7 +145,8 @@ function dibujarPanel(p, g, pie) {
   }
   const rotulos = g.marcas.filter(m => m.texto && px(m.m) >= 0 && px(m.m) <= 100);
   if (rotulos.length > 2 && px(rotulos[1].m) - px(rotulos[0].m) < 15 && px(rotulos[0].m) < 3) rotulos.shift(); // se encimaría con el siguiente
-  const xs = pie ? `<div class="graf-xs">${rotulos.map(m => `<span class="graf-x ${m.otra ? 'otra' : ''} ${px(m.m) < 3 ? 'ini' : px(m.m) > 97 ? 'fin' : ''}" style="left:${px(m.m)}%">${m.texto}</span>`).join('')}</div>` : '';
+  const junto = m => m === rotulos[1] && px(rotulos[0].m) < 3 && px(m.m) - px(rotulos[0].m) < 22; // en el celular el día del inicio ocupa ese lugar
+  const xs = pie ? `<div class="graf-xs">${rotulos.map(m => `<span class="graf-x ${m.otra || junto(m) ? 'otra' : ''} ${px(m.m) < 3 ? 'ini' : px(m.m) > 97 ? 'fin' : ''}" style="left:${px(m.m)}%">${m.texto}</span>`).join('')}</div>` : '';
   p.escala = e;
   return `<div class="graf-bloque"><div class="graf-titulo"><b>${esc(p.titulo)}</b><span>${esc(p.unidad)}</span>${p.nota ? `<span class="graf-nota">${p.nota}</span>` : ''}</div>
     <div class="graf-area ${pie ? 'con-pie' : ''}" data-graf="${esc(p.id)}" style="--alto:${p.alto || 1}">${svg}<div class="graf-ejes">${html}</div>${xs}</div></div>`;

@@ -1,6 +1,6 @@
 // Pestaña Resultados de una campaña (cuadro resumen) y su editor
 import { ordenarCasos } from '../domain/listados.js';
-import { aSubirDe, corteSubida, instalacionDeCaso, MEDICION, obligatoriosDe, resultadoCaso, resumenResultados, situacionCaso, subidaPerturbaciones } from '../domain/resultados.js';
+import { aSubirDe, corteSubida, instalacionDeCaso, margenCR, MEDICION, obligatoriosDe, resultadoCaso, resumenResultados, situacionCaso, subidaPerturbaciones } from '../domain/resultados.js';
 import { agruparCampanas, flujoBT, hoyLocal } from '../domain/trabajo.js';
 import { casosFT, DIAS_SOLUCION_FT, faltaAviso, llevaAviso, perturbacionesFT } from '../domain/ft.js';
 import { state } from '../state.js';
@@ -8,10 +8,16 @@ import { hayTXTEnMemoria, recalculablesBT, txtEnMemoriaDe } from '../actions/res
 import { registrosTXT, voltajeBajo } from '../domain/recorte.js';
 import { digitoInstalacion, INSTALACIONES_BT } from '../domain/analisis-bt.js';
 import { nivelDeAlimentador, UMBRAL_FT } from '../domain/analisis.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 const CLASE_SITUACION = { sin_instalar: 'tag-gris', sin_medir: 'tag-gris', en_campo: 'tag-azul', descarga: 'tag-amarillo', descargado: 'tag-verde' };
+
+// Lo que falta para completar los CR obligatorios y cuántos de los que quedan pueden fallar todavía
+function textoFaltanCR({ faltan, quedan, margen }) {
+  const f = faltan === 1 ? 'Falta 1 CR válida' : `Faltan ${faltan} CR válidas`; if (!quedan) return `${f} y <b class="txt-rojo">ya no quedan por medir</b>`;
+  return `${f} y ${quedan === 1 ? 'queda 1' : `quedan ${quedan}`} por medir o analizar: ${margen < 0 ? '<b class="txt-rojo">no alcanzan</b>' : margen ? `${margen === 1 ? 'puede fallar 1' : `pueden fallar hasta ${margen}`}` : 'no puede fallar ninguna'}`;
+}
 
 export function filasResultados(c) {
   const hoy = hoyLocal();
@@ -101,7 +107,7 @@ export function renderResultados(c) {
   if (obligatorios) {
     const ok = n.crValidas >= obligatorios;
     // Lo de abajo del título: hasta cuál se sube (o cuántas faltan) y cuántas no se medirán, separados por un solo punto
-    const detalle = [corte.codigo ? `<b class="txt-corte">Se sube al sistema hasta ${esc(corte.codigo)}</b>` : `Faltan ${corte.faltan} CR válidas para saber hasta cuál se sube`, n.sinMedir ? `${n.sinMedir} no se medirán` : ''].filter(Boolean).join(' · ');
+    const detalle = [corte.codigo ? `<b class="txt-corte">Se sube al sistema hasta ${esc(corte.codigo)}</b>` : textoFaltanCR(margenCR(filas, obligatorios)), n.sinMedir ? `${n.sinMedir} no se medirán` : ''].filter(Boolean).join(' · ');
     // Con más válidas que las obligatorias: se cuentan las obligatorias y aparte las de más (no se suben)
     const demas = Math.max(0, n.crValidas - obligatorios);
     html += `<div class="meta ${ok ? 'ok' : ''}"><div class="meta-tx">CR obligatorios con medición válida<small>${detalle}</small></div>
@@ -183,7 +189,7 @@ export function renderPerturbaciones(c) {
     const areas = Object.entries(s.porArea).sort(([a], [b]) => a.localeCompare(b));
     const pie = s.corte
       ? `<b class="txt-corte">Se sube hasta ${esc(s.corte)}</b>`
-      : `Faltan ${s.faltan} válidas${s.proyectado ? ` · si las pendientes salen válidas, se sube hasta ${esc(s.proyectado)}` : ' · no alcanzan las que quedan'}`;
+      : `${s.faltan === 1 ? 'Falta 1 válida' : `Faltan ${s.faltan} válidas`}${s.proyectado ? ` · si las pendientes salen válidas, se sube hasta ${esc(s.proyectado)}` : ' · no alcanzan las que quedan'}`;
     html += `<div class="pert-tipo"><div class="meta ${s.corte ? 'ok' : ''}"><div class="meta-tx">${tipo === 'DA' ? 'Armónicos (DA)' : 'Flicker (DF)'}: ${s.validas >= PERTURBACIONES_A_SUBIR ? PERTURBACIONES_A_SUBIR : s.validas} de ${PERTURBACIONES_A_SUBIR} válidas
       <small>${pie}</small><small>${areas.map(([a, x]) => `${esc(AREA_CORTA(a))} sube ${x.sube}${x.pendiente ? ` · ${x.pendiente} ${x.pendiente === 1 ? 'pendiente' : 'pendientes'}` : ''} (${x.total} en el listado)`).join(' · ')}</small></div>
       <div class="meta-barra"><i style="width:${Math.min(100, Math.round(s.validas * 100 / PERTURBACIONES_A_SUBIR))}%"></i></div><div class="meta-num">${Math.min(s.validas, PERTURBACIONES_A_SUBIR)}<small> / ${PERTURBACIONES_A_SUBIR}</small></div></div>`;
@@ -253,7 +259,7 @@ export function renderAnalisisModal() {
   const ft = imp.filas.filter(f => f.resultado.tolerancia === 'fuera').length;
   let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha">';
   html += `<div class="modal-head"><div class="modal-titulo">Análisis de ${imp.filas.length} ${imp.filas.length === 1 ? 'medición' : 'mediciones'}</div><button class="modal-cerrar" onclick="cerrarAnalisis()" title="Cerrar">✕</button></div>`;
-  html += `<div class="chips-linea"><span class="tag tag-verde">${n.VALIDA} válidas</span><span class="tag tag-rojo">${n.FALLIDA} fallidas</span><span class="tag tag-amarillo">${n.ADVERTENCIA} por revisar</span>${ft ? `<span class="tag tag-rojo">${ft} fuera de tolerancia</span>` : ''}</div>`;
+  html += `<div class="chips-linea"><span class="tag tag-verde">${cuantos(n.VALIDA, 'válida', 'válidas')}</span><span class="tag tag-rojo">${cuantos(n.FALLIDA, 'fallida', 'fallidas')}</span><span class="tag tag-amarillo">${n.ADVERTENCIA} por revisar</span>${ft ? `<span class="tag tag-rojo">${ft} fuera de tolerancia</span>` : ''}</div>`;
   if (imp.sinCaso.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>Sin caso con ese código (no se guardan): ${imp.sinCaso.map(esc).join(', ')}</div></div>`;
   const manuales = imp.filas.filter(f => f.manual);
   if (manuales.length) html += `<div class="aviso aviso-azul avisos-lista"><i class="ic ic-info"></i><div>Reemplaza el resultado anotado a mano en: ${manuales.map(f => esc(f.codigo)).join(', ')}</div></div>`;
@@ -262,15 +268,15 @@ export function renderAnalisisModal() {
   html += `<div class="page-sub" style="margin:6px 0">${bt ? 'Si en campo la instalación es otra, cámbiala en la columna Instalación: se corrige el caso y se recalcula.' : 'Si una medición sale 100 % FT o fallida por el alimentador, corrígelo en la columna Instalación: se corrige el caso y se recalcula.'}</div>`;
   const malos = imp.filas.filter(f => f.analisis.avisoFormato).length;
   if (malos) html += `<div class="aviso aviso-rojo avisos-lista"><i class="ic ic-alerta"></i><div><b>${malos} ${malos === 1 ? 'TXT no tiene' : 'TXT no tienen'} el formato de DELSUR</b> (tabuladores o columnas repetidas). Se analizaron igual; bájalos corregidos para subirlos al sistema.${imp.desdeSeries ? '' : ` <button class="b b-g b-chico" onclick="descargarCorregidosAnalisis()"><i class="ic ic-descargar"></i> Bajar ${malos === 1 ? 'el corregido' : `los ${malos} corregidos`}</button>`}</div></div>`;
-  html += '<div class="tabla-wrap"><table class="tabla-casos"><thead><tr><th>Archivo</th><th>Estado</th><th>FebNoPer</th><th>Registros</th><th>Intervalo</th><th>Instalación</th><th>Detalle</th></tr></thead><tbody>';
+  html += '<div class="tabla-wrap"><table class="tabla-r tabla-casos an-txt"><thead><tr><th>Archivo</th><th>Estado</th><th>FebNoPer</th><th>Registros</th><th>Intervalo</th><th>Instalación</th><th>Detalle</th></tr></thead><tbody>';
   imp.filas.forEach(({ id, analisis: a }) => {
     const instalacion = bt
       ? `<select class="sel-instalacion" aria-label="Instalación de ${esc(a.archivo)}" onchange="corregirInstalacionBT(${jsArg(imp.clave)}, ${jsArg(id)}, this.value)">${digitoInstalacion(a.tipoInstalacion) ? '' : '<option value="">—</option>'}${Object.entries(INSTALACIONES_BT).map(([d, t]) => `<option value="${d}" ${Number(d) === digitoInstalacion(a.tipoInstalacion) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><small>${a.nivelTension || '—'} V · ${esc(a.urbanidad || '—')}</small>`
       : `${esc(a.tipoInstalacion)}<input class="sel-instalacion" aria-label="Alimentador de ${esc(a.archivo)}" value="${esc(state.campanas?.[imp.clave]?.casos?.[id]?.alimentador)}" placeholder="Alimentador" onchange="corregirDatoMedicion(${jsArg(imp.clave)}, ${jsArg(id)}, 'alimentador', this.value)"><small>${a.nivelTension || '—'} V · ${esc(a.urbanidad || '—')}</small>`;
     const recorte = a.recorte ? `<small class="txt-recorte">Recortado: ${a.recorte.ini ? `−${a.recorte.ini} al inicio` : ''}${a.recorte.ini && a.recorte.fin ? ', ' : ''}${a.recorte.fin ? `−${a.recorte.fin} al final` : ''}</small>` : '';
-    html += `<tr><td class="mono"><b>${esc(a.archivo)}</b>${recorte}${imp.desdeSeries ? '' : `<button class="b b-g b-chico" onclick="abrirRecorte(${jsArg(imp.clave)}, ${jsArg(id)})"><i class="ic ic-archivo-editar"></i> Recortar</button>`}</td><td><span class="tag ${CLASE_ESTADO[a.estado]}">${a.estado === 'ADVERTENCIA' ? 'POR REVISAR' : a.estado}</span></td>
-      <td class="mono ${typeof a.febNoPer === 'number' && a.febNoPer > UMBRAL_FT ? 'txt-rojo' : ''}">${fnp(a.febNoPer)}</td><td class="mono">${a.registros}</td><td>${esc(a.intervalo)}</td>
-      <td>${instalacion}</td><td class="col-dir">${esc(a.detalle)}${a.avisoFormato ? `<br><b class="txt-rojo">${esc(a.avisoFormato)}</b>${imp.desdeSeries ? '' : `<br><button class="b b-g b-chico" onclick="descargarTXTCorregido(${jsArg(imp.clave)}, ${jsArg(id)})"><i class="ic ic-descargar"></i> TXT corregido</button>`}` : ''}</td></tr>`;
+    html += `<tr><td class="cod"><b>${esc(a.archivo)}</b>${recorte}${imp.desdeSeries ? '' : `<button class="b b-g b-chico" onclick="abrirRecorte(${jsArg(imp.clave)}, ${jsArg(id)})"><i class="ic ic-archivo-editar"></i> Recortar</button>`}</td><td data-l="Estado"><span class="tag ${CLASE_ESTADO[a.estado]}">${a.estado === 'ADVERTENCIA' ? 'POR REVISAR' : a.estado}</span></td>
+      <td data-l="FebNoPer" class="mono ${typeof a.febNoPer === 'number' && a.febNoPer > UMBRAL_FT ? 'txt-rojo' : ''}">${fnp(a.febNoPer)}</td><td data-l="Registros" class="mono">${a.registros}</td><td data-l="Intervalo">${esc(a.intervalo)}</td>
+      <td data-l="Instalación" class="inst">${instalacion}</td><td class="col-dir">${esc(a.detalle)}${a.avisoFormato ? `<br><b class="txt-rojo">${esc(a.avisoFormato)}</b>${imp.desdeSeries ? '' : `<br><button class="b b-g b-chico" onclick="descargarTXTCorregido(${jsArg(imp.clave)}, ${jsArg(id)})"><i class="ic ic-descargar"></i> TXT corregido</button>`}` : ''}</td></tr>`;
   });
   html += '</tbody></table></div>';
   // Guardar queda fijo abajo aunque la lista sea larga
@@ -299,13 +305,14 @@ export function renderRecorteModal() {
   const r = cacheRegistros.r; const total = r.total;
   const ultimo = total - 1 - rc.fin; const quedan = Math.max(0, total - rc.ini - rc.fin);
   const fecha = f => esc(String(f || '').replace(/:00$/, ''));
-  const v = (x, k) => (x === null ? '—' : x.toFixed(1));
+  const corta = f => fecha(f).replace(/^(\d+\/\d+)(\/\d{4})/, '$1<span class="solo-ancho">$2</span>'); // en el celular, sin el año
+  const v = x => (x === null ? '—' : x < 1000 ? x.toFixed(1) : x.toFixed(1).replace(/(\.\d)$/, '<span class="solo-ancho">$1</span>')); // en el celular, los de MT sin decimales
   const fila = (d, i, tipo) => {
     const quitado = tipo === 'ini' ? i < rc.ini : i > ultimo;
     const aqui = tipo === 'ini' ? i === rc.ini : i === ultimo;
-    const accion = aqui ? `<span class="corte-tag">${tipo === 'ini' ? 'Empieza aquí' : 'Termina aquí'}</span>`
-      : `<button class="b b-g b-chico" onclick="setRecorte(${jsArg(tipo)}, ${tipo === 'ini' ? i : total - 1 - i})">${tipo === 'ini' ? 'Empezar aquí' : 'Terminar aquí'}</button>`;
-    return `<tr class="${quitado ? 'quitado' : ''}"><td class="n">${d.n}</td><td class="mono">${fecha(d.fecha)}</td>${d.v.map((x, k) => `<td class="${voltajeBajo(x, k, r) ? 'bajo' : ''} ${r.activas[k] ? '' : 'inactiva'}">${v(x, k)}</td>`).join('')}<td class="acc">${accion}</td></tr>`;
+    const accion = aqui ? `<span class="corte-tag">${tipo === 'ini' ? 'Empieza' : 'Termina'}<span class="solo-ancho"> aquí</span></span>`
+      : `<button class="b b-g b-chico" aria-label="${tipo === 'ini' ? 'Empezar' : 'Terminar'} aquí" onclick="setRecorte(${jsArg(tipo)}, ${tipo === 'ini' ? i : total - 1 - i})"><span class="solo-ancho">${tipo === 'ini' ? 'Empezar' : 'Terminar'}</span> aquí</button>`;
+    return `<tr class="${quitado ? 'quitado' : ''}"><td class="n">${d.n}</td><td class="mono">${corta(d.fecha)}</td>${d.v.map((x, k) => `<td class="${voltajeBajo(x, k, r) ? 'bajo' : ''} ${r.activas[k] ? '' : 'inactiva'}">${v(x)}</td>`).join('')}<td class="acc">${accion}</td></tr>`;
   };
   const tabla = (lista, tipo) => `<table class="tabla-recorte"><thead><tr><th>#</th><th>Fecha y hora</th><th>V1</th><th>V2</th><th>V3</th><th></th></tr></thead><tbody>${lista.map(([d, i]) => fila(d, i, tipo)).join('')}</tbody></table>`;
   // Inicio: los primeros (y hasta donde está el corte); final: los últimos

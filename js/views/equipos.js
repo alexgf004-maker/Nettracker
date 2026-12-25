@@ -128,7 +128,7 @@ export function renderMemoNuevo() {
       <div class="memo-campo"><label>${esPrestamo ? 'Entrega' : 'Entrega (quien lo tiene)'}</label>${chips('de', opcionesDe, m.de)}</div>
       <div class="memo-campo"><label>Recibe</label>${chips('a', opcionesA, m.a)}</div></div>
     <div class="bloque"><div class="memo-paso">3. Equipos <span class="memo-cuenta">${m.sel.length} ${m.sel.length === 1 ? 'elegido' : 'elegidos'}</span></div>
-      <input id="memo-buscar" class="search-input" placeholder="Buscar serie, viñeta o modelo" value="${esc(m.busqueda)}" oninput="setMemoBusqueda(this.value)">`;
+      <div class="search-wrap"><span class="search-icon"><i class="ic ic-buscar"></i></span><input id="memo-buscar" class="search-input" placeholder="Buscar serie, viñeta o modelo" value="${esc(m.busqueda)}" oninput="setMemoBusqueda(this.value)"></div>`;
   if (esPrestamo && m.a === CAMPOS) html += '<div class="memo-ayuda">A Campos y Servicios se le pueden entregar equipos de cualquier área. Al retirarlos de campo regresan solos a su área.</div>';
   if (!elegibles.length) html += `<div class="memo-vacio">${esPrestamo ? `No hay equipos ${m.a === CAMPOS ? '' : 'de ' + esc(m.de) + ' '}disponibles para prestar.` : `${esc(m.de)} no tiene equipos prestados de ${esc(m.a)} para devolver.`}</div>`;
   else {
@@ -168,7 +168,7 @@ export function renderOrdenar() {
   let html = `<div class="content memo-nuevo"><div class="memo-nuevo-head"><button class="btn-link" onclick="volverEquipos()"><i class="ic ic-chevron-left"></i> Equipos</button><h2>Ordenar equipos</h2></div>
     <div class="bloque"><p class="memo-ayuda">Marca solo los equipos que son de <b>CPT MT</b>. Todos los demás quedan como <b>CPT BT</b>. Solo se corrige el área: todos siguen en Plantel Central.</p>
       <div class="ordenar-resumen"><div><b>${o.mt.length}</b><span>CPT MT</span></div><div><b>${state.equipos.length - o.mt.length}</b><span>CPT BT</span></div></div>
-      <input id="ordenar-buscar" class="search-input" placeholder="Buscar serie, viñeta o modelo" value="${esc(o.busqueda)}" oninput="setOrdenarBusqueda(this.value)">
+      <div class="search-wrap"><span class="search-icon"><i class="ic ic-buscar"></i></span><input id="ordenar-buscar" class="search-input" placeholder="Buscar serie, viñeta o modelo" value="${esc(o.busqueda)}" oninput="setOrdenarBusqueda(this.value)"></div>
       <div class="memo-lista abierta"><div class="memo-eqs">${lista.map(eq => {
         const mt = o.mt.includes(eq.id);
         const est = estadoEquipo(eq, state.records);

@@ -10,6 +10,7 @@ import { render } from '../views/render.js';
 import { BORDES, COLOR, hojaConEstilo } from '../excel.js';
 import { configCartas } from './documentos.js';
 import { conImagen, conImpresionHorizontal, descargarXlsx } from '../excel-graficas.js';
+import { cuantos } from '../utils.js';
 
 export const CAMPOS_MULT = ['estado', 'configuracion', 'tap', 'tensionTap', 'tensionBT', 'xMedidor', 'testblock', 'vab', 'vbc', 'vac', 'notas'];
 const caso = () => state.campanas?.[state.multEdit?.clave]?.casos?.[state.multEdit?.id];
@@ -158,13 +159,13 @@ export function exportarPorValidar(clave, formato) {
     const a = document.createElement('a'); a.href = url; a.download = base + '.kml';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
-    return showToast(sinCoordenadas.length ? `Mapa con ${conPunto} puntos. Sin coordenadas: ${sinCoordenadas.join(', ')}` : `Mapa con ${conPunto} puntos por validar`);
+    return showToast(sinCoordenadas.length ? `Mapa con ${cuantos(conPunto, 'punto', 'puntos')}. Sin coordenadas: ${sinCoordenadas.join(', ')}` : `Mapa con ${cuantos(conPunto, 'punto', 'puntos')} por validar`);
   }
   const ws = hojaConEstilo(filasPorValidar(casos), { anchos: [12, 18, 40, 60, 12, 12, 12, 12, 30, 14, 10, 20, 34, 40] });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Por validar');
   XLSX.writeFile(wb, base + '.xlsx');
-  showToast(`Listado con ${casos.length} puntos por validar`);
+  showToast(`Listado con ${cuantos(casos.length, 'punto', 'puntos')} por validar`);
 }
 
 // ── IMPORTAR UN EXCEL DE MULTIPLICADORES YA HECHO (también trae las fechas y el equipo de cada caso) ──
@@ -208,7 +209,7 @@ export function guardarImportMultiplicadores() {
     update(ref(db, 'campanas/' + p.clave), datos);
   });
   const total = imp.planes.reduce((n, p) => n + p.asignaciones.length, 0);
-  showToast(`Multiplicadores importados · ${total} casos`);
+  showToast(`Multiplicadores importados · ${cuantos(total, 'caso', 'casos')}`);
   state.importMult = null;
   render();
 }
@@ -269,7 +270,7 @@ export async function exportarListadoAMedir(clave) {
   // Total y los que no se miden
   const rt = H + 1 + filas.length;
   for (let c = 0; c <= ultima; c++) poner(rt, c, '', { fill: fondo('E2EEF2'), border: BORDES });
-  poner(rt, 0, `TOTAL: ${filas.length} puntos a medir${conteo ? ` · ${conteo}` : ''}`, { fill: fondo('E2EEF2'), font: fuente({ bold: true, sz: 11, color: { rgb: COLOR.oscuro } }), border: BORDES });
+  poner(rt, 0, `TOTAL: ${cuantos(filas.length, 'punto', 'puntos')} a medir${conteo ? ` · ${conteo}` : ''}`, { fill: fondo('E2EEF2'), font: fuente({ bold: true, sz: 11, color: { rgb: COLOR.oscuro } }), border: BORDES });
   merges.push({ s: { r: rt, c: 0 }, e: { r: rt, c: ultima } });
   let ultimaFila = rt;
   if (descartados.length) {
@@ -294,7 +295,7 @@ export async function exportarListadoAMedir(clave) {
   const tam = logo ? await tamanoImagen(logo) : null;
   if (tam) { const alto = 48; bytes = conImagen(bytes, { dataUrl: logo, col: 0, fila: 0, dx: 4, dy: 3, alto, ancho: Math.min(150, Math.round(alto * tam.w / tam.h)) }); }
   descargarXlsx(bytes, `Listado_usuarios_a_medir_${mes.toLowerCase()}_${g.anio}_${g.area.replace('CPT ', '')}.xlsx`);
-  showToast(`Listado a medir: ${filas.length} puntos${descartados.length ? ` · ${descartados.length} no se miden` : ''}`);
+  showToast(`Listado a medir: ${cuantos(filas.length, 'punto', 'puntos')}${descartados.length ? ` · ${descartados.length} no se miden` : ''}`);
 }
 
 // Ancho y alto de una imagen (data URL)

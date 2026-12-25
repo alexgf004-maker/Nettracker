@@ -11,7 +11,7 @@ const esc = s => escapeHtml(s ?? '');
 function fila(r, b) {
   const sel = !!b.sel[r.id]; const fallo = b.fallo[r.id] || ''; const previas = r.descargas?.length || 0;
   const estado = `${r.retirado ? `Retirado ${fmtDate(r.fechaRetiroReal)}` : `Retiro ${fmtDate(r.fechaRetiro)}`}${previas ? `, ${previas} ${previas === 1 ? 'descarga previa' : 'descargas previas'}` : ''}`;
-  return `<div class="desc-fila ${sel ? '' : 'apagada'} ${sel && fallo ? 'con-fallo' : ''}">
+  return `<div class="desc-fila ${sel ? '' : 'apagada'} ${fallo ? 'con-fallo' : ''}">
     <label class="desc-check"><input type="checkbox" ${sel ? 'checked' : ''} onchange="toggleDescargaBloque(${jsArg(r.id)})" aria-label="Descargar ${esc(r.serie)}">
       <span class="desc-tx"><b>${esc(r.serie)}</b><small>${esc([r.caso, r.lugar].filter(Boolean).join(' · '))}</small><small>${estado}</small></span></label>
     <select class="desc-fallo" aria-label="Resultado de ${esc(r.serie)}" ${sel ? '' : 'disabled'} onchange="falloDescargaBloque(${jsArg(r.id)}, this.value)">

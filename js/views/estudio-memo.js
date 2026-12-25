@@ -53,7 +53,7 @@ export function bloqueMemo(e, ctx) {
   const encabezado = `<div class="cft-form"><div class="cft-par est-tres">
     ${campo('Asunto', `<select id="memo-asunto" onchange="setMemo('asunto', this.value)">${Object.entries(ASUNTOS_MEMO).map(([k, l]) => opcion(k, l, asunto)).join('')}</select>`)}
     ${campo('Fecha del memo', `<input id="memo-fecha" type="date" value="${esc(fecha)}" onchange="setMemo('fecha', this.value)">`)}
-    ${campo('Fecha límite de los trabajos', `<input id="memo-limite" type="date" value="${esc(memo.fechaLimite || fechaLimiteSugerida(fecha))}" onchange="setMemo('fechaLimite', this.value)">`)}
+    ${campo('Límite de los trabajos', `<input id="memo-limite" type="date" value="${esc(memo.fechaLimite || fechaLimiteSugerida(fecha))}" onchange="setMemo('fechaLimite', this.value)">`)}
     ${codigoDe(memo, prop, 'memo', 'setMemo')}
     ${campo('Alimentador', `<input id="memo-alimentador" value="${esc(memo.alimentador ?? ctx.caso.alimentador)}" placeholder="AL000-23KV" onchange="setMemo('alimentador', this.value)">`)}
     ${campo('Región', `<input id="memo-region" value="${esc(memo.region)}" placeholder="2" onchange="setMemo('region', this.value)">`)}</div>
