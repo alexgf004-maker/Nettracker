@@ -5358,6 +5358,7 @@ test.describe('Análisis de reclamos', () => {
     await page.getByRole('button', { name: 'Punto medido fuera de la app' }).first().click();
     await expect(page.locator('#mf-punto')).toHaveValue('ds');
     await page.locator('#mf-archivos').setInputFiles({ name: 'ds.txt', mimeType: 'text/plain', buffer: Buffer.from(txtBT({ u: () => 121 })) });
+    await expect(modal).toContainText('ds.txt');
     await page.locator('.med-fuera').getByRole('button', { name: 'Agregar y analizar' }).click();
     const ds = (await app.escrituras()).filter(([op, ruta, v]) => op === 'push' && ruta === 'analizadores' && v?.fueraDeApp)[1][2];
     expect(ds).toMatchObject({ caso: 'DS30003', serie: 'SIN SERIE', reclamo: { id: 'RE-92026888', n: 1, punto: 'DS' }, fueraDeApp: true });
@@ -6931,7 +6932,9 @@ test.describe('Análisis de reclamos', () => {
       window.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y }));
       const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }); document.body.dispatchEvent(ev); return ev.defaultPrevented;
     }, [tipo, nombre, texto]);
+    const cargado = tipo => expect.poll(() => page.evaluate(async t => !!(await import('/js/state.js')).state.analisisReclamo?.[t], tipo)).toBe(true); // al terminar de leerse vuelve a Medición
     expect(await soltar('drop', 'RE192026456.txt', txtTension())).toBe(1); // la zona se marca mientras se arrastra
+    await cargado('tension');
     await verVista(page, 'Datos');
     await expect(page.locator('.an-arch.lleno')).toHaveCount(1);
     await expect(page.locator('.soltar-zona')).toHaveCount(0);
@@ -6941,6 +6944,7 @@ test.describe('Análisis de reclamos', () => {
     const lista = page.locator('.modal.arc'); await expect(lista).toContainText('Una foto'); await lista.getByTitle('Cerrar').click(); await expect(page.locator('.graf-modal')).toBeVisible();
     // Pegar (Ctrl+V) también lo sube
     expect(await soltar('paste', 'RE1920264560.txt', txtArmonicos())).toBe(true);
+    await cargado('armonicos');
     await verVista(page, 'Datos');
     await expect(page.locator('.an-arch.lleno')).toHaveCount(2);
     expect(errores).toEqual([]);
