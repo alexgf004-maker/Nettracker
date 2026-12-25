@@ -12,7 +12,7 @@ Herramienta interna del equipo CPT INNOVA / DELSUR para gestión de analizadores
 - **Sin build**: HTML + CSS + JS con ES modules nativos. GitHub Pages sirve los archivos tal cual (no hay npm, bundler ni paso de compilación)
 - **Firebase Realtime Database**: proyecto `pqfind`, toda la data persiste ahí
 - **Sin frameworks**: JS puro, sin React ni Vue
-- **PWA instalable**: `manifest.webmanifest` con íconos PNG 192, 512 y 512 maskable (más el SVG) y `icons/apple-touch-icon.png` para el iPhone; los PNG salen de `icons/icon.svg` con `node tools/gen-app-icons.js` (usa el Chromium de Playwright). `sw.js` (service worker): siempre busca primero en internet y solo usa lo guardado sin señal; Firebase, fuentes y librerías de otros sitios van directo a la red; solo se registra en el sitio publicado (no en localhost ni en las pruebas). Botón "Instalar app" en el menú del perfil y en la hoja "Más" del celular mientras la app no esté instalada (`js/actions/instalar.js`): con el aviso del navegador (Android, Chrome/Edge en la compu) lo abre; si no hay aviso, muestra los pasos (en iPhone: Safari → Compartir → Agregar a inicio).
+- **PWA instalable**: `manifest.webmanifest` con íconos PNG de 32, 48 y 96 (dibujos simples: barra de tareas y ventana), 192, 512 y 512 para Android (maskable), y `icons/logo-iphone-180.png` para el iPhone; todos salen de `js/views/logo.js` con `node tools/gen-app-icons.js` (ver "Logo"). `sw.js` (service worker): siempre busca primero en internet y solo usa lo guardado sin señal; Firebase, fuentes y librerías de otros sitios van directo a la red; solo se registra en el sitio publicado (no en localhost ni en las pruebas). Botón "Instalar app" en el menú del perfil y en la hoja "Más" del celular mientras la app no esté instalada (`js/actions/instalar.js`): con el aviso del navegador (Android, Chrome/Edge en la compu) lo abre; si no hay aviso, muestra los pasos (en iPhone: Safari → Compartir → Agregar a inicio).
 - **Librerías por CDN** (en `index.html`): `xlsx-js-style` (leer/escribir Excel con estilos) y Leaflet (mapas), con huella SRI (ver Seguridad). `html2pdf.js` se quitó porque nada lo usaba
 
 ### Estructura de archivos
@@ -20,7 +20,7 @@ Herramienta interna del equipo CPT INNOVA / DELSUR para gestión de analizadores
 index.html               Solo el <head>, el <div id="app"> y la carga de js/main.js
 manifest.webmanifest     Manifest de la PWA
 sw.js                    Service worker (red primero, lo guardado solo sin señal)
-icons/icon.svg           Ícono de la app
+icons/                   Logo de la app en SVG y PNG, generado con `node tools/gen-app-icons.js`
 css/styles.css           Todos los estilos (variables de tema claro/oscuro incluidas)
 css/icons.css            Íconos de línea (Lucide), generado con `npm run icons` (tools/gen-icons.js)
 js/
@@ -60,6 +60,7 @@ js/
     render.js            render(): arma header + modales + pestaña activa + nav
     layout.js            Header y menú (SECCIONES: Inicio · Trabajo · Recursos · Herramientas)
     login.js             Pantalla de perfiles y de mantenimiento
+    logo.js              Logo de la app: el único lugar donde está el dibujo
     trabajo.js           Pestañas Campañas, Reclamos, Requerimientos y Seguimiento FT
     casos.js             Tabla de casos de una campaña, ventana de importación y edición de un caso
     multiplicadores.js   Pestaña Multiplicadores de la campaña y su editor
@@ -980,7 +981,14 @@ Permite:
 ---
 
 ## Perfiles
-**Login** (rediseño elegido por el equipo, "ilustración"; `.pantalla-entrada.ilustrada`). Elegir perfil: arriba un dibujo de postes y líneas de la red sobre azul marino (`ilustracionRed`, decorativo; sol de día y luna desde las 19:00), el logo en un cuadro amarillo y un saludo según la hora (Buenos días hasta las 12, Buenas tardes hasta las 19, Buenas noches). Abajo una hoja clara con "¿Quién eres?" y los perfiles en tarjetas blancas que se deslizan de lado en el celular (desde 700 px de ancho, pantalla dividida —pedido del equipo—: a la izquierda el dibujo en grande con el saludo abajo y a la derecha "¿Quién eres?" con los perfiles de dos en dos, o de tres en tres desde 1100 px; la entrada no usa el límite de 480 px del cuerpo): cuadro de iniciales (azul claro CPT MT, amarillo claro CPT BT), nombre, apellido y área. La pantalla del PIN sigue en azul marino (`.pantalla-entrada.oscuro`). PIN: el cuadro de iniciales, el nombre, seis puntos amarillos y teclas redondas.
+**Logo** ("El ciclo del caso", elegido por el equipo; pidieron que contara su proceso y que se viera parte de la app): los seis pasos del caso (instalar, medir, analizar, memo, corregir y cerrar) forman la C, como el anillo de Inicio, y por la abertura sale la onda, que empieza alterada y termina dentro del límite. El dibujo está solo en `js/views/logo.js` (`logo(cual, { esquinas, escala })`), en tres versiones:
+- `completo`: con el ícono de cada paso. Entrada, cuenta por autorizar, ícono de la app en el celular (y en la compu desde 192 px).
+- `chico`: sin íconos, tonos más claros y trazos más gruesos, para menos de 56 px. Encabezado y hoja de vida del equipo.
+- `minimo`: solo la C y la onda. Pestaña del navegador y barra de tareas.
+- Si el dibujo cambia: correr `node tools/gen-app-icons.js` y darles **nombre nuevo** a los PNG (en ese archivo, `manifest.webmanifest`, `index.html`, `sw.js` y las pruebas). Desde la versión 144, Chrome da por fija la dirección de cada ícono y a quien ya instaló la app le ofrece el cambio en el menú de tres puntos solo si la dirección es otra; el iPhone no cambia el ícono de una app ya agregada (hay que quitarla y agregarla de nuevo). `tests/logo.spec.js` compara los archivos con el dibujo.
+- Los memos, cartas e informes no llevan este logo: usan el que se sube en "Datos de las cartas" o el nombre en letras.
+
+**Login** (rediseño elegido por el equipo, "ilustración"; `.pantalla-entrada.ilustrada`). Elegir perfil: arriba un dibujo de postes y líneas de la red sobre azul marino (`ilustracionRed`, decorativo; sol de día y luna desde las 19:00; pegado a la izquierda para que en los celulares angostos el primer poste no toque el logo), el logo (76 px; 104 en la compu) y un saludo según la hora (Buenos días hasta las 12, Buenas tardes hasta las 19, Buenas noches). Abajo una hoja clara con "¿Quién eres?" y los perfiles en tarjetas blancas que se deslizan de lado en el celular (desde 700 px de ancho, pantalla dividida —pedido del equipo—: a la izquierda el dibujo en grande con el saludo abajo y a la derecha "¿Quién eres?" con los perfiles de dos en dos, o de tres en tres desde 1100 px; la entrada no usa el límite de 480 px del cuerpo): cuadro de iniciales (azul claro CPT MT, amarillo claro CPT BT), nombre, apellido y área. La pantalla del PIN sigue en azul marino (`.pantalla-entrada.oscuro`). PIN: el cuadro de iniciales, el nombre, seis puntos amarillos y teclas redondas.
 
 Entrada con PIN de 6 dígitos (`js/actions/auth.js`) usando **Firebase Authentication**:
 - En la compu el PIN también se escribe con el teclado (fila de números o numérico; Retroceso borra, Esc vuelve a los perfiles): escucha `keydown` en `js/actions/auth.js`, solo en la pantalla del PIN.

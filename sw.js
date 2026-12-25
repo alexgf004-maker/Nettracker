@@ -9,7 +9,7 @@ const esLibreria = u => /^(www\.gstatic\.com|cdn\.jsdelivr\.net|unpkg\.com)$/.te
 
 self.addEventListener('install', e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'js/lib/lector-codigos.min.js'])).catch(() => {}));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'index.html', 'manifest.webmanifest', 'icons/logo-192.png', 'js/lib/lector-codigos.min.js'])).catch(() => {}));
 });
 
 self.addEventListener('activate', e => {

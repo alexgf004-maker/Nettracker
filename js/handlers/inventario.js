@@ -12,6 +12,7 @@ import { abrirDoc, showToast } from '../ui.js';
 import { calcSt, emptyEF, escapeHtml, fmtDate, today } from '../utils.js';
 import { segmentoClaseA } from '../views/clase-a.js';
 import { render } from '../views/render.js';
+import { LOGO_CHICO } from '../views/logo.js';
 import { abrirFicha, cerrarFicha } from './ficha-lado.js';
 import { closeRevisionModal, confirmRevision, editarRevision, openRevisionModal, reimprimirMemoRevision } from '../actions/revision.js';
 import { agregarA } from '../domain/listas.js';
@@ -46,7 +47,7 @@ window.exportHojaVida = eqId => {
   * { margin:0; padding:0; box-sizing:border-box; }
   body { font-family: 'Inter', Arial, sans-serif; color: #0a1628; font-size: 10px; padding: 20px; }
   .header { display:flex; justify-content:space-between; align-items:flex-start; border-bottom: 2px solid #0057b8; padding-bottom: 10px; margin-bottom: 16px; }
-  .logo-box { width:36px; height:36px; background:linear-gradient(135deg,#003d8f,#0077cc); border-radius:8px; display:flex; align-items:center; justify-content:center; }
+  .logo-box { width:38px; height:38px; border-radius:9px; overflow:hidden; flex:none; } .logo-box svg { display:block; width:100%; height:100%; }
   h1 { font-size: 16px; font-weight: 800; color: #0057b8; }
   h2 { font-size: 11px; font-weight: 700; color: #0057b8; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid #e8f0fb; padding-bottom: 4px; margin: 14px 0 8px; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; margin-bottom: 12px; }
@@ -77,13 +78,7 @@ window.exportHojaVida = eqId => {
 <body>
 <div class="header">
   <div style="display:flex;align-items:center;gap:12px">
-    <div class="logo-box">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-        <rect x="3" y="2" width="18" height="20" rx="2" stroke="white" stroke-width="1.8" fill="none"/>
-        <path d="M8 7h8M8 10h5" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
-        <path d="M12 14l-2 4h4l-2 4" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-    </div>
+    <div class="logo-box">${LOGO_CHICO}</div>
     <div>
       <div style="font-size:13px;font-weight:800;color:#0057b8">CPT INNOVA</div>
       <div style="font-size:9px;color:#94a3b8">Calidad del Producto Técnico · Analizadores de Red</div>

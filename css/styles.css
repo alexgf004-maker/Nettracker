@@ -51,14 +51,10 @@ header {
 }
 .header-left { display: flex; align-items: center; gap: 10px; }
 .logo-mark {
-  width: 36px; height: 36px;
-  background: rgba(255,255,255,.15);
-  border: 1px solid rgba(255,255,255,.25);
-  border-radius: 10px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 18px; flex-shrink: 0;
-  backdrop-filter: blur(8px);
+  width: 36px; height: 36px; border-radius: 10px; overflow: hidden; flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.28); /* el logo es del mismo azul marino del encabezado */
 }
+.logo-mark svg, .entrada-logo svg { display: block; width: 100%; height: 100%; }
 .logo-text { font-size: 17px; font-weight: 800; color: #fff; letter-spacing: -.3px; }
 .logo-sub { font-size: 11px; color: rgba(255,255,255,.65); margin-top: 1px; letter-spacing: .3px; }
 .back-btn {
@@ -273,6 +269,7 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 .pantalla-entrada { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 32px 20px; background: var(--bg); }
 .entrada-marca { text-align: center; }
 .entrada-logo { width: 60px; height: 60px; margin: 0 auto 14px; border-radius: 16px; background: var(--primary-dark); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 28px; }
+.entrada-logo.con-logo { width: 76px; height: 76px; border-radius: 18px; overflow: hidden; }
 .entrada-titulo { font-size: 24px; font-weight: 800; letter-spacing: -.5px; color: var(--text); }
 .entrada-sub { font-size: 13px; color: var(--text3); margin-top: 4px; max-width: 300px; }
 .entrada-tarjeta { width: 100%; max-width: 380px; background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; box-shadow: var(--shadow); }
@@ -1985,6 +1982,7 @@ td.mono > .b-chico { margin-top: 4px; }
 .fs-leyenda label { display: flex; gap: 8px; align-items: center; }
 .fs-leyenda input { flex: 1; }
 
+.espera-autorizacion { padding: 18px; } .espera-autorizacion .entrada-pregunta { padding: 0 0 8px; } .espera-autorizacion p { font-size: 14.5px; line-height: 1.5; margin: 0; } .espera-autorizacion .page-sub { font-size: 13px; } .espera-autorizacion .btn-primary { margin-top: 16px; }
 .pasos-admin { margin: 6px 0 10px 18px; padding: 0; text-align: left; font-size: 13.5px; line-height: 1.5; }
 .uid-admin { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 6px 0 10px; flex-wrap: wrap; }
 .uid-admin code { background: var(--bg2, #f1f5f9); padding: 6px 10px; border-radius: 8px; font-size: 13px; word-break: break-all; user-select: all; }
@@ -2255,7 +2253,6 @@ header { background: #0f1f3d; background-image: none; }
 /* ─── Login todo azul marino (rediseño elegido por el equipo) ─── */
 body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 .pantalla-entrada.oscuro { background: #0f1f3d; color: #fff; justify-content: flex-start; padding-top: 56px; }
-.oscuro .entrada-logo { background: var(--amarillo); }
 .oscuro .entrada-titulo { color: #fff; }
 .oscuro .entrada-sub { color: #94a3b8; }
 .perfiles-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 12px; width: 100%; max-width: 420px; }
@@ -2408,7 +2405,7 @@ body:has(.pantalla-entrada.ilustrada) { background: #f4f6fa; max-width: none; }
 .entrada-ilu { position: relative; height: 330px; overflow: hidden; background: linear-gradient(180deg, #0f1f3d, #1a3363); flex: none; }
 .entrada-red { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 440px); height: 100%; }
 .entrada-saludo { position: absolute; left: 22px; right: 22px; bottom: 30px; color: #fff; }
-.entrada-saludo .entrada-logo { background: var(--amarillo); width: 44px; height: 44px; border-radius: 12px; margin: 0 0 14px; }
+.entrada-saludo .entrada-logo { margin: 0 0 14px; box-shadow: 0 0 0 1px rgba(255,255,255,.28); }
 .entrada-saludo .entrada-titulo { color: #fff; font-size: 28px; font-weight: 800; letter-spacing: -.02em; text-align: left; }
 .entrada-saludo .entrada-sub { color: #b6c4dc; font-size: 13px; text-align: left; margin-top: 4px; max-width: none; }
 .entrada-hoja { flex: 1; background: #f4f6fa; border-radius: 26px 26px 0 0; margin-top: -16px; position: relative; padding: 22px 0 30px; min-width: 0; }
@@ -2430,7 +2427,8 @@ body:has(.pantalla-entrada.ilustrada) { background: #f4f6fa; max-width: none; }
   .entrada-ilu { height: auto; min-height: 100vh; }
   .entrada-red { top: 6vh; bottom: auto; left: 0; transform: none; width: 100%; height: auto; aspect-ratio: 400 / 330; }
   .entrada-saludo { left: clamp(28px, 4.5vw, 64px); right: 28px; bottom: 72px; }
-  .entrada-saludo .entrada-logo { width: 52px; height: 52px; border-radius: 14px; margin-bottom: 22px; }
+  .entrada-saludo .entrada-logo { width: 104px; height: 104px; border-radius: 24px; margin-bottom: 24px; }
+  @media (max-height: 560px) { .entrada-saludo .entrada-logo { width: 76px; height: 76px; border-radius: 18px; } } /* celular acostado: no sube hasta los postes */
   .entrada-saludo .entrada-titulo { font-size: 44px; }
   .entrada-saludo .entrada-sub { font-size: 15px; margin-top: 6px; }
   .entrada-hoja { margin: 0; border-radius: 0; display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(32px, 5vw, 80px); }

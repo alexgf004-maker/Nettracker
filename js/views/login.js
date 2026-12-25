@@ -3,15 +3,8 @@ import { ADMIN, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { LARGO_PIN } from '../actions/auth.js';
 import { fmtDate, jsArg } from '../utils.js';
+import { LOGO } from './logo.js';
 
-const LOGO = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-  <rect x="3" y="2" width="18" height="20" rx="2" stroke="white" stroke-width="1.8" fill="none"/>
-  <path d="M8 7h8M8 10h5" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
-  <path d="M12 14l-2 4h4l-2 4" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>`;
-
-// Logo sobre el cuadro amarillo del login
-const LOGO_OSCURO = LOGO.replace(/stroke="white"/g, 'stroke="#0f1f3d"').replace('stroke="#7dd3fc"', 'stroke="#0f1f3d"');
 // Color del cuadro de iniciales según el área
 const colorArea = area => (area === 'CPT BT' ? 'bt' : 'mt');
 
@@ -49,16 +42,17 @@ function renderPin(el) {
   </div>`;
 }
 
-// Dibujo de arriba de la entrada: postes y líneas de la red sobre azul marino, con sol de día y luna de noche (decorativo)
+// Dibujo de arriba de la entrada: postes y líneas de la red sobre azul marino, con sol de día y luna de noche (decorativo).
+// Pegado a la izquierda: en los celulares angostos el primer poste queda siempre a la derecha del logo
 function ilustracionRed(noche) {
   const poste = (x, y, s) => `<g transform="translate(${x},${y}) scale(${s})" stroke="#3b5b94" stroke-width="3" fill="none"><path d="M0 0v120M-22 12h44M-16 30h32"/><circle cx="-22" cy="12" r="3" fill="#fbbf24" stroke="none"/><circle cx="22" cy="12" r="3" fill="#fbbf24" stroke="none"/></g>`;
   const astro = noche
     ? '<circle cx="330" cy="40" r="18" fill="#fde68a"/><circle cx="339" cy="34" r="16" fill="#13254a"/>'
     : '<circle cx="330" cy="40" r="18" fill="#fbbf24" opacity=".9"/>';
-  return `<svg class="entrada-red" viewBox="0 0 400 330" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  return `<svg class="entrada-red" viewBox="0 0 400 330" preserveAspectRatio="xMinYMid slice" aria-hidden="true">
     <path d="M-10 92 Q 60 120 120 104 T 250 96 T 410 110" stroke="#2c4a80" stroke-width="2" fill="none"/>
     <path d="M-10 70 Q 60 98 120 82 T 250 74 T 410 88" stroke="#2c4a80" stroke-width="2" fill="none"/>
-    ${poste(120, 70, 1)}${poste(250, 62, 1.1)}${poste(372, 80, 0.9)}${astro}</svg>`;
+    ${poste(120, 70, 1)}${poste(250, 62, 1.1)}${poste(364, 80, 0.9)}${astro}</svg>`;
 }
 
 // Elegir perfil (rediseño elegido por el equipo, "ilustración"): arriba el dibujo de la red con el saludo según la hora;
@@ -70,7 +64,7 @@ export function renderLogin(el) {
   const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
   el.innerHTML = `<div class="pantalla-entrada ilustrada">
     <div class="entrada-ilu">${ilustracionRed(h >= 19 || h < 5)}
-      <div class="entrada-saludo"><div class="entrada-logo">${LOGO_OSCURO}</div><div class="entrada-titulo">${saludo}</div><div class="entrada-sub">CPT INNOVA · Calidad del Producto Técnico</div></div>
+      <div class="entrada-saludo"><div class="entrada-logo con-logo">${LOGO}</div><div class="entrada-titulo">${saludo}</div><div class="entrada-sub">CPT INNOVA · Calidad del Producto Técnico</div></div>
     </div>
     <div class="entrada-hoja">
       <div class="entrada-pregunta">¿Quién eres?</div>
@@ -97,7 +91,7 @@ function esperaAdmin(uid) {
 
 export function renderEsperaAutorizacion(el) {
   const nombre = state.sesionUsuario?.nombre || '';
-  el.innerHTML = `<div class="pantalla-entrada"><div class="entrada-marca"><div class="entrada-logo">${LOGO}</div><div class="entrada-titulo">CPT INNOVA</div></div>
+  el.innerHTML = `<div class="pantalla-entrada"><div class="entrada-marca"><div class="entrada-logo con-logo">${LOGO}</div><div class="entrada-titulo">CPT INNOVA</div></div>
     <div class="entrada-tarjeta espera-autorizacion"><div class="entrada-pregunta">Cuenta por autorizar</div>
       ${nombre === ADMIN ? esperaAdmin(state.uidSesion) : `<p>La cuenta de <b>${nombre}</b> se creó, pero todavía no está autorizada para ver los datos. Ya le llegó la solicitud al administrador: la autoriza en la app (menú del perfil → Cuentas autorizadas).</p>`}
       <button class="btn btn-primary" onclick="reintentarAutorizacion()">Ya me autorizaron: entrar</button>
