@@ -111,13 +111,12 @@ function encabezadoA2(m, logo) {
 }
 
 // De, Para, Fecha, Caso y Asunto en tabla (etiquetas grises en mayúsculas)
-function datosA2(m) {
-  const w = [1300, 3900, 1100, ANCHO - 6300];
+function datosA2(m, { de = 'UNIDAD DE CALIDAD INNOVA', para = 'UNIDAD DE CALIDAD DELSUR', etiqueta = 'CASO', w = [1300, 3900, 1100, ANCHO - 6300] } = {}) {
   const etq = t => p(r(t, { negrita: true, color: T.gris, sz: 16 }));
   const val = (t, o = {}) => p(r(t, o));
   return tabla(w, [
-    `<w:tr>${celda(w[0], etq('DE'))}${celda(w[1], val('UNIDAD DE CALIDAD INNOVA'))}${celda(w[2], etq('FECHA'))}${celda(w[3], val(m.fecha))}</w:tr>`,
-    `<w:tr>${celda(w[0], etq('PARA'))}${celda(w[1], val('UNIDAD DE CALIDAD DELSUR'))}${celda(w[2], etq('CASO'))}${celda(w[3], val(m.codigoCaso, { negrita: true }))}</w:tr>`,
+    `<w:tr>${celda(w[0], etq('DE'))}${celda(w[1], val(de))}${celda(w[2], etq('FECHA'))}${celda(w[3], val(m.fecha))}</w:tr>`,
+    `<w:tr>${celda(w[0], etq('PARA'))}${celda(w[1], val(para))}${celda(w[2], etq(etiqueta))}${celda(w[3], val(m.codigoCaso, { negrita: true }))}</w:tr>`,
     `<w:tr>${celda(w[0], etq('ASUNTO'))}${celda(ANCHO - w[0], val(m.asunto, { negrita: true }), '<w:gridSpan w:val="3"/>')}</w:tr>`,
   ], { margen: 30 }) + p('', { despues: 60 });
 }
@@ -159,11 +158,12 @@ function adjuntosA2(m) {
 const limiteA2 = m => `<w:p><w:pPr><w:pBdr>${borde('left', 'F9A825', 24).replace('w:space="0"', 'w:space="8"')}</w:pBdr>${fondo('FFF8E1')}<w:spacing w:before="140" w:after="100"/><w:ind w:left="200" w:right="80"/><w:jc w:val="both"/></w:pPr>${r('Dichos trabajos deberán ser ejecutados a más tardar con fecha ')}<w:r><w:rPr><w:b/><w:u w:val="single"/><w:color w:val="${T.texto}"/><w:sz w:val="${SZ}"/></w:rPr><w:t>${xml(m.fechaLimiteTexto)}</w:t></w:r>${r(' para poder programar una remedición, comprobar a SIGET que el caso ha sido resuelto y evitar una penalización.')}</w:p>`;
 
 // Encabezado de las páginas siguientes: logo pequeño y "CPT I-… · caso" con la línea azul
+const rotulo = m => [m.codigo, m.codigoCaso].filter(Boolean).join(' · ');
 function encabezadoPaginasXML(m, logo, ancho = ANCHO) {
   const cx = Math.round(2.6 * 360000); const cy = logo ? Math.round(cx * (logo.alto / logo.ancho)) : 0;
   const img = logo ? `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="900" name="Logo"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="900" name="logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>` : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="${NS_W}" ${NS_IMAGEN}><w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="18" w:space="4" w:color="${T.acento}"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ancho}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${img}<w:r><w:tab/></w:r><w:r><w:rPr><w:b/><w:color w:val="${T.acento}"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${xml(`${m.codigo} · ${m.codigoCaso}`)}</w:t></w:r></w:p></w:hdr>`;
+<w:hdr xmlns:w="${NS_W}" ${NS_IMAGEN}><w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="18" w:space="4" w:color="${T.acento}"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ancho}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${img}<w:r><w:tab/></w:r><w:r><w:rPr><w:b/><w:color w:val="${T.acento}"/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">${xml(rotulo(m))}</w:t></w:r></w:p></w:hdr>`;
 }
 
 // Tabla BDI con las columnas de los memos: retiro (R), removido que se instala (IR) y material nuevo (I)
@@ -293,7 +293,7 @@ function pieXML(m, ancho = ANCHO) {
   const fld = instr => `<w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`;
   const t = s => `<w:r><w:rPr><w:color w:val="${T.gris}"/><w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">${xml(s)}</w:t></w:r>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="${NS_W}"><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="CBD5E1"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ancho}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${t(`${m.codigo} · ${m.codigoCaso}`)}<w:r><w:tab/></w:r>${t('Página ')}${fld('PAGE')}${t(' de ')}${fld('NUMPAGES')}</w:p></w:ftr>`;
+<w:ftr xmlns:w="${NS_W}"><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="CBD5E1"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="${ancho}"/></w:tabs><w:spacing w:after="0"/></w:pPr>${t(rotulo(m))}<w:r><w:tab/></w:r>${t('Página ')}${fld('PAGE')}${t(' de ')}${fld('NUMPAGES')}</w:p></w:ftr>`;
 }
 
 const estilosA2 = () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -325,4 +325,34 @@ export function generarDocxMemo(m, tema = 'innova', { logo = null } = {}) {
   }
   const imagenes = numerarImagenes(m.anexos || []);
   return generarDocx(null, { documento: documentoMemoXML(m), estilos: estilosMemo(), pie: pieXML(m), imagenes });
+}
+
+// ── Solicitud de un alimentador (js/domain/solicitud-alim.js) ── Mismo encabezado que los memos; el texto, la tabla de
+// transformadores con casos, lo que se solicita y dos firmas
+function tablaSolicitud(filas) {
+  const w = [3000, 1900, 2900, ANCHO - 7800]; const linea = 'single" w:sz="4" w:color="9CB3D9';
+  const bordes = `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(l => `<w:${l} w:val="${linea}"/>`).join('')}</w:tblBorders>`;
+  const t = (texto, o = {}) => p(corridas(texto, { sz: 17, color: o.enc ? 'FFFFFF' : T.texto, negrita: !!(o.enc || o.negrita) })); const medio = '<w:vAlign w:val="center"/>';
+  return tabla(w, [
+    `<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${['Transformador', 'Casos', 'Qué se hizo', 'Qué falta'].map((x, i) => celda(w[i], t(x, { enc: true }), fondo(T.acento) + medio)).join('')}</w:tr>`,
+    ...filas.map((f, k) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${f.map((x, i) => celda(w[i], t(x, { negrita: !i }), (k % 2 ? fondo('EEF3F8') : '') + medio)).join('')}</w:tr>`),
+  ], { bordes, margen: 45 });
+}
+function firmasDos([a, b]) {
+  const w = Math.floor(ANCHO / 2); const s = Math.round(w * 0.14);
+  const uno = f => `<w:p><w:pPr><w:keepNext/><w:pBdr><w:top w:val="single" w:sz="6" w:space="2" w:color="94A3B8"/></w:pBdr><w:spacing w:before="900" w:after="0"/><w:ind w:left="${s}" w:right="${s}"/><w:jc w:val="center"/></w:pPr>${r(f.nombre || ' ', { negrita: true })}</w:p>` + p(r(f.unidad, { color: T.gris, sz: 16 }), { alineado: 'center' });
+  return tabla([w, ANCHO - w], [`<w:tr><w:trPr><w:cantSplit/></w:trPr>${celda(w, uno(a))}${celda(ANCHO - w, uno(b))}</w:tr>`], { margen: 0 });
+}
+export function generarDocxSolicitud(m, { logo = null } = {}) {
+  T = TEMAS_MEMO.innova; SZ = T.sz; const datos = { ...m, codigoCaso: m.alimentador }; const logoBloque = logo ? { t: 'imagen', ...logo } : null; const imagenes = numerarImagenes(logoBloque ? [logoBloque] : []);
+  const titulo = t => `<w:p><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/></w:pPr>${r(t, { negrita: true, color: T.acento, sz: 20 })}</w:p>`;
+  let c = encabezadoA2(datos, logoBloque) + datosA2(datos, { de: m.de || '[completar]', para: m.para || '[completar]', etiqueta: 'ALIMENTADOR', w: [1300, 3600, 1600, ANCHO - 6500] });
+  m.parrafos.forEach(x => { c += p(r(x), { alineado: 'both', despues: 90 }); });
+  if (m.tabla.length) c += titulo('Transformadores con casos') + tablaSolicitud(m.tabla);
+  if (m.solicita.length) c += titulo('Se solicita') + m.solicita.map((x, i) => `<w:p><w:pPr><w:spacing w:after="50"/><w:ind w:left="380" w:hanging="380"/><w:jc w:val="both"/></w:pPr>${r(`${i + 1}.`, { negrita: true, color: T.acento })}<w:r><w:tab/></w:r>${r(x)}</w:p>`).join('');
+  c += `<w:p><w:pPr><w:keepNext/><w:spacing w:before="260" w:after="0"/></w:pPr>${r('Atentamente,')}</w:p>` + firmasDos(m.firmas);
+  const documento = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="${NS_W}" ${NS_IMAGEN}><w:body>${c}<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p><w:sectPr><w:headerReference w:type="default" r:id="rId3"/><w:footerReference w:type="default" r:id="rId2"/><w:footerReference w:type="first" r:id="rId2"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="454" w:footer="454" w:gutter="0"/><w:titlePg/></w:sectPr></w:body></w:document>`;
+  const pie = m.codigo ? datos : { codigoCaso: `Alimentador ${m.alimentador}` };
+  return generarDocx(null, { documento, estilos: estilosA2(), pie: pieXML(pie), imagenes, encabezado: encabezadoPaginasXML(pie, logo), logoEncabezado: logo });
 }

@@ -24,6 +24,9 @@ GitHub también las corre solo en cada pull request y en cada push a `main` (pes
 | Archivo | Qué es |
 |---|---|
 | `app.spec.js` | Las pruebas, agrupadas por área |
+| `equipos.spec.js` | Clase A, equipos de una Fecha y los que más fallan |
+| `apoyo.spec.js`, `escaner.spec.js` | Avisos y resúmenes; escanear la viñeta de un equipo |
+| `red.spec.js` | Solicitud de un alimentador en Word |
 | `fixture.js` | Datos de ejemplo (instalaciones, equipos, validaciones, despachos) |
 | `helpers.js` | `abrirApp()`: abre la app con la Firebase falsa y la fecha fija en 23/09/2026 |
 | `mock/` | Reemplazo de Firebase que guarda todo en memoria y registra cada escritura |

@@ -19,6 +19,8 @@ export const faltaDe = x => { const p = [...new Set(x.pendientes.flatMap(c => te
 
 // Un caso cuenta si salió FT o si es un reclamo (aunque saliera dentro); las campañas dentro solo se mencionan
 export const daProblema = c => c.ft || c.clave === 'reclamo';
+// Se movió el TAP: lo que se contestó en el caso o la posición final del memo de cierre (c.tap = { de, a })
+export const tapMovido = c => !!c.arreglo?.hecho?.includes('tap') || !!c.tap;
 export const pendiente = c => c.arreglo?.tipo === 'temporal' && !c.arreglo.resuelto;
 const recientes = l => [...l].sort((a, b) => b.mes.localeCompare(a.mes) || a.codigo.localeCompare(b.codigo));
 export const notasDe = (notas, k) => Object.entries(notas?.[k] || {}).map(([id, n]) => ({ id, ...n })).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
@@ -28,7 +30,7 @@ function resumen(k, todos, notas) {
   const desde = [...pend.map(c => c.mes), ...abiertas.map(n => String(n.fecha).slice(0, 7))].filter(Boolean).sort()[0] || '';
   const primero = pend.at(-1);
   return { k, casos, dentro: todos.length - casos.length, ft: casos.filter(c => c.ft).length, reclamos: casos.filter(c => c.clave === 'reclamo').length, usuarios: new Set(casos.map(c => c.nc || c.codigo)).size,
-    temporales: casos.filter(c => c.arreglo?.tipo === 'temporal').length, fondo: casos.some(c => c.arreglo?.tipo === 'fondo' || c.arreglo?.resuelto) && !casos.some(c => c.ft && !c.arreglo), tap: casos.some(c => c.arreglo?.hecho?.includes('tap')),
+    temporales: casos.filter(c => c.arreglo?.tipo === 'temporal').length, fondo: casos.some(c => c.arreglo?.tipo === 'fondo' || c.arreglo?.resuelto) && !casos.some(c => c.ft && !c.arreglo), tap: casos.some(tapMovido),
     pendientes: pend, notas: conocidos, abiertas, debe: pend.length + abiertas.length > 0, desde, despues: primero ? casos.filter(c => c.mes > primero.mes).length : 0, ultimo: casos[0]?.mes || '' };
 }
 const agrupar = (l, k) => { const m = new Map(); l.forEach(c => { if (c[k]) { if (!m.has(c[k])) m.set(c[k], []); m.get(c[k]).push(c); } }); return m; };
@@ -52,7 +54,7 @@ export function avisosRed(c, lista, notas = {}) {
   const otros = lista.filter(x => !(x.clave === c.clave && x.id === c.id)); const abiertas = k => notasDe(notas, k).filter(n => !n.resuelto);
   const ds = c.ds ? { k: c.ds, casos: recientes(otros.filter(x => x.ds === c.ds && pendiente(x))), notas: abiertas(c.ds) } : null;
   const suyos = c.alim ? otros.filter(x => x.alim === c.alim) : [];
-  const al = c.alim ? { k: c.alim, casos: recientes(suyos.filter(x => pendiente(x) && x.arreglo.pendiente?.includes('primario') && x.ds !== c.ds)), notas: abiertas(c.alim), tapEn: new Set(suyos.filter(x => x.ds && x.arreglo?.hecho?.includes('tap')).map(x => x.ds)).size } : null;
+  const al = c.alim ? { k: c.alim, casos: recientes(suyos.filter(x => pendiente(x) && x.arreglo.pendiente?.includes('primario') && x.ds !== c.ds)), notas: abiertas(c.alim), tapEn: new Set(suyos.filter(x => x.ds && tapMovido(x)).map(x => x.ds)).size } : null;
   const hayDs = ds && ds.casos.length + ds.notas.length > 0; const hayAl = al && (al.casos.length + al.notas.length > 0 || al.tapEn >= TAP_VARIOS);
   return hayDs || hayAl ? { ds: hayDs ? ds : null, al: hayAl ? al : null } : null;
 }

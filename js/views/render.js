@@ -34,6 +34,7 @@ import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
 import { renderControl, renderControlReclamo } from './control.js';
 import { renderArreglo, renderHistorialRed, renderNotaRed } from './historial-red.js';
+import { renderSolicitudAlim } from './solicitud-alim.js';
 import { renderResumenMes } from './resumen-mes.js';
 import { renderEscaner } from './escaner.js';
 import { renderPorFirmar } from './por-firmar.js';
@@ -150,6 +151,7 @@ export function render() {
   if (state.controlReclamo) html += renderControlReclamo();
   if (state.arregloRed) html += renderArreglo();
   if (state.notaRed) html += renderNotaRed();
+  if (state.solicitudAlim) html += renderSolicitudAlim();
   if (state.resumenMes) html += renderResumenMes();
   if (state.correoFT) html += renderCorreoFT();
   if (state.correoPaso) html += renderCorreoPaso();
