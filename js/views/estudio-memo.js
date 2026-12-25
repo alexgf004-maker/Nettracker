@@ -1,6 +1,7 @@
 // Documentos del estudio de BT (paso Memo) y sus fotografías: memo CPT I, informe no procedente y memo de cierre. Son
 // borradores editables; el Word se descarga de cada uno. ctx: contextoMemo del estudio.
 import { codigoPropuesto, firmantesMemo, remedicionEstudio } from '../actions/estudio.js';
+import { cajaPrevisto } from './previsto.js';
 import { antesDespues, modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
 import { ASUNTOS_MEMO, asuntoSugerido, CIERRE_NO_PROCEDENTE, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, fechaLimiteSugerida, incluye, incluyeSimulacion, inspeccionSugerida, modeloMemo, revisarMemo, textoApertura, textoResumen } from '../domain/memo-bt.js';
 import { ROLES_PUNTO } from '../domain/estudio-bt.js';
@@ -118,7 +119,7 @@ export function bloqueCierre(e, ctx) {
     ${campo('Trabajos ejecutados', texto('cierre-trabajos-texto', 4, cierre.textos?.trabajos || textoTrabajos(cierre).join('\n'), "setCierre('textos/trabajos', this.value)", 'Texto de los trabajos ejecutados'), volver('trabajos'))}
     ${campo('Frase de cierre', texto('cierre-frase', 4, cierre.textos?.frase || textoFraseCierre(rem), "setCierre('textos/frase', this.value)", 'Frase de cierre'), volver('frase'))}
     ${memo.codigo ? '' : '<p class="cft-nota">La apertura, la región y el alimentador se toman del memo CPT I del caso.</p>'}</div>`;
-  return `<div class="est-cierre">${revision(rev, 'Revisión sin observaciones.')}${caja('Memo de cierre', descargado(cierre), datos)}${caja('Trabajos ejecutados', '', ejecutados)}${comparacion}${caja('Textos', '', textos)}${descargar('Descargar memo de cierre (Word)', 'descargarCierre()', rev)}</div>`;
+  return `<div class="est-cierre">${revision(rev, 'Revisión sin observaciones.')}${caja('Memo de cierre', descargado(cierre), datos)}${caja('Trabajos ejecutados', '', ejecutados)}${comparacion}${cajaPrevisto(e)}${caja('Textos', '', textos)}${descargar('Descargar memo de cierre (Word)', 'descargarCierre()', rev)}</div>`;
 }
 
 // ── Fotografías ── (ficha por punto): secciones con sus fotos, pie, números marcados y leyenda

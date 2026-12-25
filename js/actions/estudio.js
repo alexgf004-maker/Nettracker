@@ -86,15 +86,17 @@ function puntosNuevosDelReclamo(e, est) {
 }
 export function cerrarEstudio() { state.estudio = null; render(); window.scrollTo(0, alturaAntes); }
 
-// Lee el TXT de tensión de un punto (el suyo o el de la medición del reclamo que usa)
+// Lee el TXT de tensión de un punto (el suyo o el de la medición del reclamo que usa); null si no está guardado
+export async function leerTXTPunto(e, pid, p) {
+  let gz = null;
+  if (p.archivo) gz = (await get(ref(db, rutaArchivos(e, pid)))).val()?.gz;
+  else if (p.instId) gz = (await get(ref(db, `archivosReclamo/${p.instId}/tension`))).val()?.gz;
+  return gz ? leerTension(await descomprimir(gz)) : null;
+}
 async function cargarLectura(pid, p) {
   const e = state.estudio; if (!e) return;
   try {
-    let gz = null;
-    if (p.archivo) gz = (await get(ref(db, rutaArchivos(e, pid)))).val()?.gz;
-    else if (p.instId) gz = (await get(ref(db, `archivosReclamo/${p.instId}/tension`))).val()?.gz;
-    if (!gz) return;
-    const d = leerTension(await descomprimir(gz));
+    const d = await leerTXTPunto(e, pid, p);
     if (state.estudio === e && d) e.lecturas[pid] = d;
   } catch (err) {
     showToast(`No se pudo leer el TXT de ${p.nombre || 'un punto'}: ${err.message}`);
@@ -310,11 +312,15 @@ export function graficasMemo(anexos, puntos) {
 // ── MEMO DE CIERRE (Fase 6) ──
 
 // TXT de la remedición, para la hoja "Antes y después" y su perfil: el del seguimiento FT o el de la medición RE2
+export async function leerTXTRemedicion(e) {
+  const rem = remedicionEstudio(e); if (!rem) return null;
+  const gz = (await get(ref(db, rem.instId ? `archivosReclamo/${rem.instId}/tension` : `archivosRemedicion/${e.clave}/${e.id}`))).val()?.gz;
+  return gz ? leerTension(await descomprimir(gz)) : null;
+}
 async function cargarRemedicion() {
-  const e = state.estudio; const rem = e && remedicionEstudio(e); if (!rem) return;
+  const e = state.estudio; if (!e) return;
   try {
-    const gz = (await get(ref(db, rem.instId ? `archivosReclamo/${rem.instId}/tension` : `archivosRemedicion/${e.clave}/${e.id}`))).val()?.gz;
-    const d = gz ? leerTension(await descomprimir(gz)) : null;
+    const d = await leerTXTRemedicion(e);
     if (state.estudio === e && d) e.lecturaRem = d;
   } catch { /* sin el TXT el memo sale sin esa hoja y la revisión lo avisa */ }
 }

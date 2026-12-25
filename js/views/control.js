@@ -12,6 +12,8 @@ import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, jsArg } from '../utils.js';
 import { listaFTVista } from './ft.js';
+import { faltanVista, renderFaltan } from './datos-faltan.js';
+import { renderMarcador } from './previsto.js';
 import { avisosVista, cuentaAvisos, renderAvisos, renderEquipoTrabajo } from './equipo-avisos.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -67,7 +69,7 @@ export function renderControl() {
   const hoy = hoyLocal();
   const filas = filasControl([...listaFTVista(hoy), ...reclamosDelControl(hoy)], hoy);
   const r = resumenControl(filas);
-  const vista = state.controlVista || 'casos'; const avisos = avisosVista(); const nAvisos = cuentaAvisos(avisos);
+  const vista = state.controlVista || 'casos'; const avisos = avisosVista(); const nAvisos = cuentaAvisos(avisos); const faltan = faltanVista();
   const yo = state.sesionUsuario?.nombre || '';
   const f = state.controlFiltro || 'abiertos';
   const q = (state.controlBuscar || '').trim();
@@ -88,7 +90,9 @@ export function renderControl() {
     <details class="ctl-reportes"><summary title="MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div>
     <div class="hero-kpis">${kpi('rojo', r.rojo, 'En rojo', r.rojo)}${kpi('amarillo', r.amarillo, 'En amarillo')}${kpi('verde', r.verde, 'En plazo')}${kpi('trabados', r.sinAvance, pc ? 'Sin avance en 7 días' : 'Sin avance', r.sinAvance)}</div></div>`;
   const pest = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'active' : ''}" onclick="setControlVista(${jsArg(k)})">${t}</button>`;
-  html += `<div class="inv-vistas" role="tablist">${pest('casos', 'Casos')}${pest('equipo', 'Equipo')}${pest('avisos', `Avisos <small>${nAvisos}</small>`)}</div>`;
+  html += `<div class="inv-vistas" role="tablist">${pest('casos', 'Casos')}${pest('equipo', 'Equipo')}${pest('avisos', `Avisos <small>${nAvisos}</small>`)}${pest('faltan', `Faltan <small>${faltan.casos}</small>`)}${pest('tap', 'TAP')}</div>`;
+  if (vista === 'faltan') return html + renderFaltan(faltan) + '</div>';
+  if (vista === 'tap') return html + renderMarcador() + '</div>';
   if (vista === 'equipo') return html + renderEquipoTrabajo(filas) + '</div>';
   if (vista === 'avisos') return html + renderAvisos(avisos) + '</div>';
   html += `<div class="ctl-barra"><div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="ctl-buscar" type="text" autocomplete="off" placeholder="Buscar nombre, NC, medidor, DS, caso, memo…" value="${esc(state.controlBuscar || '')}" oninput="setControlBuscar(this.value)" aria-label="Buscar caso">${q ? '<button class="ctl-limpiar" onclick="setControlBuscar(\'\')" title="Limpiar">✕</button>' : ''}</div>`;

@@ -67,7 +67,7 @@ window.irAMemo = (clave, id) => {
 window.marcarMemoFirmado = (clave, id, codigo) => { if (confirm(`¿Marcar ${codigo} como firmado por la revisión? Queda con la fecha de hoy.`)) window.marcarHitoFT(clave, id, 'memoFirmado'); };
 window.irAInspeccion = id => { irAReclamo(id); window.setExpedienteVista('inspeccion'); };
 window.setAgendaDia = d => { state.agendaDia = d; render(); };
-window.setControlVista = v => { state.controlVista = v; state.avisosTodos = false; render(); };
+window.setControlVista = v => { state.controlVista = v; state.avisosTodos = false; state.faltan = null; render(); };
 window.verCasosDe = n => window.setControlFiltro(n ? (n === state.sesionUsuario?.nombre ? 'mios' : 'p:' + n) : 'sinAsignar');
 window.verTodosAvisos = () => { state.avisosTodos = true; render(); };
 
