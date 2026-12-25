@@ -219,10 +219,16 @@ test('mediciones de reclamos, remediciones y sin caso: cada TXT se abre donde va
   await page.getByRole('button', { name: 'Ver la lista' }).click();
   await expect(fila(page, 'CR2O2026001.txt')).toContainText('Guardado');
   await seguir(page).click(); // el reclamo
-  await expect(page.locator('.graf-modal')).toContainText('RE192026456'); await expect(page.locator('.arc-franja')).toContainText('Queda 1 archivo por abrir');
+  await expect(page.locator('.graf-modal')).toContainText('RE192026456'); await expect(page.locator('.graf-modal')).toContainText('144 registros'); await expect(page.locator('.arc-franja')).toContainText('Queda 1 archivo por abrir');
   await page.locator('.back-btn').click();
-  await expect(titulo(page)).toHaveText('Sigue: la medición'); await seguir(page).click(); // sin caso: Graficar
-  await expect(page.locator('.logo-sub')).toHaveText('Graficar'); await expect(page.locator('.arc-franja')).toHaveCount(0);
+  await expect(titulo(page)).toHaveText('Sigue: la medición');
+  // Sin caso: Graficar. Si se sale antes de que termine de leerse, la lista lo dice y se puede abrir otra vez
+  await page.evaluate(() => { const f = FileReader.prototype.readAsText; FileReader.prototype.readAsText = () => { FileReader.prototype.readAsText = f; }; }); // la primera lectura no termina
+  await seguir(page).click(); await expect(page.locator('.logo-sub')).toHaveText('Graficar'); await expect(page.locator('.arc-franja')).toHaveCount(0);
+  await app.ejecutar(() => { window.switchTab('dashboard'); });
+  await expect(fila(page, 'usuario.txt')).toContainText('No se abrió');
+  await fila(page, 'usuario.txt').getByRole('button', { name: 'Abrir otra vez' }).click();
+  await expect(page.locator('.logo-sub')).toHaveText('Graficar'); await expect(page.locator('.graf-modal')).toContainText('144 registros');
   await app.ejecutar(() => { window.switchTab('dashboard'); });
   await expect(lista(page)).toHaveCount(0);
   // Un reclamo sin instalación en la app: se agrega como medición hecha fuera
