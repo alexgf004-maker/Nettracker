@@ -3,7 +3,7 @@
 // - lo primero es avisar a DELSUR por correo lo antes posible, solo en MT: en BT no se envía ese aviso (confirmado)
 // - el caso solo se cierra con una remedición que demuestre que el voltaje se normalizó
 // - pasados los 90 días se penalizan los 90 días y la compensación diaria sigue hasta solucionarlo
-//   (el cálculo de montos todavía no está definido: solo se anota la compensación informada)
+//   (confirmado: es diaria y se sigue sumando hasta que el caso se solvente)
 import { corteSubida, instalacionDeCaso, obligatoriosDe } from './resultados.js';
 import { ordenarCasos } from './listados.js';
 import { analizarMedicion, minutosDeFecha, resultadoDeAnalisis } from './analisis.js';
@@ -11,6 +11,14 @@ import { analizarMedicionBT } from './analisis-bt.js';
 import { diasEntre, MESES, sumarDias } from './trabajo.js';
 
 export const DIAS_SOLUCION_FT = 90;
+
+// Compensación de un caso vencido: la diaria informada por todos los días desde la medición inicial (los 90 y los que
+// sigan hasta solventarlo). null si no está vencido o no se anotó la diaria.
+export function compensacionFT(x) {
+  const diaria = Number(x?.ft?.compensacionDiaria) || 0;
+  return x?.vencido && diaria > 0 ? { diaria, dias: x.dias, total: diaria * x.dias } : null;
+}
+export const dolares = v => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // El aviso por correo a DELSUR es solo de los casos de MT (de campaña y de reclamo); en BT el primer paso es subirlo
 // al sistema. x: caso de casosFT/todosFT (o cualquier objeto con area y ft)

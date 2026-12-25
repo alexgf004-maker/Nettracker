@@ -9,7 +9,7 @@
 // cargada al sistema CPT DELSUR con su resumen de punto medido → correo de cierre (DT).
 // Se guarda en el seguimiento FT del caso: ft.solucion = { trabajo: 'menor'|'mayor', responsable, ri, fpe,
 //   hitos: { clave: { fecha, por, programada? } } }; la bitácora es ft.notas y la compensación ft.compensacionDiaria.
-import { DIAS_SOLUCION_FT } from './ft.js';
+import { compensacionFT, DIAS_SOLUCION_FT, dolares } from './ft.js';
 import { DIAS_INFORME_RECLAMO, DIAS_INFORME_REMEDICION, DIAS_INSPECCION_RECLAMO, diasEntre, sumarDias } from './trabajo.js';
 
 // Estados (los del MCI y el cuadro de CPT DELSUR, escritos de una sola forma, en el orden del proceso)
@@ -147,10 +147,10 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   if (esReclamo) { desdeRetiro('subida', P.subidaReclamo, 'Subir la medición al sistema'); desdeRetiro('inspeccion', P.inspeccionReclamo, 'Inspección'); }
   const cerrado = estadoControl(x) === 'Finalizado' || x.cerrado;
   const limiteEjec = x.inicio ? sumarDias(x.inicio, P.diaEjecucion) : null;
-  const comp = Number(x.ft?.compensacionDiaria) || null;
+  const comp = compensacionFT(x);
   if (!cerrado && x.inicio) {
     const quedan = diasEntre(hoy, x.limite);
-    if (x.vencido) rojo(`Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de $${(comp * -quedan).toFixed(2)} ($${comp.toFixed(2)} por día)` : ''}`);
+    if (x.vencido) rojo(`Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de ${dolares(comp.total)} (${comp.dias} días a ${dolares(comp.diaria)})` : ''}`);
     else if (quedan <= P.rojoQuedan) rojo(`Vence el ${dm(x.limite)}: quedan ${quedan} ${quedan === 1 ? 'día' : 'días'}`);
     else if (x.dias >= P.avisoDia) amarillo(`Día ${x.dias} de ${DIAS_SOLUCION_FT}: vence el ${dm(x.limite)}`);
     if (!h.ejecutado && !x.remedicionInstalada && limiteEjec) {
