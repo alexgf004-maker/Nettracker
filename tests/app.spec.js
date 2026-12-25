@@ -3153,6 +3153,29 @@ test.describe('Precampaña', () => {
     expect(r).toEqual([[true, 'aviso', true], [false, 'sistema', false]]);
   });
 
+  test('correos del caso FT: memo, presupuesto, ejecución, recordatorios y cierre; "Ya lo envié" marca el paso', async ({ page }) => {
+    const datos = conCampanaBT(); const h = f => ({ fecha: f, por: 'David García' });
+    Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { nombre: 'USUARIO <UNO>', nc: '900100', ct: 'DS900001', resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 }, externo: { inicio: '2026-07-20', fecha: '2026-07-20', por: 'David' },
+      ft: { sistema: h('2026-08-01'), resumen: h('2026-08-01'), estudio: { memo: { codigo: 'CPT I-900-2026' }, trafoCaso: 'DS900001' }, solucion: { hitos: { inspeccion: h('2026-08-10'), memoFirmado: h('2026-08-20') } } } });
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos }); await cerrarAlerta(page); await page.evaluate(() => { switchTab('ft'); abrirFT('2026-10_CPT-BT', 'CR1O2026001'); });
+    const sigue = page.locator('.cft-sigue'); const v = page.locator('.modal.correo-ft'); await sigue.getByRole('button', { name: 'Preparar correo' }).click();
+    await expect(v.locator('.modal-titulo')).toHaveText('Memo a CPT DELSUR'); await expect(v.locator('#correo-paso-asunto')).toHaveValue('Memo CPT I-900-2026, caso CR1O2026001'); await expect(v.locator('#correo-paso-texto')).toHaveValue('Buenos días estimados.\n\nAdjunto el memo CPT I-900-2026 del caso CR1O2026001, con el análisis y la propuesta de solución, para su revisión y aprobación.\n\nEl plazo de 90 días del caso vence el 18/10/2026.');
+    // Lo corregido es lo que se copia; el nombre va como texto
+    await v.locator('#correo-paso-texto').fill('Texto corregido'); await v.locator('#correo-paso-texto').press('Tab'); await expect(v.locator('.correo-ft-previa')).toContainText('Texto corregido'); await expect(v.locator('.correo-ft-previa')).toContainText('USUARIO <UNO>');
+    await page.evaluate(() => { window.__c = null; window.ClipboardItem = class { constructor(x) { this.x = x; } }; navigator.clipboard.write = async ([i]) => { window.__c = await i.x['text/plain'].text(); }; }); await v.getByRole('button', { name: 'Copiar correo' }).click();
+    await expect.poll(() => page.evaluate(() => window.__c)).toBe('Texto corregido\n\nCaso: CR1O2026001\nUsuario: USUARIO <UNO>\nNC: 900100\nMedidor: M-9\nDirección: COLONIA X, CALLE 1, 12, SANTA TECLA, LA LIBERTAD\nTransformador: DS900001\n\nSaludos.\nAtt:\nFrancisco Chulo');
+    await v.getByRole('button', { name: 'Ya lo envié' }).click(); await expect(v).toHaveCount(0); expect(await page.evaluate(() => window.__DB__.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft.solucion.hitos.memoEnviado.fecha)).toBe('2026-09-23');
+    // Mientras se espera la aprobación: recordatorio, sin "Ya lo envié"
+    await sigue.getByRole('button', { name: 'Preparar recordatorio' }).click(); await expect(v.locator('#correo-paso-texto')).toHaveValue(/estado de aprobación del memo CPT I-900-2026 del caso CR1O2026001, enviado el 23\/09\/2026\./); await expect(v.getByRole('button', { name: 'Ya lo envié' })).toHaveCount(0); await v.getByRole('button', { name: '✕' }).click();
+    const r = await page.evaluate(async () => { const { correoDePaso } = await import('/js/domain/correos-caso.js'); const f = x => ({ fecha: x }); const d = { codigo: 'CR1X', febNoPer: 9.1, inicio: '2026-07-20', limite: '2026-10-18', hoy: '2026-09-23', memo: '', ri: 'RI-1', hitos: { pttoSolicitado: f('2026-09-13'), pttoAprobado: f('2026-09-20'), ejecutado: f('2026-09-21') }, remedicion: { codigo: 'CR2X', febNoPer: 1.2 } };
+      const t = (k, mas = {}) => correoDePaso(k, { ...d, ...mas }).texto.split('\n\n').slice(1); return { ptto: t('pttoSolicitado'), rec: t('pttoRecibido'), ejec: t('ejecSolicitada', { hoy: '2026-10-20', memo: 'M-1' }), cierre: t('correoDT'), otro: correoDePaso('inspeccion', d) }; });
+    expect(r).toEqual({ ptto: ['Solicito su apoyo con el presupuesto de los trabajos propuestos en el memo (escribir el número del memo), que adjunto, para el caso CR1X.', 'El plazo de 90 días del caso vence el 18/10/2026. Los trabajos deben quedar ejecutados a más tardar el 10/10/2026.'],
+      rec: ['Quisiera consultar el estado del presupuesto RI-1 del caso CR1X, solicitado el 13/09/2026 (10 días).', 'El plazo de 90 días del caso vence el 18/10/2026. Los trabajos deben quedar ejecutados a más tardar el 10/10/2026.'],
+      ejec: ['Solicito la ejecución de los trabajos propuestos en el memo M-1, que adjunto, para el caso CR1X. El presupuesto RI-1 fue aprobado el 20/09/2026.', 'El plazo de 90 días del caso venció el 18/10/2026. Agradezco confirmar la fecha programada.'],
+      cierre: ['Les informo que la remedición CR2X se encuentra dentro de tolerancia, con un FebNoPer de 1.20%. La medición inicial CR1X había resultado fuera de tolerancia con 9.10%.', 'Los trabajos se ejecutaron el 21/09/2026. Adjunto el Resumen punto medido de la remedición.'], otro: null });
+    expect(app.errores).toEqual([]);
+  });
+
   test('correo "Reporte de caso Fuera de tolerancia DGEHM": párrafo, resumen de medición, gráfica, borrador del análisis y propuesta', async ({ page }) => {
     const datos = conCampana();
     datos.analizadores = { ...datos.analizadores,
@@ -5688,6 +5711,12 @@ test.describe('Análisis de reclamos', () => {
     await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'Cobre' }).click(); await expect(dice.first()).toContainText('Cumple. '); await trafo.locator('.lev-insp-g', { hasText: 'Bajadas · material' }).getByRole('button', { name: 'Cobre' }).click(); await expect(dice.first()).toContainText('Cumple si es de cobre.'); expect(app.errores).toEqual([]);
   });
 
+  test('hallazgos del levantamiento: el párrafo que entra al resumen del memo', async ({ page }) => {
+    app = await abrirApp(page); const l = redCaso(); Object.assign(l.vanos.v2, { insp: { fasesMat: 'WP', estado: 'alto', marcas: { hilos: true } } }); Object.assign(l.vanos.v3, { insp: { marcas: { poda: true } } }); Object.assign(l.puntos.p4, { altura: '35', insp: { marcas: { podrido: true } } }); l.puntos.p1.inspTrafo.tap = 'tapon';
+    const r = await page.evaluate(async l => { const m = await import('/js/domain/inspeccion-red.js'); return [m.parrafoHallazgos(m.hallazgosLevantamiento(l)), m.parrafoHallazgos(m.hallazgosLevantamiento({ puntos: {}, vanos: {} }))]; }, l);
+    expect(r).toEqual(["En el levantamiento de la red BT se observó: de P2 a P3, alto deterioro en 45.0 m (WP #1/0, hilos rotos); de P5 a P6, empalmes en 40.0 m (conductor #4); vegetación sobre la red de P3 a P4 (60.0 m); en P4, poste 35' corroído o podrido; en el transformador DS900107, conectores flojos y bajadas de cobre #2, más delgadas que el cobre #2/0 para 50 kVA (SIGET 66-E-2001).", '']);
+  });
+
   test('WP: lo guardado antes como ALFP (el mismo cable) se lee como WP en el levantamiento, el dibujo y lo que dice el sistema', async ({ page }) => {
     const l = redCaso(); l.vanos.v4.insp = { fasesMat: 'ALFP', estado: 'alto', sistema: 'ALFP 4' }; const linea = { id: 's', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: [[300, 300], [600, 300]], conductor: { calibre: '#2', tipo: 'ALFP' } };
     app = await abrirApp(page, { leaflet: true, datos: { ...fixture, levantamientos: { L1: l }, dibujos: { d1: { nombre: 'Plano viejo' } }, dibujosDatos: { d1: { datos: JSON.stringify({ elementos: [linea], lamina: { verCalibre: true } }) } } } }); await cerrarAlerta(page);
@@ -5740,7 +5769,7 @@ test.describe('Análisis de reclamos', () => {
     await expect(red.locator('.cft-av').first()).toContainText('De P3 a P6 hay 145 m en #2 y #4 y ahí se pierden 3.9 V. Con #1/0 en ese tramo el usuario quedaría cerca de 109.9 V');
     const texto = await red.locator('.cft-av').first().textContent(); await red.getByRole('button', { name: '#3/0' }).click(); await expect(red.locator('.cft-av').first()).not.toHaveText(texto);
     // El memo toma la distancia del levantamiento si no se escribió otra
-    expect(await page.evaluate(async () => { const { contextoMemo } = await import('/js/actions/estudio.js'); const { textoResumen } = await import('/js/domain/memo-bt.js'); return textoResumen(contextoMemo()).join(' '); })).toContain('distancia aproximada de 230 m');
+    expect(await page.evaluate(async () => { const { contextoMemo } = await import('/js/actions/estudio.js'); const { textoResumen } = await import('/js/domain/memo-bt.js'); return textoResumen(contextoMemo()).join(' '); })).toMatch(/En el levantamiento de la red BT se observó: de P5 a P6, empalmes.*distancia aproximada de 230 m/);
     // Tocar un tramo abre ese vano; al volver, el mismo paso del estudio
     await red.locator('.red-tramo').nth(2).click(); await expect(page.locator('.lev-app')).toBeVisible(); await page.evaluate(() => conductorVanoLev('v3', 'calibre', '')); await page.getByRole('button', { name: 'Volver al estudio de RE192026777' }).click();
     await expect(red).toContainText('Falta el calibre de P3 a P4'); await expect(red.locator('.red-cif')).toHaveCount(0);

@@ -8,6 +8,7 @@
 // - La tabla "Ejecutado por / voltajes antes y después / posición del TAP" va siempre (en blanco: se llena en campo).
 import { ANEXOS_FOTO, bloqueFotos } from './fotos-memo.js';
 import { bloquesDibujo, revisarDibujo } from './plano-caso.js';
+import { hallazgosLevantamiento, parrafoHallazgos } from './inspeccion-red.js';
 import { baseDesbalance, desbalance, repotenciacion, repotenciarPropuesto, tamanosEstudio, trasladoCarga } from './estudio-bt.js';
 import { placaDe, resumenProyectado, tapPorVecino } from './tap.js';
 import { arranques } from './pistas.js';
@@ -143,6 +144,8 @@ export function textoResumen(ctx) {
   }
   // Notas de inspección de los puntos (daños, red privada, trabajos en la zona…)
   puntos.filter(p => String(p.notas || '').trim()).forEach(p => P.push(String(p.notas).trim().replace(/([^.])$/, '$1.')));
+  // Lo visto en el levantamiento de la red del caso
+  if (ctx.red?.l) { const visto = parrafoHallazgos(hallazgosLevantamiento(ctx.red.l)); if (visto) P.push(visto); }
   const dist = num(u?.distancia) ?? num(ctx.dibujo?.distancia) ?? num(ctx.red?.distancia); const fase = String(u?.faseConexion || '').trim();
   P.push(`El usuario se encuentra conectado a una distancia aproximada de ${dist !== null ? corto(dist) : C} m de la fuente de alimentación${fase ? `, conectado en la fase ${fase.toUpperCase()}` : ''}.`);
   return P;
