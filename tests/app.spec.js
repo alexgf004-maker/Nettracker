@@ -3348,7 +3348,7 @@ test.describe('Precampaña', () => {
     // El vencido primero, con la compensación por los días pasados; sin pasos: estado Inspección
     await expect(filas.nth(0)).toHaveAttribute('data-codigo', 'CR1O2026202');
     await expect(filas.nth(0)).toContainText('95/90');
-    await expect(filas.nth(0)).toContainText('Vencido hace 5 días: compensación de $69.45 ($13.89 por día)');
+    await expect(filas.nth(0)).toContainText('Vencido hace 5 días: compensación de $1,319.55 (95 días a $13.89)');
     await expect(filas.nth(0).locator('.ctl-estado')).toHaveText('Inspección');
     // El otro: día 75 (amarillo), en Gestión de ejecución, su último avance es la nota y Construcción sin fecha
     await expect(filas.nth(1)).toContainText('75/90');
