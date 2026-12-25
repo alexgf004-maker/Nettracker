@@ -8651,6 +8651,21 @@ test.describe('Herramienta Dibujar', () => {
     const baja = page.waitForEvent('download'); await page.getByRole('button', { name: 'Bajar en Excel' }).click(); expect((await baja).suggestedFilename()).toMatch(/^BDI .*\.xlsx$/);
   });
 
+  test('cambiar bajadas: calibre nuevo según los kVA, texto de la propuesta y dos filas en la BDI', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 }); app = await abrirApp(page); await cerrarAlerta(page); await page.evaluate(() => localStorage.removeItem('nettracker_dibujo')); await nav(page, 'Dibujar');
+    await page.evaluate(async () => { const { cargarEnDibujo } = await import('/js/actions/dibujo.js'); const { render } = await import('/js/views/render.js'); const s = (id, x, k, m = {}) => ({ id, tipo: 'simbolo', simbolo: k, color: '#111827', grosor: 3, escala: 0.6, rot: 0, x: x - 18, y: 482, ...m }); const e = (id, x, t) => ({ id, tipo: 'etiqueta', estilo: 'existente', texto: t, tam: 22, tx: x, ty: 500, x: x - 20, y: 400 });
+      cargarEnDibujo({ elementos: [{ id: 't', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: [[300, 500], [700, 500]], metros: { 1: 40 } }, s('a', 300, 'trafo', { trafos: ['50'], referencia: 'DS900001', bajadasCal: '#2' }), s('b', 700, 'poste'), s('n', 1000, 'trafo_nuevo', { trafos: ['25'] }), e('ea', 300, 'P1'), e('eb', 700, 'P2')], lamina: {} }); render(); seleccionarDib('a'); });
+    const bdi = () => page.evaluate(async () => { const pr = await import('/js/domain/propuesta.js'); const { state } = await import('/js/state.js'); const f = pr.filasBDI(state.dibujo).filas.filter(x => /bajadas/.test(x.nom)); return { t: pr.trabajos(state.dibujo).filter(x => /bajadas/.test(x.texto)).map(x => x.texto), f: f.map(x => [x.nom, x.placa, x.r.pts, x.r.n, x.i.pts, x.i.n].join('|')) }; });
+    await page.getByRole('button', { name: '+ Cambiar bajadas' }).click(); const cal = page.locator('.dib-obra select'); await expect(cal).toHaveValue('#2/0'); await expect(page.locator('.dib-obra')).toContainText('Para 50 kVA: cobre #2/0');
+    expect(await bdi()).toEqual({ t: ['Cambiar bajadas del transformador DS900001 de cobre #2 a cobre 2/0'], f: ['Remover bajadas de transformador, cobre #2|DS900001|P1|1||', 'Instalar bajadas de transformador, cobre 2/0|DS900001|||P1|1'] });
+    // Al cambiar el transformador, el calibre sigue a los kVA nuevos; el elegido a mano se respeta y se avisa si es más delgado
+    await page.evaluate(() => { setAccionDib('reemplazar'); setReemplazoKvaDib('75'); }); await expect(cal).toHaveValue('#4/0'); await cal.selectOption('#1/0'); await expect(page.locator('.dib-obra .lev-norma.mal')).toContainText('es más delgado'); expect((await bdi()).f[1]).toContain('cobre 1/0');
+    // Banco sin calibre anotado: no se inventa el de hoy ni el nuevo, y es un juego por transformador
+    await page.evaluate(() => { setAccionDib('existente'); setDatoDib('bajadasCal', ''); setKvaDib('25, 25, 25'); }); await cal.selectOption(''); await expect(cal).toHaveValue('');
+    expect(await bdi()).toEqual({ t: ['Cambiar bajadas del transformador DS900001'], f: ['Remover bajadas de transformador|DS900001|P1|3||', 'Instalar bajadas de transformador|DS900001|||P1|3'] });
+    await page.evaluate(() => seleccionarDib('n')); await expect(page.locator('.dib-obras')).toBeVisible(); await expect(page.getByRole('button', { name: '+ Cambiar bajadas' })).toHaveCount(0);
+  });
+
   test('nada encima de nada: lienzo y plano del memo con una red apretada, con y sin detalle; lo puesto a mano se respeta', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 }); app = await abrirApp(page); await cerrarAlerta(page); await page.evaluate(() => localStorage.removeItem('nettracker_dibujo')); await nav(page, 'Dibujar');
     const choques = detalle => page.evaluate(async detalle => {
