@@ -1,6 +1,7 @@
 // Pestaña Fechas de una campaña: grupos de instalación (Fecha 1, 2 y 3) con su equipo por caso
 import { ACCESORIOS_DEFECTO, casosDeFecha, fechasDe, revisarFecha } from '../domain/fechas.js';
 import { choquesFecha, equiposParaFecha } from '../domain/equipos-fecha.js';
+import { fallanSeguido, notaFalla } from '../domain/fallos-equipos.js';
 import { esPerturbacion } from '../domain/ft.js';
 import { esClaseA } from '../domain/inventario.js';
 import { flujoBT, hoyLocal, MESES, nombreCampana } from '../domain/trabajo.js';
@@ -136,6 +137,7 @@ export function renderEquipoFechaModal() {
   const perturbacion = esPerturbacion(caso); const soloA = perturbacion && hayClaseA(); // las DA y DF, solo con clase A
   const { equipos, dia, libres } = equiposParaFecha({ ...datosFecha(clave, caso.programa?.fecha || '', id), soloA });
   const lista = [...(actual && !equipos.some(x => x.eq.serie === actual) ? [{ eq: state.equipos.find(e => e.serie === actual) || { serie: actual }, choca: [] }] : []), ...equipos];
+  const fallan = fallanSeguido({ equipos: state.equipos, registros: state.records, campanas: state.campanas || {}, hoy: hoyLocal() });
   const q = e => esc([e.serie, e.modelo, e.vineta, e.sede, e.area, esClaseA(e) ? 'clase A' : ''].filter(Boolean).join(' ').toLowerCase());
   let html = '<div class="modal-overlay" onclick="if (event.target === this) cerrarEquipoFecha()"><div class="modal hoja eqf-modal" role="dialog" aria-label="Elegir equipo">';
   html += `<div class="modal-head"><div><div class="modal-titulo">Equipo para ${esc(caso.codigo || caso.codigoEnte)}</div><div class="page-sub">${esc(caso.nombre)} · ${cuantos(libres, 'disponible', 'disponibles')}${soloA ? ' clase A' : ''}${dia > hoyLocal() ? ` para el ${dm(dia)}` : ''}</div></div><button class="modal-cerrar" onclick="cerrarEquipoFecha()" title="Cerrar">✕</button></div>`;
@@ -145,7 +147,7 @@ export function renderEquipoFechaModal() {
   lista.forEach(({ eq: e, libera, inst, choca }) => {
     const datos = [e.modelo, esClaseA(e) ? 'Clase A' : '', e.vineta ? 'Viñeta ' + e.vineta : '', e.sede, e.area].filter(Boolean).map(esc).join(' · ');
     html += `<button class="eqf-op ${e.serie === actual ? 'activo' : ''} ${choca.length ? 'usado' : ''}" data-q="${q(e)}" onclick="elegirEquipoFecha(${jsArg(e.serie)})">
-      <span class="eqf-op-tx"><b>${esc(e.serie)}</b>${datos ? `<small>${datos}</small>` : ''}${inst ? `<small class="txt-azul">${inst.fechaInstalacion > hoyLocal() ? `Programado${inst.caso ? ` en ${esc(inst.caso)}` : ''} desde el ${dm(inst.fechaInstalacion)}` : `En campo${inst.caso ? ` con ${esc(inst.caso)}` : ''}, se retira ${libera === hoyLocal() ? 'hoy' : `el ${dm(libera)}`}`}</small>` : ''}${soloA && !esClaseA(e) ? '<small class="txt-ambar">No es clase A: no mide perturbaciones</small>' : ''}${choca.length ? `<small class="txt-ambar">Ya asignado a ${choca.map(o => esc(`${o.codigo}${o.n ? ` (Fecha ${o.n})` : ''}`)).join(', ')}</small>` : ''}</span>${e.serie === actual ? '<i class="ic ic-check"></i>' : ''}</button>`;
+      <span class="eqf-op-tx"><b>${esc(e.serie)}</b>${datos ? `<small>${datos}</small>` : ''}${inst ? `<small class="txt-azul">${inst.fechaInstalacion > hoyLocal() ? `Programado${inst.caso ? ` en ${esc(inst.caso)}` : ''} desde el ${dm(inst.fechaInstalacion)}` : `En campo${inst.caso ? ` con ${esc(inst.caso)}` : ''}, se retira ${libera === hoyLocal() ? 'hoy' : `el ${dm(libera)}`}`}</small>` : ''}${soloA && !esClaseA(e) ? '<small class="txt-ambar">No es clase A: no mide perturbaciones</small>' : ''}${fallan.has(e.id) ? `<small class="txt-ambar">${notaFalla(fallan.get(e.id))} en 12 meses</small>` : ''}${choca.length ? `<small class="txt-ambar">Ya asignado a ${choca.map(o => esc(`${o.codigo}${o.n ? ` (Fecha ${o.n})` : ''}`)).join(', ')}</small>` : ''}</span>${e.serie === actual ? '<i class="ic ic-check"></i>' : ''}</button>`;
   });
   html += `<div class="eqf-nada page-sub" ${lista.length ? 'hidden' : ''}>${lista.length || !soloA ? 'No hay equipos con esa búsqueda' : 'No hay equipos clase A libres para ese día'}</div></div>`;
   if (actual) html += `<button class="btn btn-secondary" onclick="elegirEquipoFecha('')">Quitar equipo (${esc(actual)})</button>`;

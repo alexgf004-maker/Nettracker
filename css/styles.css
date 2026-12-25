@@ -2145,7 +2145,7 @@ td.mono > .b-chico { margin-top: 4px; }
 .ini-grupo.vencido { border: 2px solid #fecaca; }
 .ini-grupo.vencido .grupo-titulo { color: #dc2626; }
 .ini-grupo.hoy .grupo-titulo { color: #b45309; }
-.ini-item { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--border); cursor: pointer; min-width: 0; text-align: left; }
+.ini-item { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--border); cursor: pointer; min-width: 0; text-align: left; }
 .ini-grupo .ini-item:first-of-type { border-top: none; }
 .ini-item:hover { background: rgba(29,78,216,.04); }
 .ini-tipo { flex: none; width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 15px; background: var(--bg); color: var(--text2); }
@@ -2278,7 +2278,7 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 .bienvenida { background: #16294f; color: #fff; border-radius: var(--radius); padding: 16px; display: flex; gap: 16px; align-items: center; box-shadow: 0 10px 24px -14px rgba(15,31,61,.55); }
 .bienv-anillo { position: relative; width: 104px; height: 104px; flex: none; }
 .bienv-anillo svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.bienv-anillo b { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; line-height: 1; }
+.bienv-anillo b { position: absolute; inset: 0; padding-bottom: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; line-height: 1; }
 .bienv-anillo small { font-size: 11px; font-weight: 600; color: #cbd5e1; margin-top: 3px; }
 .bienv-tx { min-width: 0; flex: 1; }
 .bienv-tx .hero-titulo { margin: 2px 0 8px; }
@@ -3183,11 +3183,11 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 .ini-junto { border-top: 1px solid var(--border); } .ini-grupo .bloque-head + .ini-junto, .ini-grupo .bloque-head + .ini-item { border-top: none; }
 .ini-junto > .ini-item { width: 100%; border: 0; background: none; font-family: var(--font); color: var(--text); }
 .ini-ir { flex: none; font-size: 17px; color: #64748b; transition: transform .15s; } .ini-junto.on > .ini-item .ini-ir { transform: rotate(180deg); }
-.ini-sub { padding: 0 0 6px 40px; } .ini-sub[hidden] { display: none; } .ini-grupo .ini-sub .ini-item { border: 0; padding: 6px 2px; }
+.ini-sub { padding: 0 0 6px 42px; } .ini-sub[hidden] { display: none; } .ini-grupo .ini-sub .ini-item { border: 0; padding: 6px 2px; }
 button.ini-btn { background: var(--white); font-family: var(--font); cursor: pointer; padding: 7px 11px; border-width: 1px; border-color: #c7d5ee; }
 @media (max-width: 520px) {
-  button.ini-btn { display: block; } .ini-sub { padding-left: 38px; }
-  div.ini-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 10px; } .ini-sub div.ini-item { grid-template-columns: minmax(0, 1fr) auto; }
+  button.ini-btn { display: block; } 
+  div.ini-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 12px; } .ini-sub div.ini-item { grid-template-columns: minmax(0, 1fr) auto; }
   div.ini-item > .tg { grid-row: 2; grid-column: 2; justify-self: start; max-width: none; } .ini-sub div.ini-item > .tg { grid-column: 1; }
 }
 
@@ -3382,3 +3382,42 @@ body:has(.lev-movil, .dib-movil) .toast { top: calc(66px + env(safe-area-inset-t
 .asg-f select { height: 40px; padding: 4px 26px 4px 11px; background-color: var(--white); background-position: right 10px center; border: 1px solid #cbd6e4; border-radius: 10px; font-weight: 700; text-overflow: ellipsis; } .asg-f.falta select { font-weight: 500; color: var(--text2); border-color: #f0c36d; }
 @media (max-width: 560px) { .fecha-asignar { flex-wrap: wrap; } .fecha-asignar .b { flex: 1 0 100%; } }
 @media (min-width: 1024px) { .asg-f { grid-template-columns: minmax(0, 1fr) 210px; } }
+/* El menú va con la letra de la app: un botón sin letra propia sale con la del sistema */
+.nav-btn { font-family: var(--font); }
+/* ── Equipos que más fallan (Equipos, Fallos) ── */
+.fal, .fal-lista, .fal-grupos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+.fal-lista { gap: 10px; }
+.fal-res { padding: 0 2px; }
+.fal-res h2 { font-size: 17px; font-weight: 800; letter-spacing: -.2px; color: var(--text); margin: 0; }
+.fal-res p { font-size: 13px; color: var(--text2); margin: 2px 0 0; }
+.fal-lista h3 { font-size: 13px; font-weight: 800; color: var(--text); margin: 0 2px -2px; }
+.fal-c { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: start; background: var(--white); border: 1px solid #dfe6ef; border-radius: 16px; box-shadow: 0 2px 8px rgba(15,31,61,.06); padding: 13px 14px 14px; }
+.fal-id b { display: block; font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+.fal-id small, .fal-num small { display: block; font-size: 12px; color: var(--text2); }
+.fal-num { text-align: right; }
+.fal-num b { display: block; font-size: 19px; font-weight: 800; line-height: 1.15; color: #b91c1c; }
+.fal-bar, .fal-que, .fal-acc { grid-column: 1 / -1; }
+.fal-bar { height: 8px; border-radius: 4px; background: #e8edf4; overflow: hidden; }
+.fal-bar i { display: block; height: 100%; min-width: 8px; border-radius: 4px; background: #dc2626; }
+.fal-que { font-size: 13px; line-height: 1.45; color: var(--text); }
+.fal-que small { display: block; font-size: 12px; color: var(--text2); margin-top: 3px; }
+.fal-acc { display: flex; gap: 8px; margin-top: 2px; }
+.fal-acc .b { flex: 1; min-height: 44px; }
+.fal .eq-item-sub { white-space: normal; overflow-wrap: anywhere; }
+.fal-resto .eq-grupo-t { align-items: center; padding: 11px 8px 11px 14px; }
+.fal-resto .eq-grupo-t small { display: block; font-size: 12px; font-weight: 500; color: var(--text2); margin-top: 1px; }
+.fal-resto .eq-lista { border-top: 1px solid #edf1f6; }
+.fal-mas { flex: none; min-height: 40px; padding: 0 10px; background: none; border: none; border-radius: 10px; font: 700 13px var(--font); color: var(--primary); cursor: pointer; }
+.fal-mas:hover { background: var(--primary-light); }
+.fal .ayuda { margin-top: 0; }
+@media (max-width: 380px) { .eqp .inv-vistas { gap: 15px; } .eqp .inv-vistas button { font-size: 13px; } }
+@media (min-width: 1024px) {
+  .eqp:not(.con-ficha) .fal-c { grid-template-columns: 200px 190px minmax(0, 1fr) auto; grid-template-areas: "id num que acc" "id bar que acc"; column-gap: 24px; align-items: center; padding: 14px 16px; }
+  .eqp:not(.con-ficha) .fal-id { grid-area: id; }
+  .eqp:not(.con-ficha) .fal-num { grid-area: num; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; text-align: left; }
+  .eqp:not(.con-ficha) .fal-bar { grid-area: bar; }
+  .eqp:not(.con-ficha) .fal-que { grid-area: que; }
+  .eqp:not(.con-ficha) .fal-acc { grid-area: acc; margin: 0; flex-direction: row-reverse; }
+  .eqp:not(.con-ficha) .fal-acc .b { flex: none; min-height: 40px; }
+  .eqp:not(.con-ficha) .fal-grupos:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+}

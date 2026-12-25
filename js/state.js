@@ -133,7 +133,8 @@ export const state = {
   danioForm: { fechaDanio: '', descripcion: '', condicion: 'detalles', tecnicoCampos: '' },
   memoNuevo: null, // flujo de memo de préstamo/devolución: { tipo, de, a, sel: [ids], nota, busqueda }
   memosEquipos: [], // memosEquipos/{id}: memos generados, para reimprimir
-  invVista: 'equipos', // pestaña de Equipos: 'equipos' | 'memos'
+  invVista: 'equipos', // pestaña de Equipos: 'equipos' | 'memos' | 'liberacion' | 'fallos'
+  fallosTodos: false, // en Fallos, si se ven también los equipos sin fallos
   invArea: '', // filtro por área dueña ('' = todas)
   ordenar: null, // pantalla Ordenar equipos: { mt: [ids de CPT MT], busqueda }
   claseA: null, // ventana para marcar los equipos clase A: { marcas: { modelo: sí o no } } (actions/clase-a.js)
