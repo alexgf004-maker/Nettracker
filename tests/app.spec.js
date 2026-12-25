@@ -3870,6 +3870,30 @@ test.describe('Precampaña', () => {
     expect(escala(g1)).toEqual(escala(g2)); expect(Number(escala(g1)[0])).toBeLessThan(105);
   });
 
+  test('previsto contra medido: la regla en el cierre del estudio, se guarda solo y el marcador compara los casos de antes', async ({ page }) => {
+    const FOTO = process.env.FOTOS; const foto = async (n, loc = page) => { if (FOTO) { await page.waitForTimeout(400); await loc.screenshot({ path: `${FOTO}/pv-${n}.png` }); } };
+    const datos = conCampanaBT(); const gz = t => require('zlib').gzipSync(Buffer.from(t)).toString('base64'); const casos = datos.campanas['2026-10_CPT-BT'].casos; const base = casos.CR1O2026001;
+    const tap = { red: '13.2kv', placas: ['8001', '7810', '7620', '7430', '7240'], actual: '3' };
+    const pon = (id, u, u2, cierre, arreglo = null, conTXT = true) => {
+      casos[id] = { ...base, codigo: id, nombre: `USUARIO ${id.slice(-1)}`, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 20 }, ft: { solucion: { hitos: {}, ...(arreglo ? { arreglo } : {}) }, remedicion: { codigo: id.replace('CR1', 'CR2'), fecha: '2026-11-02', analisis: { archivo: 'x', medicion: 'valida', febNoPer: 0, tolerancia: 'dentro', registros: 144 } },
+        estudio: { trafoCaso: `DS90010${id.slice(-1)}`, tap, cierre, puntos: { u1: { rol: 'usuario', nombre: 'Usuario', fases: 2, urbanidad: 'U', archivo: 'a.txt', orden: 1 } } } } };
+      ((datos.archivosEstudio ??= {})['2026-10_CPT-BT'] ??= {})[id] = conTXT ? { u1: { nombre: 'a.txt', gz: gz(txtBT({ u })) } } : {}; ((datos.archivosRemedicion ??= {})['2026-10_CPT-BT'] ??= {})[id] = { nombre: 'b.txt', gz: gz(txtBT({ u: u2 })) };
+    };
+    const inicial = i => (i % 5 ? 115 : 108); // con TAP 5 (+5.2 %) queda dentro
+    pon('CR1O2026001', inicial, i => (i % 5 ? 119 : 113), { tapFinal: 'TAP 5' }); pon('CR1O2026002', inicial, i => (i % 5 ? 117 : 109), null); pon('CR1O2026003', inicial, () => 121, { tapFinal: '5' }, { tipo: 'fondo', hecho: ['tap', 'balance'], fecha: '2026-10-20', por: 'David' });
+    pon('CR1O2026004', inicial, () => 121, { tapFinal: '3' }); pon('CR1O2026005', inicial, () => 121, { tapFinal: '5' }, null, false); // el TAP no cambió; sin el TXT
+    await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { usuario: 'Francisco Chulo', datos }); await cerrarAlerta(page); await page.evaluate(() => { switchTab('ft'); abrirPrevisto('2026-10_CPT-BT', 'CR1O2026001'); });
+    const caja = page.locator('.est-previsto'); await expect(caja).toContainText('La simulación acertó. Con el cambio de TAP 3 a TAP 5 (2 pasos) se esperaba dentro de tolerancia y salió dentro.'); await expect(caja.locator('.prv-l')).toHaveText('Antes20.1 %Previsto0.0 %Medido0.0 %');
+    await expect(caja.locator('tbody tr')).toHaveText(['1107.0112.6112.0−0.6 V', '2107.0112.6112.0−0.6 V']); await expect(caja.locator('td.mal')).toHaveCount(2); await expect(caja).not.toContainText('También se hizo'); await foto('regla', caja);
+    const guardado = id => page.evaluate(i => window.__DB__.campanas['2026-10_CPT-BT'].casos[i].ft.estudio.previsto || null, id); await expect.poll(() => guardado('CR1O2026001')).toEqual({ de: '3', a: '5', propuesta: false, antes: 20.14, previsto: 0, medido: 0, dif: -1.76, codigo: 'CR2O2026001' });
+    // El marcador: los demás se comparan de una vez; el del TAP sin cambio no se ofrece y el que no tiene TXT se dice
+    await caja.getByRole('button', { name: 'Ver todos los casos' }).click(); const m = page.locator('.prv-m'); await expect(m.locator('.prv-cab')).toContainText('1 de 1'); await expect(m.locator('.prv-falta')).toContainText('Hay 3 casos más'); await m.getByRole('button', { name: 'Comparar esos casos' }).click();
+    await expect(m.locator('.prv-cab')).toContainText('1 de 2'); await expect(page.locator('.toast')).toContainText('2 casos comparados. 1 sin comparar'); await expect(m.locator('.prv-falta')).toHaveCount(0); const fila = t => m.locator('.prv-f', { hasText: t });
+    await expect(fila('DS900102')).toContainText('0.0 %'); await expect(fila('DS900102')).toContainText('20.1 %'); await expect(fila('DS900102')).toContainText('No alcanzó'); await expect(fila('DS900103')).toContainText('También: balanceo de cargas'); await expect(m).toContainText('En el que falló, el voltaje medido salió más bajo que el previsto.'); await foto('marcador');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.setViewportSize({ width: 1360, height: 860 }); await foto('marcador-pc');
+    await fila('DS900103').click(); await expect(caja).toContainText('También se hizo: balanceo de cargas.'); await foto('regla-pc'); await page.locator('.back-btn').click(); await expect(m).toBeVisible(); expect(await guardado('CR1O2026004')).toBe(null); expect(app.errores).toEqual([]);
+  });
+
   test('memo de cierre: remedición DT, trabajos ejecutados con su orden de trabajo, Word con medición inicial y remedición (Fase 6)', async ({ page }) => {
     const XLSX = require('xlsx');
     const datos = conCampanaBT();
@@ -9438,6 +9462,33 @@ Atentamente`;
     await expect(page.locator('.agd', { hasText: 'Sin ubicación' })).toContainText('SN-4'); await expect(page.locator('.agd', { hasText: 'Campos y Servicios' })).toContainText('SN-5');
     await page.locator('.agd-dias button', { hasText: 'jue 24' }).click(); await expect(page.locator('.agd-fila')).toHaveCount(1); await expect(page.locator('.agd-fila')).toContainText('Instalar SN-6');
     await page.locator('.agd-dias button', { hasText: 'Hoy' }).click(); await ruta.first().getByRole('button', { name: 'Retirar' }).click(); await expect(page.locator('.modal-overlay')).toContainText('SN-1');
+  });
+
+  test('datos que faltan: por dato, se guarda solo, sugiere lo de otros casos y el foco sigue en el campo siguiente', async ({ page }) => {
+    const FOTO = process.env.FOTOS; const foto = async n => { if (FOTO) { await page.waitForTimeout(400); await page.screenshot({ path: `${FOTO}/df-${n}.png`, fullPage: true }); } }; const h = f => ({ fecha: f, por: 'David García' });
+    const caso = (codigo, nombre, nc, ct, al, ft = {}, inicio = '2026-07-01') => ({ codigo, nombre, nc, ct, alimentador: al, tipo: 'CR', resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 8 }, externo: { inicio, fecha: inicio, por: 'David' }, ft });
+    const camp = (mes, area, casos) => ({ mes, anio: 2026, area, casos: Object.fromEntries(casos.map(c => [c.codigo, c])) });
+    const campanas = { B8: camp(8, 'CPT BT', [caso('CR1O2026801', 'USUARIO <UNO>', '900001', '', 'AL901'), caso('CR1O2026802', 'USUARIO DOS', '900002', 'CT9', 'AL901'), caso('CR1O2026803', 'USUARIO TRES', '900003', 'DS900107', '')]),
+      B3: camp(3, 'CPT BT', [caso('CR1O2026301', 'USUARIO UNO', '900001', 'DS900107', 'AL901', { sistema: h('2026-03-20'), resumen: h('2026-03-20'), solucion: { hitos: { inspeccion: h('2026-03-25'), memoFirmado: h('2026-04-01'), ejecutado: h('2026-05-10') } } }, '2026-03-02')]), M8: camp(8, 'CPT MT', [caso('CR1N2026804', 'USUARIO MT', '900004', 'DS900500', '')]) };
+    const reclamos = { 'RE-92026905': { codigo: 'RE192026905', nombre: 'USUARIO RE', nc: '900005', area: 'CPT BT', recibido: '2026-07-05', motivo: 'Bajo voltaje' } };
+    await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: { ...fixture, campanas, reclamos } }); await cerrarAlerta(page); await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.areaFiltro = 'todas'; switchTab('red'); });
+    await page.getByRole('button', { name: 'Llenar los transformadores que faltan' }).click(); const tab = t => page.locator('.dfa-tabs button', { hasText: t }); const fila = t => page.locator(`.dfa-f[data-caso="${t}"]`); const db = r => page.evaluate(x => x.split('/').reduce((o, k) => o?.[k], window.__DB__) ?? null, r); const toast = page.locator('.toast');
+    await expect(tab('Trafo')).toHaveText('3Trafo (DS)'); await expect(tab('Alimentador')).toHaveText('3Alimentador'); await expect(tab('Fechas de pasos')).toHaveText('1Fechas de pasos'); await expect(tab('Qué se resolvió')).toHaveText('1Qué se resolvió'); await expect(fila('CR1O2026802')).toContainText('Tiene anotado CT9'); await foto('ds');
+    // Escribir y pasar al siguiente: se completa el DS, queda en la lista para corregirlo y el foco no se pierde
+    const campo = t => fila(t).locator('input'); await campo('CR1O2026802').fill('abc'); await campo('CR1O2026802').press('Tab'); await expect(toast).toContainText('como DS900107'); await campo('CR1O2026802').fill('900233'); await campo('RE192026905').click(); await expect(fila('CR1O2026802')).toHaveClass(/listo/); await expect(campo('CR1O2026802')).toHaveValue('DS900233'); await expect(campo('RE192026905')).toBeFocused();
+    expect([await db('campanas/B8/casos/CR1O2026802/ct'), await db('campanas/B8/casos/CR1O2026802/ft/estudio/trafoCaso')]).toEqual(['CT9', 'DS900233']); await campo('RE192026905').fill('ds 900300'); await campo('RE192026905').press('Enter'); await expect.poll(() => db('reclamos/RE-92026905/corte')).toBe('DS900300');
+    await fila('CR1O2026801').getByRole('button', { name: 'Usar DS900107, de CR1O2026301' }).click(); await expect.poll(() => db('campanas/B8/casos/CR1O2026801/ct')).toBe('DS900107'); expect(await db('campanas/B8/casos/CR1O2026801/manual/ct')).toBe(true); await expect(tab('Trafo')).toHaveText('0Trafo (DS)');
+    await campo('CR1O2026801').fill('DS900108'); await campo('CR1O2026801').press('Tab'); await expect.poll(() => db('campanas/B8/casos/CR1O2026801/ct')).toBe('DS900108'); // corregir lo recién puesto
+    // Alimentador: el del mismo transformador; en MT pide la tensión
+    await tab('Alimentador').click(); await fila('CR1O2026803').getByRole('button', { name: 'Usar AL901, de CR1O2026301' }).click(); await expect.poll(() => db('campanas/B8/casos/CR1O2026803/alimentador')).toBe('AL901'); await campo('CR1N2026804').fill('13'); await campo('CR1N2026804').press('Tab'); await expect(toast).toContainText('En MT va también la tensión'); expect(await db('campanas/M8/casos/CR1N2026804/alimentador')).toBeFalsy();
+    await campo('CR1N2026804').fill('al13-23000'); await campo('CR1N2026804').press('Tab'); await expect.poll(() => db('campanas/M8/casos/CR1N2026804/alimentador')).toBe('AL013-23000'); await expect(campo('CR1N2026804')).toHaveValue('AL013-23000'); await foto('al');
+    // Fechas de pasos que el caso ya pasó
+    await tab('Fechas de pasos').click(); const f = fila('CR1O2026301'); const antes = await f.locator('input').count(); expect(antes).toBeGreaterThan(2); await f.getByLabel('Memo enviado').fill('2026-02-01'); await expect(toast).toContainText('antes de la medición'); await f.getByLabel('Memo enviado').fill('2026-04-03');
+    await expect.poll(() => db('campanas/B3/casos/CR1O2026301/ft/solucion/hitos/memoEnviado')).toEqual({ fecha: '2026-04-03', por: 'David García' }); await expect(f.locator('input')).toHaveCount(antes); await foto('fechas');
+    await tab('Qué se resolvió').click(); await fila('CR1O2026301').getByRole('button', { name: 'Sí, de fondo' }).click(); const v = page.getByRole('dialog'); await v.getByRole('button', { name: 'Cambio de conductor' }).click(); await v.getByRole('button', { name: 'Guardar' }).click(); await expect(fila('CR1O2026301')).toContainText('Sí, de fondo'); expect((await db('campanas/B3/casos/CR1O2026301/ft/solucion/arreglo')).hecho).toEqual(['conductor']); await foto('res');
+    // Nada se sale en el celular más angosto; en la compu, dos columnas
+    for (const width of [340, 1360]) { await page.setViewportSize({ width, height: 860 }); for (const t of ['Trafo', 'Alimentador', 'Fechas de pasos', 'Qué se resolvió']) { await tab(t).click(); expect(await page.evaluate(() => [...document.querySelectorAll('.dfa *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < 0); }).length), `${t} a ${width}`).toBe(0); } } await foto('pc');
+    expect(app.errores).toEqual([]);
   });
 
   test('historial de la red: lista, historia del transformador, alimentador, lo que quedó pendiente y el aviso en el caso nuevo', async ({ page }) => {

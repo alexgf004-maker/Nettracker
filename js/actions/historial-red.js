@@ -37,11 +37,11 @@ export function verEnRed(tipo, k) {
 export function volverRed() { const u = interfazRed(); u.pila.pop(); if (!u.pila.length && u.desde) { Object.assign(state, u.desde); render(); return; } render(); window.scrollTo(0, u.pila.length ? 0 : alturaLista); }
 
 // ── ¿El trabajo resuelve el problema? ──
-export function abrirArreglo(clave, id) {
+export function abrirArreglo(clave, id, tipo = '') {
   const c = casoDe(clave, id); if (!c) return;
   const est = (clave === 'reclamo' ? c.estudio : c.ft?.estudio) || {}; const a = c.ft?.solucion?.arreglo;
   const texto = trabajosCierre(est.cierre).map(t => t.texto).concat(Object.values(est.memo?.rec || {}), est.memo?.extras || '').join('\n');
-  state.arregloRed = a ? { clave, id, tipo: a.tipo, hecho: [...(a.hecho || [])], pendiente: [...(a.pendiente || [])], porque: a.porque || '', nota: a.nota || '', antes: a } : { clave, id, tipo: '', hecho: hechoSugerido(texto), pendiente: [], porque: '', nota: '' };
+  state.arregloRed = a ? { clave, id, tipo: a.tipo, hecho: [...(a.hecho || [])], pendiente: [...(a.pendiente || [])], porque: a.porque || '', nota: a.nota || '', antes: a } : { clave, id, tipo, hecho: hechoSugerido(texto), pendiente: [], porque: '', nota: '' };
   render();
 }
 export function cerrarArreglo() { state.arregloRed = null; render(); }

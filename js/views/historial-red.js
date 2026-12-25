@@ -36,7 +36,7 @@ export function renderHistorialRed() {
   const n = u.todos ? lista.length : POR_LISTA; const falta = u.vista === 'ds' ? h.sinDS : h.sinAlim;
   const filas = lista.slice(0, n).map(x => fila(x, u.vista, pc && elegido?.tipo === u.vista && elegido.k === x.k)).join('') + (lista.length > n ? `<button type="button" class="inst-prim sec" onclick="verMasRed()">Ver los otros ${lista.length - n}</button>` : '');
   const vacio = `<div class="empty"><i class="empty-icon ic ic-capas"></i><div class="empty-text">${todos.length ? 'Nada coincide con lo que buscas.' : `Todavía no hay casos FT ni reclamos con ${u.vista === 'ds' ? 'transformador (DS)' : 'alimentador'} anotado.`}</div></div>`;
-  const pie = falta ? `<p class="cft-nota">${cuantos(falta, 'caso no sale', 'casos no salen')} aquí porque no ${falta === 1 ? 'tiene' : 'tienen'} ${u.vista === 'ds' ? 'el DS' : 'el alimentador'} anotado.</p>` : '';
+  const pie = falta ? `<p class="cft-nota">${cuantos(falta, 'caso no sale', 'casos no salen')} aquí porque no ${falta === 1 ? 'tiene' : 'tienen'} ${u.vista === 'ds' ? 'el DS' : 'el alimentador'} anotado. ${enlace('Llenar', `irADatosFaltan('${u.vista}')`, `Llenar ${u.vista === 'ds' ? 'los transformadores' : 'los alimentadores'} que faltan`)}</p>` : '';
   const izq = `${barra}<div class="hred-lista">${filas || vacio}</div>${pie}`;
   return `<div class="content cft hred control">${cab}${pc ? `<div class="hred-dos"><div>${izq}</div><div class="hred-ficha">${u.pila.length > 1 || (abierto && u.desde) ? `<div>${enlace('Volver', 'volverRed()', 'Volver a lo anterior')}</div>` : ''}${ficha(elegido)}</div></div>` : izq}</div>`;
 }

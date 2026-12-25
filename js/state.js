@@ -156,7 +156,8 @@ export const state = {
   inicioAbierto: {}, // tareas abiertas en Inicio: { 'vencido-retiro': true }
   revMemo: null, // revisar un memo: { de, archivo, cargando, error, r }
   agendaDia: '', // día de la agenda en campo ('' = hoy)
-  controlVista: 'casos', // Control de casos: casos | equipo | avisos
+  controlVista: 'casos', // Control de casos: casos | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)
+  faltan: null, // { dato, tocados, todos } en Datos que faltan (actions/datos-faltan.js)
   avisosTodos: false,
   versionNueva: false, // hay una versión publicada después de la que está abierta
   ultimoRespaldo: undefined, // config/respaldo (solo se lee para el administrador)

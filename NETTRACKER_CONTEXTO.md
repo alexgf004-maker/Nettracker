@@ -424,6 +424,19 @@ En el detalle de la campaña:
 - En un caso o reclamo nuevo y en la Solución del estudio sale `avisoRed` con lo pendiente de su transformador y su alimentador. Con el TAP regulado en `TAP_VARIOS` (3) o más transformadores se sugiere revisar el primario (el 3, confirmado por el equipo).
 - En pantalla se dice "arreglo temporal", no "parche". Es un dato interno: no va en el memo, el MCI, la bitácora ni el cuadro de CPT DELSUR. Lo ven todas las cuentas autorizadas.
 
+## Datos que faltan (Control de casos, pestaña "Faltan")
+- Propuesta B elegida por el equipo (por dato): se elige transformador, alimentador, fechas de pasos o qué se resolvió, y se llena en todos los casos seguidos; se guarda solo. `js/domain/datos-faltan.js` (puro), `js/actions/datos-faltan.js`, `js/views/datos-faltan.js`. Del pie del Historial de la red se llega con "Llenar".
+- Cuentan los casos FT y los reclamos, como en el Historial de la red. Fechas: los pasos "sin registrar" de la línea del caso (`lineaCaso`). Qué se resolvió: FT con el trabajo ejecutado y sin `arreglo`.
+- El DS se guarda en `ct` (campaña, marcado a mano) o `corte` (reclamo); si ahí ya hay otro código, se respeta y va en `estudio/trafoCaso`. El alimentador de un caso de MT pide la tensión (AL013-23000) y recalcula su medición (`corregirDatoMedicion`).
+- Sugiere el DS de otro caso del mismo NC y el alimentador de otro caso del mismo DS (BT). Lo llenado en la visita sigue en la lista para corregirlo.
+
+## Previsto contra medido (simulación de TAP contra remedición)
+- Propuestas A y C elegidas por el equipo. "La regla": caja en el cierre del estudio de BT, con el FebNoPer antes, previsto y medido y el voltaje mínimo por fase. "El marcador": Control de casos, pestaña "TAP". `js/domain/previsto.js` (puro), `js/actions/previsto.js`, `js/views/previsto.js`.
+- Se compara con la posición final del TAP del cierre; si no se anotó, con la propuesta. Acierta si dijo bien si el usuario saldría dentro o fuera (5 %).
+- El resultado se guarda en `estudio/previsto` al abrir el cierre. Los casos de antes se comparan con el botón del marcador, que lee sus TXT.
+- Decisión de Claude, por confirmar: los casos con otros trabajos además del TAP (balanceo, cambio de unidad…) se listan aparte y no cuentan en el marcador.
+- Dato interno: no va en el memo.
+
 ## Correos de los pasos del caso FT
 - Pedido del equipo ("quiero todo"): en "Sigue ahora", los pasos que se hacen por correo traen "Preparar correo" (Resumen punto medido, memo a CPT DELSUR, solicitud de presupuesto y de ejecución, cierre DT) y los que se esperan, "Preparar recordatorio" (aprobación del memo, presupuesto, su aprobación y fecha de ejecución). `js/domain/correos-caso.js` (textos, puro), `js/actions/correos-caso.js`, `renderCorreoPaso` en `js/views/correo-ft.js`.
 - Los textos los propuso Claude con el tono del correo de aviso; falta compararlos con correos reales del equipo. Se corrigen en la ventana, no se guardan y la app no envía nada. "Ya lo envié" marca el paso. Llevan el plazo de los 90 días y, en presupuesto y ejecución, la fecha del día 82 mientras no haya pasado.
