@@ -4,6 +4,10 @@ import { db, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { hoyLocal } from '../domain/trabajo.js';
+import { areaVista } from '../views/trabajo.js';
+
+// Al abrir algo de la otra área mientras se ve solo una, se pasa a ver las dos (si no, no saldría)
+export const verArea = a => { if (state.areaFiltro !== 'todas' && a && areaVista() && areaVista() !== a) state.areaFiltro = 'todas'; };
 
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 

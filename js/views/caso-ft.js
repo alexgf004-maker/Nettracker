@@ -183,7 +183,7 @@ function remedicion(c) {
 // Casos de campaña: subir el TXT, su resultado (mismos criterios de Resultados) y su gráfica. Solo sugiere la respuesta
 function analisisRemedicion({ x, a: args }, a, sug) {
   let html = `<div class="rem-analisis"><div class="rem-cab"><b>Análisis de la remedición</b>
-    <label class="btn-accion">${ic('subir')} ${a ? 'Cambiar TXT' : 'Subir TXT'}<input type="file" accept=".txt,text/plain" aria-label="Subir TXT de la remedición" hidden onchange="subirTXTRemedicionFT(${args}, this.files); this.value=''"></label></div>`;
+    <label class="btn-accion">${ic('subir')} ${a ? 'Cambiar TXT' : 'Subir TXT'}<input type="file" accept=".txt,text/plain" data-recibe="remedicion suelta" data-clave="${esc(x.clave)}" data-caso="${esc(x.id)}" aria-label="Subir TXT de la remedición" hidden onchange="subirTXTRemedicionFT(${args}, this.files); this.value=''"></label></div>`;
   if (!a) return html + '<div class="page-sub">Sube el TXT de la remedición (CR2…) para calcular su FebNoPer con los datos del caso.</div></div>';
   const dt = a.medicion === 'valida' && a.tolerancia ? (a.tolerancia === 'dentro' ? '<span class="tg verde">DT</span>' : '<span class="tg rojo">FT</span>') : '';
   const est = { valida: 'Válida', fallida: 'Fallida', revisar: 'Por revisar' }[a.medicion] || a.estado;

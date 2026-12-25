@@ -19,6 +19,7 @@ import { abrirHistorial, buscarHistorial, cerrarHistorial, diaHistorial, iniciar
 import { vigilarVersion } from './actions/version.js';
 import { iniciarAuth } from './actions/auth.js';
 import { cerrarAyudaInstalar, iniciarInstalacion, instalarApp } from './actions/instalar.js';
+import { recibirArchivos } from './actions/archivos-recibidos.js';
 import { instalarArrastrar } from './arrastrar.js';
 
 Object.assign(window, { instalarApp, cerrarAyudaInstalar, abrirHistorial, buscarHistorial, cerrarHistorial, diaHistorial, restaurarEliminado, verHistorial });
@@ -29,4 +30,4 @@ iniciarConexion(); // punto y franja de conexión, cambios por enviar y avisos d
 iniciarRegistro(); // quién cambió qué
 iniciarAtras(); // botón Atrás, Esc y recargar en la misma pantalla
 vigilarVersion();
-instalarArrastrar(); // arrastrar y soltar o pegar archivos donde se pide subir uno
+instalarArrastrar(recibirArchivos); // arrastrar y soltar o pegar archivos en cualquier pantalla

@@ -3058,6 +3058,8 @@ test.describe('Precampaña', () => {
     await expect(caso.locator('.cft-av.rojo')).toHaveCount(1);
     await expect(caso.locator('.cft-av.rojo')).toContainText('Vencido hace 7 días');
     await expect(caso.locator('[data-paso="inspeccion"]')).toContainText('Sin registrar');
+    // Cada paso en su renglón: la marca al lado del texto, también en los que faltan
+    expect(await caso.locator('.cft-p').evaluateAll(l => l.filter(e => { const [c, t] = ['.cft-c', '.cft-tx'].map(s => e.querySelector(s).getBoundingClientRect()); return Math.abs(c.top - t.top) > 6 || c.right > t.left; }).map(e => e.dataset.paso))).toEqual([]);
     // Las tarjetas y el Inicio dicen lo mismo que el caso
     const mismo = async paso => {
       await expect(caso.locator('.cft-sigue h2')).toHaveText(paso);
@@ -6922,7 +6924,7 @@ test.describe('Análisis de reclamos', () => {
       const r = destino.getBoundingClientRect(); const x = r.left + 10; const y = r.top + 10;
       if (tipo === 'drop') {
         destino.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
-        const marcada = document.querySelectorAll('.zona-archivo').length;
+        const marcada = document.querySelectorAll('.soltar-zona').length;
         destino.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }));
         return marcada;
       }
@@ -6932,11 +6934,11 @@ test.describe('Análisis de reclamos', () => {
     expect(await soltar('drop', 'RE192026456.txt', txtTension())).toBe(1); // la zona se marca mientras se arrastra
     await verVista(page, 'Datos');
     await expect(page.locator('.an-arch.lleno')).toHaveCount(1);
-    await expect(page.locator('.zona-archivo')).toHaveCount(0);
+    await expect(page.locator('.soltar-zona')).toHaveCount(0);
     await verVista(page, 'Medición'); // el segundo TXT también se suelta o se pega viendo la medición
-    // Un tipo de archivo que no va ahí no se toma
+    // Un tipo de archivo que no va ahí se reconoce en la lista (tests/archivos.spec.js)
     await soltar('drop', 'foto.png', 'x');
-    await expect(page.locator('.toast')).toContainText('no se sube ese tipo de archivo');
+    const lista = page.locator('.modal.arc'); await expect(lista).toContainText('Una foto'); await lista.getByTitle('Cerrar').click(); await expect(page.locator('.graf-modal')).toBeVisible();
     // Pegar (Ctrl+V) también lo sube
     expect(await soltar('paste', 'RE1920264560.txt', txtArmonicos())).toBe(true);
     await verVista(page, 'Datos');

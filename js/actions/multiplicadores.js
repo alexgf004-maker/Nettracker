@@ -3,7 +3,7 @@ import { db, push, ref, set, update, validacionesRef } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { codigosPorAjustar, kmlMapa, ordenarCasos } from '../domain/listados.js';
-import { aplicarDeCR, casosPorValidar, listadoAMedir, COLORES_POR_VALIDAR, estadoAutomatico, multiplicadorDeCR, relacionadosDeCR, filasMultiplicadores, filasPorValidar, historicoDe, leerMultiplicadoresExcel, planificarMultiplicadores, redDeCaso, sugerenciaMultiplicador, usuariosParaValidacion } from '../domain/multiplicadores.js';
+import { aplicarDeCR, casosPorValidar, listadoAMedir, COLORES_POR_VALIDAR, estadoAutomatico, multiplicadorDeCR, relacionadosDeCR, filasMultiplicadores, filasPorValidar, historicoDe, hojaMultiplicadores, planificarMultiplicadores, redDeCaso, sugerenciaMultiplicador, usuariosParaValidacion } from '../domain/multiplicadores.js';
 import { leerArchivo } from './campanas.js';
 import { hoyLocal, MESES } from '../domain/trabajo.js';
 import { render } from '../views/render.js';
@@ -181,9 +181,7 @@ export async function importarMultiplicadores(files) {
 
 // archivo: { nombre, hojas, orden }. Busca la hoja "Multiplicadores" (o la primera que tenga sus columnas).
 export function procesarMultiplicadores(archivo) {
-  const orden = [...archivo.orden].sort((a, b) => (/multiplicador/i.test(b) ? 1 : 0) - (/multiplicador/i.test(a) ? 1 : 0));
-  let leido = null;
-  for (const n of orden) { const r = leerMultiplicadoresExcel(archivo.hojas[n]); if (!r.error) { leido = r; break; } }
+  const leido = hojaMultiplicadores(archivo);
   if (!leido) return showToast('No se encontró la hoja de multiplicadores (columnas "ESTADO" y "Código SIGET")');
   state.importMult = { nombre: archivo.nombre, estadosRaros: leido.estadosRaros, ...planificarMultiplicadores(leido.filas, state.campanas) };
   render();

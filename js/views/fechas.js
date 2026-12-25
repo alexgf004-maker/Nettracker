@@ -47,7 +47,7 @@ export function renderFechas(c) {
   let html = avisoCodigosSistema(c) + '<div class="bloque">';
   html += `<div class="bloque-head"><div class="bloque-titulo">Programación de instalaciones</div>
     <div class="bloque-acciones"><button class="b b-g" ${casos.some(x => x.programa?.fecha) ? '' : 'disabled'} onclick="exportarProgramacion(${jsArg(c.clave)})"><i class="ic ic-excel"></i> Excel de la programación</button>
-    <label class="b b-p"><i class="ic ic-subir"></i> Importar programación<input type="file" accept=".xlsx,.xls" hidden onchange="importarProgramacion(this.files)"></label></div></div>`;
+    <label class="b b-p"><i class="ic ic-subir"></i> Importar programación<input type="file" accept=".xlsx,.xls" data-recibe="programacion" hidden onchange="importarProgramacion(this.files)"></label></div></div>`;
   html += sinFecha
     ? `<div class="meta"><div class="meta-tx">${sinFecha} ${quien[sinFecha === 1 ? 0 : 1]} fecha<small>Asígnalos en la tabla de abajo o importa la programación</small></div></div>`
     : `<div class="meta ok"><div class="meta-tx">Todos los casos ${bt ? '' : 'listos para medir '}tienen fecha</div></div>`;

@@ -16,32 +16,27 @@ window.setValTipo = el => { state.valTipo = el.dataset.t; render(); };
 window.setValTipoUsuario = el => { state.valTipoUsuario = typeof el === 'string' ? el : el.dataset.t; render(); };
 window.setValView = v => { state.valView = v; if (v === 'lista') { state.valCampanaId = null; state.valUsuarioIdx = null; } render(); };
 
-window.procesarExcelVal = input => {
+window.procesarExcelVal = async input => {
   const file = input.files[0]; if (!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const data = new Uint8Array(e.target.result);
-      const wb = XLSX.read(data, { type: 'array' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws);
-      state.valImportData = rows.map(r => ({
-        nc: r['NC']?.toString().trim() || '',
-        siget: (r['CÓDIGO SIGET'] || r['CODIGO SIGET'] || r['Código SIGET'] || '')?.toString().trim() || '',
-        nombre: (r['NOMBRE'] || '')?.toString().trim() || '',
-        direccion: (r['DIRECCIÓN'] || r['DIRECCION'] || '')?.toString().trim() || '',
-        ct: (r['CORTE'] || '')?.toString().trim() || '',
-        medidor: (r['MEDIDOR'] || '')?.toString().trim() || '',
-        alimentador: (r['ALIMENTADOR'] || '')?.toString().trim() || '',
-        lat: r['LATITUD']?.toString() || '',
-        lng: r['LONGITUD']?.toString() || '',
-        estado: 'pendiente',
-        resultado: null,
-      }));
-      render();
-    } catch(err) { showToast('Error al leer el archivo: ' + err.message); }
-  };
-  reader.readAsArrayBuffer(file);
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws);
+    state.valImportData = rows.map(r => ({
+      nc: r['NC']?.toString().trim() || '',
+      siget: (r['CÓDIGO SIGET'] || r['CODIGO SIGET'] || r['Código SIGET'] || '')?.toString().trim() || '',
+      nombre: (r['NOMBRE'] || '')?.toString().trim() || '',
+      direccion: (r['DIRECCIÓN'] || r['DIRECCION'] || '')?.toString().trim() || '',
+      ct: (r['CORTE'] || '')?.toString().trim() || '',
+      medidor: (r['MEDIDOR'] || '')?.toString().trim() || '',
+      alimentador: (r['ALIMENTADOR'] || '')?.toString().trim() || '',
+      lat: r['LATITUD']?.toString() || '',
+      lng: r['LONGITUD']?.toString() || '',
+      estado: 'pendiente',
+      resultado: null,
+    }));
+    render();
+  } catch(err) { showToast('Error al leer el archivo: ' + err.message); }
 };
 
 window.confirmarNuevaValidacion = () => {

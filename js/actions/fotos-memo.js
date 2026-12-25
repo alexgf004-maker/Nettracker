@@ -27,7 +27,7 @@ export async function cargarFotosEstudio(e = state.estudio) {
 export function agregarSeccionFoto() {
   const e = state.estudio; if (!e) return;
   const n = Object.keys(datos().secciones || {}).length;
-  push(ref(db, `${rutaDatos(e)}/secciones`), { titulo: n ? `Punto ${n}` : 'Transformador', orden: Date.now() });
+  return push(ref(db, `${rutaDatos(e)}/secciones`), { titulo: n ? `Punto ${n}` : 'Transformador', orden: Date.now() }).key;
 }
 // Anexo del memo (ubicación, referencia eléctrica, plano IGEA) como sección de fotos: va con el mismo diseño
 export function agregarAnexoFoto(clave) {

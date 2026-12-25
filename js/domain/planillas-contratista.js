@@ -72,6 +72,11 @@ export function leerPlanillasContratista(filas) {
   });
   return { filas: lista, faltan: [] };
 }
+// La primera hoja del libro que trae planillas; si ninguna, lo que le faltó a la primera
+export function hojaPlanillas(libro) {
+  const leidas = libro.orden.map(n => leerPlanillasContratista(libro.hojas[n] || []));
+  return leidas.find(r => r.filas.length) || leidas[0] || { filas: [], faltan: [] };
+}
 
 // Energía con las correcciones: c = { lecturas: [a, b, c], x, final } escritas en la app (mandan sobre el Excel)
 export function energiaFila(r, c = {}) {

@@ -33,6 +33,7 @@ export async function generarMCIDesdeArchivo(files) {
   descargarMCI(filas, hoy);
   const sin = vencidosSinMonto(filas, casos);
   showToast(`MCI armado desde "${hoja}": ${cuantos(filas.length, 'caso', 'casos')}${!sin.length ? '' : sin.length === 1 ? `. ${sin[0]} va sin monto: falta su compensación diaria` : `. ${sin.length} vencidos van sin monto: anota su compensación diaria en Costo`}`);
+  return true;
 }
 
 function descargarMCI(filas, hoy) {
@@ -93,4 +94,5 @@ export async function llenarCuadroDesdeArchivo(files) {
   XLSX.utils.book_append_sheet(out, rev, 'Revisar');
   XLSX.writeFile(out, `Cuadro_CPT_DELSUR_${nombre.replace(/\s+/g, '_')}.xlsx`);
   showToast(`Cuadro llenado desde "${hoja.nombre}": ${cuantos(r.llenas, 'caso', 'casos')} con estado y avance; ${r.noEnApp.length} para llenar a mano`);
+  return true;
 }

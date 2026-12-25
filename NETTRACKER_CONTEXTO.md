@@ -43,6 +43,7 @@ js/
     analisis.js          Análisis de los TXT (traslado de la macro CalidadEnergia_v1.bas)
     resultados.js        Situación y resultado de cada caso; cuadro resumen
     ft.js                Reglas del seguimiento de casos fuera de tolerancia
+    archivos-recibidos.js  Archivos que se sueltan en cualquier pantalla: qué es cada uno y a dónde va
   actions/               Lógica de negocio (guardar, retirar, préstamos, carga Excel, login)
     auth.js · instalaciones.js · inventario.js · carga.js · revision.js · danio.js
     trabajo.js           Marcar entregas: campaña, informe de reclamo, requerimiento
@@ -52,6 +53,7 @@ js/
     fechas.js            Asignar fecha y equipo a cada caso, exportar la fecha y enviarla a Despachos
     asignar-fecha.js     Asignar de una vez los equipos que faltan en una Fecha
     clase-a.js           Marcar por modelo los equipos clase A
+    archivos-recibidos.js  Leer los archivos que se sueltan y abrirlos uno tras otro en su pantalla
   pdf/memos.js           Plantillas HTML de memorándums (movimiento, lote, carga masiva, revisión, daño, accesorios)
   pdf/memo-base.js       Hoja común de los memos: estilo, encabezado, bloques (datos, movimiento, firmas) y pie
   views/                 Funciones que devuelven HTML (string) según el estado
@@ -370,7 +372,7 @@ En el detalle de la campaña:
 ## Excel que genera la app
 
 - Librería: **xlsx-js-style** (SheetJS con estilos) desde jsDelivr; lee y escribe igual que SheetJS y además guarda formato. En las pruebas se carga desde `node_modules/xlsx-js-style`.
-- Arrastrar y soltar o pegar archivos (pedido del equipo; `js/arrastrar.js`, se instala en `main.js`): en cualquier pantalla donde se pide subir un archivo se puede soltar o pegar (Ctrl+V). Busca los `<input type="file">` que se ven (los de la ventana abierta, si hay una) y que aceptan ese tipo, elige el que está debajo del cursor o el más cercano, le pone los archivos y dispara su `change` (como si se eligieran con el botón). Mientras se arrastra, las zonas se marcan con borde punteado (`.zona-archivo`). Un archivo de otro tipo avisa y no se sube.
+- Arrastrar y soltar o pegar archivos (pedido del equipo): ver "Soltar archivos en cualquier pantalla".
 - `js/excel.js`: `darEstilo(ws, { encabezado })` pinta la fila de encabezado en petróleo con letra blanca, bordes finos, filas alternadas y filtro; las filas de arriba del encabezado se tratan como título. `hojaConEstilo(filas, { encabezado, anchos })` es el atajo. Se usa en listado, multiplicadores (DRANETZ con 2 decimales), fechas (encabezado en la fila 3), análisis, validaciones y reporte mensual.
 - **Cuadro resumen** (mismo formato que el cuadro que entrega el equipo, p. ej. agosto 2026): CR en A:C (CASO, ESTADO, COMENTARIO) con ESTADO DT (verde 00B050), FT (rojo), Fallida (amarillo) o No instalada (letra roja); DA/DF en H:J con Válida / Fallida / No instalada. Conteos con fórmulas COUNTIFS (DT, FT, VÁLIDAS; Fallida, No instalada, NO VÁLIDAS; y Válidas/Fallida/No instalada/TOTAL de DA/DF). En MT: "Número de mediciones a subir" 38 y "Número de caso hasta que se cargará" con fórmula INDEX/MATCH sobre la columna K, que acumula las DT/FT (igual que su Excel). No instalada = no se va a medir (acceso denegado, cliente de baja…) o no medida; lo programado sin resultado queda en blanco. Los colores son fijos (la librería no escribe formato condicional): si cambian un estado a mano, los conteos se recalculan pero el color no.
 - **Hasta qué medición se sube** (`corteSubida`, solo CPT MT): en orden de código se cuentan los CR con medición válida (DT o FT) hasta llegar a los 38 obligatorios; ese CR es el último que se sube. Se muestra en el Excel (línea 2 y borde grueso en la celda) y en Resultados (en la barra de los 38 CR, etiqueta "Hasta aquí se sube" en la fila y los CR siguientes atenuados con "No se sube").
@@ -471,6 +473,15 @@ En el detalle de la campaña:
 - Usa el lector del navegador (`BarcodeDetector`, Android) y, si no trae, `js/lib/lector-codigos.min.js` (ZXing reducido, fuente y cómo generarlo en `tools/lector-codigos.js`), que se carga solo al escanear y queda guardado para usarlo sin señal. Solo se lee lo que se ve en el recuadro.
 - Al leer, la cámara se apaga y queda la foto, para que el equipo en pantalla no cambie mientras se decide; también se apaga al cerrar o al salir de la app. Las imágenes no se guardan ni se envían.
 - En la compu no se prende la cámara sola: el cursor queda en el campo, así que un lector de mano (que escribe y da Enter) funciona directo.
+
+## Soltar archivos en cualquier pantalla
+- Pedido del equipo ("quiero todo"); se construyó la propuesta recomendada de tres ("Donde estés"). Se sueltan (también carpetas y ZIP), se pegan (Ctrl+V) o se eligen con "Subir archivos" (el + del celular y el ícono de arriba en la compu) y una ventana dice qué es cada uno y a dónde va. "Seguir" los abre uno tras otro en su ventana de siempre y al cerrarla vuelve la lista. Nada se guarda sin su ventana, menos lo que ahí mismo dice que se guarda al abrirlo (control de puntos, coordenadas, planillas, remedición y fotos).
+- `js/arrastrar.js` (se instala en `main.js`): si la pantalla abierta tiene dónde recibirlo (`<input type="file">` a la vista; con una ventana abierta, solo los de esa ventana), se le entrega como si se hubiera elegido con el botón. Lo que no, va a la lista. En el input: `data-recibe="tipo"` (más `data-clave` o `data-caso`) recibe lo suyo aunque se suelte lejos; `data-encima`, solo lo que se le suelta encima; `data-todo`, abre la lista. Mientras se arrastra: `.soltar-zona` en el lugar y `.soltar-aqui` en toda la pantalla.
+- `js/domain/archivos-recibidos.js` (puro): `tipoDeExcel` prueba cada Excel con los mismos lectores de su pantalla (lo que aquí se reconoce es lo que allá se acepta; el orden de `EXCEL` importa), `destinoTXT` dice de qué caso es un TXT por su nombre (campaña, remedición, reclamo con o sin instalación, o ninguno) y `armarLista` arma las filas. Al agregar un tipo: su lector en `domain/`, su entrada en `EXCEL` y `ARMAR`, y cómo se abre en `ABRIR` y `ABIERTO` de `js/actions/archivos-recibidos.js`.
+- `js/actions/archivos-recibidos.js`: lee, abre cada uno llamando a las acciones de siempre con `window.X` (así valen los permisos) y `vigilarRecibidos` (registrado en handlers/apoyo.js) vuelve a la lista cuando se cierra lo que abrió. Los archivos solo están en memoria (`state.recibidos`): no se guardan ni se envían.
+- Una foto pide de qué caso es (propone el que está abierto) y en qué sección va. Los correos (.msg, .eml) no se leen todavía: hacen falta ejemplos.
+- `js/zip.js`: `abrirZip` lee los ZIP; `crearZip` escribe los nombres sin tildes, porque la librería las daña.
+- Pruebas en `tests/archivos.spec.js`.
 
 ## Correos de los pasos del caso FT
 - Pedido del equipo ("quiero todo"): en "Sigue ahora", los pasos que se hacen por correo traen "Preparar correo" (Resumen punto medido, memo a CPT DELSUR, solicitud de presupuesto y de ejecución, cierre DT) y los que se esperan, "Preparar recordatorio" (aprobación del memo, presupuesto, su aprobación y fecha de ejecución). `js/domain/correos-caso.js` (textos, puro), `js/actions/correos-caso.js`, `renderCorreoPaso` en `js/views/correo-ft.js`.
@@ -962,7 +973,7 @@ Gestión de despachos de equipos hacia campo y devoluciones.
 
 Permite:
 - Registrar despacho por Excel (carga masiva)
-  - `filasDespacho()` en `actions/carga.js` lee el formato de MT y el de BT: busca la fila del encabezado (la que tiene SIGET y Equipo) en cualquier parte, lee las fechas de Excel como fecha real (el "9/4/26" de BT es 04/09/2026), toma lat/lng de "Ubicación" ("lat lng") si no hay Latitud/Longitud, lee Medidor e ignora las filas sin equipo ni SIGET (firmas al pie). La serie se busca igual sin importar mayúsculas
+  - `filasDespacho()` en `domain/despachos.js` lee el formato de MT y el de BT: busca la fila del encabezado (la que tiene SIGET y Equipo) en cualquier parte, lee las fechas de Excel como fecha real (el "9/4/26" de BT es 04/09/2026), toma lat/lng de "Ubicación" ("lat lng") si no hay Latitud/Longitud, lee Medidor e ignora las filas sin equipo ni SIGET (firmas al pie). La serie se busca igual sin importar mayúsculas
   - El formato de BT no trae fecha de retiro: la vista previa pide una fecha y se pone a todos los que no la tienen (`aplicarRetiroCarga`)
 - Generar memo de despacho de accesorios (`generarMemoAccesorios`)
 
@@ -1016,6 +1027,7 @@ sesionUsuario = { nombre }  // null = pantalla de perfiles
 8. **Una sola fuente** (Plus Jakarta Sans), también para números, series y códigos: `--mono` apunta a ella y las cifras van tabulares (`font-variant-numeric: tabular-nums`) para que las columnas queden alineadas. No usar fuentes monoespaciadas (JetBrains Mono, Courier, Consolas).
 9. **Sin emojis** en la interfaz: usar íconos `<i class="ic ic-nombre"></i>` (o `<i class=ic-nombre></i>` dentro de textos JS). Para uno nuevo, agregarlo a `tools/gen-icons.js` y correr `npm run icons`. En avisos (`showToast`, `confirm`) y documentos generados (memos, Excel), solo texto
 10. **Reglas del trabajo** (plazos, tipos de caso) van en `js/domain/` como funciones puras, con su prueba en "Reglas del trabajo"
+11. **Clases CSS de una pantalla nueva**: con un prefijo propio y que no exista (`grep -n "\.prefijo" css/styles.css`). Todo está en una sola hoja: una regla suelta como `.fal { display: grid }` también le cae a los estados que se llaman igual (`.cft-p.fal`, un paso que falta)
 
 ## Por firmar, revisar un memo, agenda, equipo y avisos (ideas elegidas por el equipo)
 - Cálculos en `js/domain/equipo-trabajo.js` y `js/domain/revisar-memo.js` (funciones puras).

@@ -75,7 +75,7 @@ export function verSeccionInspeccion(k) { state.inspAbiertas = { ...state.inspAb
 // Estudio del reclamo; ir: 'memo' o 'informe' lo abre ahí
 export function estudioReclamo(id, ir = '') {
   const e = listaExpedientes({ [id]: state.reclamos?.[id] }, state.records, hoyLocal())[0]; if (!e) return;
-  abrirEstudio('reclamo', 'reclamo', id, { codigo: e.resumen.actual?.codigo || e.codigo, trafoCaso: e.ct || e.corte || '', ir });
+  return abrirEstudio('reclamo', 'reclamo', id, { codigo: e.resumen.actual?.codigo || e.codigo, trafoCaso: e.ct || e.corte || '', ir });
 }
 // En la compu el reclamo va en columnas: al cambiar el ancho de la ventana se vuelve a acomodar
 ['(min-width: 1024px)', '(min-width: 1380px)'].forEach(q => window.matchMedia?.(q).addEventListener?.('change', () => { if ((state.tab === 'reclamos' && state.expedienteId) || state.estudio) render(); }));
@@ -254,11 +254,13 @@ export async function guardarMedicionFuera() {
     fueraDeApp: true, ...(f.punto !== 'usuario' ? { reclamo: { id: f.id, n: f.n, punto: nombre } } : {}),
   };
   const archivos = f.archivos;
-  state.medicionFuera = null;
-  const nuevo = await push(ref(db, 'analizadores'), rec);
-  showToast('Medición agregada: revisa su análisis y guárdalo');
-  // La instalación llega a state.records por el listener; luego se abre su análisis con el TXT ya cargado
-  for (let i = 0; i < 40 && !state.records.some(r => r.id === nuevo.key); i++) await new Promise(ok => setTimeout(ok, 50));
-  await abrirAnalisisReclamo(nuevo.key, { parcial: !rec.retirado });
+  state.medicionFuera = null; state.abriendoMedicion = true; // hasta que se abra su análisis
+  try {
+    const nuevo = await push(ref(db, 'analizadores'), rec);
+    showToast('Medición agregada: revisa su análisis y guárdalo');
+    // La instalación llega a state.records por el listener; luego se abre su análisis con el TXT ya cargado
+    for (let i = 0; i < 40 && !state.records.some(r => r.id === nuevo.key); i++) await new Promise(ok => setTimeout(ok, 50));
+    await abrirAnalisisReclamo(nuevo.key, { parcial: !rec.retirado });
+  } finally { state.abriendoMedicion = false; }
   cargarTXTReclamo(archivos);
 }

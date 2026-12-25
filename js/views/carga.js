@@ -86,7 +86,7 @@ function nuevo() {
   return `<div class="content des-hoja"><div class="des-cols"><div class="des-col">
       <div class="inst-tit"><h2>Nuevo despacho</h2><p>De CPT a Campos y Servicios</p></div>
       <div class="ret-campo"><span>¿De qué área salen los equipos?</span>${segmento(state.cargaAreaOrigen, AREAS.map(a => [a, `<span class="des-largo">${a}</span><span class="des-corto">${a === 'Campos y Servicios' ? 'C y S' : a.replace('CPT ', '')}</span>`]), 'setCargaOrigen')}</div>
-      <label class="des-excel">${ic('excel')}<b>Elegir el Excel</b><small>.xlsx o .xls, formato de MT o de BT</small><input type="file" accept=".xlsx,.xls" onchange="handleFileUpload(event)"></label></div>
+      <label class="des-excel">${ic('excel')}<b>Elegir el Excel</b><small>.xlsx o .xls, formato de MT o de BT</small><input type="file" accept=".xlsx,.xls" data-recibe="despacho" onchange="handleFileUpload(event)"></label></div>
     <details class="des-columnas" ${matchMedia('(min-width: 1024px)').matches || state.cargaColumnas ? 'open' : ''}><summary onclick="event.preventDefault(); verColumnasCarga()">Qué columnas lleva el archivo</summary><div class="ag-caja"><dl>${COLUMNAS.map(([k, t]) => `<div><dt>${k}</dt><dd>${t}</dd></div>`).join('')}</dl></div></details>
     <section class="ag-grupo des-otros"><h3>O sin Excel</h3><div class="ag-caja">
       ${op('campanas', 'Una Fecha de la campaña', 'Con los equipos ya asignados', "switchTab('campanas')")}

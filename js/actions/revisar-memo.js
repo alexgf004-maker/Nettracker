@@ -24,6 +24,11 @@ async function textoPdf(datos) {
   for (let i = 1; i <= Math.min(doc.numPages, 60); i++) { const c = await (await doc.getPage(i)).getTextContent(); t += c.items.map(x => (x.str ?? '') + (x.hasEOL ? '\n' : '')).join('') + '\n'; }
   doc.destroy(); return t;
 }
+export async function textoDeMemo(f) {
+  if (/\.doc$/i.test(f.name)) throw propio('es un Word viejo (.doc): guárdalo como .docx o PDF');
+  const datos = await f.arrayBuffer(); return /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? textoPdf(datos) : textoDocx(datos);
+}
+export const motivoMemo = e => (e?.name === 'PasswordException' ? 'el PDF tiene contraseña' : e?.propio ? e.message : 'el archivo está dañado o no es Word ni PDF');
 
 // ── El caso en la app ──
 export function casoDeMemo(codigo) {
@@ -57,10 +62,8 @@ export async function subirMemoRevisar(archivos) {
   const f = archivos?.[0]; if (!f) return; const previo = { de: state.revMemo?.de || null };
   state.revMemo = { ...previo, cargando: true, archivo: f.name }; render();
   try {
-    if (/\.doc$/i.test(f.name)) throw propio('es un Word viejo (.doc): guárdalo como .docx o PDF');
-    const datos = await f.arrayBuffer(); const texto = /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? await textoPdf(datos) : await textoDocx(datos);
-    state.revMemo = { ...previo, archivo: f.name, r: revisarTexto(texto, f.name) };
-  } catch (e) { console.warn(e); state.revMemo = { ...previo, archivo: f.name, error: e?.name === 'PasswordException' ? 'el PDF tiene contraseña' : e?.propio ? e.message : 'el archivo está dañado o no es Word ni PDF' }; }
+    state.revMemo = { ...previo, archivo: f.name, r: revisarTexto(await textoDeMemo(f), f.name) };
+  } catch (e) { console.warn(e); state.revMemo = { ...previo, archivo: f.name, error: motivoMemo(e) }; }
   if (state.tab === 'firmar') render();
 }
 // de: el memo de la lista que se está revisando (o null: cualquiera)

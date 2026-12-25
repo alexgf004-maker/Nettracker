@@ -39,6 +39,7 @@ import { renderResumenMes } from './resumen-mes.js';
 import { renderEscaner } from './escaner.js';
 import { renderPorFirmar } from './por-firmar.js';
 import { renderAgendaDia } from './agenda-dia.js';
+import { renderRecibidos } from './archivos-recibidos.js';
 import { renderAsignarFecha } from './asignar-fecha.js';
 import { renderClaseA } from './clase-a.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
@@ -161,6 +162,7 @@ export function render() {
   if (state.puntoReclamo) html += renderPuntoReclamo();
   if (state.medicionFuera) html += renderMedicionFuera();
   if (state.trabajoDT) html += renderTrabajoDT();
+  if (state.recibidos) html += renderRecibidos();
   if (state.permisoCerrado) html += renderPermisoCerrado();
   if (state.despachoReclamos) html += renderDespachoReclamos();
   if (state.despachoRemediciones) html += renderDespachoRemediciones();

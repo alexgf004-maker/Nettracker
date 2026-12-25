@@ -29,7 +29,7 @@ window.eliminarMemoAcc = el => {
   eliminarConCopia('Memo de accesorios', '', ['historialAccesorios/' + id]).then(() => showToast('Memo eliminado'));
 };
 
-window.handleFileUpload = e => { const f = e.target.files[0]; if (f) procesarExcel(f); };
+window.handleFileUpload = e => { const f = e.target.files[0]; return f && procesarExcel(f); };
 window.confirmarCarga = confirmarCargaMasiva;
 window.aplicarRetiroCarga = aplicarRetiroCarga;
 window.cancelarCarga = () => { state.cargaData = []; state.cargaView = 'upload'; render(); };

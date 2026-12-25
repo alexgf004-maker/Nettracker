@@ -209,7 +209,7 @@ ${mantHistorial.length > 0 ? `
   abrirDoc(html, 'documento.html');
 };
 
-window.handleImportEquipos = e => { const f = e.target.files[0]; state.invRegistrar = false; if (f) procesarExcelInventario(f); };
+window.handleImportEquipos = e => { const f = e.target.files[0]; state.invRegistrar = false; return f && procesarExcelInventario(f); };
 window.confirmarImport = confirmarImportInventario;
 window.closeImportModal = () => { state.showImportModal = false; state.importData = []; render(); };
 window.setEF = (k, v) => {

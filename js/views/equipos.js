@@ -48,7 +48,7 @@ function menuRegistrar() {
   return `<div class="eqp-reg"><button class="b b-p" aria-expanded="${!!state.invRegistrar}" onclick="toggleRegistrarEq()"><i class="ic ic-plus"></i> Registrar</button>
     ${state.invRegistrar ? `<div class="perfil-menu-fondo" onclick="toggleRegistrarEq()"></div><div class="perfil-menu">
       ${op("abrirMemoNuevo({ tipo: 'prestamo' })", 'repetir', 'Nuevo préstamo')}${op("abrirMemoNuevo({ tipo: 'devolucion' })", 'check', 'Nueva devolución')}${op('newEquipo()', 'plus', 'Agregar equipo')}
-      <label class="eqp-reg-excel"><i class="ic ic-bandeja"></i> Importar desde Excel<input type="file" accept=".xlsx,.xls" onchange="handleImportEquipos(event)" hidden></label>
+      <label class="eqp-reg-excel"><i class="ic ic-bandeja"></i> Importar desde Excel<input type="file" accept=".xlsx,.xls" data-recibe="equipos" onchange="handleImportEquipos(event)" hidden></label>
       ${isAdmin() ? op('abrirOrdenar()', 'ajustes', 'Ordenar equipos (MT / BT)') + op('abrirClaseA()', 'grafica', 'Marcar los clase A') : ''}</div>` : ''}</div>`;
 }
 

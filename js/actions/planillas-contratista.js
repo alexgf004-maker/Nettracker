@@ -2,7 +2,7 @@
 import { db, ref, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { equiposRepetidos, filaParaCopiar, leerPlanillasContratista, revisarFila, tablaParaCopiar } from '../domain/planillas-contratista.js';
+import { equiposRepetidos, filaParaCopiar, hojaPlanillas, revisarFila, tablaParaCopiar } from '../domain/planillas-contratista.js';
 import { registrosTXT, quitarRegistros } from '../domain/recorte.js';
 import { corregirTXT } from '../domain/analisis.js';
 import { aSubirDe, instalacionDeCaso, obligatoriosDe, subidaCR, subidaPerturbaciones } from '../domain/resultados.js';
@@ -27,9 +27,8 @@ export async function subirExcelContratista(clave, files) {
   if (typeof XLSX === 'undefined') return showToast('No se pudo cargar la librería para leer Excel. Revisa la conexión.');
   try {
     const a = await leerArchivo(files[0]);
-    let leido = null;
-    for (const n of a.orden) { const r = leerPlanillasContratista(a.hojas[n]); if (r.filas.length) { leido = r; break; } if (!leido) leido = r; }
-    if (!leido?.filas.length) return showToast(leido?.faltan?.length ? `No se encontraron las columnas del Excel del contratista (número DGEHM, fecha y hora de instalación y de retiro)` : 'El Excel no trae filas');
+    const leido = hojaPlanillas(a);
+    if (!leido.filas.length) return showToast(leido.faltan.length ? `No se encontraron las columnas del Excel del contratista (número DGEHM, fecha y hora de instalación y de retiro)` : 'El Excel no trae filas');
     const filas = Object.fromEntries(leido.filas.map(f => [f.codigo, f]));
     // Se conservan las correcciones de los casos que siguen en el Excel
     const previas = datosPlanillas(clave)?.correcciones || {};

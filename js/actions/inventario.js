@@ -50,47 +50,43 @@ export function confirmCondicion() {
   update(ref(db, `equipos/${id}`), { condicion: state.condicionForm.condicion, historialCondicion }).then(() => showToast('Condición actualizada'));
 }
 
-export function procesarExcelInventario(file) {
-  const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const wb = XLSX.read(e.target.result, { type: 'array' });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { raw: true });
-      if (rows.length === 0) return showToast('El archivo está vacío');
+export async function procesarExcelInventario(file) {
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { raw: true });
+    if (rows.length === 0) return showToast('El archivo está vacío');
 
-      state.importData = rows.map(row => {
-        const findCol = keys => {
-          const rk = Object.keys(row);
-          for (const k of keys) {
-            const f = rk.find(r => r.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'') === k.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''));
-            if (f !== undefined && row[f] !== undefined && row[f] !== '') return row[f];
-          }
-          return '';
-        };
-        const serie = findCol(['NO_SERIE','no_serie','serie','Serie','NO SERIE']).toString().trim().toUpperCase();
-        const modelo = [findCol(['MODELO','modelo','Modelo']),findCol(['MARCA','marca','Marca'])].filter(Boolean).join(' ').trim();
-        const vineta = findCol(['VIÑETA','VINETA','vineta','viñeta','Viñeta']).toString().trim();
-        const estadoRaw = findCol(['ESTADO','estado','Estado']).toString().trim().toUpperCase();
-        const condicion = estadoRaw === 'NO DISPONIBLE' ? 'detalles' : 'bueno';
-        const ubicRaw = findCol(['UBICACION','UBICACIÓN','ubicacion','ubicación']).toString().trim().toUpperCase();
-        const sede = 'Plantel Central'; // única sede
-        const notas = findCol(['OBSERVACION','OBSERVACIÓN','observacion','observación']).toString().trim();
+    state.importData = rows.map(row => {
+      const findCol = keys => {
+        const rk = Object.keys(row);
+        for (const k of keys) {
+          const f = rk.find(r => r.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'') === k.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''));
+          if (f !== undefined && row[f] !== undefined && row[f] !== '') return row[f];
+        }
+        return '';
+      };
+      const serie = findCol(['NO_SERIE','no_serie','serie','Serie','NO SERIE']).toString().trim().toUpperCase();
+      const modelo = [findCol(['MODELO','modelo','Modelo']),findCol(['MARCA','marca','Marca'])].filter(Boolean).join(' ').trim();
+      const vineta = findCol(['VIÑETA','VINETA','vineta','viñeta','Viñeta']).toString().trim();
+      const estadoRaw = findCol(['ESTADO','estado','Estado']).toString().trim().toUpperCase();
+      const condicion = estadoRaw === 'NO DISPONIBLE' ? 'detalles' : 'bueno';
+      const ubicRaw = findCol(['UBICACION','UBICACIÓN','ubicacion','ubicación']).toString().trim().toUpperCase();
+      const sede = 'Plantel Central'; // única sede
+      const notas = findCol(['OBSERVACION','OBSERVACIÓN','observacion','observación']).toString().trim();
 
-        const existe = state.equipos.find(eq => eq.serie.trim().toUpperCase() === serie);
-        const status = !serie ? 'error' : existe ? 'duplicado' : 'ok';
-        const problema = !serie ? 'Sin número de serie' : existe ? 'Ya existe en inventario' : '';
+      const existe = state.equipos.find(eq => eq.serie.trim().toUpperCase() === serie);
+      const status = !serie ? 'error' : existe ? 'duplicado' : 'ok';
+      const problema = !serie ? 'Sin número de serie' : existe ? 'Ya existe en inventario' : '';
 
-        return { serie, modelo, vineta, condicion, sede, notas, status, problema };
-      }).filter(r => r.serie); // remove empty rows
+      return { serie, modelo, vineta, condicion, sede, notas, status, problema };
+    }).filter(r => r.serie); // remove empty rows
 
-      state.showImportModal = true;
-      render();
-    } catch(err) {
-      showToast('Error: ' + err.message);
-    }
-  };
-  reader.readAsArrayBuffer(file);
+    state.showImportModal = true;
+    render();
+  } catch(err) {
+    showToast('Error: ' + err.message);
+  }
 }
 
 export function confirmarImportInventario() {
