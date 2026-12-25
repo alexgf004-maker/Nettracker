@@ -62,6 +62,7 @@ export const state = {
   expedientePunto: null, // punto adicional abierto en el recorrido
   inspAbiertas: {}, // secciones abiertas de la inspección
   firmaInsp: null, // { id, rol, trazos } mientras se firma la inspección en pantalla (con memo: { base, sub, nombre } si es un memo)
+  solicitudAlim: null, // { k, para, de, numero, asunto, texto, solicita, conocidos, anotar, elaboro, reviso, mas } solicitud de un alimentador en Word
   datosFaltan: null, // rutas de la base que no han llegado a los 8 s de entrar
   datosNegados: null, // rutas que las reglas no dejan leer a esta cuenta
   datosListos: false, // ya llegaron todos los datos de la base al entrar (hasta entonces se ve "Cargando…")

@@ -90,10 +90,11 @@ test.describe('Perfiles', () => {
     // El administrador la autoriza: al volver a intentar entra
     await page.evaluate(u => { window.__DENEGAR__ = []; window.__DB__.autorizados = { [u]: { perfil: 'Samuel Villalobos', fecha: '2026-09-23' } }; }, uid);
     // La app revisa la autorización dos veces al entrar (al iniciar sesión y con el aviso de Firebase): si la segunda
-    // llega después de autorizar, entra sola y el botón ya no está (falló así en CI). Las dos formas valen
+    // llega después de autorizar, entra sola y el botón ya no está (falló así en CI). Las dos formas valen; el toque lleva
+    // tope porque, si el botón se va entre mirarlo y tocarlo, se quedaría esperándolo (también falló así en CI)
     const boton = page.getByRole('button', { name: 'Ya me autorizaron: entrar' });
     await expect(async () => {
-      if (await boton.isVisible()) await boton.click();
+      if (await boton.isVisible()) await boton.click({ timeout: 1000 });
       await expect(app$(page)).toContainText('Hola, Samuel', { timeout: 1000 });
     }).toPass({ timeout: 10000 });
   });

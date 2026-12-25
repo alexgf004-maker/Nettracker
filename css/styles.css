@@ -3421,3 +3421,14 @@ body:has(.lev-movil, .dib-movil) .toast { top: calc(66px + env(safe-area-inset-t
   .eqp:not(.con-ficha) .fal-acc .b { flex: none; min-height: 40px; }
   .eqp:not(.con-ficha) .fal-grupos:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 }
+
+/* ── Solicitud del alimentador en Word (Historial de la red) ── */
+.hred > .inst-prim .ic, .hred-ficha > .inst-prim .ic { vertical-align: -2px; margin-right: 4px; }
+.sol-dos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.sol-tabla { display: grid; border: 1px solid #dfe6ef; border-radius: 12px; overflow: hidden; }
+.sol-tabla > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 9px 12px; } .sol-tabla > div + div { border-top: 1px solid #edf1f6; }
+.sol-tabla b { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; } .sol-tabla em { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--text2); text-align: right; } .sol-tabla small { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.4; color: var(--text2); overflow-wrap: anywhere; }
+.sol-marca { display: flex; align-items: flex-start; gap: 10px; font-size: 13.5px; font-weight: 600; line-height: 1.4; cursor: pointer; } .cft.sol input[type=checkbox] { flex: none; width: 21px; height: 21px; min-height: 0; margin: 0; padding: 0; accent-color: var(--primary); } .sol-marca small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: var(--text2); overflow-wrap: anywhere; }
+.sol-mas { border: 1px solid #dfe6ef; border-radius: 12px; } .sol-mas summary { padding: 12px 13px; font-size: 13.5px; font-weight: 700; color: var(--primary); cursor: pointer; } .sol-mas > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 11px; padding: 0 13px 13px; }
+.sol textarea { field-sizing: content; min-height: 44px; }
+@media (min-width: 900px) { .modal-overlay > .sol { max-width: 980px !important; } .sol-dos { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; } }
