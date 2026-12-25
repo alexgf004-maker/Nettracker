@@ -1,6 +1,7 @@
 // Ventana para escanear la viñeta de un equipo (actions/escaner.js) y lo que toca con él (domain/escaner.js)
 import { buscarDatosCaso } from '../actions/planilla.js';
 import { queToca } from '../domain/escaner.js';
+import { esClaseA } from '../domain/inventario.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { eqSt, escapeHtml, jsArg } from '../utils.js';
@@ -26,7 +27,7 @@ function equipo(e, eq) {
   const acciones = elegir ? (libre ? boton('Elegir para esta instalación', `accionEscaner('elegir', ${id})`) : `<div class="cft-av rojo">${ic('alerta')}<span>No se puede elegir para esta instalación.</span></div>`)
     : t.accion === 'retirar' ? boton('Retirar', `accionEscaner('retirar', ${inst})`) : t.accion === 'descargar' ? boton('Registrar descarga', `accionEscaner('descargar', ${inst})`) + (libre ? boton('Instalar', `accionEscaner('instalar', ${id})`, true) : '')
       : t.accion === 'instalar' ? boton('Instalar', `accionEscaner('instalar', ${id})`) : '';
-  return `<section class="eqf-caja esc-eq"><div class="esc-t"><span><b>${esc(eq.serie)}</b><small>${esc([eq.vineta ? `Viñeta ${eq.vineta}` : 'Sin viñeta anotada', eq.modelo].filter(Boolean).join(', '))}</small></span><span class="pil ${COLOR_ESTADO[t.est.clave]}">${esc(t.est.label)}</span></div>
+  return `<section class="eqf-caja esc-eq"><div class="esc-t"><span><b>${esc(eq.serie)}</b><small>${esc([eq.vineta ? `Viñeta ${eq.vineta}` : 'Sin viñeta anotada', eq.modelo, esClaseA(eq) ? 'clase A' : ''].filter(Boolean).join(', '))}</small></span><span class="pil ${COLOR_ESTADO[t.est.clave]}">${esc(t.est.label)}</span></div>
       <p class="${t.toca ? 'toca' : ''}">${esc(t.texto)}</p>
       ${elegir ? '' : `${t.est.inst ? fila('Ver la instalación', 'Fotos, ubicación y notas', `accionEscaner('ver', ${inst})`) : ''}${fila('Ficha del equipo', 'Historial y condición', `accionEscaner('ficha', ${id})`)}`}</section>${acciones}`;
 }

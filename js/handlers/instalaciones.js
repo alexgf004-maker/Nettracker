@@ -8,6 +8,7 @@ import { showToast } from '../ui.js';
 import { emptyForm, eqSt } from '../utils.js';
 import { render } from '../views/render.js';
 import { abrirFicha } from './ficha-lado.js';
+import { avisoClaseAHTML } from '../views/clase-a.js';
 import { avisoRemedicionHTML } from '../views/ft.js';
 import { closeDanioModal, confirmDanio, editarDanio, openDanioModal, reimprimirMemoDanio } from '../actions/danio.js';
 
@@ -34,7 +35,7 @@ window.setField = (k, v) => {
   state.form[k] = v;
   if (k === 'energiaTipoInst' || k === 'energiaTipoRet' || k === 'areaInstalacion' || k === 'locMode' || k === 'conPlanilla') render();
   // Remedición de un caso FT: el recordatorio de las fotos aparece mientras se escribe el código (sin redibujar el formulario)
-  if (k === 'caso') { const el = document.getElementById('aviso-remedicion'); if (el) el.innerHTML = avisoRemedicionHTML(v); }
+  if (k === 'caso') { const el = document.getElementById('aviso-remedicion'); if (el) el.innerHTML = avisoRemedicionHTML(v) + avisoClaseAHTML(v, state.form.equipoId); }
 };
 window.setLocMode = m => { state.locMode = m; render(); };
 window.triggerGPS = getGPS;

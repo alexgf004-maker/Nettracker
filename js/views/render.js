@@ -38,6 +38,8 @@ import { renderResumenMes } from './resumen-mes.js';
 import { renderEscaner } from './escaner.js';
 import { renderPorFirmar } from './por-firmar.js';
 import { renderAgendaDia } from './agenda-dia.js';
+import { renderAsignarFecha } from './asignar-fecha.js';
+import { renderClaseA } from './clase-a.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
 import { renderPermisoCerrado, renderPractica } from './practica.js';
 import { puede, vePractica } from '../actions/practica.js';
@@ -137,6 +139,8 @@ export function render() {
   if (state.importProgramacion) html += renderProgramacionModal();
   if (state.ayudaInstalar) html += renderAyudaInstalar();
   if (state.equipoFecha) html += renderEquipoFechaModal();
+  if (state.asignarFecha) html += renderAsignarFecha();
+  if (state.claseA) html += renderClaseA(); // encima de la del equipo de un caso, que también lo pide
   if (state.importMult) html += renderImportMultModal();
   if (state.resultadoEdit) html += renderResultadoModal();
   if (state.firmasMemo) html += renderFirmasMemo();

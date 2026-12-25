@@ -3,6 +3,7 @@
 // toman su estado, sus fechas y los avances nuevos (se anteponen al comentario, como lo escribe el equipo); los que no
 // están en la app quedan como estaban. Funciones puras.
 import { bitacoraControl, estadoControl } from './control.js';
+import { DIAS_SOLUCION_FT } from './ft.js';
 import { diasEntre } from './trabajo.js';
 
 // Columnas del MCI (A–Q), en el orden del archivo del equipo
@@ -70,7 +71,11 @@ export function generarMCI({ filas, previas = [], hoy, desde = null }) {
     if (inicio) r[14] = fecha(inicio);
     const remIni = x.remedicionInstalada?.fecha || (x.tipo === 'reclamoDT' && x.informe?.fecha) || null;
     if (remIni) r[15] = fecha(remIni); else if (!prev) r[15] = 'PENDIENTE';
-    if (!prev) r[16] = 0;
+    // Monto a 90 días (confirmado): la compensación diaria por 90. Solo en los vencidos, como en el archivo del equipo; si
+    // el MCI anterior ya trae un monto escrito, se queda ese
+    const diaria = Number(x.ft?.compensacionDiaria) || 0; const escrito = prev && String(prev[16]).trim() !== '' && Number(prev[16]) !== 0;
+    if (!escrito && diaria > 0 && Number(r[1]) > DIAS_SOLUCION_FT) r[16] = Math.round(diaria * DIAS_SOLUCION_FT * 100) / 100;
+    else if (!prev) r[16] = 0;
     return r;
   };
   // Los que ya salieron como FINALIZADO en el MCI anterior no se repiten (confirmado por el equipo: aparecen una semana)
@@ -92,6 +97,12 @@ export function generarMCI({ filas, previas = [], hoy, desde = null }) {
   });
   filas.filter(f => !usados.has(f) && !f.cerrado).forEach(f => out.push(fila(f, null)));
   return out;
+}
+
+// Vencidos de la app que salen sin monto porque les falta la compensación diaria. mci: lo que devuelve generarMCI
+export function vencidosSinMonto(mci, filas) {
+  const conMonto = new Set(mci.filter(r => String(r[16]).trim() !== '' && Number(r[16]) !== 0).map(r => norm(r[0])));
+  return filas.filter(f => f.x.vencido && !(Number(f.x.ft?.compensacionDiaria) > 0) && ![f.x.codigo, f.x.codigoCaso].some(k => k && conMonto.has(norm(k)))).map(f => f.x.codigoCaso || f.x.codigo);
 }
 
 // Hoja RESUMEN: cuántos casos hay en cada estado (como la tabla dinámica del equipo)

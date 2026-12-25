@@ -14,6 +14,7 @@ import { tamanoImagen } from './multiplicadores.js';
 import { conImagen, conImpresionHorizontal, descargarXlsx } from '../excel-graficas.js';
 import { cuantos } from '../utils.js';
 
+const dma = f => (f ? f.split('-').reverse().join('/') : ''); // 2026-10-05 → 05/10/2026
 const campana = clave => state.campanas?.[clave];
 const casosDe = clave => ordenarCasos(Object.entries(campana(clave)?.casos || {}).map(([id, c]) => ({ id, ...c })));
 
@@ -103,7 +104,6 @@ export async function exportarProgramacion(clave) {
   const { filas, porFecha, sinFecha } = programacionCampana(g, casosDe(clave), bt);
   if (!filas.length) return showToast('No hay casos para medir');
   const mes = MESES[g.mes - 1]; const nivel = bt ? 'baja' : 'media';
-  const dma = f => (f ? f.split('-').reverse().join('/') : '');
   const COLS = bt
     ? [['#', 5, '#'], ['FECHA', 9, 'fecha'], ['CÓDIGO SIGET', 17, 'codigo'], ['TIPO', 6, 'tipo'], ['NC', 12, 'nc'], ['NOMBRE', 32, 'nombre'], ['DIRECCIÓN', 50, 'direccion'], ['CT/DS', 12, 'ct'], ['MEDIDOR', 12, 'medidor'], ['EQUIPO', 12, 'equipo'], ['INSTALACIÓN', 12, 'instalacion'], ['RETIRO', 12, 'retiro'], ['COORDENADAS', 24, 'coordenadas']]
     : [['#', 5, '#'], ['FECHA', 9, 'fecha'], ['CÓDIGO SIGET', 17, 'codigo'], ['TIPO', 6, 'tipo'], ['NC', 12, 'nc'], ['NOMBRE', 30, 'nombre'], ['DIRECCIÓN', 44, 'direccion'], ['TIPO DE INSTALACIÓN', 14, 'configuracion'], ['MULTIPLICADOR ECAMEC', 13, 'ecamec'], ['TI', 8, 'ti'], ['TESTBLOCK', 10, 'testblock'], ['EQUIPO', 12, 'equipo'], ['INSTALACIÓN', 12, 'instalacion'], ['RETIRO', 12, 'retiro'], ['COORDENADAS', 24, 'coordenadas']];
@@ -179,10 +179,10 @@ export function enviarFechaADespachos(clave, n) {
     if (flujoBT(g.area)) {
       // Formato de despacho de BT: transformador (en las notas) y medidor en lugar del multiplicador
       const [caso, serie, lugar, idUsuario, direccion, notas, medidor, fechaInst, fechaRetiro, lat, lng, accesorios] = filaFecha(c, g.fechas?.[n], true);
-      return validarFilaCarga({ serie, caso, lugar, fechaInst, fechaRetiro, notas, medidor, lat: String(lat), lng: String(lng), idUsuario, direccion, accesorios, multiplicador: '', corrientes: '', conexion: '' });
+      return validarFilaCarga({ serie, caso, lugar, fechaInst: dma(fechaInst), fechaRetiro: dma(fechaRetiro), notas, medidor, lat: String(lat), lng: String(lng), idUsuario, direccion, accesorios, multiplicador: '', corrientes: '', conexion: '' });
     }
     const [caso, serie, lugar, idUsuario, direccion, multiplicador, corrientes, conexion, fechaInst, fechaRetiro, lat, lng, accesorios] = filaFecha(c, g.fechas?.[n]);
-    return validarFilaCarga({ serie, caso, lugar, fechaInst, fechaRetiro, notas: '', lat: String(lat), lng: String(lng), idUsuario, direccion, accesorios, multiplicador, corrientes, conexion });
+    return validarFilaCarga({ serie, caso, lugar, fechaInst: dma(fechaInst), fechaRetiro: dma(fechaRetiro), notas: '', lat: String(lat), lng: String(lng), idUsuario, direccion, accesorios, multiplicador, corrientes, conexion });
   });
   state.cargaAreaOrigen = g.area;
   state.cargaView = 'preview';

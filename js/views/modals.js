@@ -7,7 +7,8 @@ import { todosFT } from '../domain/expedientes.js';
 import { resumenCaso } from '../domain/linea-caso.js';
 import { hoyLocal, MESES } from '../domain/trabajo.js';
 import { normBusqueda } from '../domain/control.js';
-import { coincideBusqueda } from '../domain/inventario.js';
+import { coincideBusqueda, esClaseA } from '../domain/inventario.js';
+import { noMidePerturbacion } from './clase-a.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -51,7 +52,7 @@ export function renderSelectorModal() {
   const libre = eq => ['disponible', 'prestado'].includes(eqSt(eq)) && !['fuera', 'mantenimiento'].includes(eq.condicion || 'bueno');
   return hoja('Elegir equipo', 'closeSelector()', `
     <div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="sel-search" autocomplete="off" placeholder="Serie, viñeta o modelo" value="${esc(state.selectorSearch)}" oninput="setSelectorSearch(this.value)"><button type="button" class="esc-abrir" onclick="abrirEscaner('elegir')" title="Escanear la viñeta" aria-label="Escanear la viñeta"><i class="ic ic-escanear"></i></button></div>
-    <div class="hoja-lista">${lista.map(eq => `<button type="button" class="hoja-fila" ${libre(eq) ? `onclick="pickEquipo(${jsArg(eq.id)})"` : 'disabled'}><span><b>${esc(eq.serie)}</b><small>${esc([eq.vineta ? `Viñeta ${eq.vineta}` : '', eq.modelo].filter(Boolean).join(', '))}</small></span><span class="pil ${libre(eq) ? 'cam' : 'gris'}">${libre(eq) ? 'Elegir' : 'En uso'}</span></button>`).join('')
+    <div class="hoja-lista">${lista.map(eq => `<button type="button" class="hoja-fila" ${libre(eq) ? `onclick="pickEquipo(${jsArg(eq.id)})"` : 'disabled'}><span><b>${esc(eq.serie)}</b><small>${esc([eq.vineta ? `Viñeta ${eq.vineta}` : '', eq.modelo, esClaseA(eq) ? 'clase A' : ''].filter(Boolean).join(', '))}</small>${noMidePerturbacion(eq, state.form.caso) ? '<small class="txt-ambar">No es clase A: no mide DA ni DF</small>' : ''}</span><span class="pil ${libre(eq) ? 'cam' : 'gris'}">${libre(eq) ? 'Elegir' : 'En uso'}</span></button>`).join('')
       || `<p class="cft-nota">${state.equipos.length ? `Ningún equipo coincide con "${esc(state.selectorSearch)}"` : 'No hay equipos en el inventario'}</p>`}</div>`);
 }
 

@@ -2,13 +2,14 @@
 import { confirmCondicion, confirmarImportInventario, eliminarMovimientoFn, handleDelEq, handleSaveEq, openCondicionModal, procesarExcelInventario } from '../actions/inventario.js';
 import { abrirFirmasMemo, cerrarFirmasMemo, firmarMemo, quitarFirmaMemo, verMemoFirmado } from '../actions/firmas-memo.js';
 import { pasarAPlantelCentral, abrirMemoNuevo, abrirOrdenar, cerrarMemoNuevo, toggleListaMemo, confirmarMemoNuevo, guardarOrdenar, regularizarDevolucionesCampos, setOrdenarBusqueda, toggleOrdenarMT, reimprimirMemoEquipos, seleccionarTodosMemo, setMemoNuevo, toggleEquipoMemo } from '../actions/memos-equipos.js';
-import { tenedor } from '../domain/inventario.js';
+import { esClaseA, tenedor } from '../domain/inventario.js';
 import { CONDICIONES, isAdmin } from '../config.js';
 import { db, ref, update } from '../firebase.js';
 import { generateMemoPDF } from '../pdf/memos.js';
 import { state } from '../state.js';
 import { abrirDoc, showToast } from '../ui.js';
 import { calcSt, emptyEF, escapeHtml, fmtDate, today } from '../utils.js';
+import { segmentoClaseA } from '../views/clase-a.js';
 import { render } from '../views/render.js';
 import { abrirFicha, cerrarFicha } from './ficha-lado.js';
 import { closeRevisionModal, confirmRevision, editarRevision, openRevisionModal, reimprimirMemoRevision } from '../actions/revision.js';
@@ -97,7 +98,7 @@ window.exportHojaVida = eqId => {
 <h2>Datos generales</h2>
 <div class="grid">
   <div class="field"><div class="field-label">Serie</div><div class="field-value" style="font-size:13px;font-weight:700">${eq.serie}</div></div>
-  <div class="field"><div class="field-label">Modelo / Marca</div><div class="field-value">${eq.modelo||'—'}</div></div>
+  <div class="field"><div class="field-label">Modelo / Marca</div><div class="field-value">${eq.modelo||'—'}${esClaseA(eq) ? ' (clase A)' : ''}</div></div>
   <div class="field"><div class="field-label">Viñeta</div><div class="field-value">${eq.vineta||'—'}</div></div>
   <div class="field"><div class="field-label">Sede</div><div class="field-value">${eq.sede||'Plantel Central'}</div></div>
   <div class="field"><div class="field-label">Condición actual</div><div class="field-value">${condLabel(eq.condicion||'bueno')}</div></div>
@@ -210,7 +211,11 @@ ${mantHistorial.length > 0 ? `
 window.handleImportEquipos = e => { const f = e.target.files[0]; state.invRegistrar = false; if (f) procesarExcelInventario(f); };
 window.confirmarImport = confirmarImportInventario;
 window.closeImportModal = () => { state.showImportModal = false; state.importData = []; render(); };
-window.setEF = (k, v) => { state.equipoForm[k] = v; if (k === 'condicion' || k === 'sede' || k === 'area') render(); };
+window.setEF = (k, v) => {
+  state.equipoForm[k] = v; if (['condicion', 'sede', 'area', 'claseA'].includes(k)) render();
+  // Mientras no se diga otra cosa, la clase A es la de los demás de su modelo (sin redibujar, para no perder el cursor)
+  if (k === 'modelo' && state.equipoForm.claseA === undefined) { const el = document.getElementById('ef-clase-a'); if (el) el.innerHTML = segmentoClaseA(state.equipoForm); }
+};
 window.setInvFiltro = f => { state.inventarioFiltro = f; render(); };
 
 window.setInvSearch = v => {
@@ -235,7 +240,7 @@ window.openEqDetalle = id => abrirFicha(() => { state.editEqId = id; state.view 
 window.editEquipo = id => {
   if (!isAdmin()) return showToast('Solo el administrador puede editar equipos');
   const eq = state.equipos.find(x => x.id === id); if (!eq) return;
-  state.equipoForm = { serie: eq.serie, modelo: eq.modelo||'', notas: eq.notas||'', sede: eq.sede||'Plantel Central', condicion: eq.condicion||'bueno', vineta: eq.vineta||'', area: eq.area||'' };
+  state.equipoForm = { serie: eq.serie, modelo: eq.modelo||'', notas: eq.notas||'', sede: eq.sede||'Plantel Central', condicion: eq.condicion||'bueno', vineta: eq.vineta||'', area: eq.area||'', claseA: esClaseA(eq) };
   state.editEqId = id; state.view = 'equipo_form'; render();
 };
 

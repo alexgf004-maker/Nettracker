@@ -3373,3 +3373,12 @@ body:has(.lev-movil, .dib-movil) .toast { top: calc(66px + env(safe-area-inset-t
 @media (max-width: 375px) {
   .control .inv-vistas { gap: 10px; } .control .inv-vistas button { font-size: 13px; } .dfa-tabs { gap: 6px; } .dfa-tabs button { padding: 8px 1px; } .dfa-tabs span { font-size: 11.5px; letter-spacing: -.1px; }
 }
+/* Clase A de los equipos y asignar de una vez los de una Fecha */
+.eq-area.ca { background: #e0e9ff; color: #1d4ed8; } .ca-modelos { display: grid; gap: 7px; max-height: 50vh; overflow-y: auto; } .ca-modelos .memo-eq-main small { color: var(--text2); }
+.ca-pedir { margin: 10px 0 0; font-weight: 500; color: #854d0e; } .ca-pedir > span { flex: 1; min-width: 0; line-height: 1.4; } .ca-pedir > .b { flex: none; } .cft-form > .ca-pedir, .eqf-modal > .ca-pedir { margin: 0; } .eqf-modal > .ca-pedir { margin-bottom: 10px; }
+.fecha-asignar { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; margin-top: 2px; } .fecha-asignar .b { flex: none; } .fecha-asignar .fecha-aviso-tx { color: var(--text2); line-height: 1.4; }
+.asg .ag-caja { max-height: 52vh; overflow-y: auto; } .asg-f { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px); gap: 10px; align-items: center; padding: 10px 13px; border-top: 1px solid #edf1f6; } .asg-f:first-child { border-top: 0; } .asg-f > div { min-width: 0; }
+.asg-f b { display: block; font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; } .asg-f small { display: block; font-size: 12px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; } .asg-f select + small { margin-top: 3px; }
+.asg-f select { height: 40px; padding: 4px 26px 4px 11px; background-color: var(--white); background-position: right 10px center; border: 1px solid #cbd6e4; border-radius: 10px; font-weight: 700; text-overflow: ellipsis; } .asg-f.falta select { font-weight: 500; color: var(--text2); border-color: #f0c36d; }
+@media (max-width: 560px) { .fecha-asignar { flex-wrap: wrap; } .fecha-asignar .b { flex: 1 0 100%; } }
+@media (min-width: 1024px) { .asg-f { grid-template-columns: minmax(0, 1fr) 210px; } }

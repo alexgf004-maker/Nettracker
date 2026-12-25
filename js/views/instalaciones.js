@@ -6,6 +6,7 @@ import { diasEntre, hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { calcSt, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { renderDetalleInstalacion } from './detalle-instalacion.js';
+import { avisoClaseAHTML } from './clase-a.js';
 import { avisoRemedicionHTML } from './ft.js';
 
 const texto = s => escapeHtml(s ?? '');
@@ -118,7 +119,7 @@ function paso1(f) {
   return `${campo('Equipo', serie ? `<div class="inst-eq"><span class="eq-ico cam"><i class="ic ic-equipos"></i></span><span><b>${texto(serie)}</b><small>${texto([eq?.modelo || f.modelo, eq?.vineta ? `viñeta ${eq.vineta}` : ''].filter(Boolean).join(', '))}</small></span><button type="button" onclick="openSelector()">Cambiar</button></div>`
       : '<button type="button" class="inst-elegir" onclick="openSelector()"><i class="ic ic-equipos"></i> Elegir del inventario</button>')}
     ${campo('Código del caso', `<input placeholder="Ej: CR1D2025201" value="${texto(f.caso)}" oninput="setField('caso',this.value)" onchange="autocompletarPlanilla()">`)}
-    <div id="aviso-remedicion">${avisoRemedicionHTML(f.caso)}</div>
+    <div id="aviso-remedicion">${avisoRemedicionHTML(f.caso)}${avisoClaseAHTML(f.caso, f.equipoId)}</div>
     ${campo('Quién instala', opciones('areaInstalacion', f.areaInstalacion, [['CPT MT', 'CPT MT'], ['CPT BT', 'CPT BT'], ['Campos y Servicios', 'Campos y Serv.']]))}
     ${seccionPlanilla(f)}`;
 }
