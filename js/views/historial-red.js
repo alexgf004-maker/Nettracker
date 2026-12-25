@@ -3,7 +3,7 @@
 // cuelgan de un alimentador. En la compu, la lista a la izquierda y la ficha al lado. Incluye el aviso que sale en los
 // casos y las ventanas para anotar
 import { casosRed, interfazRed } from '../actions/historial-red.js';
-import { avisosRed, HECHO, historialRed, PENDIENTE, PORQUE, TAP_VARIOS, textoPendiente, textos } from '../domain/historial-red.js';
+import { avisosRed, faltaDe, HECHO, historialRed, PENDIENTE, PORQUE, TAP_VARIOS, textoPendiente, textos } from '../domain/historial-red.js';
 import { MESES } from '../domain/trabajo.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
 import { state } from '../state.js';
@@ -43,7 +43,6 @@ export function renderHistorialRed() {
 
 // ── A. Lista ──
 const cifras = x => [x.ft ? pil('roj', `${x.ft} FT`) : '', x.reclamos ? pil('gris', cuantos(x.reclamos, 'reclamo', 'reclamos')) : '', x.temporales ? pil('man', cuantos(x.temporales, 'arreglo temporal', 'arreglos temporales')) : '', !x.debe && x.fondo ? pil('dis', 'Resuelto') : ''].join('');
-const faltaDe = x => { const p = [...new Set(x.pendientes.flatMap(c => textos(c.arreglo.pendiente, PENDIENTE)))].filter(t => t !== 'Otro').map((t, i) => (i ? t.toLowerCase() : t)); return p.length ? unir(p) : x.pendientes[0]?.arreglo.nota || x.abiertas[0]?.texto || ''; };
 function fila(x, tipo, sel) {
   const sub = tipo === 'ds' ? [x.kva ? `${x.kva} kVA` : '', x.alim ? `alimentador ${x.alim}` : ''].filter(Boolean).join(', ') : x.trafos.length ? cuantos(x.trafos.length, 'transformador con casos', 'transformadores con casos') : 'Casos sin transformador anotado';
   return `<button type="button" class="eqf-caja hred-f ${sel ? 'sel' : ''}" ${sel ? 'aria-current="true"' : ''} onclick="verEnRed('${tipo}', ${jsArg(x.k)})"><span class="hred-f1"><span><b>${esc(x.k)}</b><small>${esc(sub[0]?.toUpperCase() + sub.slice(1) || 'Sin más datos')}</small></span><span class="hred-n"><b>${x.casos.length}</b><small>${x.casos.length === 1 ? 'caso' : 'casos'}</small></span></span>

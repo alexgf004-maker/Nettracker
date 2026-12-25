@@ -34,6 +34,8 @@ import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
 import { renderControl, renderControlReclamo } from './control.js';
 import { renderArreglo, renderHistorialRed, renderNotaRed } from './historial-red.js';
+import { renderResumenMes } from './resumen-mes.js';
+import { renderEscaner } from './escaner.js';
 import { renderPorFirmar } from './por-firmar.js';
 import { renderAgendaDia } from './agenda-dia.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
@@ -126,6 +128,7 @@ export function render() {
   if (state.showRevisionModal) html += renderRevisionModal();
   if (state.showDanioModal) html += renderDanioModal();
   if (state.showSelector) html += renderSelectorModal();
+  if (state.escaner) html += renderEscaner(); // encima del selector de equipos
   if (state.showGlobalSearch) html += renderGlobalSearch();
   if (state.showImportListados) html += renderImportListados();
   if (state.casoEdit) html += renderCasoModal();
@@ -143,6 +146,7 @@ export function render() {
   if (state.controlReclamo) html += renderControlReclamo();
   if (state.arregloRed) html += renderArreglo();
   if (state.notaRed) html += renderNotaRed();
+  if (state.resumenMes) html += renderResumenMes();
   if (state.correoFT) html += renderCorreoFT();
   if (state.correoPaso) html += renderCorreoPaso();
   if (state.planillasContr) html += renderPlanillasContratista();

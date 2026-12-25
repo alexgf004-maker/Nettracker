@@ -11,6 +11,14 @@ export function showToast(msg, { error = false } = {}) {
   state.toastTimer = setTimeout(() => { t.style.display = 'none'; }, error ? 9000 : 3500);
 }
 
+// Copia un texto (con formato si se le pasa el html, para pegarlo en Outlook o en Word) y avisa
+export async function copiarTexto(texto, aviso = 'Copiado', html = '') {
+  try {
+    if (html && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([texto], { type: 'text/plain' }) })]); return showToast(aviso); }
+  } catch { /* sin permiso para el formato: se intenta solo el texto */ }
+  try { await navigator.clipboard.writeText(texto); showToast(aviso); } catch { showToast('No se pudo copiar: selecciónalo y cópialo a mano'); }
+}
+
 export function abrirMemo(html) {
   abrirDoc(html, 'documento.html');
 }

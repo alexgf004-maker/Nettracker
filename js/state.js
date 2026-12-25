@@ -156,7 +156,9 @@ export const state = {
   inicioAbierto: {}, // tareas abiertas en Inicio: { 'vencido-retiro': true }
   revMemo: null, // revisar un memo: { de, archivo, cargando, error, r }
   agendaDia: '', // día de la agenda en campo ('' = hoy)
-  controlVista: 'casos', // Control de casos: casos | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)
+  controlVista: 'casos', // Control de casos: casos | costo (lo que cuesta esperar) | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)
+  costoAnotar: false, // en Costo, la lista para anotar la compensación diaria de los que no la tienen
+  resumenMes: null, // { mes: 'aaaa-mm', texto } resumen del mes abierto; texto: null = el que redacta la app (actions/resumen-mes.js)
   faltan: null, // { dato, tocados, todos } en Datos que faltan (actions/datos-faltan.js)
   avisosTodos: false,
   versionNueva: false, // hay una versión publicada después de la que está abierta
@@ -166,6 +168,7 @@ export const state = {
   retiroForm: { sinProblema: null, fallas: [], descripcion: '', sede: 'Plantel Central' },
   locMode: 'gps',
   selectorSearch: '',
+  escaner: null, // { para: 'decidir' | 'elegir', camara, foto, codigo, equipoId, parecidos, texto } ventana para escanear la viñeta (actions/escaner.js)
   inventarioSearch: '',
   eqDetalleTab: 'general', // filtro del historial: general (todo) | mantenimiento | instalaciones | movimientos
   eqHistTodo: false, // historial de la ficha completo (si no, solo lo último)

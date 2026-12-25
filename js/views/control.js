@@ -14,6 +14,7 @@ import { escapeHtml, jsArg } from '../utils.js';
 import { listaFTVista } from './ft.js';
 import { faltanVista, renderFaltan } from './datos-faltan.js';
 import { renderMarcador } from './previsto.js';
+import { renderCosto } from './costo.js';
 import { avisosVista, cuentaAvisos, renderAvisos, renderEquipoTrabajo } from './equipo-avisos.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -83,15 +84,17 @@ export function renderControl() {
   const lista = q ? filas.filter(x => coincideBusqueda(textoBusquedaControl(x.x, datos), q)).sort((a, b) => a.cerrado - b.cerrado) : filas.filter(pasa);
   const chip = (k, texto) => `<button class="${f === k ? 'active' : ''}" onclick="setControlFiltro(${jsArg(k)})">${texto}</button>`;
   const kpi = (k, n, texto, alerta) => `<button class="hero-kpi ${alerta ? 'alerta' : ''} ${f === k && !q ? 'elegido' : ''}" onclick="setControlFiltro(${jsArg(k)})"><b>${n}</b><span>${texto}</span></button>`;
-  const reportes = `<label class="hero-btn blanco"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label>
+  const reportes = `<button type="button" class="hero-btn blanco" onclick="abrirResumenMes()"><i class="ic ic-correo"></i> Resumen del mes (texto para el correo)</button>
+      <label class="hero-btn"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label>
       <label class="hero-btn"><i class="ic ic-subir"></i> Llenar cuadro de CPT DELSUR (sube el que mandaron)<input type="file" accept=".xlsx,.xls" hidden onchange="llenarCuadroDesdeArchivo(this.files); this.value=''"></label>`;
   let html = `<div class="content control ${pc ? 'ctl-pc' : ''}">`;
   html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Control de casos</h1>${areaHero()}
-    <details class="ctl-reportes"><summary title="MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div>
+    <details class="ctl-reportes"><summary title="Resumen del mes, MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div>
     <div class="hero-kpis">${kpi('rojo', r.rojo, 'En rojo', r.rojo)}${kpi('amarillo', r.amarillo, 'En amarillo')}${kpi('verde', r.verde, 'En plazo')}${kpi('trabados', r.sinAvance, pc ? 'Sin avance en 7 días' : 'Sin avance', r.sinAvance)}</div></div>`;
   const pest = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'active' : ''}" onclick="setControlVista(${jsArg(k)})">${t}</button>`;
-  html += `<div class="inv-vistas" role="tablist">${pest('casos', 'Casos')}${pest('equipo', 'Equipo')}${pest('avisos', `Avisos <small>${nAvisos}</small>`)}${pest('faltan', `Faltan <small>${faltan.casos}</small>`)}${pest('tap', 'TAP')}</div>`;
+  html += `<div class="inv-vistas" role="tablist">${pest('casos', 'Casos')}${pest('costo', 'Costo')}${pest('equipo', 'Equipo')}${pest('avisos', `Avisos <small>${nAvisos}</small>`)}${pest('faltan', `Faltan <small>${faltan.casos}</small>`)}${pest('tap', 'TAP')}</div>`;
   if (vista === 'faltan') return html + renderFaltan(faltan) + '</div>';
+  if (vista === 'costo') return html + renderCosto() + '</div>';
   if (vista === 'tap') return html + renderMarcador() + '</div>';
   if (vista === 'equipo') return html + renderEquipoTrabajo(filas) + '</div>';
   if (vista === 'avisos') return html + renderAvisos(avisos) + '</div>';

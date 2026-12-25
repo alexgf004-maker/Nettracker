@@ -80,7 +80,7 @@ Pantallas de 1024px o más (todo en `css/styles.css`, bloque `@media (min-width:
 
 ### Barra del celular
 - Cápsula flotante azul marino separada de los bordes con Inicio, Campañas, el botón **+** al centro, Reclamos y Más (Equipos y lo demás van en "Más"; `PRINCIPALES` en `views/layout.js`). La sección activa va en amarillo.
-- El botón + (`.nav-crear`, `toggleCrear`) abre la hoja "Crear": nueva instalación, nuevo reclamo, importar listados y despacho.
+- El botón + (`.nav-crear`, `toggleCrear`) abre la hoja "Crear": escanear equipo, nueva instalación, nuevo reclamo, importar listados y despacho.
 - Dibujar y Levantamiento reservan abajo el espacio desde lo más alto de la barra (el botón + sobresale), en `instalarAltoDib` (`actions/dibujo.js`).
 
 ### Probar en local
@@ -437,6 +437,28 @@ En el detalle de la campaña:
 - Decisión de Claude, por confirmar: los casos con otros trabajos además del TAP (balanceo, cambio de unidad…) se listan aparte y no cuentan en el marcador.
 - Dato interno: no va en el memo.
 
+## Riesgo antes de medir (marca en el listado de la campaña)
+- Propuesta C elegida por el equipo. En la tabla de casos de la campaña, el caso con antecedentes lleva marcas y al abrirlo dice por qué (`avisosDelCaso`). `marcasRiesgo` en `js/domain/riesgo.js` (puro); sale en `js/views/casos.js`.
+- Una marca por tema: el usuario ("N veces FT", o "Salió 4.62 %" si su último resultado quedó a menos de un punto del 5 %, `MARGEN_LIMITE`), su transformador ("DS pendiente" si quedó un arreglo temporal, "DS con N FT" si otros usuarios salieron en el último año) y su alimentador ("Primario pendiente"). Lo resuelto de fondo no cuenta. Solo se miran casos anteriores a la campaña.
+- "Ver solo los marcados" filtra la lista. No cambia el orden de la medición ni nada del listado del ente.
+
+## Costo de esperar (Control de casos, pestaña "Costo")
+- Propuesta B elegida por el equipo (todos los casos por dinero). `costoDeEsperar` en `js/domain/costo.js` (puro) y `js/views/costo.js`. Arriba, lo acumulado en los vencidos y cuánto sube cada día; después los vencidos por lo acumulado y los demás por lo que costarían si llegan al día 90 (diaria × 90).
+- Regla confirmada: la compensación es diaria, se debe desde que se cumplen los 90 días y se sigue penalizando hasta que el caso se solventa. Los días se cuentan desde la medición inicial.
+- "Anotar" abre ahí mismo la lista de los casos sin la compensación diaria (`setCompensacionFT`).
+
+## Resumen del mes (Control de casos, Reportes)
+- Propuesta B elegida por el equipo (el texto): la app redacta el resumen para jefatura, se corrige si hace falta y se copia al correo. La app no lo envía ni lo guarda. `js/domain/resumen-mes.js` (puro), `js/actions/resumen-mes.js`, `js/views/resumen-mes.js`.
+- Abre en el último mes terminado. Todo va a la fecha de corte (el último día del mes, u hoy si está en curso), así que el de un mes dice lo mismo aunque se saque días después. Sale del área elegida arriba.
+- Dice: campaña (medidos, FT y su %, armónicos, flicker, fallidas y lo que falta), reclamos recibidos (dentro del plazo o con atraso, según el informe entregado o el plazo que corre), casos FT cerrados y abiertos con su compensación, el paso donde más se espera (`esperaDe`: el paso con más días sumados, de una semana en adelante) y hasta dos transformadores con varios casos y algo pendiente.
+
+## Escanear la viñeta de un equipo
+- Propuesta C elegida por el equipo (escanear y decidir). Botón + del celular, "Escanear equipo", y el ícono del código en el buscador de Equipos: se lee la viñeta o la serie y la app dice dónde está el equipo y ofrece lo que toca (`queToca`): retirar, registrar descarga, instalar o ver la instalación. Desde "Elegir del inventario" de Nueva instalación, el equipo escaneado queda elegido.
+- `js/domain/escaner.js` (puro: `equiposDelCodigo`, sin importar guiones, espacios ni ceros a la izquierda; si el código no es igual a ninguno, pregunta cuál es), `js/actions/escaner.js` (cámara), `js/views/escaner.js`. Las viñetas son código de barras (confirmado); falta probar con una de verdad.
+- Usa el lector del navegador (`BarcodeDetector`, Android) y, si no trae, `js/lib/lector-codigos.min.js` (ZXing reducido, fuente y cómo generarlo en `tools/lector-codigos.js`), que se carga solo al escanear y queda guardado para usarlo sin señal. Solo se lee lo que se ve en el recuadro.
+- Al leer, la cámara se apaga y queda la foto, para que el equipo en pantalla no cambie mientras se decide; también se apaga al cerrar o al salir de la app. Las imágenes no se guardan ni se envían.
+- En la compu no se prende la cámara sola: el cursor queda en el campo, así que un lector de mano (que escribe y da Enter) funciona directo.
+
 ## Correos de los pasos del caso FT
 - Pedido del equipo ("quiero todo"): en "Sigue ahora", los pasos que se hacen por correo traen "Preparar correo" (Resumen punto medido, memo a CPT DELSUR, solicitud de presupuesto y de ejecución, cierre DT) y los que se esperan, "Preparar recordatorio" (aprobación del memo, presupuesto, su aprobación y fecha de ejecución). `js/domain/correos-caso.js` (textos, puro), `js/actions/correos-caso.js`, `renderCorreoPaso` en `js/views/correo-ft.js`.
 - Los textos los propuso Claude con el tono del correo de aviso; falta compararlos con correos reales del equipo. Se corrigen en la ventana, no se guardan y la app no envía nada. "Ya lo envié" marca el paso. Llevan el plazo de los 90 días y, en presupuesto y ejecución, la fecha del día 82 mientras no haya pasado.
@@ -444,7 +466,7 @@ En el detalle de la campaña:
 
 ## MCI semanal (desde el Control de casos)
 - Botón "Generar MCI" en el Control de casos: se sube el MCI de la semana pasada (el libro del equipo); la app lee su última hoja "DATA AL dd-mm-aaaa" y descarga un libro con dos hojas nuevas, "DATA AL {hoy}" y "RESUMEN AL {hoy}" (conteo por estado), para copiarlas al MCI (no reescribe el libro del equipo para no perder sus tablas dinámicas y formatos). `js/domain/mci.js` (puro) y `js/actions/reportes.js`.
-- Mismas 17 columnas. Cada caso del control de BT (FT de campañas y reclamos, reclamos en curso) que está en el MCI anterior toma: días desde la instalación (o hasta el cierre), estado (`estadoMCI`: como lo escribe el MCI), avances escritos desde la fecha de la hoja anterior antepuestos al comentario, fechas de presupuesto y de la solicitud de ejecución (columna de maniobra), PPTO/RI, FPE, inicio, inicio de la remedición, memo. Los que no están en la app quedan igual (solo se recalculan los días con su fecha de inicio y se quitan los 46363 / −46213 de la fórmula con fechas vacías). Los casos abiertos de la app que no estaban se agregan al final. Los que en el MCI anterior ya estaban como FINALIZADO no se repiten (aparecen una sola semana, confirmado por el equipo).
+- Mismas 17 columnas. Cada caso del control de BT (FT de campañas y reclamos, reclamos en curso) que está en el MCI anterior toma: días desde la instalación (o hasta el cierre), estado (`estadoMCI`: como lo escribe el MCI), avances escritos desde la fecha de la hoja anterior antepuestos al comentario, fechas de presupuesto y de la solicitud de ejecución (columna de maniobra), PPTO/RI, FPE, inicio, inicio de la remedición, memo. Los que no están en la app quedan igual (solo se recalculan los días con su fecha de inicio y se quitan los 46363 / −46213 de la fórmula con fechas vacías). Los casos abiertos de la app que no estaban se agregan al final. La columna "MONTO COMPENSACION A 90 DÍAS" va en 0 para los casos nuevos y la escribe el equipo (en su archivo solo la llevan los ya vencidos); llenarla con la compensación anotada en la app está por confirmar. Los que en el MCI anterior ya estaban como FINALIZADO no se repiten (aparecen una sola semana, confirmado por el equipo).
 - Estado manual en la ficha (Espera, Avances de obra…): `ft.solucion.estado`; vacío = automático (`estadoAutomatico`).
 
 ## Cuadro de avance de CPT DELSUR (desde el Control de casos)

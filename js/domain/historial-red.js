@@ -14,6 +14,8 @@ export const claveAlim = v => { const m = /AL\s*-?\s*0*(\d{1,4})/i.exec(String(v
 export const textos = (lista, nombres) => (lista || []).map(k => nombres[k]).filter(Boolean);
 const unir = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l.at(-1)}`);
 export const textoPendiente = a => { const t = unir(textos(a?.pendiente, PENDIENTE).filter(x => x !== 'Otro').map((x, i) => (i ? x.toLowerCase() : x))); return t || (a?.nota ? '' : 'Otro trabajo'); };
+// Todo lo que le falta a un transformador o alimentador (una fila de historialRed), en una frase
+export const faltaDe = x => { const p = [...new Set(x.pendientes.flatMap(c => textos(c.arreglo.pendiente, PENDIENTE)))].filter(t => t !== 'Otro').map((t, i) => (i ? t.toLowerCase() : t)); return p.length ? unir(p) : x.pendientes[0]?.arreglo.nota || x.abiertas[0]?.texto || ''; };
 
 // Un caso cuenta si salió FT o si es un reclamo (aunque saliera dentro); las campañas dentro solo se mencionan
 export const daProblema = c => c.ft || c.clave === 'reclamo';
