@@ -56,14 +56,15 @@ export function equiposParaFecha({ equipos, registros, campanas, hoy, clave, n, 
   return { equipos: lista, dia, libres: libres.length, propios: libres.filter(x => x.propio).length, otros: libres.filter(x => !x.propio && AREAS_DUENAS.includes(area(x))).length };
 }
 
-// Reparto de los equipos libres entre los casos de la Fecha que no tienen (elegido por el equipo: "propuesta lista").
+// Reparto de los equipos libres entre los casos de la Fecha que no tienen (propuesta "lista").
 // Primero las DA y DF, que solo van con clase A (sin ninguno marcado en el inventario no se les propone nada); a los demás
 // les tocan antes los que no lo son. Se reparten los del área de la campaña (o sin área anotada); los de la otra se eligen
-// a mano. En orden: los que ya están libres, los que se retiran antes de ese día y, al final, los que tienen detalles.
-// casos: los de la Fecha sin equipo, en su orden → { filas: [{ id, serie }], libres (los que se pueden elegir), dia }
-export function repartirEquipos({ casos, ...datos }) {
+// a mano. En orden: los que ya están libres, los que se retiran antes de ese día y, al final, los que tienen detalles o
+// fallan seguido (fallan: sus ids). casos: los de la Fecha sin equipo, en su orden → { filas: [{ id, serie }], libres (los
+// que se pueden elegir), dia }
+export function repartirEquipos({ casos, fallan = new Map(), ...datos }) {
   const { equipos, dia } = equiposParaFecha(datos); const libres = equipos.filter(x => !x.choca.length);
-  const peso = x => (x.eq.condicion === 'detalles' ? 2 : x.inst ? 1 : 0);
+  const peso = x => (x.eq.condicion === 'detalles' || fallan.has(x.eq.id) ? 2 : x.inst ? 1 : 0);
   const cola = libres.filter(x => x.propio).sort((a, b) => peso(a) - peso(b) || String(a.libera || '').localeCompare(String(b.libera || '')) || String(a.eq.serie).localeCompare(String(b.eq.serie)));
   const toca = {};
   const tomar = sirve => { const i = cola.findIndex(sirve); return i < 0 ? '' : cola.splice(i, 1)[0].eq.serie; };

@@ -2,6 +2,7 @@
 import { confirmCondicion, confirmarImportInventario, eliminarMovimientoFn, handleDelEq, handleSaveEq, openCondicionModal, procesarExcelInventario } from '../actions/inventario.js';
 import { abrirFirmasMemo, cerrarFirmasMemo, firmarMemo, quitarFirmaMemo, verMemoFirmado } from '../actions/firmas-memo.js';
 import { pasarAPlantelCentral, abrirMemoNuevo, abrirOrdenar, cerrarMemoNuevo, toggleListaMemo, confirmarMemoNuevo, guardarOrdenar, regularizarDevolucionesCampos, setOrdenarBusqueda, toggleOrdenarMT, reimprimirMemoEquipos, seleccionarTodosMemo, setMemoNuevo, toggleEquipoMemo } from '../actions/memos-equipos.js';
+import { conTildes } from '../domain/fallos-equipos.js';
 import { esClaseA, tenedor } from '../domain/inventario.js';
 import { CONDICIONES, isAdmin } from '../config.js';
 import { db, ref, update } from '../firebase.js';
@@ -32,7 +33,7 @@ window.exportHojaVida = eqId => {
   const conteoFis = {};
   conFallasFis.forEach(r => r.fallas.forEach(f => { conteoFis[f] = (conteoFis[f]||0) + 1; }));
   const conteoMed = {};
-  conFallasMed.forEach(r => r.descargas.filter(d=>d.medicionOk===false).forEach(d => (d.fallasMedicion||[]).forEach(f => { conteoMed[f] = (conteoMed[f]||0) + 1; })));
+  conFallasMed.forEach(r => r.descargas.filter(d=>d.medicionOk===false).forEach(d => (d.fallasMedicion||[]).map(conTildes).forEach(f => { conteoMed[f] = (conteoMed[f]||0) + 1; })));
 
   const condLabel = (key) => { const c = CONDICIONES.find(x=>x.key===key); return c ? c.label : 'Bueno'; };
 
@@ -153,7 +154,7 @@ ${historial.length > 0 ? `
     const stLabel = r.retirado ? 'Retirado' : st === 'ACTIVO' ? 'Activo' : st === 'PROXIMO' ? 'Próximo' : st === 'VENCIDO' ? 'Vencido' : st;
     const stColor = r.retirado ? '#059669' : st === 'VENCIDO' ? '#dc2626' : st === 'PROXIMO' ? '#d97706' : '#059669';
     const fallasFis = r.fallas && r.fallas.length > 0 ? r.fallas.join(', ') : '';
-    const fallasMed = r.descargas ? r.descargas.filter(d=>d.medicionOk===false).flatMap(d=>d.fallasMedicion||[]).join(', ') : '';
+    const fallasMed = r.descargas ? r.descargas.filter(d=>d.medicionOk===false).flatMap(d=>d.fallasMedicion||[]).map(conTildes).join(', ') : '';
     return `<tr>
       <td><span style="font-weight:700">${r.serie}</span><br><span style="color:#94a3b8">#${r.caso||'—'}</span></td>
       <td>${r.lugar||'—'}</td>
@@ -289,6 +290,7 @@ window.openCondicionModal = openCondicionModal;
 Object.assign(window, { abrirFirmasMemo, cerrarFirmasMemo, firmarMemo, quitarFirmaMemo, verMemoFirmado,
   setNombreFirma: v => { if (state.firmaInsp?.memo) state.firmaInsp.memo.nombre = v; },
   toggleListaMemo, abrirMemoNuevo, cerrarMemoNuevo, setMemoNuevo, toggleEquipoMemo, seleccionarTodosMemo, confirmarMemoNuevo, reimprimirMemoEquipos, abrirOrdenar, toggleOrdenarMT, setOrdenarBusqueda, guardarOrdenar, regularizarDevolucionesCampos, pasarAPlantelCentral });
+window.toggleFallosTodos = () => { state.fallosTodos = !state.fallosTodos; render(); };
 window.setInvVista = v => { state.invVista = v; state.view = 'lista'; state.editEqId = null; render(); };
 // Desde Liberación: abrir la instalación del equipo en campo
 window.abrirInstalacionLib = id => { window.switchTab('instalaciones'); window.openDetail(id); };

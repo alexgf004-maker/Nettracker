@@ -9,6 +9,7 @@ import { showToast } from '../ui.js';
 import { emptyForm, fmtDate, horaActual, today } from '../utils.js';
 import { render } from '../views/render.js';
 import { agregarA } from '../domain/listas.js';
+import { fallosEquipos } from '../domain/fallos-equipos.js';
 import { eliminarConCopia } from './papelera.js';
 
 // ── GPS ──
@@ -180,6 +181,14 @@ export function openDescargaModal(id) { const yo = state.sesionUsuario?.nombre; 
 
 export function closeDescargaModal() { state.showDescargaModal = false; state.descargaId = null; render(); }
 
+// Al anotar un fallo se dice cuántos lleva ese equipo en 12 meses, para enviarlo a revisión si ya se repite
+export function cuantosFallos(rec) {
+  const eq = state.equipos.find(e => e.id === rec?.equipoId); if (!eq) return '';
+  const f = fallosEquipos({ equipos: [eq], registros: state.records, campanas: state.campanas || {}, hoy: today() }).filas[0];
+  const n = f.malas + (f.detalle.some(m => m.id === rec.id) ? 0 : 1);
+  return n > 1 && f.grupo !== 'atendido' ? `. ${eq.serie} ya lleva ${n} en 12 meses` : '';
+}
+
 export function handleDescarga() {
   if (state.descargaForm.medicionOk === null) return showToast('Indica si la medición fue correcta');
   if (state.descargaForm.medicionOk === false && state.descargaForm.fallasMedicion.length === 0) return showToast('Selecciona al menos un tipo de fallo');
@@ -194,11 +203,11 @@ export function handleDescarga() {
     descripcionFalla: state.descargaForm.descripcionFalla
   };
   const descargas = agregarA(rec.descargas, nueva);
-  const id = state.descargaId;
+  const id = state.descargaId; const van = nueva.medicionOk ? '' : cuantosFallos(rec);
   state.showDescargaModal = false; state.descargaId = null;
   // Mark descargaPendiente as resolved
   update(ref(db, 'analizadores/' + id), { descargas, descargaPendiente: false }).then(() => {
-    showToast(state.descargaForm.medicionOk ? 'Descarga registrada correctamente' : 'Descarga registrada · Fallo anotado');
+    showToast(nueva.medicionOk ? 'Descarga registrada correctamente' : `Descarga registrada, fallo anotado${van}`);
   });
 }
 

@@ -1,4 +1,5 @@
 // Equipos: lista por estado, memos de préstamo/devolución (nuevo y guardados) y asignación del área dueña
+import { renderFallos } from './fallos.js';
 import { renderLiberacion } from './liberacion.js';
 import { isAdmin } from '../config.js';
 import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, esClaseA, estadoEquipo, motivoNoMovimiento, enSedeVieja, pendientesDevolverCampos, planOrdenar } from '../domain/inventario.js';
@@ -57,12 +58,12 @@ export function renderListaEquipos(ficha = null) {
   const hoy = hoyLocal();
   const conEstado = state.equipos.map(eq => ({ eq, est: estadoEquipo(eq, state.records) }));
   const todos = conEstado.filter(x => !state.invArea || x.eq.area === state.invArea);
-  const vista = ['memos', 'liberacion'].includes(state.invVista) ? state.invVista : 'equipos';
+  const vista = ['memos', 'liberacion', 'fallos'].includes(state.invVista) ? state.invVista : 'equipos';
   const filtro = vista === 'equipos' ? state.inventarioFiltro || 'TODOS' : 'TODOS';
   const tab = (k, l) => `<button role="tab" aria-selected="${vista === k}" class="${vista === k ? 'active' : ''}" onclick="setInvVista('${k}')">${l}</button>`;
   return `<div class="content eqp ${ficha ? 'con-ficha' : ''}">${cabeceraEquipos(todos, filtro)}
-    <div class="eqp-cuerpo"><div class="eqp-lista"><div class="inv-vistas" role="tablist">${tab('equipos', 'Equipos')}${tab('memos', `Memos <small>${state.memosEquipos.length}</small>`)}${tab('liberacion', 'Liberación')}</div>
-      ${vista === 'memos' ? renderMemosEquipos() : vista === 'liberacion' ? renderLiberacion() : listaPorEstado(todos, filtro, hoy)}</div>
+    <div class="eqp-cuerpo"><div class="eqp-lista"><div class="inv-vistas" role="tablist">${tab('equipos', 'Equipos')}${tab('memos', `Memos <small>${state.memosEquipos.length}</small>`)}${tab('liberacion', 'Liberación')}${tab('fallos', 'Fallos')}</div>
+      ${vista === 'memos' ? renderMemosEquipos() : vista === 'liberacion' ? renderLiberacion() : vista === 'fallos' ? renderFallos() : listaPorEstado(todos, filtro, hoy)}</div>
       ${ficha ? renderFichaEquipo(ficha) : ''}</div></div>`;
 }
 

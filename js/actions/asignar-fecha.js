@@ -1,8 +1,9 @@
-// Asignar de una vez los equipos que faltan en una Fecha (elegido por el equipo: "propuesta lista"): la app reparte los
+// Asignar de una vez los equipos que faltan en una Fecha (propuesta "lista"): la app reparte los
 // libres de ese día (domain/equipos-fecha.js), se cambia el que se quiera y se guardan todos juntos
 import { db, ref, update } from '../firebase.js';
 import { esPerturbacion } from '../domain/ft.js';
 import { cambiarReparto, repartirEquipos } from '../domain/equipos-fecha.js';
+import { fallanSeguido } from '../domain/fallos-equipos.js';
 import { casosDeFecha } from '../domain/fechas.js';
 import { esClaseA } from '../domain/inventario.js';
 import { ordenarCasos } from '../domain/listados.js';
@@ -13,7 +14,8 @@ import { cuantos } from '../utils.js';
 import { render } from '../views/render.js';
 
 const casosSinEquipo = (clave, n) => casosDeFecha(ordenarCasos(Object.entries(state.campanas?.[clave]?.casos || {}).map(([id, c]) => ({ id, ...c }))), n).filter(c => !c.programa?.equipo);
-const reparto = (clave, n) => repartirEquipos({ casos: casosSinEquipo(clave, n), equipos: state.equipos, registros: state.records, campanas: state.campanas || {}, hoy: hoyLocal(), clave, n });
+const base = () => ({ equipos: state.equipos, registros: state.records, campanas: state.campanas || {}, hoy: hoyLocal() });
+const reparto = (clave, n) => repartirEquipos({ casos: casosSinEquipo(clave, n), ...base(), fallan: fallanSeguido(base()), clave, n });
 // ¿Puede ese equipo medir ese caso? Las DA y DF, solo con clase A (si ya hay marcados en el inventario)
 const sirve = (caso, serie) => !esPerturbacion(caso) || !state.equipos.some(esClaseA) || esClaseA(state.equipos.find(e => e.serie === serie));
 
@@ -25,7 +27,7 @@ export function cerrarAsignarFecha() { state.asignarFecha = null; render(); }
 export function datosAsignar() {
   const { clave, n, filas } = state.asignarFecha; const { libres, dia } = reparto(clave, n); const area = state.campanas?.[clave]?.area || '';
   const casos = casosSinEquipo(clave, n).map(caso => ({ caso, serie: filas.find(f => f.id === caso.id)?.serie || '', opciones: libres.filter(x => sirve(caso, x.eq.serie)) }));
-  return { clave, n, area, casos, libres, dia, fecha: state.campanas?.[clave]?.fechas?.[n] || {} };
+  return { clave, n, area, casos, libres, dia, fallan: fallanSeguido(base()), fecha: state.campanas?.[clave]?.fechas?.[n] || {} };
 }
 export function setAsignarFecha(id, serie) {
   const a = state.asignarFecha; const casos = state.campanas?.[a.clave]?.casos || {};

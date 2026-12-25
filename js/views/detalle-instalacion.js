@@ -3,6 +3,7 @@
 import { isAdmin } from '../config.js';
 import { planillaDisponible } from '../actions/planilla.js';
 import { areaDe, beneficiariaDe, pasosInstalacion, situacion } from '../domain/agenda.js';
+import { conTildes } from '../domain/fallos-equipos.js';
 import { diasEntre, hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
@@ -66,7 +67,7 @@ function descargas(r) {
   return `<section class="eqf-caja"><div class="eqf-t">Descargas</div><ol class="eqf-linea">${r.descargas.slice().reverse().map(x => `<li><span class="eqf-p ${x.medicionOk === false ? 'man' : 'dis'}"><i class="ic ic-descargar"></i></span><div class="eqf-ev">
     <div class="eqf-ev-t"><b>${x.medicionOk === false ? 'Con fallo de medición' : x.medicionOk ? 'Medición correcta' : 'Descarga'}</b><time>${fmtDate(x.fecha)}</time></div>
     <small>${esc(x.tecnico || '')}${x.registradoPor && x.registradoPor !== x.tecnico ? `. Registró ${esc(x.registradoPor)}` : ''}</small>
-    ${x.medicionOk === false ? `<small class="mal">${esc((x.fallasMedicion || []).join(', '))}${x.descripcionFalla ? `. ${esc(x.descripcionFalla)}` : ''}</small>` : ''}${x.notas ? `<small>${esc(x.notas)}</small>` : ''}</div></li>`).join('')}</ol></section>`;
+    ${x.medicionOk === false ? `<small class="mal">${esc(conTildes((x.fallasMedicion || []).join(', ')))}${x.descripcionFalla ? `. ${esc(x.descripcionFalla)}` : ''}</small>` : ''}${x.notas ? `<small>${esc(x.notas)}</small>` : ''}</div></li>`).join('')}</ol></section>`;
 }
 
 // Memo de equipo dañado: solo los que instaló Campos y Servicios

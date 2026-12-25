@@ -105,3 +105,58 @@ test('MCI: el monto a 90 días de los vencidos es la compensación diaria por 90
   expect(montos).toEqual({ CR162026001: 1250.1, CR162026002: 0, CR162026003: 999.5, CR172026004: 0 });
   await expect(page.locator('#toast')).toHaveText('MCI armado desde "DATA AL 11-09-2026": 4 casos. CR162026002 va sin monto: falta su compensación diaria');
 });
+
+test('Fallos: los que fallan seguido van primero con qué les pasa, y de ahí se envían a revisión con todo escrito', async ({ page }) => {
+  const foto = fotos(page); const bt = { area: 'CPT BT' };
+  const equipos = {
+    e1: eq('SN-204', 'PQ-1', bt), e2: eq('SN-118', 'PQ-2'), e3: eq('SN-310', 'PQ-1', bt), e4: eq('SN-077', 'PQ-2', { condicion: 'mantenimiento' }), e6: eq('SN-125', 'PQ-2'), e7: eq('SN-130', 'PQ-3'), e8: eq('SN-140', 'PQ-3'),
+    e5: eq('SN-090', 'PQ-1', { ...bt, historialMantenimiento: [{ descripcion: 'No guarda datos', resultado: 'resuelto', fechaInicio: '2026-08-10', fechaResolucion: '2026-08-20', fecha: '2026-08-20' }] }),
+  };
+  let n = 0; const analizadores = {};
+  // Una instalación retirada con su descarga; fallo: el de medición
+  const med = (equipoId, codigo, ini, fin, fallo = '', extra = {}) => { analizadores[`m${++n}`] = { ...enCampo(equipos[equipoId].serie, equipoId, codigo, ini, fin), retirado: true, fechaRetiroReal: fin, fallas: [], descargas: [{ fecha: fin, tecnico: 'X', medicionOk: !fallo, fallasMedicion: fallo ? [fallo] : [] }], ...extra }; };
+  const VACIO = 'No midio (archivo vacio)'; const PEGADOS = 'Valores repetidos / pegados';
+  med('e1', 'CR1O2026301', '2025-11-03', '2025-11-12', PEGADOS); ['02', '03', '04', '05'].forEach(m => med('e1', `CR1O20263${m}`, `2026-${m}-02`, `2026-${m}-10`)); med('e1', 'CR1O2026306', '2026-07-01', '2026-07-09', VACIO); med('e1', 'CR1O2026307', '2026-08-03', '2026-08-11'); med('e1', 'CR1O2026308', '2026-09-03', '2026-09-12', VACIO);
+  med('e2', 'CR1O2026311', '2026-05-04', '2026-05-12', '', { fallas: ['LED intermitente'], descripcionFalla: 'Parpadea al encender' }); med('e2', 'CR1O2026312', '2026-06-02', '2026-06-10'); med('e2', 'CR1O2026313', '2026-08-04', '2026-08-13'); analizadores.campo = enCampo('SN-118', 'e2', 'CR1O2026314', '2026-09-18', '2026-09-27');
+  med('e3', 'CR1O2026321', '2026-06-02', '2026-06-11'); med('e3', 'CR1O2026322', '2026-07-02', '2026-07-10');
+  med('e4', 'CR1O2026331', '2026-07-02', '2026-07-10', VACIO); med('e4', 'CR1O2026332', '2026-08-02', '2026-08-10', VACIO);
+  med('e5', 'CR1O2026341', '2026-07-02', '2026-07-10', VACIO); med('e5', 'CR1O2026342', '2026-08-01', '2026-08-09', VACIO); med('e5', 'CR1O2026343', '2026-09-01', '2026-09-10');
+  med('e6', 'CR1O2026351', '2026-08-04', '2026-08-13'); med('e7', 'CR1O2025001', '2025-03-04', '2025-03-13', VACIO); med('e8', 'CR1O2026352', '2026-08-04', '2026-08-07');
+  // Lo que dijeron los TXT: vacío (es del equipo), pocos con los días completos (también), pocos porque estuvo tres días y fases que no coinciden (no son del equipo)
+  const txt = (codigo, registros, detalle) => caso(codigo, 'USUARIO', codigo.slice(-6), null, { resultado: { origen: 'txt', medicion: 'fallida', analisis: { estado: 'FALLIDA', registros, columnas: registros ? 74 : 0, detalle } } });
+  const casos = [txt('CR1O2026313', 0, 'Archivo TXT vacío o sin datos'), txt('CR1O2026321', 200, 'Insuficientes registros'), txt('CR1O2026352', 280, 'Insuficientes registros'), txt('CR1O2026351', 860, 'Trifásico')];
+  const campanas = { '2026-08_CPT-MT': { mes: 8, anio: 2026, area: 'CPT MT', casos: Object.fromEntries(casos.map(c => [c.codigo, c])) } };
+  await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: { ...fixture, equipos, analizadores, campanas, reclamos: {} } }); await cerrarAlerta(page); await app.ejecutar(() => switchTab('inventario'));
+  await page.getByRole('tab', { name: 'Fallos' }).click(); const c = s => page.locator(`.fal-c[data-serie="${s}"]`);
+  // 20 mediciones en 12 meses (la de marzo de 2025 ya no entra): 10 con fallo
+  await expect(page.locator('.fal-res')).toHaveText('10 de 20 mediciones con fallo Últimos 12 meses, 8 equipos: 50 de cada 100.');
+  await expect(page.locator('.fal-c .fal-id b')).toHaveText(['SN-118', 'SN-204']); await expect(c('SN-204').locator('.fal-num')).toHaveText('38 %3 de 8 mediciones'); await expect(c('SN-204').locator('.fal-que')).toHaveText('No midió (2) y valores pegados. El último, el 12/09 en CR1O2026308.');
+  // En campo no se envía todavía a revisión; el TXT vacío cuenta aunque al descargar se anotó correcta
+  await expect(c('SN-118').locator('.fal-que')).toHaveText('LED intermitente y no midió. El último, el 13/08 en CR1O2026313.Está en campo con CR1O2026314, con retiro el 27/09: a revisión se envía cuando se retire.'); await expect(c('SN-118').getByRole('button')).toHaveText(['Ver ficha']);
+  const g = t => page.locator('.eq-grupo', { hasText: t }); await expect(g('Con un solo fallo').locator('.eq-item')).toHaveText(['SN-310BTPocas mediciones, el 11/061 de 2']);
+  await expect(g('Ya atendidos').locator('.eq-item')).toHaveText(['SN-077MTNo midió (2), el 10/08En mantenimiento2 de 2', 'SN-090BTNo midió (2), el 09/08Arreglado el 20/082 de 3']);
+  await expect(page.locator('.fal-resto')).toContainText('2 equipos en 2 mediciones y 1 sin medir en 12 meses'); await foto('fallos-cel'); await anchos(page);
+  await page.getByRole('button', { name: 'Ver todos' }).click(); await expect(page.locator('.fal-resto .eq-item')).toHaveText(['SN-125MTPQ-21 medición', 'SN-140MTPQ-31 medición', 'SN-130MTPQ-3No ha medido']);
+  // Filtro por área, y en la compu: en renglones, y como tarjetas junto a la ficha
+  await page.getByRole('button', { name: 'BT', exact: true }).click(); await expect(page.locator('.fal-c .fal-id b')).toHaveText(['SN-204']); await page.getByRole('button', { name: 'Ambas' }).click();
+  await page.setViewportSize({ width: 1360, height: 860 }); await foto('fallos-pc'); await anchos(page, [768, 1024, 1360]); await c('SN-204').getByRole('button', { name: 'Ver ficha' }).click(); await expect(page.locator('.eqf h2')).toHaveText('SN-204'); await expect(c('SN-204')).toBeVisible(); await foto('fallos-pc-ficha'); await anchos(page, [1024, 1360]);
+  // A revisión: el memo ya trae cuántas veces falló y de qué, y los antecedentes con lo de las descargas
+  await c('SN-204').getByRole('button', { name: 'Enviar a revisión' }).click(); await expect(page.locator('#rev-descripcion')).toHaveValue('Falló en 3 de sus 8 mediciones de los últimos 12 meses: no midió (2) y valores pegados. El último, el 12/09/2026 (CR1O2026308).\nNo midió (archivo vacío) — Detectado al descargar la medición (caso CR1O2026308, COLONIA INVENTADA).'); await expect(page.locator('#rev-fecha')).toHaveValue('2026-09-12');
+  await page.evaluate(() => { const crear = URL.createObjectURL.bind(URL); URL.createObjectURL = b => { b.text().then(t => { window.__memo = t; }); return crear(b); }; });
+  await page.getByRole('button', { name: 'Enviar y generar memo' }).click(); await expect.poll(() => page.evaluate(() => (window.__memo || '').length)).toBeGreaterThan(0); const memo = await page.evaluate(() => window.__memo); for (const t of ['Falló en 3 de sus 8 mediciones', 'Valores repetidos / pegados', 'Detectado al descargar la medición (caso CR1O2026301']) expect(memo).toContain(t);
+  const [, , envio] = (await app.escrituras()).find(([, ruta]) => ruta === 'equipos/e1'); expect([envio.condicion, envio.historialMantenimiento.at(-1).envioRevision.antecedentes.length]).toEqual(['mantenimiento', 3]);
+  await expect(c('SN-204')).toHaveCount(0); await expect(g('Ya atendidos')).toContainText('SN-204');
+});
+
+test('Fallos: al descargar con un fallo que ya se repite se dice cuántos lleva, y ese equipo se propone de último en la Fecha', async ({ page }) => {
+  const equipos = { a1: eq('MT-01', 'MODELO UNO'), a2: eq('MT-02', 'MODELO UNO') }; const malo = { medicionOk: false, fallasMedicion: ['No midio (archivo vacio)'] };
+  const analizadores = { r1: { ...enCampo('MT-01', 'a1', 'CR1O2026401', '2026-08-01', '2026-08-10'), retirado: true, fechaRetiroReal: '2026-08-10', descargas: [{ fecha: '2026-08-10', ...malo }] }, r2: { ...enCampo('MT-01', 'a1', 'CR1O2026402', '2026-09-01', '2026-09-10'), retirado: true, fechaRetiroReal: '2026-09-10', descargaPendiente: true } };
+  const casos = [caso('CR1O2026501', 'USUARIO UNO', '900501', { fecha: '1' }), caso('CR1O2026502', 'USUARIO DOS', '900502', { fecha: '1' })];
+  const campanas = { [CLAVE]: { mes: 10, anio: 2026, area: 'CPT MT', casos: Object.fromEntries(casos.map(c => [c.codigo, c])), fechas: { 1: { instalacion: '2026-09-28', retiro: '2026-10-06' } } } };
+  await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: { ...fixture, equipos, analizadores, campanas, reclamos: {} } }); await cerrarAlerta(page);
+  await app.ejecutar(() => openDescargaModal('r2')); await page.getByRole('button', { name: 'Tuvo fallos' }).click(); await page.getByRole('button', { name: 'No midió (archivo vacío)' }).click(); await page.locator('.ret .segmento button').first().click();
+  await page.getByRole('button', { name: 'Confirmar descarga' }).click(); await expect(page.locator('#toast')).toHaveText('Descarga registrada, fallo anotado. MT-01 ya lleva 2 en 12 meses');
+  await app.ejecutar(k => { abrirCampanaTrabajo(k); setCampanaVista('fechas'); setFechaTab(k, '1'); }, CLAVE); await page.getByRole('button', { name: 'Asignar los 2 que faltan' }).click();
+  const v = page.getByRole('dialog', { name: 'Equipos para la Fecha 1' }); await expect(v.getByLabel('Equipo para CR1O2026501')).toHaveValue('MT-02'); await expect(v.getByLabel('Equipo para CR1O2026502')).toHaveValue('MT-01'); await expect(v.locator('.asg-f').last()).toContainText('Falló en 2 de sus 2 mediciones'); await anchos(page);
+  await app.ejecutar(k => { cerrarAsignarFecha(); abrirEquipoFecha(k, 'CR1O2026501'); }, CLAVE); await expect(page.locator('.eqf-op', { hasText: 'MT-01' })).toContainText('Falló en 2 de sus 2 mediciones en 12 meses');
+});

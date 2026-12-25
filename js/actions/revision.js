@@ -3,25 +3,33 @@
 import { db, ref, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { today } from '../utils.js';
+import { fmtDate, today } from '../utils.js';
 import { render } from '../views/render.js';
 import { generateMemoRevision } from '../pdf/memos.js';
 import { agregarA } from '../domain/listas.js';
+import { conTildes, fallosEquipos, resumenFallos } from '../domain/fallos-equipos.js';
 
 export const SEDE_REVISION = 'Plantel Central';
 const MOTIVO_DEFAULT = 'Revisión y diagnóstico del equipo por falla reportada';
 
-// Propone "qué le pasó" y "cuándo" a partir de lo más reciente registrado:
-// fallas marcadas al retirarlo de campo o la última nota de cambio de condición.
+// Sus fallos de los últimos 12 meses (la fila de Equipos → Fallos)
+const fallosDe = eq => fallosEquipos({ equipos: [eq], registros: state.records, campanas: state.campanas || {}, hoy: today() }).filas[0];
+
+// Propone "qué le pasó" y "cuándo" a partir de lo más reciente registrado: fallas marcadas al retirarlo de campo o al
+// descargarlo, el TXT vacío o incompleto y la última nota de cambio de condición.
 export function antecedentesRevision(eq) {
-  const eventos = [];
+  const eventos = []; const de = r => (r.caso ? ' (caso ' + r.caso + (r.lugar ? ', ' + r.lugar : '') + ')' : '');
   state.records
     .filter(r => r.equipoId === eq.id && r.retirado && (r.fallas?.length || r.descripcionFalla))
     .forEach(r => eventos.push({
       fecha: r.fechaRetiroReal || r.fechaRetiro || '',
       texto: [(r.fallas || []).join(', '), r.descripcionFalla].filter(Boolean).join('. '),
-      origen: 'Detectado al retirar de campo' + (r.caso ? ' (caso ' + r.caso + (r.lugar ? ', ' + r.lugar : '') + ')' : ''),
+      origen: 'Detectado al retirar de campo' + de(r),
     }));
+  state.records.filter(r => r.equipoId === eq.id).forEach(r => (r.descargas || []).filter(d => d.medicionOk === false).forEach(d => eventos.push({
+    fecha: d.fecha || '', texto: [conTildes((d.fallasMedicion || []).join(', ')) || 'Medición con fallo', d.descripcionFalla].filter(Boolean).join('. '), origen: 'Detectado al descargar la medición' + de(r),
+  })));
+  fallosDe(eq).detalle.filter(m => m.txt).forEach(m => eventos.push({ fecha: m.fecha, texto: conTildes(m.txt), origen: 'Análisis del TXT' + de(m) }));
   (eq.historialCondicion || [])
     .filter(h => h.nota && !String(h.nota).startsWith('Enviado a revisión'))
     .forEach(h => eventos.push({ fecha: h.fecha || '', texto: h.nota, origen: 'Cambio de condición' + (h.registradoPor ? ' · ' + h.registradoPor : '') }));
@@ -31,12 +39,13 @@ export function antecedentesRevision(eq) {
 export function openRevisionModal(id) {
   const eq = state.equipos.find(x => x.id === id);
   if (!eq) return;
-  const ultimo = antecedentesRevision(eq)[0];
+  // Si ya falló varias veces, primero cuántas y de qué; después, lo último que se anotó
+  const ultimo = antecedentesRevision(eq)[0]; const f = fallosDe(eq); const varias = f.malas > 1 ? resumenFallos(f, fmtDate) : '';
   state.revisionEqId = id;
   state.revisionFichaIdx = null;
   state.revisionForm = {
     motivo: MOTIVO_DEFAULT,
-    descripcion: ultimo ? ultimo.texto + (ultimo.origen ? ' — ' + ultimo.origen + '.' : '') : '',
+    descripcion: [varias, ultimo ? ultimo.texto + (ultimo.origen ? ' — ' + ultimo.origen + '.' : '') : ''].filter(Boolean).join('\n'),
     fechaIncidente: ultimo?.fecha || today(),
   };
   state.showRevisionModal = true;

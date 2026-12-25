@@ -1,6 +1,7 @@
 // Ficha de un equipo (rediseño elegido por el equipo, "barra y listas"): dónde está ahora, qué se puede hacer con él,
 // sus datos y un solo historial con todo lo que le ha pasado. En la compu va a la derecha de la lista; en el celular, sola.
 import { CONDICIONES, isAdmin } from '../config.js';
+import { conTildes } from '../domain/fallos-equipos.js';
 import { eventosEquipo, fallasEquipo, FILTROS_HISTORIAL } from '../domain/historial-equipo.js';
 import { CAMPOS, esClaseA, estadoEquipo, motivoNoDevolucion, motivoNoPrestamo, tenedor } from '../domain/inventario.js';
 import { equipoEnCampo } from '../domain/liberacion.js';
@@ -75,7 +76,7 @@ function evento(eq, e) {
     const fin = x.retirado ? `Retirado el ${fmtDate(x.fechaRetiroReal || x.fechaRetiro)}${x.retiradoPor ? ` por ${esc(x.retiradoPor)}` : ''}` : x.fechaRetiro ? `Retiro el ${fmtDate(x.fechaRetiro)}` : 'Sin fecha de retiro';
     return ['cam', 'antena', `Instalado en ${esc(x.lugar || 'sin lugar')}`, [`${esc(x.caso || 'Sin caso')}. ${fin}`,
       x.retirado && x.fallas?.length ? `<span class="mal">Falla física: ${esc(x.fallas.join(', '))}${x.descripcionFalla ? `. ${esc(x.descripcionFalla)}` : ''}</span>` : '',
-      ...malas.map(d => `<span class="mal">Fallo de medición (${fmtDate(d.fecha)}): ${esc((d.fallasMedicion || []).join(', '))}${d.descripcionFalla ? `. ${esc(d.descripcionFalla)}` : ''}</span>`)],
+      ...malas.map(d => `<span class="mal">Fallo de medición (${fmtDate(d.fecha)}): ${esc(conTildes((d.fallasMedicion || []).join(', ')))}${d.descripcionFalla ? `. ${esc(d.descripcionFalla)}` : ''}</span>`)],
     `${badgeSt(calcSt(x))}${desc ? `<span class="badge badge-gray">${desc} ${desc === 1 ? 'descarga' : 'descargas'}</span>` : ''}${desc && !malas.length && x.descargas.every(d => d.medicionOk === true) ? '<span class="badge badge-green">Medición OK</span>' : ''}${x.retirado && x.sinProblema ? '<span class="badge badge-green">Sin problemas</span>' : ''}${x.retirado && x.descargaPendiente ? boton(`openDescargaModal(${jsArg(x.id)})`, 'descargar', 'Descarga pendiente', 'ambar') : ''}`];
   }
   if (e.tipo === 'movimiento') {
@@ -96,7 +97,7 @@ function historial(eq) {
   const lista = de(tab); const visibles = state.eqHistTodo ? lista : lista.slice(0, VER);
   const chips = [['general', 'Todo'], ['instalaciones', 'Instalaciones'], ['movimientos', 'Préstamos'], ['mantenimiento', 'Mantenimiento']];
   const f = fallasEquipo(eq, state.records);
-  const conteo = (t, l) => (l.length ? `<div><b>${t}</b>${l.map(([n, c]) => `<span>${esc(n)} <em>${c}</em></span>`).join('')}</div>` : '');
+  const conteo = (t, l) => (l.length ? `<div><b>${t}</b>${l.map(([n, c]) => `<span>${esc(conTildes(n))} <em>${c}</em></span>`).join('')}</div>` : '');
   return `<section class="eqf-caja"><div class="eqf-t">Historial</div>
     <div class="eqf-chips" role="tablist">${chips.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" onclick="setEqDetalleTab('${k}')">${l} <b>${de(k).length}</b></button>`).join('')}</div>
     ${tab === 'instalaciones' && (f.nFisicas || f.nMedicion) ? `<div class="eqf-fallas"><p>${f.nFisicas} con falla física y ${f.nMedicion} con fallo de medición, de ${f.retiradas} ${f.retiradas === 1 ? 'retirada' : 'retiradas'}</p>${conteo('Fallas físicas', f.fisicas)}${conteo('Fallos de medición', f.medicion)}</div>` : ''}

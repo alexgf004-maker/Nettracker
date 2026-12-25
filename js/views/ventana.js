@@ -12,5 +12,4 @@ export const ventana = ({ titulo, sub, cerrar, izq, der, boton, clase = '', toca
     <div class="ret-cols"><div class="ret-col">${izq}</div><div class="ret-col">${der}<div class="ret-pie">${boton}</div></div></div>
   </div></div>`;
 export const datosEquipo = r => [r?.lugar, r?.caso, r?.serie ? `equipo ${r.serie}` : ''].filter(Boolean).join(', ');
-// Las fallas de medición se guardan sin tildes (así están en los registros de siempre); en pantalla van con tildes
-export const conTildes = x => x.replace('midio', 'midió').replace('vacio', 'vacío');
+export { conTildes } from '../domain/fallos-equipos.js';
