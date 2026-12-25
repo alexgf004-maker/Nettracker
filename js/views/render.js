@@ -26,7 +26,7 @@ import { renderCasoFT } from './caso-ft.js';
 import { renderEstudio } from './estudio.js';
 import { renderCampanas, renderRequerimientos } from './trabajo.js';
 import { renderCasoExterno, renderDespachoRemediciones } from './remediciones.js';
-import { renderCorreoFT } from './correo-ft.js';
+import { renderCorreoFT, renderCorreoPaso } from './correo-ft.js';
 import { renderPlanillasContratista } from './planillas-contratista.js';
 import { renderDespachoReclamos, renderMedicionFuera, renderNuevoReclamo, renderPuntoReclamo, renderReclamos } from './expedientes.js';
 import { renderValidaciones } from './validaciones.js';
@@ -144,6 +144,7 @@ export function render() {
   if (state.arregloRed) html += renderArreglo();
   if (state.notaRed) html += renderNotaRed();
   if (state.correoFT) html += renderCorreoFT();
+  if (state.correoPaso) html += renderCorreoPaso();
   if (state.planillasContr) html += renderPlanillasContratista();
   if (state.showConfigCartas) html += renderConfigCartas();
   if (state.nuevoReclamo) html += renderNuevoReclamo();

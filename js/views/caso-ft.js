@@ -17,6 +17,7 @@ import { avisoFotos } from './ft.js';
 import { graficaLinea } from './grafica-tiempo.js';
 import { COLOR_FASE } from './medicion-bloques.js';
 import { avisosDelCaso } from './equipo-avisos.js';
+import { CORREOS_PASO, esRecordatorio } from '../domain/correos-caso.js';
 import { cajaArreglo } from './historial-red.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -102,7 +103,10 @@ function siguiente(c) {
   else {
     if (p.k === 'fotos') cuerpo = avisoFotos(false);
     if (p.programada !== undefined) cuerpo = fechaProg('cft-prog-sigue');
-    cuerpo += `<button type="button" class="inst-prim" onclick="${marcar(p, a, 'null', p.programada !== undefined ? valor('cft-prog-sigue') : '')}">${p.boton}</button>`;
+    // Con correo que enviar, primero se prepara; lo que se está esperando se puede recordar
+    const correo = CORREOS_PASO[p.k]; const rec = esRecordatorio(p.k); const abrir = correo ? `<button type="button" class="inst-prim ${rec ? 'sec' : ''}" onclick="abrirCorreoPaso(${a}, ${jsArg(p.k)})">${ic('correo')} ${rec ? 'Preparar recordatorio' : 'Preparar correo'}</button>` : '';
+    const hecho = `<button type="button" class="inst-prim ${correo && !rec ? 'sec' : ''}" onclick="${marcar(p, a, 'null', p.programada !== undefined ? valor('cft-prog-sigue') : '')}">${p.boton}</button>`;
+    cuerpo += rec ? hecho + abrir : abrir + hecho;
   }
   const resp = x.ft?.solucion?.responsable;
   const detalle = [esc(texto), p.limite ? `${p.limite.vencido ? 'Venció' : 'A más tardar'} el ${dm(p.limite.fecha)}` : '', resp ? `Responsable: ${esc(resp)}` : ''].filter(Boolean).join('. ');

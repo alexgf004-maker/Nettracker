@@ -94,17 +94,18 @@ export function hallazgosLevantamiento(l) {
     const disp = { abierta: 'red abierta', entorchado: 'entorchado' }[i.disp] || '';
     const detalle = [[cond, disp].filter(Boolean).join(', '), enumerar(marcas)].filter(Boolean).join('; ');
     const sistema = i.sistema && igualar(i.sistema) !== igualar(conductor(v.calibre, i.fasesMat)) ? ` El sistema dice ${i.sistema.trim()}.` : '';
-    red.push({ nivel: i.estado === 'leve' && !marcas.length ? 'reg' : 'mal', titulo: `${t.desde} – ${t.hasta}: ${estado ? minus(estado) : enumerar(marcas)} (${m1(t.metros)})`, detalle: (detalle ? `${detalle[0].toUpperCase()}${detalle.slice(1)}.` : '') + sistema, metros: t.metros, desde: t.desde, hasta: t.hasta });
+    red.push({ nivel: i.estado === 'leve' && !marcas.length ? 'reg' : 'mal', titulo: `${t.desde} – ${t.hasta}: ${estado ? minus(estado) : enumerar(marcas)} (${m1(t.metros)})`, detalle: (detalle ? `${detalle[0].toUpperCase()}${detalle.slice(1)}.` : '') + sistema, metros: t.metros, desde: t.desde, hasta: t.hasta,
+      frase: `de ${t.desde} a ${t.hasta}, ${estado ? minus(estado) : enumerar(marcas)} en ${m1(t.metros)}${cond || (estado && marcas.length) ? ` (${[cond.startsWith('#') ? `conductor ${cond}` : cond, estado ? enumerar(marcas) : ''].filter(Boolean).join(', ')})` : ''}` });
   });
   tramosSeguidos(l, vanos.filter(v => v.insp?.marcas?.poda), () => 'poda').forEach(t => {
-    red.push({ nivel: 'reg', titulo: `${t.desde} – ${t.hasta}: vegetación`, detalle: `Poda en ${m1(t.metros)}`, metros: t.metros, desde: t.desde, hasta: t.hasta, poda: true });
+    red.push({ nivel: 'reg', titulo: `${t.desde} – ${t.hasta}: vegetación`, detalle: `Poda en ${m1(t.metros)}`, metros: t.metros, desde: t.desde, hasta: t.hasta, poda: true, frase: `vegetación sobre la red de ${t.desde} a ${t.hasta} (${m1(t.metros)})` });
   });
   const postes = []; const trafos = [];
   puntos.forEach(p => {
     const i = p.insp || {};
     const malas = marcasDe(i.marcas, MARCAS_POSTE, 'mal').map(k => minus(nombreDe(MARCAS_POSTE, k)));
-    if (malas.length) postes.push({ nivel: 'mal', titulo: `${p.nombre || 'Poste'}: poste${p.altura ? ` ${textoAltura(p.altura)}` : ''} ${enumerar(malas)}`, detalle: [i.material, p.nota].filter(Boolean).join(', ') });
-    if (i.marcas?.poda) postes.push({ nivel: 'reg', titulo: `${p.nombre || 'Poste'}: necesita poda`, detalle: p.nota || '' });
+    if (malas.length) postes.push({ nivel: 'mal', titulo: `${p.nombre || 'Poste'}: poste${p.altura ? ` ${textoAltura(p.altura)}` : ''} ${enumerar(malas)}`, detalle: [i.material, p.nota].filter(Boolean).join(', '), frase: `en ${p.nombre || 'un punto'}, poste${p.altura ? ` ${textoAltura(p.altura)}` : ''} ${enumerar(malas).replace(' / ', ' o ')}` });
+    if (i.marcas?.poda) postes.push({ nivel: 'reg', titulo: `${p.nombre || 'Poste'}: necesita poda`, detalle: p.nota || '', frase: `en ${p.nombre || 'un punto'}, vegetación que necesita poda` });
     const t = p.inspTrafo; if (!p.trafos?.length || !t) return;
     const nombre = p.referencia || p.nombre || 'Transformador';
     const prob = [];
@@ -112,7 +113,7 @@ export function hallazgosLevantamiento(l) {
     if (t.conectores && t.conectores !== 'bien') prob.push(`conectores ${nombreDe(CONECTORES, t.conectores).toLowerCase()}`);
     const baj = revisarBajadas(t, p.trafos); if (baj?.estado === 'delgado') prob.push(`bajadas de ${conductor(t.bajadasCal, t.bajadasMat)}, más delgadas que el cobre ${baj.cal} para ${baj.kva} kVA (${NORMA_BAJADAS})`); else if (baj?.estado === 'otro') prob.push(`bajadas de ${conductor(t.bajadasCal, t.bajadasMat)}, y para ${baj.kva} kVA van de cobre ${baj.cal} (${NORMA_BAJADAS})`);
     marcasDe(t.marcas, MARCAS_TRAFO).forEach(k => prob.push(minus(nombreDe(MARCAS_TRAFO, k))));
-    if (prob.length) trafos.push({ nivel: 'mal', titulo: `${nombre}: ${prob[0]}`, detalle: prob.slice(1).map((x, k) => (k ? x : x[0].toUpperCase() + x.slice(1))).join('; ') });
+    if (prob.length) trafos.push({ nivel: 'mal', titulo: `${nombre}: ${prob[0]}`, detalle: prob.slice(1).map((x, k) => (k ? x : x[0].toUpperCase() + x.slice(1))).join('; '), frase: `en el transformador${nombre === 'Transformador' ? '' : ` ${nombre}`}, ${enumerar(prob).replace('de Cobre', 'de cobre')}` });
     if (t.tap === 'tapon') trafos.push({ nivel: 'reg', titulo: `${nombre}: TAP con tapón`, detalle: 'Validar la posición en el estudio' });
   });
   const ac = vanos.reduce((s, v) => ({ a: s.a + (Number(v.acom?.a) || 0), b: s.b + (Number(v.acom?.b) || 0), d: s.d + (Number(v.acom?.d) || 0) }), { a: 0, b: 0, d: 0 });
@@ -128,6 +129,12 @@ export function textoHallazgos(h) {
   if (h.trafos.length) partes.push('Transformador:', ...h.trafos.map(linea));
   if (h.acometidas.v120 || h.acometidas.v240) partes.push(`Acometidas: ${h.acometidas.v120} de 120 V y ${h.acometidas.v240} de 240 V.`);
   return partes.join('\n');
+}
+
+// Lo mismo en un párrafo, para el resumen del memo CPT I. El TAP con tapón no va: el resumen ya lo dice
+export function parrafoHallazgos(h) {
+  const l = [...h.red, ...h.postes, ...h.trafos].map(x => x.frase).filter(Boolean);
+  return l.length ? `En el levantamiento de la red BT se observó: ${l.join('; ')}.` : '';
 }
 
 // Lo que en campo se marcó mal o para atender en un vano, un poste o su transformador (llega a Dibujar para que ninguno se

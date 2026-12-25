@@ -79,6 +79,7 @@ export const state = {
   permisoCerrado: null, // permiso que se quiso usar y está cerrado (ventana que lo explica)
   estudio: null, // { tipo, clave, id, codigo, lecturas, cargando } estudio de varios puntos de BT (Fase 3)
   planillasContr: null, // { clave } ventana Planillas del contratista (Resultados de la campaña)
+  correoPaso: null, // { clave, id, k, asunto, texto, datos, firma } correo de un paso del caso FT (domain/correos-caso.js)
   correoFT: null, // { clave, id, codigo, asunto, texto, png, cargando } correo de aviso a DELSUR de un caso FT
   despachoRemediciones: null, // { sel: { [clave~id]: { fecha, retiro, equipo, multiplicador, corrientes } } } (Seguimiento FT); con reclamo: id, solo la de ese reclamo
   casoExterno: null, // formulario de un caso FT que no está en la app

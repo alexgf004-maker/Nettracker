@@ -1,4 +1,5 @@
 // Ventana del correo "Reporte de caso Fuera de tolerancia DGEHM" de un caso FT
+import { CORREOS_PASO, esRecordatorio, htmlCorreoPaso, MEMO_FALTA } from '../domain/correos-caso.js';
 import { state } from '../state.js';
 import { escapeHtml, jsArg } from '../utils.js';
 import { ALIMENTADOR_FALTA, htmlCorreoFT, PROPUESTA_FALTA } from '../domain/correo-ft.js';
@@ -25,4 +26,15 @@ export function renderCorreoFT() {
     <button class="b b-g" onclick="abrirEnCorreoFT()"><i class="ic ic-correo"></i> Abrir en mi correo</button></div>`;
   html += `<div class="section-title" style="margin-top:14px">Vista previa</div><div class="correo-ft-previa">${htmlCorreoFT(c, c.png)}</div>`;
   return html + '</div></div>';
+}
+
+// Los demás correos del caso (domain/correos-caso.js): el texto se corrige aquí y se copia o se abre en el correo
+export function renderCorreoPaso() {
+  const c = state.correoPaso; const rec = esRecordatorio(c.k); const falta = c.texto.includes(MEMO_FALTA) || c.asunto.includes(MEMO_FALTA);
+  return `<div class="modal-overlay"><div class="modal hoja modal-ancha correo-ft"><div class="modal-head"><div><div class="modal-titulo">${CORREOS_PASO[c.k].titulo}</div><div class="page-sub">${esc(c.codigo)}. Revisa el texto y cópialo; los destinatarios${rec ? '' : ' y los adjuntos'} los pones tú.</div></div><button class="modal-cerrar" onclick="cerrarCorreoPaso()" title="Cerrar">✕</button></div>
+    ${falta ? '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El caso todavía no tiene el número del memo: escríbelo en el texto.</div>' : ''}
+    <div class="field"><label for="correo-paso-asunto">Asunto</label><input id="correo-paso-asunto" value="${esc(c.asunto)}" onchange="setCorreoPaso('asunto', this.value)"></div>
+    <div class="field"><label for="correo-paso-texto">Texto</label><textarea id="correo-paso-texto" rows="8" onchange="setCorreoPaso('texto', this.value)">${esc(c.texto)}</textarea></div>
+    <div class="barra-acciones correo-ft-acciones"><button class="b b-p" onclick="copiarCorreoPaso()"><i class="ic ic-clipboard"></i> Copiar correo</button><button class="b b-g" onclick="copiarAsuntoPaso()"><i class="ic ic-clipboard"></i> Copiar asunto</button><button class="b b-g" onclick="abrirEnCorreoPaso()"><i class="ic ic-correo"></i> Abrir en mi correo</button>${rec ? '' : '<button class="b b-g" onclick="marcarCorreoPaso()"><i class="ic ic-check"></i> Ya lo envié</button>'}</div>
+    <div class="section-title" style="margin-top:14px">Vista previa</div><div class="correo-ft-previa">${htmlCorreoPaso(c)}</div></div></div>`;
 }
