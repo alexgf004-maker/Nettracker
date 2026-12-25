@@ -7,7 +7,7 @@ import { COLORES, GROSORES, pideReferencia, SIMBOLOS, TAM_TEXTO } from '../domai
 import { ACCIONES_PUNTO, COLORES_RED, redDe, ESTILOS_ETIQUETA, fmtMetros, metrosTramo, metrosVano, nombreRed, nombresVanos, TIPOS_TRAMO } from '../domain/plano.js';
 import { ALTURAS_POSTE, CALIBRES, ESTRUCTURAS, grupoEstructurasDe, nombreEstructura, TIPOS_CONDUCTOR } from '../domain/red.js';
 import { CALIBRES_BAJADA, MATERIALES_INSP, NORMA_BAJADAS, revisarBajadas } from '../domain/inspeccion-red.js';
-import { OBRAS, obrasPara, POSTE_MATERIAL, UNIDADES_TRAFO } from '../domain/obras.js';
+import { calBajadas, kvaQueda, OBRAS, obrasPara, POSTE_MATERIAL, UNIDADES_TRAFO } from '../domain/obras.js';
 import { ACCIONES, ACCIONES_ELEGIBLES, accionDe, kvaTexto, metrosTraslado, trabajos, trabajosOcultos } from '../domain/propuesta.js';
 import { avisosPlano, ventanasDib } from './bdi.js';
 import { dibMovil, dibujarMovil } from './dibujo-movil.js';
@@ -373,7 +373,7 @@ export function panel(d, sel, h, p) {
       + (['poste', 'poste_nuevo'].includes(sel.simbolo) ? fila('Placa', `<input id="dib-ref" value="${esc(sel.referencia || '')}" placeholder="Ej. CT6820, si tiene" onchange="setReferenciaDib(this.value)" onkeydown="if (event.key === 'Enter') this.blur()">`, 'dib-ref') : '')
       + (sel.simbolo === 'usuario' ? fila('Medidor', `<input id="dib-medidor" value="${esc(sel.medidor || '')}" placeholder="Número del medidor" onchange="setDatoDib('medidor', this.value)">`, 'dib-medidor') + fila('Conectado en', lista('dib-fase', [['A', 'Fase A'], ['B', 'Fase B'], ['A y B', '240 V (A y B)']], sel.fase, `setDatoDib('fase', `, { otro: '', aria: 'Fase del usuario' }), 'dib-fase') : '')
       + fila(esTrafo ? 'Comentario' : 'Nota', `<input id="dib-nota" value="${esc(sel.nota || '')}" placeholder="${sel.simbolo === 'usuario' ? 'Ej. restaurante, 240 V' : esTrafo ? 'Ej. sobrecargado al 118 %' : 'Ej. Medidor, poste deteriorado…'}" oninput="setNotaDib(this.value)" onchange="finEdicionDib()">`, 'dib-nota')
-      + nota(esTrafo ? 'Salen en la etiqueta del punto, debajo del nombre. kVA: uno por transformador, separados por coma (banco). Las bajadas no salen en el plano: las usa el estudio.' : 'Sale junto al símbolo (o en su etiqueta) y en la lámina de propuesta.'));
+      + nota(esTrafo ? 'Salen en la etiqueta del punto, debajo del nombre. kVA: uno por transformador, separados por coma (banco). Las bajadas de hoy no salen en el plano: las usan el estudio y el trabajo Cambiar bajadas.' : 'Sale junto al símbolo (o en su etiqueta) y en la lámina de propuesta.'));
     if (red && conPoste) html += seccion('Poste', fila('Material', lista('dib-material', POSTE_MATERIAL.map(m => [m, m]), sel.material, `setDatoDib('material', `, { otro: '', aria: 'Material del poste' }), 'dib-material') + posteCompacto(sel, { id: 'dib-poste', altura: 'setAlturaDib', agregar: 'agregarEstructuraDib', quitar: 'quitarEstructuraDib', escrita: 'agregarEstructuraEscritaDib', clave: sel.id, grupo: grupoEstructurasDe(tramosEnPoste(d, sel)) }));
     if (red) html += seccionPropuesta(sel, d);
     const tolP = 14 * Math.max(1, p.w / 1600); const cx = sel.x + 30 * sel.escala; const cy = sel.y + 30 * sel.escala;
@@ -460,9 +460,9 @@ const AYUDA_ACCION = {
 // Más trabajos en este punto, transformador, usuario o tramo (domain/obras.js): TAP, poda, fase, tierra, neutro…
 function obrasAqui(sel) {
   const opciones = obrasPara(sel); if (!opciones.length) return '';
-  const campo = (o, [c, nombre, tipo]) => { const id = `obra-${o.id}-${c}`; const v = o[c] ?? ''; const fn = `setObraDib(${jsArg(o.id)}, ${jsArg(c)}, this.value)`;
+  const campo = (o, [c, nombre, tipo]) => { const id = `obra-${o.id}-${c}`; const v = OBRAS[o.k].valor?.(o, sel) ?? o[c] ?? ''; const fn = `setObraDib(${jsArg(o.id)}, ${jsArg(c)}, this.value)`;
     return Array.isArray(tipo) ? `<select id="${id}" aria-label="${nombre}" onchange="${fn}">${tipo.map(([k, t]) => opcion(k, t, v)).join('')}</select>` : `<input id="${id}" ${tipo === 'num' ? 'inputmode="decimal"' : ''} value="${esc(v)}" placeholder="${nombre}" aria-label="${nombre}" onchange="${fn}">`; };
-  return `<div class="dib-obras"><h5>Otros trabajos aquí</h5>${(sel.obras || []).filter(o => OBRAS[o.k]).map(o => `<div class="dib-obra"><b>${OBRAS[o.k].nombre}</b><button class="b b-l" aria-label="Quitar ${OBRAS[o.k].nombre}" onclick="quitarObraDib(${jsArg(o.id)})">✕</button>${OBRAS[o.k].campos.length ? `<div>${OBRAS[o.k].campos.map(c => campo(o, c)).join('')}</div>` : ''}</div>`).join('')}
+  return `<div class="dib-obras"><h5>Otros trabajos aquí</h5>${(sel.obras || []).filter(o => OBRAS[o.k]).map(o => `<div class="dib-obra"><b>${OBRAS[o.k].nombre}</b><button class="b b-l" aria-label="Quitar ${OBRAS[o.k].nombre}" onclick="quitarObraDib(${jsArg(o.id)})">✕</button>${OBRAS[o.k].campos.length ? `<div>${OBRAS[o.k].campos.map(c => campo(o, c)).join('')}</div>` : ''}${o.k === 'bajadas' ? normaTrafo({ bajadasCal: calBajadas(o, sel), bajadasMat: 'Cobre' }, kvaQueda(sel)) : ''}</div>`).join('')}
     <div class="dib-acciones">${opciones.filter(([k]) => !(sel.obras || []).some(o => o.k === k)).map(([k, t]) => `<button class="dib-chip" onclick="agregarObraDib(${jsArg(k)})">+ ${t}</button>`).join('')}</div></div>`;
 }
 function seccionPropuesta(sel, d) {
