@@ -48,7 +48,7 @@ export function renderMultiplicadores(c) {
   }
   html += `<div class="barra-acciones">
     <button class="b b-p" onclick="exportarMultiplicadores(${jsArg(c.clave)})"><i class="ic ic-descargar"></i> Exportar multiplicadores</button>
-    <label class="b b-g"><i class="ic ic-subir"></i> Importar desde Excel<input type="file" accept=".xlsx,.xlsm,.xls" hidden onchange="importarMultiplicadores(this.files)"></label>
+    <label class="b b-g"><i class="ic ic-subir"></i> Importar desde Excel<input type="file" accept=".xlsx,.xlsm,.xls" data-recibe="multiplicadores" hidden onchange="importarMultiplicadores(this.files)"></label>
     <button class="b b-g" onclick="exportarListadoAMedir(${jsArg(c.clave)})" title="Para que el contratista arme su ruta: todos menos cliente de baja, acceso denegado y conexión no posible"><i class="ic ic-excel"></i> Listado a medir (${nMedir})</button>
     <button class="b b-g" onclick="exportarPorValidar(${jsArg(c.clave)}, 'listado')" ${nValidar ? '' : 'disabled'} title="Excel con los Pendiente de validar y Acceso denegado"><i class="ic ic-excel"></i> Listado por validar (${nValidar})</button>
     <button class="b b-g" onclick="exportarPorValidar(${jsArg(c.clave)}, 'mapa')" ${nValidar ? '' : 'disabled'} title="Archivo KML para importar en Google My Maps"><i class="ic ic-map-pin"></i> Mapa por validar</button>

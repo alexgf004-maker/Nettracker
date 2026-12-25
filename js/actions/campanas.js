@@ -4,18 +4,18 @@ import { db, get, ref, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { hoyLocal, MESES } from '../domain/trabajo.js';
-import { armarCampanas, coordenadaValida, filasListado, kmlMapa, leerControlPuntos, leerCoordenadas, leerListadoEnte } from '../domain/listados.js';
+import { coordenadaValida, filasListado, kmlMapa, leerControlPuntos, leerCoordenadas, leerHoja, leerListados, primeraHoja } from '../domain/listados.js';
 import { render } from '../views/render.js';
 import { hojaConEstilo } from '../excel.js';
 import { cuantos } from '../utils.js';
 
-// Lee un Excel (o CSV) y devuelve { nombre, hojas: { nombreHoja: filas } }
-export function leerArchivo(file) {
+// Lee un Excel (o CSV) y devuelve { nombre, hojas: { nombreHoja: filas } }; filas: solo las primeras de cada hoja (0 = todas)
+export function leerArchivo(file, filas = 0) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = e => {
       try {
-        const wb = XLSX.read(e.target.result, { type: 'array' });
+        const wb = XLSX.read(e.target.result, { type: 'array', ...(filas ? { sheetRows: filas } : {}) });
         const hojas = {};
         wb.SheetNames.forEach(n => { hojas[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }); });
         resolve({ nombre: file.name, hojas, orden: wb.SheetNames });
@@ -26,7 +26,6 @@ export function leerArchivo(file) {
   });
 }
 
-const primeraHoja = a => a.hojas[a.orden[0]];
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 const casosGuardados = clave => state.campanas?.[clave]?.casos || {};
 
@@ -45,21 +44,8 @@ export function cerrarImportListados() {
 }
 
 // archivos: [{ nombre, hojas, orden }]. Separado de la lectura para poder probarlo sin archivos.
-// Formato 2027: las DA/DF son de puntos distintos a los CR; si junto a los listados viene el control de puntos, su nivel de
-// tensión dice si cada DA/DF es de MT o BT (un archivo que no es listado se prueba como control de puntos).
 export function procesarListados(archivos) {
-  let control = null;
-  const leidos = archivos.map(a => {
-    const l = { nombre: a.nombre, ...leerListadoEnte(primeraHoja(a), a.nombre) };
-    if (!l.error) return l;
-    const cp = leerControlPuntos(a.hojas?.LISTADO || primeraHoja(a));
-    if (cp.error) return l;
-    control = { datos: { ...control?.datos, ...cp.datos }, porCodigo: { ...control?.porCodigo, ...cp.porCodigo } };
-    return { nombre: a.nombre, control: true, puntos: Object.keys(cp.porCodigo).length || Object.keys(cp.datos).length };
-  });
-  const { campanas, avisos } = armarCampanas(leidos.filter(l => !l.error && l.nivel), control);
-  leidos.filter(l => !l.error && !l.nivel && !l.control).forEach(l => avisos.push(`${l.nombre}: no se reconoce si es MT, BT, DA o FK`));
-  state.importListados = { archivos: leidos, campanas, avisos, crudos: archivos, control };
+  state.importListados = { ...leerListados(archivos), crudos: archivos };
   render();
 }
 
@@ -67,7 +53,7 @@ export function procesarListados(archivos) {
 // uno con el mismo nombre reemplaza al anterior)
 export async function leerListadosEnte(files) {
   try {
-    const nuevos = await Promise.all([...files].map(leerArchivo));
+    const nuevos = await Promise.all([...files].map(f => leerArchivo(f)));
     const previos = (state.importListados?.crudos || []).filter(a => !nuevos.some(n => n.nombre === a.nombre));
     procesarListados([...previos, ...nuevos]);
   } catch (err) {
@@ -169,7 +155,7 @@ export function completarConControl(clave, archivo) {
   const hoja = archivo.hojas.LISTADO || primeraHoja(archivo);
   const { datos, porCodigo, error } = leerControlPuntos(hoja);
   if (error) return showToast(error);
-  completarCasos(clave, c => porCodigo[c.codigo] || porCodigo[c.codigoEnte] || datos[c.nc], n => `${cuantos(n, 'caso completado', 'casos completados')} con el control de puntos`);
+  return completarCasos(clave, c => porCodigo[c.codigo] || porCodigo[c.codigoEnte] || datos[c.nc], n => `${cuantos(n, 'caso completado', 'casos completados')} con el control de puntos`);
 }
 
 // NC con los que se buscan coordenadas: el del ente y, si no hay, el del control de puntos
@@ -179,10 +165,9 @@ const coordenadaDe = (coords, c) => ncCoordenadas(c).map(nc => coords[nc]).find(
 // Base de coordenadas: solo se toman los NC de la campaña
 export function completarCoordenadas(clave, archivo) {
   const ncs = Object.values(casosGuardados(clave)).flatMap(ncCoordenadas);
-  let resultado = null;
-  for (const n of archivo.orden) { const r = leerCoordenadas(archivo.hojas[n], ncs); if (!r.error) { resultado = r; break; } }
+  const resultado = leerHoja(archivo, filas => leerCoordenadas(filas, ncs));
   if (!resultado) return showToast('No se encontraron columnas de NC, latitud y longitud');
-  completarCasos(clave, c => coordenadaDe(resultado.coords, c), n => `${cuantos(n, 'caso', 'casos')} con coordenadas`);
+  return completarCasos(clave, c => coordenadaDe(resultado.coords, c), n => `${cuantos(n, 'caso', 'casos')} con coordenadas`);
 }
 
 // Desde la base en Firebase, sin subir archivos
@@ -197,7 +182,7 @@ export async function subirArchivoCampana(clave, tipo, files) {
   if (!files?.length) return;
   try {
     const archivo = await leerArchivo(files[0]);
-    if (tipo === 'control') completarConControl(clave, archivo); else completarCoordenadas(clave, archivo);
+    return !!(tipo === 'control' ? completarConControl(clave, archivo) : completarCoordenadas(clave, archivo)); // false: no trae sus columnas
   } catch (err) {
     showToast('No se pudo leer el archivo: ' + err.message);
   }

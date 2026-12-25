@@ -35,7 +35,7 @@ export function renderFallos() {
   const cual = f => `${textoCausas(f.causas)}, el ${dia(f.ultimo.fecha, hoy)}`;
   const como = f => (f.eq.condicion === 'mantenimiento' ? '<span class="pil man">En mantenimiento</span>' : f.eq.condicion === 'fuera' ? '<span class="pil roj">Fuera de servicio</span>' : `<span class="pil dis">Arreglado el ${dia(f.arreglo, hoy)}</span>`);
   const resto = [...bien, ...sin]; const buenas = bien.reduce((t, f) => t + f.n, 0);
-  return `<div class="fal"><div class="fal-res"><h2>${d.conFallo ? `${d.conFallo} de ${mediciones(d.mediciones)} con fallo` : `${mediciones(d.mediciones)} sin ningún fallo`}</h2>
+  return `<div class="fallos"><div class="fal-res"><h2>${d.conFallo ? `${d.conFallo} de ${mediciones(d.mediciones)} con fallo` : `${mediciones(d.mediciones)} sin ningún fallo`}</h2>
       <p>Últimos 12 meses, ${cuantos(d.equipos, 'equipo', 'equipos')}${d.conFallo ? `: ${cada < 1 ? 'menos de 1' : cada} de cada 100` : ''}.</p></div>
     ${seguido.length ? `<section class="fal-lista"><h3>Fallan seguido</h3>${seguido.map(f => tarjeta(f, hoy)).join('')}</section>` : ''}
     <div class="fal-grupos">${grupo('Con un solo fallo', uno.length, uno.map(f => fila(f, cual(f), partes(f))))}${grupo('Ya atendidos', atendido.length, atendido.map(f => fila(f, cual(f), `${como(f)}${partes(f)}`)))}</div>

@@ -86,8 +86,8 @@ export function renderControl() {
   const chip = (k, texto) => `<button class="${f === k ? 'active' : ''}" onclick="setControlFiltro(${jsArg(k)})">${texto}</button>`;
   const kpi = (k, n, texto, alerta) => `<button class="hero-kpi ${alerta ? 'alerta' : ''} ${f === k && !q ? 'elegido' : ''}" onclick="setControlFiltro(${jsArg(k)})"><b>${n}</b><span>${texto}</span></button>`;
   const reportes = `<button type="button" class="hero-btn blanco" onclick="abrirResumenMes()"><i class="ic ic-correo"></i> Resumen del mes (texto para el correo)</button>
-      <label class="hero-btn"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label>
-      <label class="hero-btn"><i class="ic ic-subir"></i> Llenar cuadro de CPT DELSUR (sube el que mandaron)<input type="file" accept=".xlsx,.xls" hidden onchange="llenarCuadroDesdeArchivo(this.files); this.value=''"></label>`;
+      <label class="hero-btn"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" data-recibe="mci" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label>
+      <label class="hero-btn"><i class="ic ic-subir"></i> Llenar cuadro de CPT DELSUR (sube el que mandaron)<input type="file" accept=".xlsx,.xls" data-recibe="cuadro" hidden onchange="llenarCuadroDesdeArchivo(this.files); this.value=''"></label>`;
   let html = `<div class="content control ${pc ? 'ctl-pc' : ''}">`;
   html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Control de casos</h1>${areaHero()}
     <details class="ctl-reportes"><summary title="Resumen del mes, MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div>

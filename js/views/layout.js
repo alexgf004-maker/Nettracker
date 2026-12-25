@@ -1,5 +1,6 @@
 // Header y menú de navegación (barra inferior en celular, menú lateral en PC)
 import { franjaConexion } from '../actions/conexion.js';
+import { franjaRecibidos } from './archivos-recibidos.js';
 import { isAdmin, userArea, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { iniciales } from './login.js';
@@ -42,6 +43,7 @@ export function renderHeader() {
       </div>
     </div>
     <div class="header-right">
+      <button class="icon-btn solo-compu" onclick="elegirArchivos()" title="Subir archivos (o suéltalos en cualquier pantalla)" aria-label="Subir archivos"><i class="ic ic-subir"></i></button>
       <button class="icon-btn" onclick="toggleGlobalSearch()" title="Buscar"><i class="ic ic-buscar"></i></button>
       <div class="perfil-menu-wrap">
       <button class="user-chip" onclick="toggleMenuPerfil()" title="Perfil">
@@ -58,7 +60,7 @@ export function renderHeader() {
       </div>` : ''}
       </div>
     </div>
-  </header><div id="franja-conexion" role="status">${franjaConexion()}</div>`;
+  </header><div id="franja-conexion" role="status">${franjaConexion()}</div>${franjaRecibidos()}`;
 }
 
 function navBtn([tab, label, icono], extra = '') {
@@ -90,6 +92,7 @@ export function renderBottomNav() {
 function renderCrear() {
   const op = (onclick, icono, texto, sub) => `<button class="crear-item" onclick="toggleCrear(); ${onclick}"><i class="ic ic-${icono}"></i><span><b>${texto}</b><small>${sub}</small></span></button>`;
   return `<div class="mas-overlay" onclick="toggleCrear()"><div class="mas-hoja crear-hoja" onclick="event.stopPropagation()"><div class="mas-titulo">Crear</div>
+    <button class="crear-item" onclick="elegirArchivos()"><i class="ic ic-subir"></i><span><b>Subir archivos</b><small>La app reconoce qué es cada uno y lo abre donde va</small></span></button>
     ${op('abrirEscaner()', 'escanear', 'Escanear equipo', 'Su viñeta dice si toca instalar, retirar o descargar')}
     ${op('newInstallFromDash()', 'instalaciones', 'Nueva instalación', 'Registrar un equipo en campo')}
     ${op("switchTab('reclamos'); abrirNuevoReclamo()", 'reclamos', 'Nuevo reclamo', 'Desde el correo de DELSUR')}

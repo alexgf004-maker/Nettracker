@@ -5,7 +5,7 @@ import { showToast } from '../ui.js';
 import { validarFilaCarga } from './carga.js';
 import { leerArchivo } from './campanas.js';
 import { casosDeFecha, leerProgramacion, planificarFechas, filaFecha, filasFecha, programacionCampana, tablaParaCopiar } from '../domain/fechas.js';
-import { ordenarCasos } from '../domain/listados.js';
+import { leerHoja, ordenarCasos } from '../domain/listados.js';
 import { flujoBT, hoyLocal, MESES } from '../domain/trabajo.js';
 import { alRedibujar, render } from '../views/render.js';
 import { BORDES, COLOR, darEstilo } from '../excel.js';
@@ -204,8 +204,7 @@ export async function importarProgramacion(files) {
 
 // archivo: { nombre, hojas, orden } (separado para poder probarlo sin archivo)
 export function procesarProgramacion(archivo) {
-  let leido = null;
-  for (const n of archivo.orden) { const r = leerProgramacion(archivo.hojas[n]); if (!r.error) { leido = r; break; } }
+  const leido = leerHoja(archivo, leerProgramacion);
   if (!leido) return showToast('No se encontraron las columnas "Número SIGET" y "Fecha instalación"');
   state.importProgramacion = { nombre: archivo.nombre, ...planificarFechas(leido.filas, state.campanas) };
   render();

@@ -3,7 +3,7 @@ import { cerrarExpediente } from '../actions/expedientes.js';
 import { dejarAnalisis } from '../actions/analisis-reclamo.js';
 import { abrirRespaldo, cerrarRespaldo, descargarRespaldo } from '../actions/respaldo.js';
 import { abrirCuentasAutorizadas, autorizarCuenta, borrarPin, cerrarCuentasAutorizadas, cerrarSesion, copiarReglas, entrarComo, quitarAutorizacion, rechazarSolicitud, reintentarAutorizacion, teclaPin, toggleMenuPerfil, volverAPerfiles } from '../actions/auth.js';
-import { desmarcarCampanaEntregada, desmarcarInformeEntregado, desmarcarRequerimientoEntregado, marcarCampanaEntregada, marcarInformeEntregado, marcarRequerimientoEntregado, setEntregaLimite } from '../actions/trabajo.js';
+import { verArea, desmarcarCampanaEntregada, desmarcarInformeEntregado, desmarcarRequerimientoEntregado, marcarCampanaEntregada, marcarInformeEntregado, marcarRequerimientoEntregado, setEntregaLimite } from '../actions/trabajo.js';
 import { userArea, userInstTab } from '../config.js';
 import { mantenimientoRef, seguimientoDesdeRef, set } from '../firebase.js';
 import { state } from '../state.js';
@@ -15,7 +15,6 @@ import { darEstilo } from '../excel.js';
 import { abrirRevisarMemo, cerrarRevisarMemo, copiarObservaciones, subirMemoRevisar } from '../actions/revisar-memo.js';
 import { todosFT } from '../domain/expedientes.js';
 import { hoyLocal } from '../domain/trabajo.js';
-import { areaVista } from '../views/trabajo.js';
 
 // ── GLOBAL HANDLERS ──
 window.toggleDarkMode = () => {
@@ -49,7 +48,6 @@ window.goToInstall = el => {
 };
 
 // Desde el buscador: al reclamo, o al caso de su campaña (los FT, a su seguimiento)
-const verArea = a => { if (state.areaFiltro !== 'todas' && a && areaVista() && areaVista() !== a) state.areaFiltro = 'todas'; };
 window.irAReclamo = id => { switchTab('reclamos'); verArea(state.reclamos?.[id]?.area); window.abrirExpediente(id); };
 window.irACaso = (clave, id) => {
   const g = state.campanas?.[clave]; const c = g?.casos?.[id]; if (!c) return;

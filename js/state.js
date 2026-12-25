@@ -158,6 +158,7 @@ export const state = {
   retiroId: null,
   historial: null, // eliminados y cambios (administrador): { vista, dia, buscar, lista }
   inicioAbierto: {}, // tareas abiertas en Inicio: { 'vencido-retiro': true }
+  recibidos: null, // archivos soltados en cualquier pantalla que esperan abrirse (actions/archivos-recibidos.js)
   revMemo: null, // revisar un memo: { de, archivo, cargando, error, r }
   agendaDia: '', // día de la agenda en campo ('' = hoy)
   controlVista: 'casos', // Control de casos: casos | costo (lo que cuesta esperar) | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)

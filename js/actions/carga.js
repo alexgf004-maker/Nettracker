@@ -6,80 +6,22 @@ import { abrirMemo, showToast } from '../ui.js';
 import { eqEnCampo, today } from '../utils.js';
 import { noMidePerturbacion } from '../views/clase-a.js';
 import { render } from '../views/render.js';
+import { filasDespacho, norm } from '../domain/despachos.js';
 import { agregarA } from '../domain/listas.js';
 
-// Normaliza un encabezado: sin tildes, minúsculas y sin espacios de más
-const norm = v => String(v ?? '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ');
-
-// Fecha de una celda: número de serie de Excel, Date o texto (el texto se deja como viene, DD/MM/AAAA)
-function fechaCelda(v) {
-  if (v === '' || v == null) return '';
-  const dd = (d, m, y) => String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0') + '/' + y;
-  if (v instanceof Date) return dd(v.getDate(), v.getMonth() + 1, v.getFullYear());
-  if (typeof v === 'number') { const p = XLSX.SSF.parse_date_code(v); return p ? dd(p.d, p.m, p.y) : ''; }
-  return String(v).trim();
-}
-
-// Filas del Excel de despacho (arreglo de arreglos) → filas de la carga. Acepta el formato de MT y el de BT:
-// el encabezado puede estar más abajo (el de BT trae De/Para/Asunto/Fecha arriba), sin fecha de retiro
-// y con "Ubicación" = "lat lng". Las filas sin equipo ni SIGET (firmas al pie) se ignoran.
-export function filasDespacho(aoa) {
-  const fila = aoa.findIndex(r => r.some(c => norm(c).includes('siget')) && r.some(c => norm(c) === 'equipo'));
-  if (fila < 0) return null;
-  const enc = aoa[fila].map(norm);
-  const col = (...nombres) => { const k = enc.findIndex(h => nombres.map(norm).includes(h)); return k; };
-  const c = {
-    caso: col('Numero SIGET', 'No SIGET', 'N° SIGET', 'SIGET'),
-    serie: col('Equipo'),
-    lugar: col('Nombre del Usuario', 'Nombre de Usuario', 'Nombre Usuario', 'Usuario'),
-    fechaInst: col('Fecha instalacion', 'FechaInstalacion', 'F. instalacion'),
-    fechaRetiro: col('Fecha retiro', 'FechaRetiro', 'F. retiro'),
-    notas: col('Transformador', 'Transf'),
-    medidor: col('Medidor'),
-    lat: col('Latitud', 'Lat'),
-    lng: col('Longitud', 'Lng', 'Long'),
-    ubicacion: col('Ubicacion', 'Coordenadas'),
-    idUsuario: col('Id del Usuario', 'ID Usuario', 'IdCliente', 'id_usuario'),
-    direccion: col('Direccion', 'Direccion 4'),
-    accesorios: col('Accesorios', 'Accesorio'),
-    multiplicador: col('Multiplicador', 'Mult'),
-    corrientes: col('Corrientes', 'Corriente'),
-    conexion: col('Conexion', 'Tipo conexion'),
-  };
-  const filas = [];
-  for (const r of aoa.slice(fila + 1)) {
-    const v = k => c[k] < 0 ? '' : String(r[c[k]] ?? '').trim();
-    if (!v('serie') && !v('caso')) continue;
-    let lat = v('lat'), lng = v('lng');
-    if (!lat && !lng && v('ubicacion')) [lat = '', lng = ''] = v('ubicacion').split(/[\s,;]+/).filter(Boolean);
-    filas.push({
-      serie: v('serie'), caso: v('caso'), lugar: v('lugar'),
-      fechaInst: c.fechaInst < 0 ? '' : fechaCelda(r[c.fechaInst]),
-      fechaRetiro: c.fechaRetiro < 0 ? '' : fechaCelda(r[c.fechaRetiro]),
-      notas: v('notas'), medidor: v('medidor'), lat, lng, idUsuario: v('idUsuario'), direccion: v('direccion'),
-      accesorios: v('accesorios'), multiplicador: v('multiplicador'), corrientes: v('corrientes'), conexion: v('conexion'),
-    });
+export async function procesarExcel(file) {
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    const filas = filasDespacho(aoa);
+    if (!filas) return showToast('No encontré el encabezado (Número SIGET, Equipo…) en el archivo');
+    if (filas.length === 0) return showToast('El archivo está vacío');
+    state.cargaData = filas.map(validarFilaCarga);
+    state.cargaView = 'preview';
+    render();
+  } catch(err) {
+    showToast('Error al leer el archivo: ' + err.message);
   }
-  return filas;
-}
-
-export function procesarExcel(file) {
-  const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const wb = XLSX.read(e.target.result, { type: 'array' });
-      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
-      const filas = filasDespacho(aoa);
-      if (!filas) return showToast('No encontré el encabezado (Número SIGET, Equipo…) en el archivo');
-      if (filas.length === 0) return showToast('El archivo está vacío');
-      state.cargaData = filas.map(validarFilaCarga);
-      state.cargaView = 'preview';
-      render();
-    } catch(err) {
-      showToast('Error al leer el archivo: ' + err.message);
-    }
-  };
-  reader.readAsArrayBuffer(file);
 }
 
 // El formato de BT no trae fecha de retiro: se elige una al cargar y se pone a las filas que no la tienen

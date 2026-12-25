@@ -1,6 +1,6 @@
 // Multiplicadores: cómo se programa el analizador en cada caso, según lo que se vio en campo.
 // Mismas opciones y fórmulas que la hoja "Multiplicadores" del Excel del equipo. Funciones puras.
-import { filasListado, normalizar, normalizarNC } from './listados.js';
+import { filasListado, leerHoja, normalizar, normalizarNC } from './listados.js';
 import { buscarCasoImportado } from './trabajo.js';
 import { fechaExcel } from './fechas.js';
 import { nivelDeAlimentador } from './analisis.js';
@@ -257,6 +257,9 @@ export function leerMultiplicadoresExcel(filas) {
   }
   return { filas: filasOk, estadosRaros: [...estadosRaros] };
 }
+
+// La hoja "Multiplicadores" del libro o, si ninguna se llama así, la primera que tenga sus columnas
+export const hojaMultiplicadores = libro => leerHoja(libro, leerMultiplicadoresExcel, [...libro.orden].sort((a, b) => (/multiplicador/i.test(b) ? 1 : 0) - (/multiplicador/i.test(a) ? 1 : 0)));
 
 // Cruza las filas con los casos guardados (mismo criterio que la programación)
 export function planificarMultiplicadores(filas, campanas) {

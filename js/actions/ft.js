@@ -65,7 +65,7 @@ export function guardarSinRegistrarFT(clave, id) {
 export function estudioCasoFT(clave, id, ir = '') {
   const x = todosFT(state.campanas, state.reclamos, state.records, hoyLocal()).find(y => y.clave === clave && y.id === id); if (!x) return;
   const e = x.tipo === 'reclamo' ? state.reclamos?.[id] || {} : x.caso;
-  abrirEstudio(x.tipo === 'reclamo' ? 'reclamo' : 'campana', clave, id, { codigo: x.codigo, trafoCaso: e.ct || e.corte || '', ir });
+  return abrirEstudio(x.tipo === 'reclamo' ? 'reclamo' : 'campana', clave, id, { codigo: x.codigo, trafoCaso: e.ct || e.corte || '', ir });
 }
 export function expedienteCasoFT(id, vista) { window.switchTab('reclamos'); abrirExpediente(id); setExpedienteVista(vista); }
 // Avance como sale en el cuadro de CPT DELSUR

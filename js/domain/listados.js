@@ -140,6 +140,31 @@ export function armarCampanas(listados, control = null) {
   return { campanas: Object.values(campanas).sort((a, b) => a.clave.localeCompare(b.clave)), avisos };
 }
 
+// La primera hoja del libro que el lector entiende (un libro trae varias y no siempre en el mismo orden); null si ninguna.
+// libro: { nombre, hojas: { [hoja]: filas }, orden: [hojas] }
+export const primeraHoja = libro => libro.hojas[libro.orden[0]] || [];
+export function leerHoja(libro, leer, orden = libro.orden) {
+  for (const n of orden) { const r = leer(libro.hojas[n] || []); if (!r.error) return r; }
+  return null;
+}
+
+// Los listados del ente y, si viene junto, el control de puntos. Formato 2027: las DA/DF son de puntos distintos a los CR;
+// el nivel de tensión del control dice si cada una es de MT o BT (un archivo que no es listado se prueba como control)
+export function leerListados(libros) {
+  let control = null;
+  const archivos = libros.map(a => {
+    const l = { nombre: a.nombre, ...leerListadoEnte(primeraHoja(a), a.nombre) };
+    if (!l.error) return l;
+    const cp = leerControlPuntos(a.hojas.LISTADO || primeraHoja(a));
+    if (cp.error) return l;
+    control = { datos: { ...control?.datos, ...cp.datos }, porCodigo: { ...control?.porCodigo, ...cp.porCodigo } };
+    return { nombre: a.nombre, control: true, puntos: Object.keys(cp.porCodigo).length || Object.keys(cp.datos).length };
+  });
+  const { campanas, avisos } = armarCampanas(archivos.filter(l => !l.error && l.nivel), control);
+  archivos.filter(l => !l.error && !l.nivel && !l.control).forEach(l => avisos.push(`${l.nombre}: no se reconoce si es MT, BT, DA o FK`));
+  return { archivos, campanas, avisos, control };
+}
+
 // Cuenta CR, DA y DF de un conjunto de casos
 export function contarTipos(casos) {
   const n = { CR: 0, DA: 0, DF: 0 };

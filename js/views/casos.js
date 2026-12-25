@@ -31,9 +31,9 @@ export function renderCasosCampana(c) {
   html += '<div class="tiles">' + ['CR', 'DA', 'DF'].filter(t => n[t]).map(t => tile(t, n[t], { CR: 'Regulación (CR)', DA: 'Armónicos (DA)', DF: 'Flicker (DF)' }[t], 't-azul')).join('')
     + tile('faltantes', conFaltantes.length, 'Con datos faltantes', conFaltantes.length ? 't-ambar' : 't-verde') + '</div>';
   html += `<div class="barra-acciones">
-    <label class="b b-p"><i class="ic ic-excel"></i> Completar con control de puntos<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'control', this.files)"></label>
+    <label class="b b-p"><i class="ic ic-excel"></i> Completar con control de puntos<input type="file" accept=".xlsx,.xls,.csv" data-recibe="control" data-clave="${esc(c.clave)}" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'control', this.files)"></label>
     <button class="b b-g" onclick="completarCoordenadasBase(${jsArg(c.clave)})"><i class="ic ic-map-pin"></i> Completar coordenadas</button>
-    <label class="b b-l" title="Desde un Excel o CSV con NC, latitud y longitud">o desde un archivo<input type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'coordenadas', this.files)"></label>
+    <label class="b b-l" title="Desde un Excel o CSV con NC, latitud y longitud">o desde un archivo<input type="file" accept=".xlsx,.xls,.xlsm,.csv" data-recibe="coordenadas" data-clave="${esc(c.clave)}" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'coordenadas', this.files)"></label>
     <button class="b b-g" onclick="exportarListado(${jsArg(c.clave)})"><i class="ic ic-descargar"></i> Exportar listado</button>
     <button class="b b-g" onclick="exportarMapa(${jsArg(c.clave)})" title="Archivo KML para importar en Google My Maps"><i class="ic ic-map-pin"></i> Mapa para My Maps</button>
   </div>`;
