@@ -90,6 +90,7 @@ export function renderBottomNav() {
 function renderCrear() {
   const op = (onclick, icono, texto, sub) => `<button class="crear-item" onclick="toggleCrear(); ${onclick}"><i class="ic ic-${icono}"></i><span><b>${texto}</b><small>${sub}</small></span></button>`;
   return `<div class="mas-overlay" onclick="toggleCrear()"><div class="mas-hoja crear-hoja" onclick="event.stopPropagation()"><div class="mas-titulo">Crear</div>
+    ${op('abrirEscaner()', 'escanear', 'Escanear equipo', 'Su viñeta dice si toca instalar, retirar o descargar')}
     ${op('newInstallFromDash()', 'instalaciones', 'Nueva instalación', 'Registrar un equipo en campo')}
     ${op("switchTab('reclamos'); abrirNuevoReclamo()", 'reclamos', 'Nuevo reclamo', 'Desde el correo de DELSUR')}
     ${op("switchTab('campanas'); abrirImportListados()", 'subir', 'Importar listados', 'Los que manda el ente')}
