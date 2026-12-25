@@ -6,6 +6,7 @@ import { hoyLocal } from '../domain/trabajo.js';
 import { hojaCuadro, llenarCuadro } from '../domain/cuadro.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
+import { cuantos } from '../utils.js';
 
 const leerLibro = file => new Promise((ok, mal) => { const r = new FileReader(); r.onload = e => { try { ok(XLSX.read(e.target.result, { type: 'array', cellDates: true })); } catch (err) { mal(err); } }; r.onerror = mal; r.readAsArrayBuffer(file); });
 
@@ -29,7 +30,7 @@ export async function generarMCIDesdeArchivo(files) {
   const hoy = hoyLocal();
   const filas = generarMCI({ filas: filasControlBT(hoy), previas: filasPrevias(aoa), hoy, desde: fechaDeHoja(hoja) });
   descargarMCI(filas, hoy);
-  showToast(`MCI armado desde "${hoja}": ${filas.length} casos`);
+  showToast(`MCI armado desde "${hoja}": ${cuantos(filas.length, 'caso', 'casos')}`);
 }
 
 function descargarMCI(filas, hoy) {
@@ -89,5 +90,5 @@ export async function llenarCuadroDesdeArchivo(files) {
   XLSX.utils.book_append_sheet(out, ws, nombre);
   XLSX.utils.book_append_sheet(out, rev, 'Revisar');
   XLSX.writeFile(out, `Cuadro_CPT_DELSUR_${nombre.replace(/\s+/g, '_')}.xlsx`);
-  showToast(`Cuadro llenado desde "${hoja.nombre}": ${r.llenas} casos con estado y avance; ${r.noEnApp.length} para llenar a mano`);
+  showToast(`Cuadro llenado desde "${hoja.nombre}": ${cuantos(r.llenas, 'caso', 'casos')} con estado y avance; ${r.noEnApp.length} para llenar a mano`);
 }

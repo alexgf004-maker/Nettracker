@@ -2,7 +2,7 @@
 import { CONDICIONES, userArea } from '../config.js';
 import { state } from '../state.js';
 import { badgeSt } from '../ui.js';
-import { calcSt, daysUntil, eqSt, escapeHtml, jsArg } from '../utils.js';
+import { calcSt, cuantos, daysUntil, eqSt, escapeHtml, jsArg } from '../utils.js';
 import { todosFT } from '../domain/expedientes.js';
 import { resumenCaso } from '../domain/linea-caso.js';
 import { hoyLocal, MESES } from '../domain/trabajo.js';
@@ -25,7 +25,7 @@ export function renderImportModal() {
   return hoja('Importar inventario', 'closeImportModal()', `
     <div class="tiles hoja-tiles"><div class="tile t-verde"><span class="v">${nuevos}</span><span class="l">Nuevos</span></div><div class="tile t-ambar"><span class="v">${cuenta('duplicado')}</span><span class="l">Duplicados</span></div><div class="tile t-gris"><span class="v">${cuenta('error')}</span><span class="l">Con error</span></div></div>
     <div class="hoja-lista">${state.importData.map(r => `<div class="hoja-fila"><span><b>${esc(r.serie)}</b><small>${esc([r.modelo, r.vineta && `viñeta ${r.vineta}`, r.sede].filter(Boolean).join(' · '))}</small>${r.problema ? `<small class="txt-rojo">${esc(r.problema)}</small>` : ''}</span><span class="pil ${(PIL[r.status] || PIL.error)[0]}">${(PIL[r.status] || PIL.error)[1]}</span></div>`).join('')}</div>
-    ${nuevos ? `<button class="inst-prim" onclick="confirmarImport()">Importar ${nuevos} equipos nuevos</button>` : ''}<button class="inst-prim sec" onclick="closeImportModal()">Cancelar</button>`);
+    ${nuevos ? `<button class="inst-prim" onclick="confirmarImport()">Importar ${cuantos(nuevos, 'equipo nuevo', 'equipos nuevos')}</button>` : ''}<button class="inst-prim sec" onclick="closeImportModal()">Cancelar</button>`);
 }
 
 export function renderMantModal() {

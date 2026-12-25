@@ -5,7 +5,7 @@ import { casosDocumento } from '../domain/documentos.js';
 import { marcasRiesgo } from '../domain/riesgo.js';
 import { casosRed } from '../actions/historial-red.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { avisosDelCaso, MARGEN_LIMITE } from './equipo-avisos.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -73,7 +73,7 @@ export function renderImportListados() {
     html += `<div class="section-title" style="margin-top:14px">Archivos <button class="b b-l b-chico" onclick="limpiarImportListados()">Quitar todos</button></div><div class="filas">`;
     imp.archivos.forEach(a => {
       const reglas = [a.obligatorios ? `${a.obligatorios} obligatorios` : '', a.reemplazo ? `${a.reemplazo} de reemplazo` : '', a.aSubir ? `${a.aSubir} a medir` : ''].filter(Boolean).join(' · ');
-      html += `<div class="fila"><div class="fila-main"><div class="fila-titulo">${esc(a.nombre)}</div><div class="fila-sub">${a.error ? `<span class="txt-rojo">${esc(a.error)}</span>` : a.control ? `Control de puntos · ${a.puntos} puntos (para saber si las DA/DF son de MT o BT)` : `${NIVEL[a.nivel] || 'Tipo no reconocido'} · ${a.casos.length} casos${reglas ? ` · ${reglas}` : ''}`}</div></div></div>`;
+      html += `<div class="fila"><div class="fila-main"><div class="fila-titulo">${esc(a.nombre)}</div><div class="fila-sub">${a.error ? `<span class="txt-rojo">${esc(a.error)}</span>` : a.control ? `Control de puntos · ${cuantos(a.puntos, 'punto', 'puntos')} (para saber si las DA/DF son de MT o BT)` : `${NIVEL[a.nivel] || 'Tipo no reconocido'} · ${cuantos(a.casos.length, 'caso', 'casos')}${reglas ? ` · ${reglas}` : ''}`}</div></div></div>`;
     });
     html += '</div>';
     if (imp.campanas.length) {
@@ -157,7 +157,7 @@ export function renderPrecampana(c) {
   PASOS_PRECAMPANA.forEach(([k, label, tipo], i) => {
     const hecho = p[k] || null;
     const listo = auto[k] || hecho;
-    let detalle = auto[k] || (hecho ? `${fmtDate(hecho.fecha)} · ${esc(hecho.por)}${hecho.total ? ` · ${hecho.total} casos` : ''}` : '');
+    let detalle = auto[k] || (hecho ? `${fmtDate(hecho.fecha)} · ${esc(hecho.por)}${hecho.total ? ` · ${cuantos(hecho.total, 'caso', 'casos')}` : ''}` : '');
     let claseDetalle = '';
     if (k === 'datos' && !listo) { detalle = `${conFaltantes} ${conFaltantes === 1 ? 'caso' : 'casos'} con datos faltantes`; claseDetalle = 'falta-tx'; }
     let accion = '';

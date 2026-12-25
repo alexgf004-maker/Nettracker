@@ -5,11 +5,14 @@ import { showToast } from '../ui.js';
 import { equiposRepetidos, filaParaCopiar, leerPlanillasContratista, revisarFila, tablaParaCopiar } from '../domain/planillas-contratista.js';
 import { registrosTXT, quitarRegistros } from '../domain/recorte.js';
 import { corregirTXT } from '../domain/analisis.js';
-import { instalacionDeCaso } from '../domain/resultados.js';
-import { hoyLocal, normalizarCodigo } from '../domain/trabajo.js';
+import { aSubirDe, instalacionDeCaso, obligatoriosDe, subidaCR, subidaPerturbaciones } from '../domain/resultados.js';
+import { agruparCampanas, hoyLocal, nombreCampana, normalizarCodigo } from '../domain/trabajo.js';
 import { leerArchivo } from './campanas.js';
-import { analizarArchivos, bajarTexto, txtEnMemoriaDe } from './resultados.js';
+import { analizarArchivos, avance, bajarTexto, conProgreso, txtEnMemoriaDe } from './resultados.js';
 import { render } from '../views/render.js';
+import { filasPerturbacionesMes, filasResultados } from '../views/resultados.js';
+import { bajarZip, hayZip } from '../zip.js';
+import { cuantos } from '../utils.js';
 
 const ruta = clave => `campanas/${clave}/planillasContratista`;
 export function abrirPlanillasContratista(clave) { state.planillasContr = { clave }; render(); }
@@ -32,7 +35,7 @@ export async function subirExcelContratista(clave, files) {
     const previas = datosPlanillas(clave)?.correcciones || {};
     const correcciones = Object.fromEntries(Object.entries(previas).filter(([k]) => filas[k]));
     await set(ref(db, ruta(clave)), limpio({ archivo: a.nombre, subido: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' }, filas, correcciones }));
-    showToast(`${leido.filas.length} planillas leídas de ${a.nombre}`);
+    showToast(`${cuantos(leido.filas.length, 'planilla leída', 'planillas leídas')} de ${a.nombre}`);
   } catch (err) {
     showToast('No se pudo leer el Excel: ' + err.message);
   }
@@ -96,14 +99,29 @@ export function recortarParaPlanillas(clave) {
   return analizarArchivos(clave, archivos);
 }
 
-// Los TXT listos para subir al sistema de DELSUR (recortados y en su formato), con el mismo nombre
-export function bajarTXTPlanillas(clave) {
+// Qué se sube al sistema de cada caso de la campaña: los CR válidos hasta completar los obligatorios y las DA y DF del mes (MT y BT juntas)
+function subidaCampana(clave) {
+  const c = agruparCampanas(state.records, hoyLocal(), state.campanas).find(x => x.clave === clave); if (!c) return {};
+  const pert = filasPerturbacionesMes(c);
+  return Object.assign(subidaCR(filasResultados(c), obligatoriosDe(state.campanas?.[clave], c.area)), ...['DA', 'DF'].map(t => subidaPerturbaciones(pert.filter(f => f.caso.tipo === t), aSubirDe(state.campanas, c, t)).estado));
+}
+const CARPETA = { sube: 'Se suben', no_sube: 'No se suben', no_entra: 'No se suben', pendiente: 'Por revisar' };
+
+// Los TXT listos para subir al sistema de DELSUR (recortados y en su formato), con el mismo nombre. Varios van en un
+// solo ZIP, en carpetas: los que se suben, los que no (fallidos o después del corte) y los que faltan de revisar
+export async function bajarTXTPlanillas(clave) {
   const rev = revisionPlanillas(clave); if (!rev) return;
-  const listos = rev.lista.filter(x => x.enMemoria);
-  if (!listos.length) return showToast('Sube los TXT en "Analizar TXT" para bajarlos listos');
-  listos.forEach((x, i) => { const a = txtEnMemoriaDe(clave, x.id); setTimeout(() => bajarTexto(a.nombre, corregirTXT(a.texto).texto), i * 400); });
-  const pendientes = listos.filter(x => x.recorte).length;
-  showToast(`${listos.length} TXT${pendientes ? ` · ${pendientes} todavía sin recortar` : ''}`);
+  const listos = rev.lista.filter(x => x.enMemoria); const n = listos.length;
+  if (!n) return showToast('Sube los TXT en "Analizar TXT" para bajarlos listos');
+  const sinRecortar = listos.filter(x => x.recorte).length; const falta = sinRecortar ? `. ${sinRecortar} todavía sin recortar` : ''; const de = x => { const a = txtEnMemoriaDe(clave, x.id); return [a.nombre, corregirTXT(a.texto).texto]; };
+  if (n === 1 || !hayZip()) { listos.forEach((x, i) => setTimeout(() => bajarTexto(...de(x)), i * 400)); return showToast(`${n} TXT${falta}`); }
+  const g = state.campanas?.[clave] || {}; const estado = subidaCampana(clave); const casos = g.casos || {}; const cuenta = {}; const archivos = [];
+  await conProgreso('Preparando los TXT', n, async () => {
+    for (const x of listos) { const c = casos[x.id] || {}; const k = CARPETA[estado[c.codigo || c.codigoEnte]] || CARPETA.pendiente; const [nombre, contenido] = de(x); cuenta[k] = (cuenta[k] || 0) + 1; archivos.push({ ruta: `${k}/${nombre}`, contenido }); await avance(archivos.length); }
+    bajarZip(archivos, `TXT DELSUR ${g.area || ''} ${nombreCampana(g)}.zip`.replace(/ +/g, ' '));
+  });
+  const partes = [['Se suben', 'se suben'], ['No se suben', 'no se suben'], ['Por revisar', 'por revisar']].filter(([k]) => cuenta[k]).map(([k, t]) => `${cuenta[k]} ${t}`);
+  if (archivos.length) showToast(`ZIP con ${n} TXT: ${partes.join(', ')}${falta}`);
 }
 
 async function copiar(texto, ok) {
@@ -113,6 +131,6 @@ export function copiarTablaPlanillas(clave) {
   const rev = revisionPlanillas(clave); if (!rev) return;
   const filas = rev.lista.filter(x => x.estado !== 'error').map(x => filaParaCopiar(x.r, x.energia));
   const errores = rev.lista.length - filas.length;
-  copiar(tablaParaCopiar(filas), `Tabla copiada (${filas.length} casos)${errores ? ` · faltan ${errores} con errores` : ''}`);
+  copiar(tablaParaCopiar(filas), `Tabla copiada (${cuantos(filas.length, 'caso', 'casos')})${errores ? ` · faltan ${errores} con errores` : ''}`);
 }
 export const copiarValorPlanilla = valor => copiar(String(valor), `Copiado: ${valor}`);

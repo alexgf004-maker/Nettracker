@@ -5,12 +5,11 @@ import { planillaDisponible } from '../actions/planilla.js';
 import { areaDe, beneficiariaDe, pasosInstalacion, situacion } from '../domain/agenda.js';
 import { diasEntre, hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { botonFirmas } from './firma.js';
 
 const esc = s => escapeHtml(s ?? '');
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
-const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
 // Etiqueta de la instalación según su situación (los mismos plazos de siempre: próximo con 3 días o menos)
 export function etiquetaInstalacion(r, hoy) {
@@ -20,7 +19,7 @@ export function etiquetaInstalacion(r, hoy) {
   if (s === 'programada') return ['pre', `Se instala ${dm(r.fechaInstalacion)}`];
   if (!r.fechaRetiro) return ['gris', 'Sin fecha de retiro'];
   const d = diasEntre(hoy, r.fechaRetiro);
-  if (d < 0) return ['roj', `${plural(-d, 'día', 'días')} tarde`];
+  if (d < 0) return ['roj', `${cuantos(-d, 'día', 'días')} tarde`];
   return d === 0 ? ['roj', 'Retiro hoy'] : [d <= 3 ? 'man' : 'cam', `Retiro ${dm(r.fechaRetiro)}`];
 }
 

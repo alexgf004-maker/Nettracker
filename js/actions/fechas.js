@@ -12,6 +12,7 @@ import { BORDES, COLOR, darEstilo } from '../excel.js';
 import { configCartas } from './documentos.js';
 import { tamanoImagen } from './multiplicadores.js';
 import { conImagen, conImpresionHorizontal, descargarXlsx } from '../excel-graficas.js';
+import { cuantos } from '../utils.js';
 
 const campana = clave => state.campanas?.[clave];
 const casosDe = clave => ordenarCasos(Object.entries(campana(clave)?.casos || {}).map(([id, c]) => ({ id, ...c })));
@@ -147,7 +148,7 @@ export async function exportarProgramacion(clave) {
   });
   const rt = H + 1 + filas.length;
   for (let c = 0; c <= ultima; c++) poner(rt, c, '', { fill: fondo('E2EEF2'), border: BORDES });
-  poner(rt, 0, `TOTAL: ${filas.length} casos a medir · ${conEquipo} con equipo${filas.length - conEquipo ? ` · ${filas.length - conEquipo} sin asignar` : ''}`, { fill: fondo('E2EEF2'), font: fuente({ bold: true, sz: 11, color: { rgb: COLOR.oscuro } }), border: BORDES });
+  poner(rt, 0, `TOTAL: ${cuantos(filas.length, 'caso', 'casos')} a medir · ${conEquipo} con equipo${filas.length - conEquipo ? ` · ${filas.length - conEquipo} sin asignar` : ''}`, { fill: fondo('E2EEF2'), font: fuente({ bold: true, sz: 11, color: { rgb: COLOR.oscuro } }), border: BORDES });
   merges.push({ s: { r: rt, c: 0 }, e: { r: rt, c: ultima } });
   ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rt, c: ultima } });
   ws['!merges'] = merges;
@@ -163,7 +164,7 @@ export async function exportarProgramacion(clave) {
   const tam = logo ? await tamanoImagen(logo) : null;
   if (tam) { const alto = 48; bytes = conImagen(bytes, { dataUrl: logo, col: 0, fila: 0, dx: 4, dy: 3, alto, ancho: Math.min(150, Math.round(alto * tam.w / tam.h)) }); }
   descargarXlsx(bytes, `Programacion_instalaciones_${mes.toLowerCase()}_${g.anio}_${bt ? 'BT' : 'MT'}.xlsx`);
-  showToast(`Programación: ${filas.length} casos${filas.length - conEquipo ? ` · ${filas.length - conEquipo} sin equipo` : ''}`);
+  showToast(`Programación: ${cuantos(filas.length, 'caso', 'casos')}${filas.length - conEquipo ? ` · ${filas.length - conEquipo} sin equipo` : ''}`);
 }
 
 // Lleva la fecha a Despachos con las mismas validaciones que la carga desde Excel
@@ -224,7 +225,7 @@ export function guardarProgramacion() {
     update(ref(db, 'campanas/' + p.clave), datos);
   });
   const total = imp.planes.reduce((n, p) => n + p.asignaciones.length, 0);
-  showToast(`Programación guardada · ${total} casos`);
+  showToast(`Programación guardada · ${cuantos(total, 'caso', 'casos')}`);
   state.importProgramacion = null;
   render();
 }

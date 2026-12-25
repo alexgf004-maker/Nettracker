@@ -1,10 +1,12 @@
 // Pendientes del Inicio: se calculan a partir de los datos, no se anotan a mano.
 // Función pura: recibe los datos y la fecha de hoy y devuelve la lista ordenada.
 import {
-  agruparCampanas, areaDeInstalacion, nombreCampana, tipoDeRegistro, urgencia,
+  agruparCampanas, areaDeInstalacion, flujoBT, nombreCampana, tipoDeRegistro, urgencia,
 } from './trabajo.js';
 import { listaExpedientes, todosFT } from './expedientes.js';
+import { casosDeFecha, fechasDe } from './fechas.js';
 import { faltaAviso, llevaResumen } from './ft.js';
+import { instalacionDeCaso, margenCR, obligatoriosDe, resultadoCaso, situacionCaso } from './resultados.js';
 
 // Orden de las urgencias en pantalla
 export const GRUPOS = [
@@ -45,10 +47,12 @@ export function calcularPendientes({ registros, campanasGuardadas = {}, reclamos
     }
   }
 
-  // Entrega de campaña: día 10 del mes siguiente
+  // Campañas sin entregar: las Fechas que están por instalarse, las CR que ya no alcanzan y la entrega (día 10 del mes siguiente)
   for (const c of agruparCampanas(registros, hoy, campanasGuardadas)) {
     if (area && c.area !== area) continue;
-    if (campanasGuardadas[c.clave]?.entrega || !cuenta(c.fechaEntrega)) continue;
+    const g = campanasGuardadas[c.clave] || {};
+    if (g.entrega || !cuenta(c.fechaEntrega)) continue;
+    lista.push(...fechasSinPreparar(c, g, registros, hoy), ...crSinAlcanzar(c, g, registros, hoy));
     const u = urgencia(c.fechaEntrega, hoy);
     if (u !== 'ok') lista.push({ clase: 'campana', clave: c.clave, tipo: 'campana', urgencia: u, fecha: c.fechaEntrega, titulo: `Cargar la campaña ${nombreCampana(c)} en el sistema CPT DELSUR`, detalle: `${c.area} · ${c.casos.length || c.resumen.total} ${(c.casos.length || c.resumen.total) === 1 ? 'caso' : 'casos'}` });
   }
@@ -83,6 +87,26 @@ export function calcularPendientes({ registros, campanasGuardadas = {}, reclamos
 
   const orden = Object.fromEntries(GRUPOS.map(([k], i) => [k, i]));
   return lista.sort((a, b) => orden[a.urgencia] - orden[b.urgencia] || (a.fecha || '9').localeCompare(b.fecha || '9'));
+}
+
+// Fechas que se instalan hoy o en los próximos días y no están listas: casos sin equipo, sin enviar a Despachos o (en BT)
+// sin cartas. Lo que ya está instalado o no se mide no cuenta, y al pasar el día deja de salir
+function fechasSinPreparar(c, g, registros, hoy) {
+  const bt = flujoBT(c.area); const usaCartas = bt && Object.values(g.fechas || {}).some(f => f?.cartas);
+  return fechasDe(g).flatMap(n => {
+    const f = g.fechas?.[n] || {}; const u = urgencia(f.instalacion, hoy); if (u !== 'hoy' && u !== 'proximo') return [];
+    const casos = casosDeFecha(c.casos, n); const l = casos.filter(x => { const inst = instalacionDeCaso(x, registros); return !inst && situacionCaso(x, inst, hoy).clave !== 'sin_medir' && resultadoCaso(x, inst).medicion !== 'no_medida'; });
+    const sinEquipo = l.filter(x => !x.programa?.equipo).length;
+    const falta = [sinEquipo ? `${sinEquipo} sin equipo` : '', l.length ? `${l.length} sin enviar a Despachos` : '', bt && !f.cartas && casos.length && (l.length || usaCartas) ? 'sin cartas' : ''].filter(Boolean);
+    return falta.length ? [{ clase: 'fecha', clave: c.clave, n, tipo: 'campana', urgencia: u, fecha: f.instalacion, titulo: `Preparar la Fecha ${n} de ${nombreCampana(c)}`, detalle: `${c.area} · ${falta.join(', ')}` }] : [];
+  });
+}
+// El listado traía CR suficientes, pero con las fallidas y las que no se midieron ya no alcanzan para las obligatorias
+function crSinAlcanzar(c, g, registros, hoy) {
+  const obligatorios = obligatoriosDe(g, c.area); const cr = c.casos.filter(x => x.tipo === 'CR'); if (!obligatorios || cr.length < obligatorios) return [];
+  const m = margenCR(cr.map(caso => { const inst = instalacionDeCaso(caso, registros); return { caso, situacion: situacionCaso(caso, inst, hoy), resultado: resultadoCaso(caso, inst) }; }), obligatorios);
+  return m.margen < 0 ? [{ clase: 'margen', clave: c.clave, tipo: 'campana', urgencia: 'sin_fecha', fecha: c.fechaEntrega, titulo: `Ya no alcanzan las CR de ${nombreCampana(c)}`,
+    detalle: `${c.area} · ${m.faltan === 1 ? 'falta 1 válida' : `faltan ${m.faltan} válidas`} y ${m.quedan ? `${m.quedan === 1 ? 'queda 1' : `quedan ${m.quedan}`} por medir o analizar` : 'ya no quedan por medir'}` }] : [];
 }
 
 function detalleCaso(r) {

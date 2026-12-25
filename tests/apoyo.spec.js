@@ -96,3 +96,74 @@ test('resumen del mes: lo redacta la app con la fecha de corte, se corrige y se 
   await expect(v.locator('.cal-nav b')).toHaveText('Septiembre 2026 (en curso)'); await expect(v.getByRole('button', { name: 'Mes siguiente' })).toBeDisabled(); await expect(v.locator('.resm-tx')).toContainText('En septiembre no hubo campaña.'); await expect(v.locator('.resm-tx')).toContainText('No entraron reclamos.'); await expect(v.locator('.resm-tx')).toContainText('Se cerró 1 caso fuera de tolerancia, en 82 días. Al 23 de septiembre quedan 2 abiertos: 1 vencido.');
   await page.setViewportSize({ width: 1360, height: 860 }); await v.getByRole('button', { name: 'Mes anterior' }).click(); await foto('resumen-pc', page); await v.getByTitle('Cerrar').click(); await expect(v).toHaveCount(0);
 });
+
+test('fechas: equipos libres para ese día con los que se retiran antes, y aviso si uno asignado no llega o si no alcanzan', async ({ page }) => {
+  const foto = fotos(page); const clave = '2026-10_CPT-MT';
+  const enCampo = (serie, n, codigo, fechaInstalacion, fechaRetiro) => ({ serie, equipoId: n, caso: codigo, lugar: 'COLONIA INVENTADA', fechaInstalacion, fechaRetiro, areaInstalacion: 'CPT MT', fechaRegistro: `${fechaInstalacion}T08:00` });
+  const equipos = { a1: { serie: 'MT-01', area: 'CPT MT' }, a2: { serie: 'MT-02', area: 'CPT MT' }, a3: { serie: 'MT-03', area: 'CPT MT' }, a4: { serie: 'MT-04', area: 'CPT MT' }, a5: { serie: 'MT-05', area: 'CPT MT', condicion: 'fuera' }, b1: { serie: 'BT-01', area: 'CPT BT' } };
+  const analizadores = { r2: enCampo('MT-02', 'a2', 'CR192026102', '2026-09-15', '2026-09-25'), r3: enCampo('MT-03', 'a3', 'CR192026103', '2026-09-20', '2026-10-10'), r4: enCampo('MT-04', 'a4', 'CR192026104', '2026-09-10', '2026-09-20') };
+  const listo = { estado: 'Realizado', configuracion: 'Estrella', tap: '3', tensionTap: 13200, tensionBT: 240, xMedidor: 80 };
+  const x = (n, fecha, equipo) => caso(`CR1O202620${n}`, `USUARIO ${n}`, `90020${n}`, `DS90020${n}`, null, { mult: listo, programa: { fecha, ...(equipo ? { equipo } : {}) } });
+  const campanas = { [clave]: { ...camp(10, [x(1, '1', 'MT-03'), x(2, '1', 'MT-01'), x(4, '1'), x(5, '1'), x(3, '2', 'MT-01')]), area: 'CPT MT', fechas: { 1: { instalacion: '2026-09-28', retiro: '2026-10-06' }, 2: { instalacion: '2026-10-05', retiro: '2026-10-13' } } } };
+  await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: { ...fixture, equipos, analizadores, campanas, reclamos: {} } }); await cerrarAlerta(page);
+  await app.ejecutar(k => { abrirCampanaTrabajo(k); setCampanaVista('fechas'); setFechaTab(k, '1'); }, clave);
+  // El que sigue en campo ese día, el que está en otra Fecha que se cruza, y cuántos hay libres para los que faltan
+  const avisos = page.locator('.fecha-avisos .tg');
+  await expect(avisos).toHaveText(['2 sin equipo asignado', 'MT-03 sigue en campo hasta el 10/10 (CR192026103)', 'MT-01 también está en la Fecha 2 (CR1O2026203)', 'Para el 28/09 hay 1 equipo libre de CPT MT y faltan 2. De otra área hay 1']);
+  await foto('fecha-equipos-cel'); for (const width of [340, 390]) { await page.setViewportSize({ width, height: 844 }); expect(await seSalen(page), `a ${width}`).toEqual([]); }
+  // La ventana ofrece el que se retira antes; no el atrasado, el que no llega ni el fuera de servicio. El comprometido va al final
+  await page.getByLabel('Equipo de CR1O2026204').click(); const ventana = page.locator('.eqf-modal');
+  await expect(ventana.locator('.page-sub').first()).toHaveText('USUARIO 4 · 2 disponibles para el 28/09'); await expect(ventana.locator('.eqf-op b')).toHaveText(['MT-02', 'BT-01', 'MT-01']);
+  await expect(ventana.locator('.eqf-op').first()).toContainText('En campo con CR192026102, se retira el 25/09'); await expect(ventana.locator('.eqf-op').last()).toContainText('Ya asignado a CR1O2026202 (Fecha 1), CR1O2026203 (Fecha 2)');
+  await foto('fecha-equipo-ventana'); await ventana.locator('.eqf-op').first().click(); await expect(ventana.locator('.modal-titulo')).toHaveText('Equipo para CR1O2026205'); await ventana.locator('.eqf-op').first().click();
+  await expect(ventana).toHaveCount(0); await expect(avisos).toHaveText(['MT-03 sigue en campo hasta el 10/10 (CR192026103)', 'MT-01 también está en la Fecha 2 (CR1O2026203)']);
+  // La otra Fecha: si se instala cuando la primera ya terminó, el equipo se puede repetir
+  await app.ejecutar(k => setFechaTab(k, '2'), clave); await expect(avisos).toHaveText(['MT-01 también está en la Fecha 1 (CR1O2026202)']);
+  await app.ejecutar(k => setDatoFecha(k, '2', 'instalacion', '2026-10-06'), clave); await expect(page.locator('.fecha-avisos')).toHaveCount(0);
+  // Lo programado para después del retiro no estorba; lo programado encima, sí. Los de otra campaña se comparan por fecha
+  const r = await page.evaluate(async () => {
+    const { choquesFecha, equiposParaFecha } = await import('/js/domain/equipos-fecha.js'); const eq = [{ id: 'a', serie: 'A', area: 'CPT MT' }]; const prog = (i, f) => [{ id: 'r', serie: 'A', equipoId: 'a', caso: 'C-9', fechaInstalacion: i, fechaRetiro: f }];
+    const campanas = { x: { area: 'CPT MT', fechas: { 1: { instalacion: '2026-10-05', retiro: '2026-10-13' } }, casos: { k: { codigo: 'K', programa: { fecha: '1', equipo: 'A' } } } }, y: { area: 'CPT BT', fechas: { 1: { instalacion: '2026-10-12', retiro: '2026-10-20' }, 2: {} }, casos: { m: { codigo: 'M', programa: { fecha: '1', equipo: 'A' } } } } };
+    const base = { equipos: eq, campanas, hoy: '2026-09-23', clave: 'x', n: '1' }; const solo = { ...base, campanas: { x: campanas.x } };
+    return { despues: choquesFecha({ ...solo, registros: prog('2026-10-13', '2026-10-20') }), encima: choquesFecha({ ...solo, registros: prog('2026-10-10', '2026-10-20') }).map(c => [c.tipo, c.desde, c.retiro]), otra: choquesFecha({ ...base, registros: [] }).map(c => [c.tipo, c.clave, c.caso]), sinFecha: choquesFecha({ ...base, registros: [], campanas: { ...campanas, y: { ...campanas.y, casos: { m: { codigo: 'M', programa: { fecha: '2', equipo: 'A' } } } } } }), libre: equiposParaFecha({ ...solo, id: 'k', registros: prog('2026-10-13', '2026-10-20') }).libres };
+  });
+  expect(r).toEqual({ despues: [], encima: [['campo', '2026-10-10', '2026-10-20']], otra: [['fecha', 'y', 'M']], sinFecha: [], libre: 1 });
+});
+
+test('Inicio: la Fecha que se instala pronto y no está lista, y la campaña a la que ya no le alcanzan las CR', async ({ page }) => {
+  const foto = fotos(page); const clave = '2026-10_CPT-MT'; const claveBT = '2026-10_CPT-BT'; const res = medicion => ({ resultado: { medicion } });
+  const listo = { estado: 'Realizado', configuracion: 'Estrella', tap: '3', tensionTap: 13200, tensionBT: 240, xMedidor: 80 };
+  const x = (n, extra) => caso(`CR1O202620${n}`, `USUARIO ${n}`, `90020${n}`, `DS90020${n}`, null, { mult: listo, ...extra });
+  const mt = { ...camp(10, [x(1, { programa: { fecha: '1', equipo: 'SN-105' } }), x(2, { programa: { fecha: '1' } }), x(3, { programa: { fecha: '1' }, mult: { estado: 'Acceso denegado' } }), x(4, res('valida')), x(5, res('fallida')), x(6, res('no_medida')), x(7, res('fallida'))]), area: 'CPT MT', obligatorios: 5,
+    fechas: { 1: { instalacion: '2026-09-25', retiro: '2026-10-03' }, 2: { instalacion: '2026-10-05', retiro: '2026-10-13' } } };
+  const bt = camp(10, [caso('CR1O2026001', 'USUARIO BT', '900301', 'DS900301', null, { programa: { fecha: '1', equipo: 'SN-106' } }), caso('CR1O2026002', 'USUARIO BT 2', '900302', 'DS900302', null, { programa: { fecha: '2', equipo: 'SN-106' } })], { fechas: { 1: { instalacion: '2026-09-23', retiro: '2026-10-01', cartas: { fecha: '2026-09-22' } }, 2: { instalacion: '2026-09-24', retiro: '2026-10-02' } } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  app = await abrirApp(page, { datos: { ...fixture, analizadores: {}, equipos: { e6: fixture.equipos.e6, e7: fixture.equipos.e7 }, campanas: { [clave]: mt, [claveBT]: bt }, reclamos: {} } }); await cerrarAlerta(page);
+  await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.areaFiltro = 'todas'; switchTab('dashboard'); });
+  // La que no se mide no cuenta; la Fecha que todavía está lejos (05/10) no sale
+  const item = t => page.locator('.ini-prioridades .ini-item', { hasText: t }); const grupo = t => page.locator('.ini-prioridades .bloque', { hasText: t });
+  await expect(item('Preparar la Fecha 1 de Octubre 2026').first()).toContainText('CPT BT · 1 sin enviar a Despachos'); await expect(item('Preparar la Fecha 1 de Octubre 2026').first()).toContainText('se instala hoy'); await expect(item('Preparar 2 Fechas')).toContainText('La primera, mañana');
+  await item('Preparar 2 Fechas').click(); await expect(item('CPT BT · 1 sin enviar a Despachos, sin cartas')).toBeVisible(); await expect(item('CPT MT · 1 sin equipo, 2 sin enviar a Despachos')).toBeVisible();
+  // Traía 7 CR para 5 obligatorias: con 2 fallidas, 1 que no se midió y 1 con el acceso denegado quedan 2 por medir y faltan 4
+  await expect(item('Ya no alcanzan las CR de Octubre 2026')).toContainText('CPT MT · faltan 4 válidas y quedan 2 por medir o analizar'); await foto('inicio-fechas-cr'); expect(await seSalen(page)).toEqual([]);
+  // Cada uno lleva a su pantalla
+  await item('CPT MT · 1 sin equipo').click(); await expect(page.locator('.paso-tab.active')).toContainText('Fechas'); await expect(page.locator('.fecha-tab.activo')).toContainText('Fecha 1');
+  await app.ejecutar(() => switchTab('dashboard')); await item('Ya no alcanzan las CR').click(); await expect(page.locator('.paso-tab.active')).toContainText('Resultados');
+  // Al enviarla a Despachos deja de salir; la campaña que ya se entregó, tampoco. Un listado que no traía las obligatorias no avisa
+  const r = await page.evaluate(async ([mt, bt]) => {
+    const { calcularPendientes } = await import('/js/domain/pendientes.js'); const ver = (campanas, registros = []) => calcularPendientes({ registros, campanasGuardadas: campanas, hoy: '2026-09-23' }).filter(p => ['fecha', 'margen'].includes(p.clase)).map(p => `${p.clase} ${p.clave} ${p.n || ''}`.trim());
+    const inst = c => ({ id: c, caso: c, areaInstalacion: 'CPT MT', fechaInstalacion: '2026-09-25', fechaRetiro: '2026-10-03' }); const corta = { ...mt, casos: Object.fromEntries(Object.entries(mt.casos).slice(0, 4)) };
+    return { todo: ver({ mt, bt }), enviada: ver({ mt }, [inst('CR1O2026201'), inst('CR1O2026202')]), entregada: ver({ mt: { ...mt, entrega: { fecha: '2026-09-22' } } }), corta: ver({ mt: { ...corta, fechas: {} } }) };
+  }, [mt, bt]);
+  expect(r).toEqual({ todo: ['fecha bt 1', 'fecha bt 2', 'fecha mt 1', 'margen mt'], enviada: ['margen mt'], entregada: [], corta: [] });
+});
+
+test('ícono de la app instalada: el número es lo atrasado y lo de hoy que dice Inicio, y cambia con los datos', async ({ page }) => {
+  await page.addInitScript(() => { window.__insignia = []; navigator.setAppBadge = async n => { window.__insignia.push(n); }; navigator.clearAppBadge = async () => { window.__insignia.push(0); }; });
+  app = await abrirApp(page, { datos: fixture }); await cerrarAlerta(page); await app.ejecutar(() => switchTab('dashboard'));
+  const deInicio = () => page.evaluate(() => [...document.querySelectorAll('.bienv-leyenda span')].filter(s => /vencid|para hoy/.test(s.textContent)).reduce((n, s) => n + parseInt(s.textContent, 10), 0)); const ultimo = () => page.evaluate(() => window.__insignia.at(-1));
+  const n = await deInicio(); expect(n).toBeGreaterThan(0); expect(await ultimo()).toBe(n);
+  // Sin nada atrasado ni para hoy se quita el número; volver a dibujar sin cambios no lo cuenta otra vez
+  const veces = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const { render } = await import('/js/views/render.js'); state.records = []; render(); const k = window.__insignia.length; render(); render(); return [k, window.__insignia.length]; });
+  expect(veces[1]).toBe(veces[0]); expect(await ultimo()).toBe(await deInicio());
+});

@@ -12,6 +12,7 @@ import { quitarRegistros, registrosTXT } from '../domain/recorte.js';
 import { agruparCampanas, flujoBT, hoyLocal, MESES } from '../domain/trabajo.js';
 import { filasResultados } from '../views/resultados.js';
 import { render } from '../views/render.js';
+import { bajarZip, hayZip } from '../zip.js';
 
 export function abrirResultado(clave, id) {
   const c = state.campanas?.[clave]?.casos?.[id];
@@ -152,8 +153,9 @@ export function bajarTexto(nombre, texto) {
 function bajarCorregidos(archivos) {
   const conCambios = archivos.map(a => ({ ...a, c: corregirTXT(a.texto) })).filter(a => a.c.cambios.length);
   if (!conCambios.length) return showToast(archivos.length === 1 ? 'Ese TXT ya está en el formato de DELSUR' : 'Esos TXT ya están en el formato de DELSUR');
-  // Varios: uno tras otro (el navegador puede preguntar si se permiten varias descargas)
-  conCambios.forEach((a, i) => setTimeout(() => bajarTexto(a.nombre, a.c.texto), i * 400));
+  // Varios: en un solo ZIP (sin la librería, uno tras otro: el navegador puede preguntar si se permiten varias descargas)
+  if (conCambios.length > 1 && hayZip()) bajarZip(conCambios.map(a => ({ ruta: a.nombre, contenido: a.c.texto })), 'TXT corregidos.zip');
+  else conCambios.forEach((a, i) => setTimeout(() => bajarTexto(a.nombre, a.c.texto), i * 400));
   showToast(conCambios.length === 1 ? `TXT corregido: ${conCambios[0].c.cambios.join(' · ')}` : `${conCambios.length} TXT corregidos`);
 }
 // Desde la vista previa del análisis (el TXT está en memoria)
@@ -176,14 +178,14 @@ export async function corregirArchivosTXT(files) {
 // mientras tanto). Entre archivo y archivo se cede el turno al navegador para que pinte el avance.
 const pausa = () => new Promise(r => setTimeout(r, 0));
 let ultimaPausa = 0;
-async function avance(hecho) {
+export async function avance(hecho) {
   const p = state.procesando; if (!p) return;
   p.hecho = hecho;
   const el = typeof document !== 'undefined' && document.getElementById('procesando');
   if (el) { el.querySelector('.proc-num').textContent = `${hecho} de ${p.total}`; el.querySelector('.proc-barra i').style.width = `${Math.round((hecho * 100) / (p.total || 1))}%`; }
   if (performance.now() - ultimaPausa > 60) { await pausa(); ultimaPausa = performance.now(); }
 }
-async function conProgreso(titulo, total, trabajo) {
+export async function conProgreso(titulo, total, trabajo) {
   if (state.procesando) return showToast('Espera, todavía se están analizando las mediciones');
   state.procesando = { titulo, hecho: 0, total };
   render(); await pausa(); ultimaPausa = performance.now();

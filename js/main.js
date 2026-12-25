@@ -11,6 +11,7 @@ import './handlers/historial-red.js';
 import './handlers/datos-faltan.js';
 import './handlers/apoyo.js';
 import './handlers/practica.js'; // al final: envuelve acciones de los otros
+import './actions/insignia.js'; // número de pendientes en el ícono de la app instalada
 import { initTheme } from './ui.js';
 import { iniciarAtras } from './actions/atras.js';
 import { iniciarConexion } from './actions/conexion.js';

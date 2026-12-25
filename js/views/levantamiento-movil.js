@@ -25,7 +25,7 @@ export function levantamientoMovil(l, u) {
   let html = `<div class="lev-app lev-movil ${hoja === 'marcar' ? '' : 'hoja-abierta'} ${u.hojaMin ? 'hoja-min' : ''}">
     <div class="lev-top"><button class="lev-top-btn" aria-label="${esc(volverDeLev())}" onclick="cerrarLevantamiento()">${ICONO.atras}</button>
       <div class="lev-top-nombre"><b>${esc(l.nombre)}</b><small>${r.puntos} ${r.puntos === 1 ? 'punto' : 'puntos'}, ${r.vanos} ${r.vanos === 1 ? 'vano' : 'vanos'}${r.vanos ? `, ${fmtMetros(r.metros)}` : ''}</small></div>
-      <span id="lev-gps" class="tg gris">Buscando señal GPS…</span>${menu}</div>
+      <button type="button" id="lev-gps" class="tg gris" onclick="avisoGPS()">Buscando GPS…</button>${menu}</div>
     <div class="lev-cuerpo"><div class="lev-mapa-caja"><div id="lev-mapa" class="lev-mapa"></div>
       <div class="lev-mapa-ctrl"><button class="lev-cuadro ${satelite ? 'activo' : ''}" aria-label="${satelite ? 'Ver calles' : 'Ver satélite'}" onclick="setLev('fondo', ${satelite ? "'calles'" : "'satelite'"})">${ic('capas')}</button>
         <button id="lev-seguir" class="lev-cuadro ${u.seguir ? 'activo' : ''}" aria-label="Seguir mi ubicación" onclick="setLev('seguir', !this.classList.contains('activo'))">${ICONO.seguir}</button></div>

@@ -2,7 +2,7 @@
 import { ADMIN, USUARIOS } from '../config.js';
 import { state } from '../state.js';
 import { LARGO_PIN } from '../actions/auth.js';
-import { jsArg } from '../utils.js';
+import { fmtDate, jsArg } from '../utils.js';
 
 const LOGO = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none">
   <rect x="3" y="2" width="18" height="20" rx="2" stroke="white" stroke-width="1.8" fill="none"/>
@@ -107,6 +107,7 @@ export function renderEsperaAutorizacion(el) {
 // Cuentas autorizadas (administrador): quiénes pueden ver los datos, solicitudes de cuentas nuevas y las reglas
 export function renderCuentasAutorizadas() {
   const c = state.cuentasAut;
+  const dia = f => (/^\d{4}-\d\d-\d\d/.test(f || '') ? fmtDate(String(f).slice(0, 10)) : f);
   const e = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   let html = '<div class="modal-overlay"><div class="modal hoja cuentas-aut">';
   html += '<div class="modal-head"><div><div class="modal-titulo">Cuentas autorizadas</div><div class="page-sub">Solo estas cuentas pueden ver y cambiar los datos cuando se publiquen las reglas nuevas en Firebase.</div></div><button class="modal-cerrar" onclick="cerrarCuentasAutorizadas()" title="Cerrar">✕</button></div>';
@@ -116,10 +117,10 @@ export function renderCuentasAutorizadas() {
   const sol = Object.entries(c.solicitudes || {});
   if (c.errorSol) html += `<div class="aviso aviso-rojo">No se pudieron leer las solicitudes: tu cuenta no tiene la marca de administrador en Firebase. Cierra sesión y vuelve a entrar para que la app se la ponga; si sigue igual, avísale a quien mantiene la app.</div>`;
   if (sol.length) {
-    html += `<div class="section-title">Solicitudes (${sol.length})</div><div class="filas">` + sol.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}</div><div class="fila-sub">Pidió entrar el ${e(x.fecha)} · cuenta ${e(uid.slice(0, 8))}…</div></div>
+    html += `<div class="section-title">Solicitudes (${sol.length})</div><div class="filas">` + sol.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}</div><div class="fila-sub">Pidió entrar el ${e(dia(x.fecha))} · cuenta ${e(uid.slice(0, 8))}…</div></div>
       <button class="btn-accion" onclick="autorizarCuenta(${jsArg(uid)})">Autorizar</button><button class="btn-accion" onclick="rechazarSolicitud(${jsArg(uid)})">Rechazar</button></div>`).join('') + '</div>';
   }
-  html += `<div class="section-title">Autorizadas (${aut.length})</div><div class="filas">` + (aut.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}${x.admin ? ' <span class="tg azul">Administrador</span>' : ''}</div><div class="fila-sub">Desde el ${e(x.fecha)}${x.por ? ` · por ${e(x.por)}` : ''}</div></div>
+  html += `<div class="section-title">Autorizadas (${aut.length})</div><div class="filas">` + (aut.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}${x.admin ? ' <span class="tg azul">Administrador</span>' : ''}</div><div class="fila-sub">Desde el ${e(dia(x.fecha))}${x.por ? ` · por ${e(x.por)}` : ''}</div></div>
     ${x.admin || uid === state.uidSesion ? '' : `<button class="btn-accion" onclick="quitarAutorizacion(${jsArg(uid)})">Quitar</button>`}</div>`).join('') || '<div class="page-sub">Ninguna todavía.</div>') + '</div>';
   const con = new Set(aut.map(([, x]) => x.perfil));
   const faltan = USUARIOS.filter(u => !con.has(u.nombre)).map(u => u.nombre);

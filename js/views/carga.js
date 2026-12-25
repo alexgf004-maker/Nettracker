@@ -5,15 +5,14 @@ import { cuentaFirmas } from '../actions/firmas-memo.js';
 import { agruparDespachos, estadoEnDespacho, motivoNoDeshacer, nombreDespacho, resumenDespacho, textoAccesorios } from '../domain/despachos.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { areaHero } from './componentes.js';
 import { areaVista } from './trabajo.js';
 import { segmento } from './ventana.js';
 
 const esc = s => escapeHtml(s ?? '');
 const ic = i => `<i class="ic ic-${i}"></i>`;
-const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-const equipos = n => plural(n, 'equipo', 'equipos');
+const equipos = n => cuantos(n, 'equipo', 'equipos');
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const dm = f => (f ? `${Number(String(f).slice(8, 10))}/${Number(String(f).slice(5, 7))}` : '');
 const cuadro = f => (f ? `<span class="ag-dia">${MES[Number(f.slice(5, 7)) - 1] || ''}<b>${Number(f.slice(8, 10))}</b></span>` : '<span class="ag-dia"><b>—</b></span>');
@@ -39,7 +38,7 @@ const filaMemo = (m, borrar) => `<div class="ag-fila des-memo">${cuadro(m.fecha)
 const CERRADOS = 5; // terminados que se ven sin pedir más
 function lista(hoy) {
   const { total, grupos } = agruparDespachos(state.historialCargas, state.records, { campanas: state.campanas, hoy, area: areaVista(), busqueda: state.cargaBusqueda });
-  const TIT = { campo: ['En campo', n => plural(n, 'despacho', 'despachos')], descargar: ['Falta descargar', () => 'ya se retiraron'], terminado: ['Terminados', n => plural(n, 'despacho', 'despachos')], antes: ['De antes', () => 'ábrelos para ver sus equipos'] };
+  const TIT = { campo: ['En campo', n => cuantos(n, 'despacho', 'despachos')], descargar: ['Falta descargar', () => 'ya se retiraron'], terminado: ['Terminados', n => cuantos(n, 'despacho', 'despachos')], antes: ['De antes', () => 'ábrelos para ver sus equipos'] };
   const grupo = g => {
     const cerrado = ['terminado', 'antes'].includes(g.k); const ver = cerrado && !state.cargaBusqueda ? g.items.slice(0, CERRADOS + (state.cargaMas[g.k] || 0)) : g.items; const quedan = g.items.length - ver.length;
     return `<section class="ag-grupo ${g.k}"><h3>${TIT[g.k][0]} <small>${TIT[g.k][1](g.items.length)}</small></h3><div class="ag-caja">${ver.map(d => fila(d, hoy)).join('')}</div>
@@ -52,7 +51,7 @@ function lista(hoy) {
   `<div class="inv-buscar"><label class="eqp-busca">${ic('buscar')}<input class="search-input" placeholder="Caso, equipo o usuario" aria-label="Buscar despacho" value="${esc(state.cargaBusqueda)}" oninput="setCargaBusqueda(this.value)" ${state.cargaBusqueda ? 'data-active="true"' : ''}></label>
       <div class="eqp-reg"><button class="b b-p" onclick="setCargaSubView('subir')">${ic('plus')} Despachar</button></div></div>
     <div class="des-grupos">${grupos.map(grupo).join('') || `<div class="empty"><div class="empty-text">${vacio}</div></div>`}
-      ${memos.length ? `<section class="ag-grupo accesorios"><h3>Accesorios entregados <small>${plural(memos.length, 'memo', 'memos')}</small></h3><div class="ag-caja">${memos.slice(0, 2).map(m => filaMemo(m)).join('')}</div>
+      ${memos.length ? `<section class="ag-grupo accesorios"><h3>Accesorios entregados <small>${cuantos(memos.length, 'memo', 'memos')}</small></h3><div class="ag-caja">${memos.slice(0, 2).map(m => filaMemo(m)).join('')}</div>
         ${memos.length > 2 ? '<button class="eqf-mas" onclick="setCargaSubView(\'accesorios\')">Ver todos</button>' : ''}</section>` : ''}</div>`];
 }
 
@@ -66,7 +65,7 @@ function detalle(c, hoy) {
     const accion = e === 'campo' ? `<button class="ag-boton" onclick="openRetiroModal(${jsArg(r.id)})">Retirar</button>` : e === 'descargar' ? `<button class="ag-boton" onclick="openDescargaModal(${jsArg(r.id)})">Descargar</button>` : '<span class="pil dis">Listo</span>';
     return `<div class="ag-fila"><button class="ag-abrir" onclick="goToInstall(${jsArg(r.id)})"><span class="eq-item-main des-eq"><b>${esc(r.lugar || 'Sin lugar anotado')}</b><small>${esc([r.caso, r.serie].filter(Boolean).join(' · '))}</small><small>${cuando}</small></span></button>${accion}</div>`;
   };
-  const cuenta = [n.campo ? `${n.campo} en campo` : '', n.descargar ? `${n.descargar} por descargar` : '', n.listo ? plural(n.listo, 'listo', 'listos') : ''].filter(Boolean).join(', ');
+  const cuenta = [n.campo ? `${n.campo} en campo` : '', n.descargar ? `${n.descargar} por descargar` : '', n.listo ? cuantos(n.listo, 'listo', 'listos') : ''].filter(Boolean).join(', ');
   const b = (icono, texto, nombre, onclick, si = true, clase = '') => `<button class="${clase}" aria-label="${nombre}" title="${nombre}" ${si ? `onclick="${onclick}"` : 'disabled'}>${ic(icono)}${texto}</button>`;
   return `<aside class="eqf"><div class="eqf-cab"><div class="inst-tit"><h2>${esc(nombreDespacho(insts, state.campanas, hoy))}</h2>
       <p>${esc(`${fmtDate(c.fecha)}${c.hora ? ` a las ${c.hora}` : ''}, ${equipos(c.total || insts.length)} de ${c.areaOrigen || 'CPT BT'}.${c.realizadoPor ? ` Registró ${c.realizadoPor}` : ''}`)}</p></div>
@@ -123,7 +122,7 @@ function accesorios() {
       <div class="des-de">${area('de', 'De')}${area('para', 'Para')}</div>
       <div class="ag-caja">${linea('candados', 'candado', 'Candados con llave', 'cuello largo')}${linea('cadenas', 'enlace', 'Cadenas', 'con argollas')}${linea('sellos', 'etiqueta', 'Sellos de seguridad', 'con distintivo rojo', `<div class="ret-dos"><label class="ret-campo"><span>Serie desde</span>${inp('serieDesde', 'inputmode="numeric" placeholder="134567"')}</label><label class="ret-campo"><span>Serie hasta</span>${inp('serieHasta', 'inputmode="numeric" placeholder="134606"')}</label></div>`)}</div>
       <button class="inst-prim" onclick="generarMemoAccesorios()">Generar y guardar memo</button></div>
-    <section class="ag-grupo des-lado"><h3>Memos anteriores <small>${plural(memos.length, 'memo', 'memos')}</small></h3>${memos.length ? `<div class="ag-caja">${memos.map(m => filaMemo(m, true)).join('')}</div>` : '<p class="ret-aviso">Todavía no hay memos guardados.</p>'}</section></div></div>`;
+    <section class="ag-grupo des-lado"><h3>Memos anteriores <small>${cuantos(memos.length, 'memo', 'memos')}</small></h3>${memos.length ? `<div class="ag-caja">${memos.map(m => filaMemo(m, true)).join('')}</div>` : '<p class="ret-aviso">Todavía no hay memos guardados.</p>'}</section></div></div>`;
 }
 
 export function renderCarga() {

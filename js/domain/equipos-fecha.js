@@ -1,0 +1,64 @@
+// Equipos para instalar en una Fecha de la campaña: los que estarán libres ese día y los que ya están comprometidos.
+// - Un equipo en campo cuenta si su retiro programado es a más tardar el día de instalación (igual que en Liberación);
+//   con el retiro atrasado no cuenta: no se sabe cuándo vuelve. Si su instalación está programada para después del
+//   retiro de esta Fecha, también cuenta.
+// - Uno asignado a otro caso que todavía no se instala choca si las dos Fechas se cruzan. Sin fechas solo se sabe dentro
+//   de la misma campaña. Los casos ya instalados cuentan por su instalación, no por la asignación.
+// Funciones puras.
+import { AREAS_DUENAS, CAMPOS, instalacionActiva, tenedor } from './inventario.js';
+import { instalacionDeCaso } from './resultados.js';
+
+const f10 = f => String(f || '').slice(0, 10);
+export const areaQueUsa = eq => { const t = tenedor(eq); return !t || t === CAMPOS ? eq.area || '' : t; };
+
+// Asignaciones de otros casos que todavía no se instalan: { serie: [{ codigo, clave, n, instalacion, retiro }] }
+function asignaciones(campanas, registros, hoy) {
+  const por = {};
+  for (const [clave, g] of Object.entries(campanas || {})) {
+    for (const [id, c] of Object.entries(g?.casos || {})) {
+      const serie = c.programa?.equipo; if (!serie) continue;
+      const n = String(c.programa.fecha || ''); const f = g.fechas?.[n] || {}; const retiro = f10(f.retiro);
+      if ((retiro && retiro < hoy) || instalacionDeCaso(c, registros)) continue;
+      (por[serie] ??= []).push({ id, clave, n, codigo: c.codigo || c.codigoEnte || '', instalacion: f10(f.instalacion), retiro });
+    }
+  }
+  return por;
+}
+// ¿Se cruzan los días de dos Fechas? Retirar e instalar el mismo día se puede
+const seCruzan = (a, b, misma) => {
+  if ((b.retiro && a.instalacion && b.retiro <= a.instalacion) || (a.retiro && b.instalacion && b.instalacion >= a.retiro)) return false;
+  return misma || !!(a.instalacion && b.instalacion);
+};
+
+// ¿La instalación del equipo todavía no empieza y es después de que termina esta Fecha?
+const despues = (inst, esta, hoy) => { const ini = f10(inst.fechaInstalacion); return ini > hoy && !!esta.retiro && ini >= esta.retiro; };
+
+// { equipos: [{ eq, libera, inst, choca }], dia, libres, propios, otros }: libera = día en que se retira si hoy está en campo;
+// choca = otros casos que lo tienen asignado en esos días. id: el caso que se está programando (no choca consigo mismo).
+// propios: libres del área de la campaña (o sin área anotada); otros: del área vecina (los prestados a DELSUR no se cuentan)
+export function equiposParaFecha({ equipos, registros, campanas, hoy, clave, n, id = null }) {
+  const g = campanas?.[clave] || {}; const f = g.fechas?.[n] || {}; const esta = { instalacion: f10(f.instalacion), retiro: f10(f.retiro) };
+  const dia = esta.instalacion > hoy ? esta.instalacion : hoy; const por = asignaciones(campanas, registros, hoy);
+  const lista = equipos.filter(e => e.serie && !['fuera', 'mantenimiento'].includes(e.condicion || 'bueno')).map(eq => {
+    const inst = instalacionActiva(eq, registros); const libera = inst ? f10(inst.fechaRetiro) : null;
+    const choca = (por[eq.serie] || []).filter(o => !(o.clave === clave && o.id === id) && (o.clave === clave && o.n === String(n) ? true : seCruzan(esta, o, o.clave === clave)));
+    return { eq, inst, libera, choca };
+  }).filter(x => !x.inst || (x.libera && x.libera >= hoy && x.libera <= dia) || despues(x.inst, esta, hoy));
+  const area = x => areaQueUsa(x.eq) || g.area; const suya = x => Number(area(x) !== g.area);
+  lista.sort((a, b) => Number(!!a.choca.length) - Number(!!b.choca.length) || suya(a) - suya(b) || Number(!!a.inst) - Number(!!b.inst) || String(a.eq.serie).localeCompare(String(b.eq.serie)));
+  const libres = lista.filter(x => !x.choca.length);
+  return { equipos: lista, dia, libres: libres.length, propios: libres.filter(x => !suya(x)).length, otros: libres.filter(x => suya(x) && AREAS_DUENAS.includes(area(x))).length };
+}
+
+// Equipos ya asignados en una Fecha que ese día seguirán en campo o están en otra Fecha que se cruza
+export function choquesFecha({ equipos, registros, campanas, hoy, clave, n }) {
+  const g = campanas?.[clave] || {}; const f = g.fechas?.[n] || {}; const esta = { instalacion: f10(f.instalacion), retiro: f10(f.retiro) }; const por = asignaciones(campanas, registros, hoy); const out = [];
+  for (const [id, c] of Object.entries(g.casos || {})) {
+    const serie = c.programa?.equipo; if (!serie || String(c.programa.fecha || '') !== String(n) || instalacionDeCaso(c, registros)) continue;
+    const eq = equipos.find(e => e.serie === serie); const inst = eq && instalacionActiva(eq, registros); const retiro = inst ? f10(inst.fechaRetiro) : '';
+    if (inst && esta.instalacion && !despues(inst, esta, hoy) && (!retiro || retiro > esta.instalacion || retiro < hoy)) out.push({ serie, tipo: 'campo', caso: inst.caso || '', retiro, desde: f10(inst.fechaInstalacion) > hoy ? f10(inst.fechaInstalacion) : '', atrasado: !!retiro && retiro < hoy });
+    const otra = (por[serie] || []).find(o => !(o.clave === clave && (o.id === id || o.n === String(n))) && seCruzan(esta, o, o.clave === clave));
+    if (otra) out.push({ serie, tipo: 'fecha', caso: otra.codigo, clave: otra.clave, n: otra.n, instalacion: otra.instalacion, retiro: otra.retiro });
+  }
+  return out;
+}

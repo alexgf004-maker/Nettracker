@@ -56,20 +56,22 @@ export function iniciarGPS() {
     state.gps = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() };
     pintarGPS();
   }, err => {
-    state.gps = { error: err.code === 1 ? 'Sin permiso de ubicación: actívalo en el navegador' : 'No se pudo obtener la ubicación' };
-    pintarGPS();
+    const antes = state.gps?.error; state.gps = { error: err.code === 1 ? 'Sin permiso de ubicación: actívalo en el navegador' : 'No se pudo obtener la ubicación' };
+    pintarGPS(); if (state.gps.error !== antes && document.querySelector('.lev-movil')) avisoGPS(); // en el celular el rótulo solo dice "Sin GPS"
   }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
 }
 export function detenerGPS() { if (vigilancia !== null) navigator.geolocation.clearWatch(vigilancia); vigilancia = null; }
 function textoGPS() {
   const g = state.gps;
-  if (!g) return { clase: 'gris', texto: 'Buscando señal GPS…' };
-  if (g.error) return { clase: 'rojo', texto: g.error };
+  if (!g) return { clase: 'gris', texto: 'Buscando señal GPS…', corto: 'Buscando GPS…' };
+  if (g.error) return { clase: 'rojo', texto: g.error, corto: 'Sin GPS' };
   return { clase: g.acc <= 6 ? 'verde' : g.acc <= PRECISION_BAJA ? 'ambar' : 'rojo', texto: `GPS ±${Math.round(g.acc)} m` };
 }
+export function avisoGPS() { const t = textoGPS(); if (t.corto) showToast(t.texto); }
 function pintarEtiquetaGPS() {
   const t = textoGPS(); const el = document.getElementById('lev-gps');
-  if (el) { el.className = `tg ${t.clase}`; el.textContent = t.texto; }
+  if (!el) return; const corto = document.querySelector('.lev-movil') && t.corto;
+  el.className = `tg ${t.clase}`; el.textContent = corto || t.texto; el.title = corto ? t.texto : '';
 }
 function pintarGPS() {
   pintarEtiquetaGPS();
@@ -123,7 +125,7 @@ let montadoPara = null;
 function encuadrar() {
   montadoPara = state.levId;
   const puntos = listaPuntos(lev());
-  if (puntos.length) { mapa.fitBounds(puntos.map(p => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 19 }); if (ui()) ui().seguir = false; }
+  if (puntos.length) { mapa.fitBounds(puntos.map(p => [p.lat, p.lng]), { padding: [72, 48], maxZoom: 19 }); if (ui()) ui().seguir = false; }
 }
 window.matchMedia?.('(min-width: 901px)').addEventListener?.('change', () => { if (state.tab === 'levantamiento' && state.levId) render(); });
 // Se registra desde handlers/levantamiento.js (cuando todos los módulos ya cargaron)

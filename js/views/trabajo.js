@@ -7,7 +7,7 @@ import {
 } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { areaHero, heroSeccion } from './componentes.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { avancePrecampana, renderCasosCampana, renderPrecampana } from './casos.js';
 import { contarTipos, faltantes } from '../domain/listados.js';
 import { grupoDeEstado, resumenMultiplicadores } from '../domain/multiplicadores.js';
@@ -199,10 +199,10 @@ function renderCampanaDetalle(c, hoy) {
   const faltan = c.casos.filter(x => faltantes(x).length).length;
   const secciones = [
     ['precampana', 'Precampaña', 'pasos', `${a.pre.hechos} de ${a.pre.total} pasos`, `${a.pre.hechos} de ${a.pre.total}`],
-    ['casos', 'Casos', 'usuarios', faltan ? `${faltan} con datos faltantes` : `${c.casos.length} casos completos`, faltan ? `Faltan ${faltan}` : c.casos.length],
-    ['multiplicadores', 'Multiplicadores', 'sliders', `${a.listos} listos · ${a.mult.porGrupo.por_resolver} por resolver`, `${a.listos} listos`],
-    ['fechas', 'Fechas', 'calendario-dias', a.fechas ? `${a.fechas} ${a.fechas === 1 ? 'fecha' : 'fechas'} · ${a.conFecha} casos` : 'Sin programar', a.conFecha ? `${a.conFecha} casos` : 'Sin fecha'],
-    ['resultados', 'Resultados', 'grafica', `${a.res.valida} válidas · ${a.res.pendiente} pendientes`, `${a.res.valida} válidas`],
+    ['casos', 'Casos', 'usuarios', faltan ? `${faltan} con datos faltantes` : cuantos(c.casos.length, 'caso completo', 'casos completos'), faltan ? `Faltan ${faltan}` : c.casos.length],
+    ['multiplicadores', 'Multiplicadores', 'sliders', `${cuantos(a.listos, 'listo', 'listos')} · ${a.mult.porGrupo.por_resolver} por resolver`, cuantos(a.listos, 'listo', 'listos')],
+    ['fechas', 'Fechas', 'calendario-dias', a.fechas ? `${a.fechas} ${a.fechas === 1 ? 'fecha' : 'fechas'} · ${cuantos(a.conFecha, 'caso', 'casos')}` : 'Sin programar', a.conFecha ? cuantos(a.conFecha, 'caso', 'casos') : 'Sin fecha'],
+    ['resultados', 'Resultados', 'grafica', `${cuantos(a.res.valida, 'válida', 'válidas')} · ${cuantos(a.res.pendiente, 'pendiente', 'pendientes')}`, cuantos(a.res.valida, 'válida', 'válidas')],
     ...pestanaPerturbaciones(c),
     ['mediciones', 'Mediciones', 'instalaciones', `${c.registros.length} en la app`, c.registros.length],
   ].filter(([k]) => (c.casos.length || k === 'mediciones') && !(a.bt && (k === 'precampana' || k === 'multiplicadores')));

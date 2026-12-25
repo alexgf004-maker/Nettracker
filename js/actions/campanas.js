@@ -7,6 +7,7 @@ import { hoyLocal, MESES } from '../domain/trabajo.js';
 import { armarCampanas, coordenadaValida, filasListado, kmlMapa, leerControlPuntos, leerCoordenadas, leerListadoEnte } from '../domain/listados.js';
 import { render } from '../views/render.js';
 import { hojaConEstilo } from '../excel.js';
+import { cuantos } from '../utils.js';
 
 // Lee un Excel (o CSV) y devuelve { nombre, hojas: { nombreHoja: filas } }
 export function leerArchivo(file) {
@@ -168,7 +169,7 @@ export function completarConControl(clave, archivo) {
   const hoja = archivo.hojas.LISTADO || primeraHoja(archivo);
   const { datos, porCodigo, error } = leerControlPuntos(hoja);
   if (error) return showToast(error);
-  completarCasos(clave, c => porCodigo[c.codigo] || porCodigo[c.codigoEnte] || datos[c.nc], n => `${n} casos completados con el control de puntos`);
+  completarCasos(clave, c => porCodigo[c.codigo] || porCodigo[c.codigoEnte] || datos[c.nc], n => `${cuantos(n, 'caso completado', 'casos completados')} con el control de puntos`);
 }
 
 // NC con los que se buscan coordenadas: el del ente y, si no hay, el del control de puntos
@@ -181,7 +182,7 @@ export function completarCoordenadas(clave, archivo) {
   let resultado = null;
   for (const n of archivo.orden) { const r = leerCoordenadas(archivo.hojas[n], ncs); if (!r.error) { resultado = r; break; } }
   if (!resultado) return showToast('No se encontraron columnas de NC, latitud y longitud');
-  completarCasos(clave, c => coordenadaDe(resultado.coords, c), n => `${n} casos con coordenadas`);
+  completarCasos(clave, c => coordenadaDe(resultado.coords, c), n => `${cuantos(n, 'caso', 'casos')} con coordenadas`);
 }
 
 // Desde la base en Firebase, sin subir archivos
@@ -189,7 +190,7 @@ export async function completarCoordenadasBase(clave) {
   const casos = Object.values(casosGuardados(clave));
   const coords = await buscarCoordenadas(casos.flatMap(ncCoordenadas));
   if (!Object.keys(coords).length) return showToast('No se encontraron coordenadas en la base. Revisa que esté cargada en Firebase (nodo coordenadas)');
-  completarCasos(clave, c => coordenadaDe(coords, c), n => `${n} casos con coordenadas`);
+  completarCasos(clave, c => coordenadaDe(coords, c), n => `${cuantos(n, 'caso', 'casos')} con coordenadas`);
 }
 
 export async function subirArchivoCampana(clave, tipo, files) {
@@ -262,5 +263,5 @@ export function exportarMapa(clave) {
   const a = document.createElement('a'); a.href = url; a.download = `Mapa_${MESES[g.mes - 1]}_${g.anio}_${g.area.replace(/\s+/g, '_')}.kml`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  showToast(sinCoordenadas.length ? `Mapa con ${conPunto} casos. Sin coordenadas: ${sinCoordenadas.join(', ')}` : `Mapa con ${conPunto} casos`);
+  showToast(sinCoordenadas.length ? `Mapa con ${cuantos(conPunto, 'caso', 'casos')}. Sin coordenadas: ${sinCoordenadas.join(', ')}` : `Mapa con ${cuantos(conPunto, 'caso', 'casos')}`);
 }
