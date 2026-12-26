@@ -4,7 +4,7 @@ import { dejarAnalisis } from '../actions/analisis-reclamo.js';
 import { abrirRespaldo, cerrarRespaldo, descargarRespaldo } from '../actions/respaldo.js';
 import { abrirCuentasAutorizadas, autorizarCuenta, borrarPin, cerrarCuentasAutorizadas, cerrarSesion, copiarReglas, entrarComo, quitarAutorizacion, rechazarSolicitud, reintentarAutorizacion, teclaPin, toggleMenuPerfil, volverAPerfiles } from '../actions/auth.js';
 import { verArea, desmarcarCampanaEntregada, desmarcarInformeEntregado, desmarcarRequerimientoEntregado, marcarCampanaEntregada, marcarInformeEntregado, marcarRequerimientoEntregado, setEntregaLimite } from '../actions/trabajo.js';
-import { userArea, userInstTab } from '../config.js';
+import { areaElegida, userArea, userInstTab } from '../config.js';
 import { mantenimientoRef, seguimientoDesdeRef, set } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -165,6 +165,12 @@ window.switchTab = t => {
   if (t === 'validaciones') { state.valView = 'lista'; state.valCampanaId = null; state.valUsuarioIdx = null; }
   state.showGlobalSearch = false; state.globalSearch = '';
   render();
+};
+
+// Desde los números de Inicio: las mismas que se contaron ahí (el área elegida)
+window.verInstalacionesInicio = () => {
+  state.instTab = { 'CPT MT': 'cpt_mt', 'CPT BT': 'cpt_bt' }[areaElegida()] || 'todas'; state.camposFiltro = 'TODOS'; state.search = '';
+  window.switchTab('instalaciones');
 };
 
 window.cerrarAlerta = () => { state.showAlertaRetiros = false; render(); };

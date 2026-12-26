@@ -44,6 +44,13 @@ function cuadroDia(f, hoy, color = '') {
   return `<span class="ag-dia ${color}">${f.slice(0, 7) === hoy.slice(0, 7) ? DIAS[dia(f)] : mes(f)}<b>${num(f)}</b></span>`;
 }
 
+// Quién la instaló: en Todas siempre; en MT y BT, solo si fue Campos y Servicios (para saber a quién le toca el retiro)
+function quienInstalo(r) {
+  const campos = areaDe(r) === 'Campos y Servicios';
+  if (state.instTab === 'campos' || (state.instTab !== 'todas' && !campos)) return '';
+  return `<span class="eq-area" title="Instaló ${texto(areaDe(r))}">${campos ? 'C y S' : texto(areaDe(r).replace('CPT ', ''))}</span>`;
+}
+
 function fila(r, k, hoy) {
   const ret = String(r.fechaRetiro || '').slice(0, 10);
   const color = ['tarde', 'hoy'].includes(k) ? 'roj' : calcSt(r) === 'PROXIMO' ? 'man' : '';
@@ -53,16 +60,16 @@ function fila(r, k, hoy) {
   const der = ['descargar', 'terminada'].includes(k) ? `<small>${fechaCorta(String(r.fechaRetiroReal || r.fechaRetiro || ''), hoy)}</small>` : '';
   const boton = ['tarde', 'hoy'].includes(k) ? ['openRetiroModal', 'Retirar'] : k === 'descargar' ? ['openDescargaModal', 'Descargar'] : null;
   return `<div class="ag-fila ${state.view === 'detalle' && state.editId === r.id ? 'sel' : ''}"><button class="ag-abrir" onclick="openDetail(${jsArg(r.id)})">${izq}
-      <span class="eq-item-main"><span class="eq-item-top"><b>${texto(r.lugar || 'Sin lugar anotado')}</b>${state.instTab === 'todas' ? `<span class="eq-area">${areaDe(r) === 'Campos y Servicios' ? 'C y S' : texto(areaDe(r).replace('CPT ', ''))}</span>` : ''}</span>
+      <span class="eq-item-main"><span class="eq-item-top"><b>${texto(r.lugar || 'Sin lugar anotado')}</b>${quienInstalo(r)}</span>
       <span class="eq-item-sub">${texto([r.caso, r.serie].filter(Boolean).join(' · '))}${tarde ? `<em class="mal">${tarde} ${tarde === 1 ? 'día' : 'días'} de atraso</em>` : ''}</span></span>${der ? `<span class="eq-item-tags">${der}</span>` : ''}</button>
     ${boton ? `<button class="ag-boton" onclick="${boton[0]}(${jsArg(r.id)})">${boton[1]}</button>` : ''}</div>`;
 }
 
 function cabecera(tira, enCampo, hoy) {
-  const areas = [['cpt_mt', 'MT', 'CPT MT'], ['cpt_bt', 'BT', 'CPT BT'], ['campos', 'C y S', 'Campos y Servicios'], ['todas', 'Todas', 'Todas las áreas']];
+  const areas = [['cpt_mt', 'MT', 'Las de CPT MT, también las que instaló Campos y Servicios'], ['cpt_bt', 'BT', 'Las de CPT BT, también las que instaló Campos y Servicios'], ['campos', 'C y S', 'Las que instaló Campos y Servicios'], ['todas', 'Todas', 'Todas las áreas']];
   const campos = state.instTab === 'campos' ? `<div class="ag-para">Instalado para ${[['TODOS', 'las dos áreas'], ['CPT MT', 'MT'], ['CPT BT', 'BT']].map(([k, l]) => `<button class="${state.camposFiltro === k ? 'on' : ''}" onclick="setCamposFiltro(${jsArg(k)})">${l}</button>`).join('')}</div>` : '';
   return `<div class="hero eqp-hero ag-hero"><div class="eqp-hero-t"><h1>Retiros <small>${enCampo} en campo</small></h1>
-      <div class="segmento area-sel" role="group" aria-label="Área que instaló">${areas.map(([k, l, t]) => `<button class="${state.instTab === k ? 'active' : ''}" aria-pressed="${state.instTab === k}" title="${t}" onclick="setInstTab('${k}')">${l}</button>`).join('')}</div></div>${campos}
+      <div class="segmento area-sel" role="group" aria-label="Área">${areas.map(([k, l, t]) => `<button class="${state.instTab === k ? 'active' : ''}" aria-pressed="${state.instTab === k}" title="${t}" onclick="setInstTab('${k}')">${l}</button>`).join('')}</div></div>${campos}
     <div class="ag-tira">${tira.map(({ k, n }) => {
       const nombre = k === 'tarde' ? 'tarde' : k === 'luego' ? 'luego' : k === hoy ? 'hoy' : `${DIAS[dia(k)]} ${num(k)}`;
       const largo = k === 'tarde' ? 'Retiros atrasados' : k === 'luego' ? 'Retiros después' : `Retiros del ${DIAS_L[dia(k)]} ${num(k)}`;

@@ -2,7 +2,7 @@
 // Funciones puras: reciben los registros y la fecha de hoy.
 import { USUARIOS } from '../config.js';
 import { calcSt } from '../utils.js';
-import { diasEntre, sumarDias } from './trabajo.js';
+import { areaDeInstalacion, diasEntre, sumarDias } from './trabajo.js';
 
 const f10 = f => String(f || '').slice(0, 10);
 export const areaDe = r => r.areaInstalacion || 'CPT MT';
@@ -15,10 +15,12 @@ export function situacion(r) {
   return calcSt(r) === 'PROGRAMADO' ? 'programada' : 'campo';
 }
 
-// tab: 'cpt_mt' | 'cpt_bt' | 'campos' | 'todas'; beneficiaria: solo en campos, 'TODOS' | 'CPT MT' | 'CPT BT'
+// tab: 'cpt_mt' | 'cpt_bt' (las del área, también las que le instaló Campos y Servicios: las mismas que cuenta Inicio) |
+// 'campos' (las que instaló Campos y Servicios) | 'todas'; beneficiaria: solo en campos, 'TODOS' | 'CPT MT' | 'CPT BT'
 export function delArea(registros, tab, beneficiaria = 'TODOS') {
-  const area = { cpt_mt: 'CPT MT', cpt_bt: 'CPT BT', campos: 'Campos y Servicios' }[tab];
-  return registros.filter(r => (!area || areaDe(r) === area) && (tab !== 'campos' || beneficiaria === 'TODOS' || beneficiariaDe(r) === beneficiaria));
+  const area = { cpt_mt: 'CPT MT', cpt_bt: 'CPT BT' }[tab];
+  if (area) return registros.filter(r => areaDeInstalacion(r) === area);
+  return registros.filter(r => tab !== 'campos' || (areaDe(r) === 'Campos y Servicios' && (beneficiaria === 'TODOS' || beneficiariaDe(r) === beneficiaria)));
 }
 
 // Domingo de la semana de una fecha (la semana va de lunes a domingo)

@@ -38,7 +38,9 @@ function datosFila(x) {
   const dias = dt ? (c.retiro ? `Retirado el ${dm(c.retiro)}` : c.inicio ? `Instalado el ${dm(c.inicio)}` : 'Sin instalar') : `${c.dias ?? '—'}/${DIAS_SOLUCION_FT}`;
   const pct = c.dias === null || c.dias === undefined ? 0 : Math.min(100, (c.dias * 100) / DIAS_SOLUCION_FT);
   const abrir = dt ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`;
-  const avance = x.ultimo ? `${esc(x.ultimo.texto)} <small>· ${dm(x.ultimo.fecha)}${x.ultimo.por ? ` · ${esc(x.ultimo.por.split(' ')[0])}` : ''}</small>` : '<small class="ctl-sin">Sin avances</small>';
+  // Los pasos marcados ya traen su fecha en el texto ("Memo firmado 17/9"): no se repite
+  const u = x.ultimo; const cuando = u && !u.texto.endsWith(` ${dm(u.fecha)}`) ? dm(u.fecha) : ''; const detalle = u ? [cuando, u.por ? esc(u.por.split(' ')[0]) : ''].filter(Boolean).join(' · ') : '';
+  const avance = u ? `${esc(u.texto)}${detalle ? ` <small>· ${detalle}</small>` : ''}` : '<small class="ctl-sin">Sin avances</small>';
   const resp = `<span class="ctl-resp ${x.responsable ? '' : 'nadie'}" title="${esc(x.responsable || 'Sin asignar')}">${x.responsable ? esc(iniciales(x.responsable)) : '—'}</span>`;
   return { c, dt, color, tinta, memo, aviso, plazo, dias, pct, abrir, avance, resp, nivel: x.cerrado ? '' : aviso?.nivel || '' };
 }

@@ -347,6 +347,22 @@ test.describe('Inicio', () => {
     expect(await page.evaluate(async () => { const { state } = await import('/js/state.js'); return [state.reporteMes, state.reporteAnio, state.reporteArea]; })).toEqual([8, 2025, 'CPT BT']);
   });
 
+  test('Inicio en BT: "Mediciones en campo" abre las mismas que contó, también las que instaló Campos y Servicios', async ({ page }) => {
+    const inst = (serie, areaInstalacion, areaBeneficiaria) => ({ serie, caso: `RE1920269${serie.slice(-2)}`, lugar: `Lugar ${serie}`, fechaInstalacion: '2026-09-18', fechaRetiro: '2026-09-26', areaInstalacion, ...(areaBeneficiaria ? { areaBeneficiaria } : {}) });
+    const analizadores = { a: inst('SN-901', 'Campos y Servicios', 'CPT BT'), b: inst('SN-902', 'Campos y Servicios', 'CPT BT'), c: inst('SN-903', 'CPT BT'), d: inst('SN-904', 'Campos y Servicios', 'CPT MT'), e: inst('SN-905', 'CPT MT') };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: { ...fixture, analizadores } }); await cerrarAlerta(page);
+    const kpi = page.locator('.bienv-kpi', { hasText: 'Mediciones en campo' }); const lista = page.locator('.ag-grupo.semana .ag-fila'); const area = page.locator('.ag-hero .area-sel button.active');
+    await expect(kpi).toContainText('3'); await kpi.click();
+    await expect(area).toHaveText('BT'); await expect(page.locator('.ag-hero h1')).toContainText('3 en campo'); await expect(lista).toHaveCount(3);
+    await expect(lista.filter({ hasText: 'SN-901' }).locator('.eq-area')).toHaveText('C y S'); // a quién le toca el retiro
+    await expect(lista.filter({ hasText: 'SN-903' }).locator('.eq-area')).toHaveCount(0);
+    // Con Ambas elegida en Inicio, todas
+    await nav(page, 'Inicio'); await page.getByRole('button', { name: 'Ambas', exact: true }).click(); await expect(kpi).toContainText('5'); await kpi.click();
+    await expect(area).toHaveText('Todas'); await expect(lista).toHaveCount(5);
+    // C y S sigue siendo solo lo que instaló Campos y Servicios
+    await page.locator('.ag-hero .area-sel button', { hasText: 'C y S' }).click(); await expect(lista).toHaveCount(3);
+  });
+
   test('los números del Inicio llevan a su pantalla y el calendario lista lo que pasó un día', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
@@ -365,6 +381,31 @@ test.describe('Trabajo', () => {
   test.beforeEach(async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
+  });
+
+  test('el paso actual de la campaña no se regresa por un dato suelto que falte', async ({ page }) => {
+    const caso = (n, mas = {}) => { const codigo = `CR182026${n}`; return [codigo, { codigo, codigoEnte: codigo, tipo: 'CR', nc: String(n), nombre: `USUARIO ${n}`, ct: 'CT1', medidor: 'M1', alimentador: 'AL1', urbanidad: 'U', lat: 13.7, lng: -89.2, programa: { fecha: '1' }, resultado: { medicion: 'valida', tolerancia: 'dentro' }, ...mas }]; };
+    const bt = casos => ({ ...fixture, analizadores: {}, campanas: { '2026-08_CPT-BT': { anio: 2026, mes: 8, area: 'CPT BT', fechas: { 1: { instalacion: '2026-08-03', retiro: '2026-08-11' } }, casos: Object.fromEntries(casos) } } });
+    const tarjeta = page.locator('.camp-card'); const paso = page.locator('.cc-paso'); const sigue = page.locator('.cc-sigue');
+    // Todo medido y con atraso: toca cargarla; el dato que falta se recuerda aparte
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: bt([caso(101), caso(102, { urbanidad: '' })]) }); await cerrarAlerta(page); await nav(page, 'Campañas');
+    await expect(tarjeta).toHaveCount(1); await expect(sigue).toContainText('Paso actual: Entrega · Cargar en CPT DELSUR, venció el 10/09/2026'); await expect(sigue.locator('small')).toHaveText('También queda completar 1 caso con datos faltantes');
+    await expect(page.locator('.cc-paso.queda')).toHaveText(/1\s*Listado/); await expect(paso.nth(1)).toHaveClass(/ok/); await expect(paso.nth(2)).toHaveClass(/ok/); await expect(paso.nth(3)).toHaveClass(/en/);
+    // En Resultados dice lo que falta de verdad: lo que está en campo o sin instalar todavía no se puede analizar
+    const inst = (n, mas) => ({ serie: `SN-9${n}`, caso: `CR182026${n}`, areaInstalacion: 'CPT BT', fechaInstalacion: '2026-09-15', fechaRetiro: '2026-09-24', ...mas }); const sinRes = { resultado: null };
+    const faltan = { ...bt([caso(101), caso(102, sinRes), caso(103, sinRes), caso(104, sinRes), caso(105, sinRes)]), analizadores: { a: inst(102, { retirado: true, fechaRetiroReal: '2026-09-22' }), b: inst(103, { retirado: true, fechaRetiroReal: '2026-09-22', descargaPendiente: true }), c: inst(104) } };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: faltan }); await cerrarAlerta(page); await nav(page, 'Campañas');
+    await expect(sigue).toHaveText('Paso actual: Resultados · Analizar 1 medición · 1 por descargar · 1 en campo · 1 por instalar');
+    // La regla: el que sigue del último terminado; sin ninguno terminado, el primero; con todo listo, ninguno
+    const r = await page.evaluate(async () => { const { pasoActual } = await import('/js/domain/trabajo.js'); const p = (...l) => pasoActual(l.map((ok, i) => ({ k: 'abcd'[i], ok }))); return [p(false, false, false, false), p(true, false, false, false), p(false, true, false, false), p(false, true, true, false), p(true, true, true, true)]; });
+    expect(r).toEqual([{ actual: 0, atras: [] }, { actual: 1, atras: [] }, { actual: 2, atras: ['a'] }, { actual: 3, atras: ['a'] }, { actual: -1, atras: [] }]);
+  });
+
+  test('en MT, unas fechas puestas no dan por terminado el paso si quedan multiplicadores por resolver', async ({ page }) => {
+    const caso = (n, mult, mas = {}) => { const codigo = `CR182026${n}`; return [codigo, { codigo, codigoEnte: codigo, tipo: 'CR', nc: String(n), nombre: `USUARIO ${n}`, mult, ...mas }]; };
+    const casos = Object.fromEntries([caso(201, { configuracion: 'Delta', estado: 'Listo para medir' }, { programa: { fecha: '1' } }), caso(202, { estado: 'Pendiente de validar' })]);
+    app = await abrirApp(page, { datos: { ...fixture, analizadores: {}, campanas: { '2026-08_CPT-MT': { anio: 2026, mes: 8, area: 'CPT MT', fechas: { 1: { instalacion: '2026-08-03', retiro: '2026-08-11' } }, casos } } } }); await cerrarAlerta(page); await nav(page, 'Campañas');
+    await expect(page.locator('.cc-sigue')).toContainText('Paso actual: Precampaña'); await expect(page.locator('.cc-sigue small')).toHaveCount(0);
   });
 
   test('campañas agrupadas por mes; marcar la entrega quita el aviso', async ({ page }) => {
@@ -2895,6 +2936,14 @@ test.describe('Precampaña', () => {
     return datos;
   };
 
+  test('campaña: la cabecera de la Fecha no se descuadra a ningún ancho de compu', async ({ page }) => {
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: conCampanaBT() }); await cerrarAlerta(page); await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('fechas'); });
+    for (const width of [1100, 1280, 1366, 1440, 1536, 1680, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      const tops = await page.locator('.fecha-campos input').evaluateAll(l => l.map(e => Math.round(e.getBoundingClientRect().top))); expect(tops.length).toBe(3); expect(new Set(tops).size, `a ${width}`).toBe(1); // los tres campos en un renglón
+    }
+  });
+
   test('campaña de BT: sin precampaña ni multiplicadores, fechas con transformador y medidor', async ({ page }) => {
     app = await abrirApp(page, { usuario: 'Francisco Chulo', excel: true, datos: conCampanaBT() });
     await cerrarAlerta(page);
@@ -3489,6 +3538,14 @@ test.describe('Precampaña', () => {
     await expect(modal.locator('.filas .fila').first()).toContainText('Inspección coordinada para mañana');
     await modal.locator('.modal-cerrar').click();
     await expect(fila.locator('.ctl-avance')).toContainText('Inspección coordinada para mañana');
+  });
+
+  test('Control: el último avance dice la fecha del paso una sola vez', async ({ page }) => {
+    const casoFT = (codigo, ft) => ({ codigo, codigoEnte: codigo, tipo: 'CR', nc: codigo.slice(-3), nombre: `USUARIO ${codigo.slice(-3)}`, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 8 }, externo: { inicio: '2026-08-20', fecha: '2026-08-20', por: 'David García' }, ft });
+    const casos = { CR182026301: casoFT('CR182026301', { solucion: { hitos: { inspeccion: { fecha: '2026-09-17', por: 'Bryan Francia' } } } }), CR182026302: casoFT('CR182026302', { notas: [{ fecha: '2026-09-18', por: 'David García', texto: 'Se habló con construcción' }] }) };
+    await page.setViewportSize({ width: 1280, height: 900 }); app = await abrirApp(page, { datos: { ...fixture, campanas: { '2026-08_CPT-MT': { anio: 2026, mes: 8, area: 'CPT MT', casos } } } }); await cerrarAlerta(page); await nav(page, 'Control de casos');
+    const avance = codigo => page.locator(`.ctl-fila[data-codigo="${codigo}"] .ctl-avance`);
+    await expect(avance('CR182026301')).toHaveText('Inspección realizada 17/9 · Bryan'); await expect(avance('CR182026302')).toHaveText('Se habló con construcción · 18/9 · David');
   });
 
   test('MCI: desde el MCI anterior, los casos de la app con su estado, fechas y avances nuevos; los demás igual y sin el 46363', async ({ page }) => {
@@ -7769,6 +7826,14 @@ test.describe('Expedientes de reclamo', () => {
     expect(push[2].reclamo).toEqual({ id: 'RE-O2026777', n: 1, punto: 'Trafo' });
     expect(errores).toEqual([]);
   });
+
+  test('en el celular el aviso de la subida vencida cabe al lado del código, y en la compu sale completo', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page); await cerrarAlerta(page); await nav(page, 'Reclamos');
+    const card = page.locator('.rec-card').first(); const aviso = card.locator('.rec-bd'); const y = async l => (await l.boundingBox()).y;
+    await expect(aviso).toBeVisible(); expect(await aviso.innerText()).toBe('Subida venció hace 2 días');
+    expect(Math.abs(await y(aviso) - await y(card.locator('.rec-l1 b')))).toBeLessThan(8); // en el mismo renglón
+    await page.setViewportSize({ width: 1280, height: 900 }); expect(await aviso.innerText()).toBe('Subida al sistema venció hace 2 días');
+  });
 });
 
 test.describe('Herramienta Dibujar', () => {
@@ -9582,6 +9647,13 @@ Atentamente`;
     // Nada se sale en el celular más angosto; en la compu, dos columnas
     for (const width of [340, 1360]) { await page.setViewportSize({ width, height: 860 }); for (const t of ['Trafo', 'Alimentador', 'Fechas de pasos', 'Qué se resolvió']) { await tab(t).click(); expect(await page.evaluate(() => [...document.querySelectorAll('.dfa *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < 0); }).length), `${t} a ${width}`).toBe(0); } } await foto('pc');
     expect(app.errores).toEqual([]);
+  });
+
+  test('historial de la red: un transformador sin kVA ni alimentador lo dice, sin textos rotos', async ({ page }) => {
+    const reclamo = (n, mas = {}) => ({ codigo: `RE1920269${n}`, nombre: `USUARIO ${n}`, nc: `9000${n}`, ct: `DS9009${n}`, area: 'CPT BT', recibido: '2026-09-05', motivo: 'Bajo voltaje', ...mas });
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: { ...fixture, campanas: {}, reclamos: { a: reclamo(31), b: reclamo(32, { alimentador: 'AL901' }) } } }); await cerrarAlerta(page); await nav(page, 'Historial de la red');
+    const fila = ds => page.locator('.hred-f', { hasText: ds }).locator('.hred-f1 small').first();
+    await expect(fila('DS900931')).toHaveText('Sin más datos'); await expect(fila('DS900932')).toHaveText('Alimentador AL901'); await expect(app$(page)).not.toContainText('undefined');
   });
 
   test('historial de la red: lista, historia del transformador, alimentador, lo que quedó pendiente y el aviso en el caso nuevo', async ({ page }) => {

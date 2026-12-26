@@ -63,6 +63,14 @@ export function numeroMedicion(codigo) {
   return m ? Number(m[1]) : null;
 }
 
+// Paso en el que va una campaña: el que sigue del último terminado (-1 si ya no queda ninguno). Un dato suelto que
+// falte en un paso anterior no la regresa: ese paso sale en `atras` para recordarlo aparte.
+// pasos: [{ k, ok }] en orden; ok = terminado para toda la campaña
+export function pasoActual(pasos) {
+  const ultimo = pasos.map(p => !!p.ok).lastIndexOf(true); const actual = ultimo + 1 < pasos.length ? ultimo + 1 : -1;
+  return { actual, atras: actual < 0 ? [] : pasos.slice(0, actual).filter(p => !p.ok).map(p => p.k) };
+}
+
 export function claveCampana({ anio, mes }) {
   return `${anio}-${String(mes).padStart(2, '0')}`;
 }
