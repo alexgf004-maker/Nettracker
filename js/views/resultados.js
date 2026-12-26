@@ -43,7 +43,7 @@ const pil = (tono, texto, titulo = '') => `<span class="pil ${tono}" ${titulo ? 
 const PIL_SITUACION = { sin_instalar: ['gris', 'Por instalar'], sin_medir: ['gris', 'No se mide'], en_campo: ['cam', 'En campo'], descarga: ['man', 'Por descargar'], descargado: ['man', 'Por analizar'] };
 function pilResultado({ resultado: r, situacion: s, inst }) {
   const feb = r.febNoPer === '' ? '' : `${esc(r.febNoPer)} %`;
-  if (esFT(r)) return pil('roj', `FT ${feb}`.trim(), 'Fuera de tolerancia');
+  if (esFT(r)) return `<b class="camp-feb" title="Fuera de tolerancia">${feb || 'FT'}</b>`;
   if (r.medicion === 'valida') return pil('dis', feb || (r.tolerancia === 'dentro' ? 'Dentro' : 'Válida'), r.tolerancia === 'dentro' ? 'Dentro de tolerancia' : 'Medición válida');
   if (r.medicion) return pil({ fallida: 'pre', revisar: 'man', no_medida: 'gris' }[r.medicion], MEDICION[r.medicion]);
   if (s.clave === 'en_campo' && inst.fechaInstalacion > hoyLocal()) return pil('gris', 'Programada');
@@ -58,10 +58,17 @@ function estadoFT(x, c) {
   const plazo = !x.limite ? 'Sin instalación registrada' : x.vencido ? `<b class="txt-rojo">Plazo vencido el ${fmtDate(x.limite)}</b>` : `Día ${x.dias} de ${DIAS_SOLUCION_FT}, hasta el ${fmtDate(x.limite)}`;
   const aviso = !llevaAviso(x) ? '' : faltaAviso(x) ? '<b class="txt-rojo">Falta avisar a DELSUR</b>' : `Avisado el ${dia(x.ft.aviso.fecha)}`;
   const partes = x.cerrado ? ['<b class="txt-verde">Normalizado</b>'] : [aviso, plazo, x.limite && x.inicioTXT ? `se cuenta desde el TXT (${fmtDate(x.inicio)})` : ''].filter(Boolean);
-  return `<span class="camp-ft"><span>${partes.map(t => `<span>${t}</span>`).join('<i class="en-pc"> · </i>')}</span><button class="eqf-link" aria-label="Ver en Seguimiento FT" onclick="event.stopPropagation(); abrirFT(${jsArg(c.clave)}, ${jsArg(x.id)})"><span class="en-pc">Ver en </span>Seguimiento<span class="en-pc"> FT</span></button></span>`;
+  return `<span class="camp-ft"><span>${partes.map(t => `<span>${t}</span>`).join(' ')}</span><button class="eqf-link" aria-label="Ver en Seguimiento FT" onclick="event.stopPropagation(); abrirFT(${jsArg(c.clave)}, ${jsArg(x.id)})"><span class="en-pc">Ver en </span>Seguimiento<span class="en-pc"> FT</span></button></span>`;
 }
 
-// Pestaña Resultados: primero los FT, y a la derecha de cada caso cómo salió o qué le falta
+// Título del bloque rojo: cuántos son y, si se avisa a DELSUR, a cuántos les falta. Los FT de DA y DF solo se informan
+function tituloFT(fts, tipo, deFT) {
+  if (tipo !== 'CR') return `<i class="ic ic-info"></i><b>${fts.length} ${tipo} fuera de tolerancia</b><small>Solo informativo</small>`;
+  const sinAviso = fts.map(f => deFT.get(f.caso.id)).filter(x => x && !x.cerrado && faltaAviso(x)).length;
+  return `<i class="ic ic-sirena"></i><b>${cuantos(fts.length, 'caso fuera de tolerancia', 'casos fuera de tolerancia')}</b>${sinAviso ? `<span class="pil">${sinAviso} sin avisar</span>` : ''}`;
+}
+
+// Pestaña Resultados: primero los FT en su bloque rojo, y a la derecha de cada caso cómo salió o qué le falta
 export function renderResultados(c) {
   const hoy = hoyLocal(); const g = state.campanas?.[c.clave]; const filas = filasResultados(c); const n = resumenResultados(filas);
   // La lista va por tipo de caso (CR, DA o DF) para no mezclarlos; las DA/DF del mes de MT y BT tienen su pestaña
@@ -89,14 +96,13 @@ export function renderResultados(c) {
   let pasoCorte = false; const despuesDelCorte = new Set();
   filas.forEach(f => { if (pasoCorte && f.caso.tipo === 'CR') despuesDelCorte.add(f.caso.id); if (corte?.codigo && (f.caso.codigo || f.caso.codigoEnte) === corte.codigo) pasoCorte = true; });
   const visibles = delTipo.filter(f => FILTRO_RES[filtro](f) && coincideCaso(f.caso, f.inst?.serie));
-  const enOrden = [...visibles.filter(f => esFT(f.resultado)), ...visibles.filter(f => !esFT(f.resultado))];
-  return html + tablaCampana(['Caso', 'Fecha', 'Equipo', 'Instalado', 'Retirado', 'Resultado', 'Detalle'], enOrden.map(f => {
+  const fila = f => {
     const { caso, inst, situacion, resultado: r } = f; const ft = esFT(r); const esCorte = corte?.codigo && (caso.codigo || caso.codigoEnte) === corte.codigo; const noSube = despuesDelCorte.has(caso.id);
     const equipo = inst?.serie || caso.programa?.equipo || ''; const fecha = caso.programa?.fecha; const bien = r.medicion === 'valida' && !ft;
     // Lo que explica el resultado: [texto, solo en la compu]. En el celular, de las que salieron bien solo se ve la etiqueta
     const detalle = [
       ft && deFT.has(caso.id) ? [estadoFT(deFT.get(caso.id), c)] : '',
-      ft && !deFT.has(caso.id) ? [caso.tipo === 'CR' ? 'No lleva seguimiento FT: queda después de la medición hasta la que se sube' : 'Solo informativo: las DA y DF no llevan seguimiento FT'] : '',
+      ft && !deFT.has(caso.id) ? [caso.tipo === 'CR' ? 'No lleva seguimiento FT: queda después de la medición hasta la que se sube' : 'Las DA y DF no llevan seguimiento FT'] : '',
       r.analisis?.detalle ? [esc(r.analisis.detalle), bien || ft] : '', r.analisis?.avisoFormato ? [`<b class="txt-rojo">${esc(r.analisis.avisoFormato)}</b>`] : '', r.nota ? [esc(r.nota)] : '',
       r.falloDescarga ? [`<b class="txt-ambar">Al descargar: ${esc(r.falloDescarga)}</b>`] : '', r.medicion && !r.analisis ? [manual(caso.resultado, r), bien] : '', !r.medicion && situacion.clave === 'sin_medir' ? [esc(situacion.texto)] : '',
     ].filter(Boolean);
@@ -105,7 +111,11 @@ export function renderResultados(c) {
       <td class="en-pc">${esc(fecha) || '—'}</td><td class="en-pc">${esc(equipo) || '—'}</td><td class="en-pc">${diaSem(inst?.fechaInstalacion) || '—'}</td><td class="en-pc">${diaSem(inst?.fechaRetiroReal) || '—'}</td>
       <td class="der">${pilResultado(f)}${caso.resultado?.graficas ? `<button class="b-graf en-pc" title="Ver gráficas de voltaje y corriente" onclick="event.stopPropagation(); verGraficas(${jsArg(c.clave)}, ${jsArg(caso.id)})"><i class="ic ic-grafica"></i></button>` : ''}</td>
       <td class="abajo ${detalle.some(([, soloPC]) => !soloPC) ? '' : 'en-pc'}">${detalle.map(([t, soloPC]) => `<small class="${soloPC ? 'en-pc' : ''}">${t}</small>`).join('')}</td></tr>`;
-  }));
+  };
+  // En el bloque, el que vence antes va primero; al final, los ya normalizados y los que no llevan seguimiento
+  const turno = new Map([...deFT.keys()].map((id, i) => [id, i])); const lugar = f => turno.get(f.caso.id) ?? turno.size;
+  const fts = visibles.filter(f => esFT(f.resultado)).sort((a, b) => lugar(a) - lugar(b));
+  return html + tablaCampana(['Caso', 'Fecha', 'Equipo', 'Instalado', 'Retirado', 'Resultado', 'Detalle'], visibles.filter(f => !esFT(f.resultado)).map(fila), { titulo: tituloFT(fts, tipo, deFT), filas: fts.map(fila) });
 }
 
 // ── DA y DF del mes (MT y BT juntas) ──
