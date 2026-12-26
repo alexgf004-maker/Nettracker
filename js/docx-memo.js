@@ -231,21 +231,10 @@ function documentoA2(m, logo) {
   let c = encabezadoA2(m, logo) + datosA2(m);
   c += p(aperturaResaltada(m), { alineado: 'both', despues: 100 });
   const vineta = x => `<w:p><w:pPr><w:spacing w:after="40"/><w:ind w:left="400" w:hanging="300"/><w:jc w:val="both"/></w:pPr>${corridas('✓\t', { sz: SZ, color: T.verde, negrita: true })}${r(x, { negrita: true })}</w:p>`;
-  if (m.tipo === 'cierre') {
-    m.resumen.forEach((x, i) => { c += p((i === 0 ? r('Resumen: ', { negrita: true, color: T.acento }) : '') + r(x), { alineado: 'both', despues: 60 }); });
-    m.trabajosTexto.forEach((x, i) => { c += p(r(x), { alineado: 'both', despues: 60, antes: i ? 0 : 80 }); });
-    const partes = String(m.fraseCierre).split(/(DENTRO DE TOLERANCIA|FUERA DE TOLERANCIA)/);
-    c += p(partes.map((x, i) => r(x, { negrita: i % 2 === 1 })).join(''), { alineado: 'both', antes: 80, despues: 80 });
-    c += p(r('Trabajos de mejora:', { negrita: true, color: T.acento }), { antes: 80, despues: 80 });
-    m.recomendaciones.forEach(x => { c += vineta(x); });
-    c += p('', { despues: 60 }) + p(r('Se adjuntan a este memorando:', { negrita: true, color: T.acento }), { despues: 60 })
-      + m.adjuntos.map((a, i) => p(r(`${i + 1}.  `, { negrita: true, color: T.acento }) + r(String(a).replace(/\.$/, '')), { despues: 20, sangria: 200 })).join('') + p('', { despues: 160 });
-  } else {
-    c += resumenA2(m);
-    c += p(r('Para solventar los problemas por variaciones de voltaje presentados en el usuario se sugiere:'), { antes: 100, despues: 60 });
-    m.recomendaciones.forEach(x => { c += vineta(x); });
-    c += p('', { despues: 40 }) + adjuntosA2(m) + limiteA2(m);
-  }
+  c += resumenA2(m);
+  c += p(r('Para solventar los problemas por variaciones de voltaje presentados en el usuario se sugiere:'), { antes: 100, despues: 60 });
+  m.recomendaciones.forEach(x => { c += vineta(x); });
+  c += p('', { despues: 40 }) + adjuntosA2(m) + limiteA2(m);
   c += `<w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="0"/></w:pPr>${r('Atentamente,')}</w:p>` + firmas(m);
   // Anexos con los colores del diseño: tablas con encabezado azul marino
   // La hoja del plano va acostada: cada cambio de orientación cierra la sección anterior (la primera es la de la portada)
@@ -266,21 +255,10 @@ export function documentoMemoXML(m) {
   c += p(r(m.apertura), { alineado: 'both', despues: 120 });
   m.resumen.forEach((x, i) => { c += p((i === 0 ? r('Resumen: ', { negrita: true, color: T.acento }) : '') + r(x), { alineado: 'both', despues: 60 }); });
   const vineta = x => `<w:p><w:pPr><w:spacing w:after="40"/><w:ind w:left="400" w:hanging="300"/><w:jc w:val="both"/></w:pPr>${corridas('✓\t', { sz: SZ, color: T.acento, negrita: true })}${r(x, { negrita: true })}</w:p>`;
-  if (m.tipo === 'cierre') {
-    // Memo de cierre: trabajos ejecutados, frase de cierre (el resultado en negrita), trabajos de mejora y adjuntos
-    m.trabajosTexto.forEach((x, i) => { c += p(r(x), { alineado: 'both', despues: 60, antes: i ? 0 : 80 }); });
-    const partes = String(m.fraseCierre).split(/(DENTRO DE TOLERANCIA|FUERA DE TOLERANCIA)/);
-    c += p(partes.map((x, i) => r(x, { negrita: i % 2 === 1 })).join(''), { alineado: 'both', antes: 80, despues: 80 });
-    c += p(r('Trabajos de mejora:', { negrita: true }), { antes: 80, despues: 80 });
-    m.recomendaciones.forEach(x => { c += vineta(x); });
-    c += p('', { despues: 60 }) + p(r('Se adjuntan a este memorando los siguientes documentos:'), { despues: 80 })
-      + m.adjuntos.map((a, i) => p(r(`${i + 1}.  ${a}`), { despues: 20, sangria: 360 })).join('') + p('', { despues: 160 });
-  } else {
-    c += p(r('Para solventar los problemas por variaciones de voltaje presentados en el usuario se sugiere:'), { antes: 80, despues: 80 });
-    m.recomendaciones.forEach(x => { c += vineta(x); });
-    c += p('', { despues: 60 }) + adjuntosYEjecucion(m);
-    c += `<w:p><w:pPr><w:spacing w:before="120" w:after="120"/><w:jc w:val="both"/></w:pPr>${r('Dichos trabajos deberán ser ejecutados a más tardar con fecha ')}<w:r><w:rPr><w:b/><w:u w:val="single"/><w:color w:val="${T.texto}"/><w:sz w:val="${SZ}"/></w:rPr><w:t>${xml(m.fechaLimiteTexto)}</w:t></w:r>${r(' para poder programar una remedición, comprobar a SIGET que el caso ha sido resuelto y evitar una penalización.')}</w:p>`;
-  }
+  c += p(r('Para solventar los problemas por variaciones de voltaje presentados en el usuario se sugiere:'), { antes: 80, despues: 80 });
+  m.recomendaciones.forEach(x => { c += vineta(x); });
+  c += p('', { despues: 60 }) + adjuntosYEjecucion(m);
+  c += `<w:p><w:pPr><w:spacing w:before="120" w:after="120"/><w:jc w:val="both"/></w:pPr>${r('Dichos trabajos deberán ser ejecutados a más tardar con fecha ')}<w:r><w:rPr><w:b/><w:u w:val="single"/><w:color w:val="${T.texto}"/><w:sz w:val="${SZ}"/></w:rPr><w:t>${xml(m.fechaLimiteTexto)}</w:t></w:r>${r(' para poder programar una remedición, comprobar a SIGET que el caso ha sido resuelto y evitar una penalización.')}</w:p>`;
   c += p(r('Atentamente.'), { despues: 0, antes: 0 }) + firmas(m);
   // Las gráficas que la app pudo armar llegan como 'grafico' (gráfica de Word); las demás quedan como recuadro para pegar
   c += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + cuerpoBloques(m.anexos.map(b => (b.t === 'grafica' ? { ...b, t: 'marco' } : b)));

@@ -58,7 +58,7 @@ const REDACCION = [
   [/\binspeccion\b/i, 'inspección'], [/\bdistribucion\b/i, 'distribución'], [/\bacometidad\b/i, 'acometida'], [/\bmaxim[oa]\b/i, 'máximo'], [/\bminim[oa]\b/i, 'mínimo'], [/\bl[ií]mite permisibles\b/i, 'límites permisibles'], [/\bde lo que se encontrar[ií]a\b/i, 'con lo que quedaría'],
 ];
 
-// caso: { codigo, nc, medidor, nombre, alimentador, trafo, febNoPer (%), ft, limite, codigoMemo, codigoCierre } de la app, o null si no está
+// caso: { codigo, nc, medidor, nombre, alimentador, trafo, febNoPer (%), ft, limite, codigoMemo } de la app, o null si no está
 // duenos: casos que ya tienen en la app el código de este memo (puede ser un solo memo para varios casos)
 // archivo: nombre del archivo, que suele llevar el código del memo y el del caso
 export function revisarMemoAjeno(m, { caso = null, duenos = [], hoy = '', archivo = '' } = {}) {
@@ -91,7 +91,7 @@ export function revisarMemoAjeno(m, { caso = null, duenos = [], hoy = '', archiv
     if (igual.length) bien.push(`Coinciden con el caso: ${igual.map(x => x.replace(/^el /, '')).join(', ')}`);
     if (typeof caso.febNoPer === 'number' && m.febs.length) { if (m.febs.some(f => Math.abs(f - caso.febNoPer) < 0.06)) bien.push(`El FebNoPer del usuario (${pct(caso.febNoPer)}) es el de la app`); else pon('rojo', 'El FebNoPer del usuario no es el de la app', `En la app salió ${pct(caso.febNoPer)} y el memo dice ${m.febs.map(pct).join(', ')}.`); }
     if (m.condicion && typeof caso.ft === 'boolean' && (m.condicion === 'fuera') !== caso.ft) pon('rojo', `El memo dice "${m.condicion} de tolerancia" y el caso salió ${caso.ft ? 'fuera' : 'dentro'}`);
-    const suyo = m.cierre ? caso.codigoCierre : caso.codigoMemo; if (suyo && m.codigo && leerCodigoCPTI(suyo)?.n !== leerCodigoCPTI(m.codigo)?.n) pon('amarillo', 'El caso ya tiene otro código de memo en la app', `${suyo}; este dice ${m.codigo}.`);
+    const suyo = caso.codigoMemo; if (suyo && m.codigo && leerCodigoCPTI(suyo)?.n !== leerCodigoCPTI(m.codigo)?.n) pon('amarillo', 'El caso ya tiene otro código de memo en la app', `${suyo}; este dice ${m.codigo}.`);
   }
   if (duenos.length && !duenos.includes(m.caso)) pon('rojo', 'Ese código de memo ya lo tiene otro caso', `${m.codigo} es de ${duenos.join(' y ')}.`);
 

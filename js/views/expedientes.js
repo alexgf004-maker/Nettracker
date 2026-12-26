@@ -73,6 +73,7 @@ const coincideTexto = (texto, q) => q.normalize('NFD').replace(/[\u0300-\u036f]/
 function insigniaReclamo(e, hoy) {
   const r = e.resumen;
   if (r.estado === 'ft') return '<span class="rec-bd ft"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>';
+  if (r.estado === 'cerrado' && r.ft && e.area === 'CPT BT' && !r.ft.ft.solucion?.hitos?.correoDT) return '<span class="rec-bd azul">Falta el correo de cierre</span>'; // normalizado
   if (r.estado === 'cerrado') return '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>';
   const inf = plazoPendiente(e); const sub = limiteSubida(e);
   if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd rojo">Subir al sistema ${textoPlazo(sub, hoy)}</span>`;
@@ -80,7 +81,7 @@ function insigniaReclamo(e, hoy) {
   const a = r.actual;
   if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;
   const t = r.trabajos;
-  if (t && !r.siguiente) return t.pendientes.length ? `<span class="rec-bd ${t.pendientes[0].para && t.pendientes[0].para < hoy ? 'rojo' : 'ambar'}">Trabajos ${t.hechos} de ${t.lista.length}</span>` : `<span class="rec-bd azul">${t.rem ? 'Falta el memo de cierre' : 'Falta remedir'}</span>`;
+  if (t && !r.siguiente) return t.pendientes.length ? `<span class="rec-bd ${t.pendientes[0].para && t.pendientes[0].para < hoy ? 'rojo' : 'ambar'}">Trabajos ${t.hechos} de ${t.lista.length}</span>` : `<span class="rec-bd azul">${t.rem ? 'Falta el correo de cierre' : 'Falta remedir'}</span>`;
   return r.siguiente ? `<span class="rec-bd gris">Sigue: ${esc(r.siguiente.label.toLowerCase())}</span>` : '';
 }
 const fmtCorta = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');

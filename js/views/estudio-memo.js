@@ -1,9 +1,11 @@
-// Documentos del estudio de BT (paso Memo) y sus fotografías: memo CPT I, informe no procedente y memo de cierre. Son
-// borradores editables; el Word se descarga de cada uno. ctx: contextoMemo del estudio.
+// Último paso del estudio de BT: el memo CPT I y el informe no procedente (borradores editables; el Word se descarga de cada
+// uno), sus fotografías y el cierre, que es un correo. ctx: contextoMemo del estudio.
 import { codigoPropuesto, usoDelCodigo } from '../actions/codigos-cpt.js';
+import { correoDeCierre } from '../actions/correos-caso.js';
 import { firmantesMemo, remedicionEstudio, rutaEstudio } from '../actions/estudio.js';
 import { cajaPrevisto } from './previsto.js';
-import { antesDespues, modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
+import { antesDespues } from '../domain/cierre-caso.js';
+import { trabajosCierre } from '../domain/trabajos-dt.js';
 import { ASUNTOS_MEMO, asuntoSugerido, CIERRE_NO_PROCEDENTE, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, fechaLimiteSugerida, incluye, incluyeSimulacion, inspeccionSugerida, leerCodigoCPTI, modeloMemo, revisarMemo, textoApertura, textoResumen } from '../domain/memo-bt.js';
 import { ROLES_PUNTO } from '../domain/estudio-bt.js';
 import { ANEXOS_FOTO, FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
@@ -33,9 +35,9 @@ const avisoCodigo = (codigo, fecha, e) => {
   const uso = usoDelCodigo(codigo, rutaEstudio(e)); const c = leerCodigoCPTI(codigo); const anio = Number(String(fecha).slice(0, 4));
   return [uso && `${esc(uso.texto[0].toUpperCase() + uso.texto.slice(1))}: ${uso.mismo ? 'úsalo solo si es el mismo memo' : 'usa otro'}.`, !c && 'No tiene la forma CPT I-001-2026.', c && c.anio !== anio && `El código es de ${c.anio} y el memo tiene fecha de ${anio}.`].filter(Boolean).map(t => `<small class="mal">${t}</small>`).join('');
 };
-const codigoDe = (doc, prop, base, poner, fecha, e) => (doc.codigo
-  ? campo('Código', `<input id="${base}-codigo" value="${esc(doc.codigo)}" onchange="${poner}('codigo', this.value)">${avisoCodigo(doc.codigo, fecha, e)}`)
-  : campo('Correlativo', `<input id="${base}-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="${poner}('numero', this.value)"><small>${esc(prop.codigo)}, se asigna al descargar</small>${avisoCodigo(prop.codigo, fecha, e)}`));
+const codigoDe = (memo, prop, fecha, e) => (memo.codigo
+  ? campo('Código', `<input id="memo-codigo" value="${esc(memo.codigo)}" onchange="setMemo('codigo', this.value)">${avisoCodigo(memo.codigo, fecha, e)}`)
+  : campo('Correlativo', `<input id="memo-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="setMemo('numero', this.value)"><small>${esc(prop.codigo)}, se asigna al descargar</small>${avisoCodigo(prop.codigo, fecha, e)}`));
 const descargado = doc => (doc.codigo ? pil(doc.apartado ? 'man' : 'dis', `${esc(doc.codigo)}${doc.apartado ? ', falta el Word' : doc.descargado ? `, descargado ${dma(doc.descargado.fecha)}` : ''}`) : '');
 
 // Informe no procedente (formato del informe de MT, pedido del equipo): texto de la inspección, frase de cierre y Word
@@ -61,7 +63,7 @@ export function bloqueMemo(e, ctx) {
     ${campo('Asunto', `<select id="memo-asunto" onchange="setMemo('asunto', this.value)">${Object.entries(ASUNTOS_MEMO).map(([k, l]) => opcion(k, l, asunto)).join('')}</select>`)}
     ${campo('Fecha del memo', `<input id="memo-fecha" type="date" value="${esc(fecha)}" onchange="setMemo('fecha', this.value)">`)}
     ${campo('Límite de los trabajos', `<input id="memo-limite" type="date" value="${esc(memo.fechaLimite || fechaLimiteSugerida(fecha))}" onchange="setMemo('fechaLimite', this.value)">`)}
-    ${codigoDe(memo, prop, 'memo', 'setMemo', fecha, e)}
+    ${codigoDe(memo, prop, fecha, e)}
     ${campo('Alimentador', `<input id="memo-alimentador" value="${esc(memo.alimentador ?? ctx.caso.alimentador)}" placeholder="AL000-23KV" onchange="setMemo('alimentador', this.value)">`)}
     ${campo('Región', `<input id="memo-region" value="${esc(memo.region)}" placeholder="2" onchange="setMemo('region', this.value)">`)}</div>
     <label class="est-marca"><input type="checkbox" ${memo.privada ? 'checked' : ''} onchange="setMemo('privada', this.checked)"><span>La red o el transformador son privados</span></label></div>`;
@@ -99,34 +101,27 @@ function contenidoAnexos(ctx) {
     <div class="memo-cont-pt"><b>Simulación del cambio de TAP</b><div class="memo-cont-g">${CONTENIDO_SIMULACION.map(c => chip(incluyeSimulacion(ctx.est, c.clave), `setSimulacionMemo('${c.clave}', ${!incluyeSimulacion(ctx.est, c.clave)})`, c.nombre)).join('')}</div></div></div>`);
 }
 
-// ── Memo de cierre ── cuando la remedición sale DT: trabajos ejecutados, frase de cierre y Word
+// ── Cierre ── no lleva memo: es un correo con el Resumen punto medido de la remedición. Debajo, los trabajos que se hicieron
+// y cómo quedó el transformador (de ahí salen el historial de la red y el marcador del TAP) y el antes y después
 export function bloqueCierre(e, ctx) {
-  const cierre = ctx.est.cierre || {}; const memo = ctx.est.memo || {}; const rem = remedicionEstudio(e); const fecha = cierre.fecha || hoyLocal();
-  const prop = codigoPropuesto({ ...cierre, fecha });
-  const m = modeloCierre(ctx, rem, { fecha, codigoCPTI: cierre.codigo || prop.codigo, firmantes: firmantesMemo() }); const rev = revisarCierre(ctx, rem, m);
-  const volver = k => (cierre.textos?.[k] ? `<button type="button" class="eqf-link" onclick="setCierre('textos/${k}', '')">Volver al sugerido</button>` : '');
-  const remedicion = rem
-    ? `<div class="eqf-datos rem-datos"><div><small>Remedición</small><b>${esc(rem.codigo)}</b></div>${rem.fecha ? `<div><small>Fecha</small><b>${dma(rem.fecha)}</b></div>` : ''}<div><small>FebNoPer</small><b>${rem.febNoPer !== null ? `${esc(rem.febNoPer)} %` : 'Sin dato'} ${rem.dt === true ? pil('dis', 'DT') : rem.dt === false ? pil('roj', 'FT') : ''}</b></div></div>`
-    : `<p class="cft-nota">Todavía no hay remedición analizada: ${e.tipo === 'reclamo' ? 'analiza la medición RE2 en el expediente' : 'sube su TXT en el seguimiento FT del caso'}.</p>`;
-  // Antes y después: lo mismo que lleva la primera hoja de los anexos del Word
-  const ad = antesDespues(ctx, rem); const corto = v => esc({ 'FUERA DE TOLERANCIA': 'FT', 'DENTRO DE TOLERANCIA': 'DT' }[v] || v);
-  const comparacion = ad ? caja('Antes y después', '', `<div class="est-ancha"><table class="est-val cierre-ad"><thead><tr><th></th><th>Antes</th><th>Después</th><th>Cambio</th></tr></thead><tbody>${ad.filas.map(f => `<tr><td>${esc(f.l)}</td><td class="${f.clave ? (ad.ftAntes ? 'ft mal' : 'dt bien') : ''}">${corto(f.a)}</td><td class="${f.clave ? (ad.ftDespues ? 'ft mal' : 'dt bien') : ''}">${corto(f.b)}</td><td>${esc(f.c)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="cft-nota">Va al inicio de los anexos del Word, con los dos perfiles de tensión en la misma escala.</p>`) : '';
+  const cierre = ctx.est.cierre || {}; const rem = remedicionEstudio(e); const re = e.tipo === 'reclamo'; const clave = re ? 'reclamo' : e.clave;
+  const c = correoDeCierre(clave, e.id); const falta = re ? 'se analiza en el expediente' : 'sube su TXT en el seguimiento FT del caso';
+  const como = !rem ? '' : rem.dt === false ? aviso('Salió fuera de tolerancia: el caso no se puede cerrar todavía.', 'rojo') : rem.valida ? '' : aviso(rem.febNoPer === null ? `Falta analizarla: ${falta}.` : 'No es una medición válida.', 'amarillo');
+  const datos = rem ? `<div class="eqf-datos rem-datos"><div><small>Remedición</small><b>${esc(rem.codigo)}</b></div>${rem.fecha ? `<div><small>Fecha</small><b>${dma(rem.fecha)}</b></div>` : ''}<div><small>FebNoPer</small><b>${rem.febNoPer !== null ? `${Number(rem.febNoPer).toFixed(2)} %` : 'Sin dato'} ${rem.dt === true ? pil('dis', 'DT') : rem.dt === false ? pil('roj', 'FT') : ''}</b></div></div>${como}`
+    : `<p class="cft-nota">Todavía no hay remedición analizada: ${falta}.</p>`;
+  const preparar = c && (c.enviado || (rem && rem.dt !== false && c.listo)) ? `<p class="cft-nota">Lleva adjunto el Resumen punto medido de la remedición, que sale al cargarla al sistema CPT DELSUR.</p>${boton(c.enviado ? 'Ver el correo' : 'Preparar correo', `abrirCorreoPaso(${jsArg(clave)}, ${jsArg(e.id)}, 'correoDT')`, !!c.enviado)}` : '';
+  const correo = caja('Correo de cierre', c?.enviado ? pil('dis', `Enviado el ${dma(c.enviado.fecha)}`) : '', `<div class="cft-form">${datos}${preparar}</div>`);
   const trabajos = trabajosCierre(cierre).map(t => { const id = jsArg(t.id); const poner = k => `onchange="setTrabajoCierre(${id}, '${k}', this.value)"`; return `<div class="cierre-trabajo">
       <input class="ct-texto" id="ct-${esc(t.id)}-texto" aria-label="Trabajo" value="${esc(t.texto)}" placeholder="Cambio de la unidad…" ${poner('texto')}>
       <input class="ct-wo" id="ct-${esc(t.id)}-wo" aria-label="Orden de trabajo" value="${esc(t.wo)}" placeholder="WO-000000" ${poner('wo')}>
       <input class="ct-fecha" id="ct-${esc(t.id)}-fecha" aria-label="Fecha del trabajo" type="date" value="${esc(t.fecha)}" ${poner('fecha')}>
       <button type="button" class="ct-quitar" title="Quitar trabajo" aria-label="Quitar trabajo" onclick="quitarTrabajoCierre(${id})">${ic('x')}</button></div>`; }).join('');
   const ejecutados = `<div class="cierre-trabajos">${trabajos || '<p class="cft-nota">Agrega los trabajos que se ejecutaron, o trae las recomendaciones del memo CPT I y deja las que se hicieron.</p>'}</div>
-    <div class="exped-bot dos">${boton('Traer las recomendaciones del memo CPT I', 'traerRecomendacionesCierre()', true)}${boton('Agregar trabajo', 'agregarTrabajoCierre()', true)}</div>`;
-  const datos = `<div class="cft-form">${remedicion}<div class="cft-par est-tres">${campo('Unidad nueva (kVA)', `<input id="cierre-unidad" inputmode="decimal" value="${esc(cierre.unidadNueva)}" onchange="setCierre('unidadNueva', this.value)">`)}
-    ${campo('Posición final del TAP', `<input id="cierre-tap" value="${esc(cierre.tapFinal)}" onchange="setCierre('tapFinal', this.value)">`)}
-    ${campo('Fecha del memo', `<input id="cierre-fecha" type="date" value="${esc(fecha)}" onchange="setCierre('fecha', this.value)">`)}${codigoDe(cierre, prop, 'cierre', 'setCierre', fecha, e)}</div>${memo.codigo && !cierre.codigo ? `<button type="button" class="eqf-link cierre-mismo" onclick="setCierre('codigo', ${jsArg(memo.codigo)})">Usar el mismo código del primer memo, ${esc(memo.codigo)}</button>` : ''}</div>`;
-  const textos = `<div class="cft-form">${campo('Resumen del problema original (un párrafo por línea)', texto('cierre-resumen', 6, cierre.textos?.resumen || m.resumen.join('\n'), "setCierre('textos/resumen', this.value)", 'Resumen del problema original'), volver('resumen'))}
-    ${campo('Trabajos ejecutados', texto('cierre-trabajos-texto', 4, cierre.textos?.trabajos || textoTrabajos(cierre).join('\n'), "setCierre('textos/trabajos', this.value)", 'Texto de los trabajos ejecutados'), volver('trabajos'))}
-    ${campo('Frase de cierre', texto('cierre-frase', 4, cierre.textos?.frase || textoFraseCierre(rem), "setCierre('textos/frase', this.value)", 'Frase de cierre'), volver('frase'))}
-    ${memo.codigo ? '' : '<p class="cft-nota">La apertura, la región y el alimentador se toman del memo CPT I del caso.</p>'}</div>`;
-  return `<div class="est-cierre">${revision(rev, 'Revisión sin observaciones.')}${caja('Memo de cierre', descargado(cierre), datos)}${caja('Trabajos ejecutados', '', ejecutados)}${comparacion}${cajaPrevisto(e)}${caja('Textos', '', textos)}${descargar('Descargar memo de cierre (Word)', 'descargarCierre()', rev)}</div>`;
+    <div class="exped-bot dos">${boton('Traer las recomendaciones del memo CPT I', 'traerRecomendacionesCierre()', true)}${boton('Agregar trabajo', 'agregarTrabajoCierre()', true)}</div>
+    <div class="cft-par cierre-trafo">${campo('Unidad nueva (kVA)', `<input id="cierre-unidad" aria-label="Unidad nueva (kVA)" inputmode="decimal" value="${esc(cierre.unidadNueva)}" onchange="setCierre('unidadNueva', this.value)">`)}${campo('Posición final del TAP', `<input id="cierre-tap" aria-label="Posición final del TAP" value="${esc(cierre.tapFinal)}" onchange="setCierre('tapFinal', this.value)">`)}</div>`;
+  const ad = antesDespues(ctx, rem); const corto = v => esc({ 'FUERA DE TOLERANCIA': 'FT', 'DENTRO DE TOLERANCIA': 'DT' }[v] || v);
+  const comparacion = ad ? caja('Antes y después', '', `<div class="est-ancha"><table class="est-val cierre-ad"><thead><tr><th></th><th>Antes</th><th>Después</th><th>Cambio</th></tr></thead><tbody>${ad.filas.map(f => `<tr><td>${esc(f.l)}</td><td class="${f.clave ? (ad.ftAntes ? 'ft mal' : 'dt bien') : ''}">${corto(f.a)}</td><td class="${f.clave ? (ad.ftDespues ? 'ft mal' : 'dt bien') : ''}">${corto(f.b)}</td><td>${esc(f.c)}</td></tr>`).join('')}</tbody></table></div>`) : '';
+  return `<div class="est-cierre">${correo}${caja('Trabajos ejecutados', '', ejecutados)}${comparacion}${cajaPrevisto(e)}</div>`;
 }
 
 // ── Fotografías ── (ficha por punto): secciones con sus fotos, pie, números marcados y leyenda

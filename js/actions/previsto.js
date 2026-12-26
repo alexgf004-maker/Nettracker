@@ -12,7 +12,7 @@ import { datosEstudio, leerTXTPunto, leerTXTRemedicion, puntosEstudio, remedicio
 const casoDe = e => (e.tipo === 'reclamo' ? state.reclamos?.[e.id] : state.campanas?.[e.clave]?.casos?.[e.id]) || {};
 export function previstoEstudio(e = state.estudio) {
   const est = datosEstudio(e); const puntos = puntosEstudio(est, e.lecturas).filter(p => p.analisis); const usuario = puntos.find(p => p.rol === 'usuario'); const rem = remedicionEstudio(e);
-  if (!usuario || !rem?.analisis) return null;
+  if (!usuario || !rem?.analisis || rem.desdeDT) return null; // un reclamo DT con trabajos no se compara: ya estaba dentro
   return { hay: true, x: previstoContraMedido({ usuario, rem, est, rt: placaDe(est.tap, est.tap?.actual) ? tapEstudio(puntos, est.tap) : null }), otros: otrosTrabajos(est, casoDe(e).ft?.solucion?.arreglo) };
 }
 const igual = (a, b) => (!a && !b) || (!!a && !!b && Object.keys(a).every(k => a[k] === b[k]));
@@ -33,7 +33,7 @@ export function casosPrevisto(area = '') {
     if (x.est.previsto || state.previstoSin?.has(`${x.clave}|${x.id}`) || !placaDe(x.est.tap, x.est.tap?.actual)) return false;
     if (posicionTap(x.est.cierre?.tapFinal) && !cambioComparado(x.est)) return false; // el TAP quedó donde estaba
     if (!Object.values(x.est.puntos || {}).some(p => p.rol === 'usuario' && (p.archivo || p.instId))) return false;
-    const rem = remedicionEstudio(x); return !!rem && rem.febNoPer !== null;
+    const rem = remedicionEstudio(x); return !!rem && !rem.desdeDT && rem.febNoPer !== null;
   };
   return { hechos: L.filter(x => x.est.previsto).map(fila), listos: L.filter(listo) };
 }

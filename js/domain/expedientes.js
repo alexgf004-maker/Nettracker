@@ -281,10 +281,12 @@ export function reclamosParaDespacho(lista) {
 export const codigoDS = e => String(e?.corte || '').trim();
 
 // Puntos del estudio que salen solos de un reclamo (pedido del equipo: no volver a subir lo que ya se analizó): las
-// instalaciones de la medición FT (o, si no hay FT, de la última) con su TXT de tensión guardado. La principal es el
-// usuario, la del DS el transformador y los demás puntos, muestras. Los datos del punto salen de su análisis.
+// instalaciones de la medición FT (en un DT con trabajos, la que los motivó; si no, la última) con su TXT de tensión
+// guardado. La principal es el usuario, la del DS el transformador y los demás puntos, muestras. Los datos del punto salen
+// de su análisis.
 export function puntosEstudioDeReclamo(exp, mediciones) {
-  const m = mediciones.find(x => x.ft && x.inst) || [...mediciones].reverse().find(x => x.inst || x.puntos.length);
+  const desde = trabajosExpediente(exp, mediciones)?.desde;
+  const m = mediciones.find(x => x.ft && x.inst) || (desde && mediciones.find(x => x.n === desde && x.inst)) || [...mediciones].reverse().find(x => x.inst || x.puntos.length);
   if (!m) return [];
   const datos = (inst, rol, nombre) => {
     const pr = inst.analisisReclamo?.params || {};

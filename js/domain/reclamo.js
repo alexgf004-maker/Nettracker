@@ -405,7 +405,7 @@ export function textoP95Corriente(f, x, dec = 3) {
 export const p95CorrienteFuera = (f, x) => (x.cargados && x.p95 > f.limite) || (!f.dati && x.sinCarga && x.p95A > f.limiteA);
 
 // Máximos, promedio y mínimos contra la banda (pedido del equipo: el FebNoPer solo mira el promedio y puede dar 0 % con
-// muchos mínimos bajos). Sin cortes ni huecos (bajo el 70 % del nominal), igual que en el memo de cierre. No decide el DT/FT.
+// muchos mínimos bajos). Sin cortes ni huecos (bajo el 70 % del nominal), igual que en el antes y después del estudio. No decide el DT/FT.
 // max cuenta los registros sobre el límite; min, los que bajaron; v, los del FebNoPer. Devuelve { sup, inf, validos,
 // max, v, min } con { fuera, pct, peor: { v, fase, i }, estados ('x' sin tensión, 'f' fuera, 'd' dentro) }; max o min
 // null si el TXT no los trae. null sin nominal o tolerancia.

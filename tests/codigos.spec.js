@@ -141,16 +141,25 @@ test('compu: el libro al lado, traer los del MCI sin pisar nada, el año pasado,
   await page.evaluate(() => abrirTraer()); await page.setInputFiles('#cod-archivo', excel('MCI enero.xlsx', de2027)); await expect(hoja(page)).toContainText('Después de traerlos seguiría el 007-2027. Si ya se dieron más, dilo en Cambiar para no repetirlos.'); await hoja(page).getByRole('button', { name: 'Traer 1 código', exact: true }).click(); await sig(page, 'CPT I-007-2027');
 });
 
-test('del libro al memo y de vuelta: con el código apartado el memo sigue por hacer, el Word lo cumple y el cierre puede llevar el mismo', async ({ page }) => {
+test('del libro al memo y de vuelta: con el código apartado el memo sigue por hacer y el Word lo cumple; el cierre no lleva código', async ({ page }) => {
   await abrir(page); await page.evaluate(() => { marcarCodigo('reclamo~RE-82026004', true); generarCodigos(); }); await expect(page.locator('.cod-listo')).toBeVisible();
   // Reservado no es hecho: el expediente lo sigue pidiendo, con su código
   await page.evaluate(() => { switchTab('reclamos'); abrirExpediente('RE-82026004'); }); await expect(page.locator('#app')).toContainText('CPT I-011-2026, falta hacerlo'); await page.evaluate(() => switchTab('codigos'));
   await page.getByRole('button', { name: /^Libro/ }).click(); await page.getByRole('button', { name: 'CPT I-011-2026', exact: true }).click(); await hoja(page).getByRole('button', { name: 'Abrir el memo' }).click(); await expect(page.locator('.est-memo .pil').first()).toHaveText('CPT I-011-2026, falta el Word');
   const baja = page.waitForEvent('download'); await page.locator('.est-memo').getByRole('button', { name: 'Descargar memo (Word)' }).click(); expect((await baja).suggestedFilename()).toContain('CPT_I-011-2026'); await expect(page.locator('.est-memo .pil').first()).toHaveText('CPT I-011-2026, descargado 23/09/2026');
-  await page.evaluate(() => irPasoEstudio('memo', 'cierre')); await page.getByRole('button', { name: 'Usar el mismo código del primer memo, CPT I-011-2026' }).click(); await expect(page.locator('#cierre-codigo')).toHaveValue('CPT I-011-2026'); await expect(page.locator('.cierre-mismo')).toHaveCount(0);
+  await page.evaluate(() => irPasoEstudio('memo', 'cierre')); await expect(page.locator('.est-cierre')).toContainText('Correo de cierre'); await expect(page.locator('.est-cierre')).not.toContainText(/CPT I-|Word/);
   await page.getByTitle('Volver').click(); await expect(page.locator('.cod-libro .cod-r').first()).toContainText('CPT I-011-2026RE182026004LAURA SUPUESTA'); await expect(page.locator('.cod-r .pil').first()).toHaveText('Por firmar'); expect((await memoBT(page)).ultimos[2026]).toBe(11);
   // El código que se toma desde el estudio también queda en el libro
-  await page.evaluate(async () => { const { tomarCodigo } = await import('/js/actions/codigos-cpt.js'); await tomarCodigo({ fecha: '2026-09-23' }, 'reclamos/RE-82026003/estudio', 'cierre'); }); expect((await memoBT(page)).codigos[2026].n012).toEqual({ que: 'cierre', casos: { 'reclamo~RE-82026003': { codigo: 'RE182026003', nombre: 'PEDRO DE PRUEBA' } }, ...firma('2026-09-23') });
+  await page.evaluate(async () => { const { tomarCodigo } = await import('/js/actions/codigos-cpt.js'); await tomarCodigo({ fecha: '2026-09-23' }, 'reclamos/RE-82026003/estudio'); }); expect((await memoBT(page)).codigos[2026].n012).toEqual({ que: 'memo', casos: { 'reclamo~RE-82026003': { codigo: 'RE182026003', nombre: 'PEDRO DE PRUEBA' } }, ...firma('2026-09-23') });
+});
+
+test('un código que se dio a un cierre se ve en el libro, no se repite y se puede anular sin tocar el del memo', async ({ page }) => {
+  const base = datos().reclamos; const con = base['RE-82026006']; const cierre = { codigo: 'CPT I-011-2026', descargado: firma('2026-09-21') };
+  await abrir(page, { reclamos: { ...base, 'RE-82026006': { ...con, estudio: { ...con.estudio, cierre } } }, config: { ...(fixture.config || {}), memoBT: { ultimos: { 2026: 11 }, codigos: { 2026: { n011: { que: 'cierre', casos: { 'reclamo~RE-82026006': { codigo: 'RE182026006', nombre: 'MOLINO DE PRUEBA' } }, ...firma('2026-09-21') } } } } } });
+  await sig(page, 'CPT I-012-2026'); await page.getByRole('button', { name: /^Libro/ }).click(); const fila = page.locator('.cod-r', { hasText: 'CPT I-011-2026' }); await expect(fila).toContainText('cierre del caso, MOLINO DE PRUEBA');
+  const estudio = () => page.evaluate(() => { const e = window.__DB__.reclamos['RE-82026006'].estudio; return [e.memo.codigo, e.cierre?.codigo || null]; });
+  await page.getByRole('button', { name: 'CPT I-011-2026', exact: true }).click(); await expect(hoja(page)).toContainText('Se dio para el cierre del caso, que no lleva código: si no se usó, anúlalo.'); await hoja(page).getByRole('button', { name: 'Anular', exact: true }).click(); await expect(hoja(page)).not.toContainText('esperan código');
+  await hoja(page).getByRole('button', { name: 'Anular el 011' }).click(); expect(await estudio()).toEqual(['CPT I-010-2026', null]); await expect(fila.locator('.pil')).toHaveText('Anulado'); await hoja(page).getByRole('button', { name: 'Recuperar' }).click(); expect(await estudio()).toEqual(['CPT I-010-2026', 'CPT I-011-2026']);
 });
 
 test('con los memos cerrados se ve el libro, pero no se dan códigos ni se abre el memo', async ({ page }) => {

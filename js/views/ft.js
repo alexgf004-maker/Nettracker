@@ -81,7 +81,7 @@ export function renderFT() {
     const { sigue: sig, etapas } = resumenCaso(x, hoy);
     const solucion = x.cerrado || etapas.filter(e => e.k === 'solucion' || e.k === 'ejecucion').every(e => e.ok);
     const porVencer = !x.vencido && x.dias !== null && x.dias >= PLAZOS_CONTROL.avisoDia;
-    const estado = x.cerrado ? ['Cerrado', 've'] : x.vencido ? ['Vencido', 'rj'] : x.dias === null ? ['Sin fecha', 'gr'] : porVencer ? ['Por vencer', 'am'] : ['En plazo', 'az'];
+    const estado = x.cerrado ? [sig ? 'Normalizado' : 'Cerrado', 've'] : x.vencido ? ['Vencido', 'rj'] : x.dias === null ? ['Sin fecha', 'gr'] : porVencer ? ['Por vencer', 'am'] : ['En plazo', 'az'];
     const rem = x.remedicionInstalada;
     const pasos = [
       ...(llevaAviso(x) ? [['Aviso', !!x.ft.aviso, x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : 'Falta avisar a DELSUR']] : []),

@@ -1,5 +1,5 @@
 // Previsto contra medido (propuestas A y C elegidas por el equipo): lo que daba la simulación del TAP con la medición inicial
-// contra lo que salió en la remedición. Con la posición en que quedó el TAP (memo de cierre) o, si no se anotó, la propuesta.
+// contra lo que salió en la remedición. Con la posición en que quedó el TAP (la del cierre del estudio) o, si no se anotó, la propuesta.
 // Funciones puras.
 import { NOMINAL_BT } from './estudio-bt.js';
 import { hechoSugerido } from './historial-red.js';

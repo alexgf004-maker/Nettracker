@@ -29,7 +29,7 @@ function porTipo(casos) {
   return [ft ? `${ft} FT` : '', reFT ? n(reFT, 'reclamo FT', 'reclamos FT') : '', re.length - reFT ? n(re.length - reFT, 'reclamo', 'reclamos') : ''].filter(Boolean).join(', ');
 }
 function fila(nombre, casos, pendientes) {
-  // El TAP con sus posiciones si se saben (memo de cierre): "TAP de 3 a 4"
+  // El TAP con sus posiciones si se saben (las del estudio): "TAP de 3 a 4"
   const pos = casos.find(c => c.tap)?.tap; const hizo = [...new Set([...(casos.some(tapMovido) ? ['tap'] : []), ...casos.flatMap(c => c.arreglo?.hecho || [])])];
   const hecho = textos(hizo, { ...HIZO, tap: pos ? `TAP de ${pos.de} a ${pos.a}` : HIZO.tap });
   // "Otro" no dice nada: va lo que se escribió en la nota

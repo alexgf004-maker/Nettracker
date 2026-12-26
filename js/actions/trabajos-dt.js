@@ -1,4 +1,5 @@
-// Trabajos de un reclamo DT con mínimos bajos (ver js/domain/trabajos-dt.js): mandarlos, marcarlos hechos y quitarlos
+// Trabajos de un reclamo DT con mínimos bajos (ver js/domain/trabajos-dt.js): mandarlos, marcarlos hechos, quitarlos y el
+// correo con que se cierra el reclamo
 import { db, push, ref, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -9,10 +10,11 @@ import { render } from '../views/render.js';
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 const guardados = id => state.reclamos?.[id]?.estudio?.cierre?.trabajos || {};
 const ruta = tid => `estudio/cierre/trabajos/${tid}`;
+const expediente = id => listaExpedientes({ [id]: state.reclamos?.[id] }, state.records, hoyLocal())[0];
 
 // Nuevo (sin tid) o para corregirlo. n: la última medición analizada, que es la que lo motiva
 export function abrirTrabajoDT(id, tid = '') {
-  const e = listaExpedientes({ [id]: state.reclamos?.[id] }, state.records, hoyLocal())[0]; if (!e) return;
+  const e = expediente(id); if (!e) return;
   const t = guardados(id)[tid] || {}; const n = [...e.resumen.mediciones].reverse().find(m => m.resultado)?.n || 1;
   state.trabajoDT = { id, tid, n: t.n || n, motivo: e.trabajosDT?.mandados?.motivo || 'Mínimos bajos', texto: t.texto || '', wo: t.wo || '', quien: t.quien || '', para: t.para || '', fecha: t.fecha || '' };
   render();
@@ -38,11 +40,17 @@ export function marcarTrabajoDT(id, tid) {
   update(ref(db, `reclamos/${id}/${ruta(tid)}`), { fecha: hoyLocal() }).then(() => showToast('Trabajo marcado como hecho'));
 }
 export function quitarTrabajoDT() {
-  const f = state.trabajoDT; if (!f?.tid || !confirm('¿Quitar este trabajo? También se quita del memo de cierre.')) return;
+  const f = state.trabajoDT; if (!f?.tid || !confirm('¿Quitar este trabajo? También se quita del estudio.')) return;
   const quedan = Object.keys(guardados(f.id)).some(k => k !== f.tid);
   state.trabajoDT = null;
-  update(ref(db, 'reclamos/' + f.id), { [ruta(f.tid)]: null, ...(quedan ? {} : { 'trabajosDT/mandados': null }) }).then(() => showToast('Trabajo quitado'));
+  update(ref(db, 'reclamos/' + f.id), { [ruta(f.tid)]: null, ...(quedan ? {} : { 'trabajosDT/mandados': null, 'trabajosDT/correo': null }) }).then(() => showToast('Trabajo quitado'));
   render();
 }
 // Se vieron los mínimos de la medición n y no hace falta mandar (más) trabajos
 export function sinTrabajosDT(id, n) { update(ref(db, 'reclamos/' + id), { 'trabajosDT/sinTrabajos': { n, ...firma() } }).then(() => showToast('Anotado: no hacen falta trabajos')); }
+// Correo de cierre enviado, con el Resumen punto medido de la remedición: con él termina el reclamo
+export function marcarCorreoCierre(id) {
+  const t = expediente(id)?.resumen.trabajos; if (!t?.rem) return;
+  update(ref(db, 'reclamos/' + id), { 'trabajosDT/correo': { n: t.rem.n, ...firma() } }).then(() => showToast('Paso registrado'));
+}
+export function quitarCorreoCierre(id) { if (confirm('¿Quitar este paso como hecho?')) update(ref(db, 'reclamos/' + id), { 'trabajosDT/correo': null }); }

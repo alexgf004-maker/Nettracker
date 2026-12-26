@@ -1,26 +1,28 @@
 // Trabajos de un reclamo que salió DT pero con mínimos bajos (pedido del equipo): se mandan a hacer, se remide y se
 // cierra. El reclamo sigue siendo DT: no es caso FT ni corren los 90 días. Funciones puras.
-// Los trabajos se guardan una sola vez, en reclamos/{id}/estudio/cierre/trabajos (los mismos del memo de cierre de BT):
+// Los trabajos se guardan una sola vez, en reclamos/{id}/estudio/cierre/trabajos (los mismos del paso Cierre del estudio):
 // { texto, wo, quien, para, fecha (hecho), n (medición por la que se mandó), orden }. En reclamos/{id}/trabajosDT queda
-// mandados: { motivo, fecha, por } y sinTrabajos: { n, fecha, por } (se vio la medición n y no hace falta).
+// mandados: { motivo, fecha, por }, sinTrabajos: { n, fecha, por } (se vio la medición n y no hace falta) y
+// correo: { n, fecha, por } (el correo de cierre, con el Resumen punto medido de la remedición n).
 
 import { UMBRAL_FT } from './reclamo.js';
 
-// Trabajos en orden: [{ id, texto, wo, fecha… }] (también los usa el memo de cierre)
+// Trabajos en orden: [{ id, texto, wo, fecha… }] (también los usa el estudio)
 export const trabajosCierre = (cierre = {}) => Object.entries(cierre.trabajos || {}).map(([id, t]) => ({ id, ...t })).sort((a, b) => (a.orden || 0) - (b.orden || 0));
 
-// null si no se mandaron trabajos. rem: remedición hecha después de la medición que los motivó.
-// terminado: todo hecho, remedido, analizado y, en BT, con su memo de cierre
+// null si no se mandaron trabajos. desde y n: la primera y la última medición que los motivaron; rem: la remedición hecha
+// después; correo: el de cierre, si ya se envió con esa remedición. terminado: todo hecho, remedido, analizado y, en BT, con
+// su correo de cierre (los que se cerraron antes con un código en estudio/cierre siguen cerrados)
 export function trabajosExpediente(exp, mediciones) {
   const marca = exp.trabajosDT?.mandados;
   const lista = trabajosCierre(exp.estudio?.cierre).filter(t => String(t.texto || '').trim());
   if (!marca || !lista.length) return null;
   const pendientes = lista.filter(t => !t.fecha).sort((a, b) => (a.para || '9').localeCompare(b.para || '9'));
-  const n = Math.max(...lista.map(t => Number(t.n) || 1));
+  const ns = lista.map(t => Number(t.n) || 1); const n = Math.max(...ns);
   const rem = [...mediciones].reverse().find(m => m.n > n && m.inst) || null;
-  const cierre = exp.estudio?.cierre?.codigo || '';
-  return { ...marca, lista, pendientes, hechos: lista.length - pendientes.length, n, rem, cierre,
-    terminado: !pendientes.length && !!rem?.inst.retirado && !!rem.resultado && (exp.area !== 'CPT BT' || !!cierre) };
+  const c = exp.trabajosDT.correo; const correo = rem && c && Number(c.n) >= rem.n ? c : null;
+  return { ...marca, lista, pendientes, hechos: lista.length - pendientes.length, desde: Math.min(...ns), n, rem, correo,
+    terminado: !pendientes.length && !!rem?.inst.retirado && !!rem.resultado && (exp.area !== 'CPT BT' || !!correo || !!exp.estudio.cierre.codigo) };
 }
 
 // Mínimos de una medición: los guardados en su análisis o los leídos de su TXT (análisis guardados antes de esto)

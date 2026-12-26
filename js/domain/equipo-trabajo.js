@@ -113,7 +113,7 @@ export function enlaceRuta(tareas) {
 export function casosConocidos(campanas = {}, expedientes = []) {
   const L = []; const ds = v => /DS\s?\d{4,7}/i.exec(String(v || ''))?.[0].replace(/\s/g, '').toUpperCase() || ''; const nc = v => String(v || '').replace(/\D/g, '');
   const kva = est => String(Object.values(est?.puntos || {}).find(p => p.rol === 'transformador' && p.kva)?.kva || '');
-  // Posición en que estaba el TAP y en la que quedó según el memo de cierre (con otra unidad ya no se comparan)
+  // Posición en que estaba el TAP y en la que quedó según el cierre del estudio (con otra unidad ya no se comparan)
   const tap = est => { const de = posicionTap(est?.tap?.actual); const a = posicionTap(est?.cierre?.tapFinal); return de && a && de !== a && !String(est.cierre.unidadNueva || '').trim() ? { de, a } : null; };
   Object.entries(campanas || {}).forEach(([clave, g]) => Object.entries(g?.casos || {}).forEach(([id, c]) => {
     const r = c.resultado || {}; const feb = r.medicion === 'valida' && r.febNoPer !== '' && r.febNoPer !== undefined && r.febNoPer !== null ? Number(r.febNoPer) : null;

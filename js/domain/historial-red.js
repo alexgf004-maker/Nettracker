@@ -19,7 +19,7 @@ export const faltaDe = x => { const p = [...new Set(x.pendientes.flatMap(c => te
 
 // Un caso cuenta si salió FT o si es un reclamo (aunque saliera dentro); las campañas dentro solo se mencionan
 export const daProblema = c => c.ft || c.clave === 'reclamo';
-// Se movió el TAP: lo que se contestó en el caso o la posición final del memo de cierre (c.tap = { de, a })
+// Se movió el TAP: lo que se contestó en el caso o la posición final anotada en el estudio (c.tap = { de, a })
 export const tapMovido = c => !!c.arreglo?.hecho?.includes('tap') || !!c.tap;
 export const pendiente = c => c.arreglo?.tipo === 'temporal' && !c.arreglo.resuelto;
 const recientes = l => [...l].sort((a, b) => b.mes.localeCompare(a.mes) || a.codigo.localeCompare(b.codigo));
@@ -59,7 +59,7 @@ export function avisosRed(c, lista, notas = {}) {
   return hayDs || hayAl ? { ds: hayDs ? ds : null, al: hayAl ? al : null } : null;
 }
 
-// Lo que se hizo, según los trabajos escritos en el memo de cierre o en el memo (solo para dejarlo marcado de entrada)
+// Lo que se hizo, según los trabajos ejecutados que se anotaron en el estudio o los del memo (solo para dejarlo marcado de entrada)
 const PALABRAS = { tap: /\btaps?\b/i, fase: /(cambi|traslad|pas)\w*[^.\n]*\bfase\b/i, balance: /balance/i, conductor: /recalibr|(cambi|reempla|sustitu)\w*[^.\n]*(conductor|cable|secundario)/i, trafo: /repotenci|(cambi|reempla|sustitu)\w*[^.\n]*(transformador|unidad)/i, seccionar: /seccion/i };
 export const hechoSugerido = texto => Object.keys(PALABRAS).filter(k => PALABRAS[k].test(String(texto || '')) && !(k === 'fase' && /balance/i.test(texto) && !/usuario|acometida/i.test(texto)));
 
