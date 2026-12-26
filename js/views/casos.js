@@ -7,56 +7,36 @@ import { casosRed } from '../actions/historial-red.js';
 import { state } from '../state.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { avisosDelCaso, MARGEN_LIMITE } from './equipo-avisos.js';
+import { barraCampana, celdaCaso, coincideCaso, contadores, enLinea, tablaCampana } from './campana-piezas.js';
 
 const esc = s => escapeHtml(s ?? '');
-const falta = '<span class="falta">Falta</span>';
+const falta = '<span class="pil man">Falta</span>';
 const celda = v => (v === undefined || v === null || v === '' ? falta : esc(v));
-const coords = c => (c.lat != null && c.lat !== '' && c.lng != null ? `<span class="mono">${Number(c.lat).toFixed(5)}, ${Number(c.lng).toFixed(5)}</span>` : falta);
+// Lo que le falta al caso, corto para la lista del celular
+const textoFalta = l => (l.length > 1 ? `Faltan ${l.length} datos` : l[0] === 'Coordenadas' ? 'Faltan coordenadas' : `Falta ${l[0] === 'CT/DS' ? l[0] : l[0].toLowerCase()}`);
 
+// Pestaña Casos: los datos de cada caso, lo que falta contado arriba (filtra al tocarlo) y sus antecedentes
 export function renderCasosCampana(c) {
-  const casos = ordenarCasos(c.casos);
-  const conFaltantes = casos.filter(x => faltantes(x).length);
-  const filtro = state.casosFiltro || 'todos';
-  const q = (state.casosBusqueda || '').trim().toLowerCase();
+  const casos = ordenarCasos(c.casos); const n = contarTipos(c.casos); const tipos = ['CR', 'DA', 'DF'].filter(t => n[t]);
   // Riesgo antes de medir: los que ya tienen antecedentes (el usuario, su transformador o el primario de su alimentador)
   const marcas = marcasRiesgo(c.clave, casosRed(), state.notasRed || {}, MARGEN_LIMITE); const marcados = casos.filter(x => marcas.has(x.id)).length;
-  const visibles = casos.filter(x => (filtro === 'todos' || (filtro === 'faltantes' ? faltantes(x).length : filtro === 'marcados' ? marcas.has(x.id) : x.tipo === filtro))
-    && (!q || [x.codigo, x.nc, x.nombre, x.direccion || x.direccionEnte].some(v => String(v || '').toLowerCase().includes(q))));
-  const n = contarTipos(c.casos);
+  const FILTROS = { faltantes: x => faltantes(x).length, ...(marcados ? { marcados: x => marcas.has(x.id) } : {}), ...Object.fromEntries(tipos.map(t => [t, x => x.tipo === t])) };
+  const filtro = FILTROS[state.casosFiltro] ? state.casosFiltro : 'todos';
+  const visibles = casos.filter(x => (FILTROS[filtro]?.(x) ?? true) && coincideCaso(x));
+  const cont = [['todos', casos.length, 'Todos'], ...(tipos.length > 1 ? tipos.map(t => [t, n[t], t]) : []), ['faltantes', casos.filter(x => faltantes(x).length).length, 'Faltan datos', 'am'], ...(marcados ? [['marcados', marcados, tipos.length > 1 ? 'Antecedentes' : 'Con antecedentes']] : [])];
   const importado = state.campanas?.[c.clave]?.importado;
+  const ayuda = `<summary><i class="ic ic-ayuda"></i> ¿De dónde salen los datos?</summary><p>El control de puntos completa CT/DS, medidor, alimentador y urbanidad (se busca por código y, si no está, por NC). Las coordenadas salen de la base cargada en la app. Lo que corrijas a mano en un caso no se vuelve a cambiar.${importado ? ` Listados importados el ${fmtDate(importado.fecha)} por ${esc(importado.por)}.` : ''}</p>`;
 
-  let html = '<div class="bloque">';
-  html += `<div class="bloque-head"><div class="bloque-titulo">Datos de los casos</div>${conFaltantes.length ? `<span class="tg ambar"><i class="ic ic-alerta"></i> ${conFaltantes.length} con datos faltantes</span>` : '<span class="tg verde"><i class="ic ic-check"></i> Datos completos</span>'}</div>`;
-  const tile = (k, v, l, clase) => `<button class="tile ${clase} ${filtro === k ? 'sel' : ''} ${v ? '' : 'vacio'}" onclick="setCasosFiltro(${jsArg(filtro === k ? 'todos' : k)})"><span class="v">${v}</span><span class="l">${l}</span></button>`;
-  html += '<div class="tiles">' + ['CR', 'DA', 'DF'].filter(t => n[t]).map(t => tile(t, n[t], { CR: 'Regulación (CR)', DA: 'Armónicos (DA)', DF: 'Flicker (DF)' }[t], 't-azul')).join('')
-    + tile('faltantes', conFaltantes.length, 'Con datos faltantes', conFaltantes.length ? 't-ambar' : 't-verde') + '</div>';
-  html += `<div class="barra-acciones">
-    <label class="b b-p"><i class="ic ic-excel"></i> Completar con control de puntos<input type="file" accept=".xlsx,.xls,.csv" data-recibe="control" data-clave="${esc(c.clave)}" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'control', this.files)"></label>
-    <button class="b b-g" onclick="completarCoordenadasBase(${jsArg(c.clave)})"><i class="ic ic-map-pin"></i> Completar coordenadas</button>
-    <label class="b b-l" title="Desde un Excel o CSV con NC, latitud y longitud">o desde un archivo<input type="file" accept=".xlsx,.xls,.xlsm,.csv" data-recibe="coordenadas" data-clave="${esc(c.clave)}" hidden onchange="subirArchivoCampana(${jsArg(c.clave)}, 'coordenadas', this.files)"></label>
-    <button class="b b-g" onclick="exportarListado(${jsArg(c.clave)})"><i class="ic ic-descargar"></i> Exportar listado</button>
-    <button class="b b-g" onclick="exportarMapa(${jsArg(c.clave)})" title="Archivo KML para importar en Google My Maps"><i class="ic ic-map-pin"></i> Mapa para My Maps</button>
-  </div>`;
-  html += `<details class="ayuda"><summary><i class="ic ic-ayuda"></i> ¿De dónde salen los datos?</summary><p>El control de puntos completa CT/DS, medidor, alimentador y urbanidad (se busca por código y, si no está, por NC). Las coordenadas salen de la base cargada en la app. Lo que corrijas a mano en un caso no se vuelve a cambiar.${importado ? ` Listados importados el ${fmtDate(importado.fecha)} por ${esc(importado.por)}.` : ''}</p></details>`;
-  html += '</div>';
-
-  html += `<div class="filtros">${filtro !== 'todos' ? `<span class="pildora active">${{ CR: 'CR', DA: 'DA', DF: 'DF', faltantes: 'Con datos faltantes', marcados: 'Con antecedentes' }[filtro]} <b>${visibles.length}</b></span><button class="b b-l" onclick="setCasosFiltro('todos')">Ver todos</button>` : marcados ? `<button class="b b-g casos-marcados" onclick="setCasosFiltro('marcados')">Ver solo los marcados (${marcados})</button>` : ''}
-    <input class="search-input buscar casos-buscar" placeholder="Buscar código, NC o nombre" value="${esc(state.casosBusqueda || '')}" oninput="setCasosBusqueda(this.value)" ${state.casosBusqueda ? 'data-active="true"' : ''}></div>`;
-
-  html += '<div class="tabla-caja"><div class="tabla-scroll"><table class="tabla-r tabla-casos"><thead><tr><th>Código</th>' + (marcados ? '<th>Antecedentes</th>' : '') + '<th>NC</th><th>Dirección</th><th>CT/DS</th><th>Medidor</th><th>Alimentador</th><th>Urb.</th><th>Coordenadas</th></tr></thead><tbody>';
-  visibles.forEach(x => {
-    const cambiado = x.codigo && x.codigoEnte && x.codigo !== x.codigoEnte;
-    const m = marcas.get(x.id);
-    html += `<tr class="${m ? 'con-marca' : ''}" onclick="abrirCaso(${jsArg(c.clave)}, ${jsArg(x.id)})">
-      <td class="cod"><b>${esc(x.codigo || x.codigoEnte)}</b><small>${esc(x.nombre)}</small>${cambiado ? `<small>Ente: ${esc(x.codigoEnte)}</small>` : ''}${x.crRelacionado ? `<small>Usuario de ${esc(x.crRelacionado)}</small>` : ''}</td>
-      ${marcados ? `<td class="${m ? 'marcas' : 'vacio-m'}">${(m || []).map(y => `<span class="pil ${y.nivel === 'rojo' ? 'roj' : 'man'}" title="${esc(y.detalle)}">${esc(y.texto)}</span>`).join('')}</td>` : ''}
-      <td class="num" data-l="NC">${esc(x.nc)}${x.ncControl ? `<small class="txt-ambar" title="El control de puntos trae este código con otro NC">Control: ${esc(x.ncControl)}</small>` : ''}</td>
-      <td class="col-dir ancho" data-l="Dirección">${esc(x.direccion || x.direccionEnte)}</td>
-      <td data-l="CT/DS">${celda(x.ct)}</td><td data-l="Medidor">${celda(x.medidor)}</td><td data-l="Alimentador">${celda(x.alimentador)}</td><td data-l="Urbanidad">${celda(x.urbanidad)}</td><td data-l="Coordenadas">${coords(x)}</td>
-    </tr>`;
-  });
-  if (!visibles.length) html += '<tr><td colspan="9" class="vacia tabla-vacia">No hay casos con ese filtro</td></tr>';
-  return html + '</tbody></table></div></div>';
+  const cab = ['Caso', ...(marcados ? ['Antecedentes'] : []), 'NC', 'Dirección', 'CT/DS', 'Medidor', 'Alimentador', 'Urbanidad', 'Fecha'];
+  return barraCampana(c, { ayuda, filtros: contadores(cont, filtro, 'setCasosFiltro') }) + tablaCampana(cab, visibles.map(x => {
+    const m = marcas.get(x.id); const sin = faltantes(x); const fecha = x.programa?.fecha;
+    const notas = [x.codigo && x.codigoEnte && x.codigo !== x.codigoEnte ? `Ente: ${esc(x.codigoEnte)}` : '', x.crRelacionado ? `Usuario de ${esc(x.crRelacionado)}` : '', x.ncControl ? `<span class="txt-ambar" title="El control de puntos trae este código con otro NC">En el control de puntos: ${esc(x.ncControl)}</span>` : ''];
+    return `<tr onclick="abrirCaso(${jsArg(c.clave)}, ${jsArg(x.id)})">${celdaCaso(x, enLinea([x.ct, x.medidor, x.alimentador]), notas)}
+      ${marcados ? `<td class="abajo marcas ${m ? '' : 'en-pc'}">${(m || []).map(y => `<span class="pil ${y.nivel === 'rojo' ? 'roj' : 'man'}" title="${esc(y.detalle)}">${esc(y.texto)}</span>`).join('')}</td>` : ''}
+      <td class="en-pc num">${esc(x.nc)}</td><td class="en-pc dir">${esc(x.direccion || x.direccionEnte)}${sin.includes('Coordenadas') ? '<small class="nota txt-ambar">Faltan las coordenadas</small>' : ''}</td>
+      <td class="en-pc">${celda(x.ct)}</td><td class="en-pc">${celda(x.medidor)}</td><td class="en-pc">${celda(x.alimentador)}</td><td class="en-pc">${celda(x.urbanidad)}</td>
+      <td class="der">${sin.length ? `<span class="pil man en-cel">${textoFalta(sin)}</span>` : fecha ? `<span class="en-cel">Fecha ${esc(fecha)}</span>` : ''}<span class="en-pc">${esc(fecha) || '—'}</span></td></tr>`;
+  }));
 }
 
 // ── IMPORTAR LISTADOS ──
@@ -149,9 +129,8 @@ export function avancePrecampana(c) {
 export function renderPrecampana(c) {
   const { hechos, total, auto, marcados: p, conFaltantes } = avancePrecampana(c);
   const actual = PASOS_PRECAMPANA.findIndex(([k]) => !(auto[k] || p[k]));
-  let html = '<div class="bloque">';
-  html += `<div class="bloque-head"><div class="bloque-titulo">Pasos de la precampaña <span class="cuenta">${hechos} de ${total}</span></div>
-    <button class="b b-l" onclick="abrirConfigCartas()"><i class="ic ic-ajustes"></i> Datos de las cartas</button></div>`;
+  let html = barraCampana(c, { izq: '<button class="camp-b camp-izq" onclick="abrirConfigCartas()"><i class="ic ic-ajustes"></i> Datos de las cartas</button>' }) + '<div class="bloque">';
+  html += `<div class="bloque-head"><div class="bloque-titulo">Pasos de la precampaña <span class="cuenta">${hechos} de ${total}</span></div></div>`;
   html += `<div class="meta ${hechos === total ? 'ok' : ''}"><div class="meta-tx">${hechos === total ? 'Precampaña completa' : `Sigue: ${PASOS_PRECAMPANA[actual][1]}`}</div><div class="meta-barra"><i style="width:${Math.round(hechos * 100 / total)}%"></i></div><div class="meta-num">${Math.round(hechos * 100 / total)}<small> %</small></div></div>`;
   html += '<div class="tl pasos">';
   PASOS_PRECAMPANA.forEach(([k, label, tipo], i) => {

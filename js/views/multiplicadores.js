@@ -2,12 +2,13 @@
 import { codigosPorAjustar, ordenarCasos } from '../domain/listados.js';
 import {
   calcularMultiplicador, redDeCaso, CONFIGURACIONES, estadosDe, GRUPOS_ESTADO, grupoDeEstado, historicoDe, POSICIONES_TAP,
-  casosPorValidar, listadoAMedir, redondear, resumenMultiplicadores, TENSIONES_BT, usuariosParaValidacion,
+  redondear, resumenMultiplicadores, TENSIONES_BT,
 } from '../domain/multiplicadores.js';
 import { MESES, nombreCampana } from '../domain/trabajo.js';
 import { obligatoriosDe } from '../domain/resultados.js';
 import { state } from '../state.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { barraCampana, celdaCaso, coincideCaso, contadores, enLinea, tablaCampana } from './campana-piezas.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -15,64 +16,31 @@ const esc = s => escapeHtml(s ?? '');
 export function avisoCodigosSistema(c) {
   const lista = codigosPorAjustar(c.casos);
   if (!lista.length) return '';
+  const filas = `<ul>${lista.map(x => `<li><span><span class="mono">${esc(x.codigo)}</span> → <b class="mono">${esc(x.nuevo)}</b> <small>(${esc(x.configuracion)})</small></span> <button class="eqf-link" onclick="ajustarCodigosSistema(${jsArg(c.clave)}, [${jsArg(x.id)}])">Cambiar</button></li>`).join('')}</ul>`;
+  const porque = 'El dígito del tipo de instalación (1 monofásico, 2 bifásico, 3 trifásico) tiene que ser el mismo que se pone en el analizador.';
   return `<div class="aviso aviso-amarillo codigos-sistema"><i class="ic ic-alerta"></i><div>
-    <b>${lista.length === 1 ? 'Una perturbación tiene' : `${lista.length} perturbaciones tienen`} el código que no coincide con su configuración.</b> El dígito del tipo de instalación (1 monofásico, 2 bifásico, 3 trifásico) tiene que ser el mismo que se pone en el analizador. ¿Cambio el código?
-    <ul>${lista.map(x => `<li><span class="mono">${esc(x.codigo)}</span> → <b class="mono">${esc(x.nuevo)}</b> <small>(${esc(x.configuracion)})</small> <button class="b b-g b-chico" onclick="ajustarCodigosSistema(${jsArg(c.clave)}, [${jsArg(x.id)}])">Cambiar</button></li>`).join('')}</ul>
-    ${lista.length > 1 ? `<button class="b b-p b-chico" onclick="ajustarCodigosSistema(${jsArg(c.clave)})">Cambiar los ${lista.length}</button>` : ''}</div></div>`;
+    <span><b>${lista.length === 1 ? 'Una perturbación tiene' : `${lista.length} perturbaciones tienen`} el código que no coincide con su configuración.</b> ¿Cambio el código?</span>
+    ${lista.length === 1 ? `${filas}<small>${porque}</small>` : `<div class="codigos-acc"><button class="b b-p b-chico" onclick="ajustarCodigosSistema(${jsArg(c.clave)})">Cambiar los ${lista.length}</button><details><summary>Ver cuáles son</summary><p>${porque}</p>${filas}</details></div>`}</div></div>`;
 }
 
-const TG_GRUPO = { listos: 'verde', por_resolver: 'ambar', no_se_miden: 'gris' };
-const tgEstado = e => (e ? `<span class="tg ${TG_GRUPO[grupoDeEstado(e)]}">${esc(e)}</span>` : '<span class="falta">Sin estado</span>');
+const PIL_GRUPO = { listos: 'dis', por_resolver: 'man', no_se_miden: 'gris' };
 
+// Pestaña Multiplicadores: cuántos están listos para medir y lo que se vio en campo de cada caso (tocarlo abre su editor)
 export function renderMultiplicadores(c) {
-  const casos = ordenarCasos(c.casos);
-  const r = resumenMultiplicadores(casos);
-  const nValidar = casosPorValidar(casos).length;
-  const nMedir = listadoAMedir(casos).filas.length;
-  const nTap = usuariosParaValidacion(casos).length;
-  const filtro = state.multFiltro || 'todos';
-  const visibles = casos.filter(x => filtro === 'todos' || grupoDeEstado(x.mult?.estado) === filtro);
-
-  let html = avisoCodigosSistema(c) + '<div class="bloque">';
-  html += '<div class="bloque-head"><div class="bloque-titulo">Multiplicadores</div></div>';
-  const CLASE = { listos: 't-verde', por_resolver: 't-ambar', no_se_miden: 't-gris' };
-  const ICONO = { listos: 'check', por_resolver: 'alerta', no_se_miden: 'x' };
-  html += '<div class="tiles resumen-mult">' + GRUPOS_ESTADO.map(([k, label]) => `<button class="tile ${CLASE[k]} ${filtro === k ? 'sel' : ''} ${r.porGrupo[k] ? '' : 'vacio'}" onclick="setMultFiltro(${jsArg(filtro === k ? 'todos' : k)})"><i class="ic ic-${ICONO[k]}"></i><span class="v">${r.porGrupo[k]}</span><span class="l">${label}</span></button>`).join('') + '</div>';
-  if (c.area === 'CPT MT') {
-    const CR_OBLIGATORIOS_MT = obligatoriosDe(state.campanas?.[c.clave], c.area);
-    const ok = r.crListos >= CR_OBLIGATORIOS_MT;
-    html += `<div class="meta aviso ${ok ? 'ok' : ''}"><div class="meta-tx">${r.crListos} de ${CR_OBLIGATORIOS_MT} CR obligatorios listos para medir<small>${Object.entries(r.porEstado).sort((a, b) => b[1] - a[1]).map(([e, n]) => `${n} ${esc(e || 'sin estado')}`).join(' · ')}</small></div>
-      <div class="meta-barra"><i style="width:${Math.min(100, Math.round(r.crListos * 100 / CR_OBLIGATORIOS_MT))}%"></i></div><div class="meta-num">${r.crListos}<small> / ${CR_OBLIGATORIOS_MT}</small></div></div>`;
-  } else {
-    html += `<div class="chips-linea">${Object.entries(r.porEstado).sort((a, b) => b[1] - a[1]).map(([e, n]) => `<span class="chip-dato"><b>${n}</b> ${esc(e || 'Sin estado')}</span>`).join('')}</div>`;
-  }
-  html += `<div class="barra-acciones">
-    <button class="b b-p" onclick="exportarMultiplicadores(${jsArg(c.clave)})"><i class="ic ic-descargar"></i> Exportar multiplicadores</button>
-    <label class="b b-g"><i class="ic ic-subir"></i> Importar desde Excel<input type="file" accept=".xlsx,.xlsm,.xls" data-recibe="multiplicadores" hidden onchange="importarMultiplicadores(this.files)"></label>
-    <button class="b b-g" onclick="exportarListadoAMedir(${jsArg(c.clave)})" title="Para que el contratista arme su ruta: todos menos cliente de baja, acceso denegado y conexión no posible"><i class="ic ic-excel"></i> Listado a medir (${nMedir})</button>
-    <button class="b b-g" onclick="exportarPorValidar(${jsArg(c.clave)}, 'listado')" ${nValidar ? '' : 'disabled'} title="Excel con los Pendiente de validar y Acceso denegado"><i class="ic ic-excel"></i> Listado por validar (${nValidar})</button>
-    <button class="b b-g" onclick="exportarPorValidar(${jsArg(c.clave)}, 'mapa')" ${nValidar ? '' : 'disabled'} title="Archivo KML para importar en Google My Maps"><i class="ic ic-map-pin"></i> Mapa por validar</button>
-    <button class="b b-g" onclick="crearValidacionTap(${jsArg(c.clave)})" ${nTap ? '' : 'disabled'} title="Abre Validaciones de TAP con los Pendiente de validar; el TAP estimado vuelve al multiplicador"><i class="ic ic-validacion"></i> Validación de TAP (${nTap})</button>
-  </div>`;
-  html += '<details class="ayuda"><summary><i class="ic ic-ayuda"></i> ¿Cómo se calculan?</summary><p>Toca un caso para anotar lo que se vio en campo: configuración, posición del TAP, tensión según la placa del transformador, tensión de baja y X del medidor. El multiplicador ECAMEC, el DRANETZ y el TI se calculan con las mismas fórmulas del Excel. Si el usuario ya se midió antes, se puede usar su histórico. "Importar desde Excel" carga una hoja de multiplicadores ya hecha, con sus fechas y equipos.</p></details>';
-  html += '</div>';
-
-  if (filtro !== 'todos') html += `<div class="filtros"><span class="pildora active">${GRUPOS_ESTADO.find(([k]) => k === filtro)[1]} <b>${visibles.length}</b></span><button class="b b-l" onclick="setMultFiltro('todos')">Ver todos</button></div>`;
-
-  html += '<div class="tabla-caja"><div class="tabla-scroll"><table class="tabla-r tabla-casos"><thead><tr><th>Código</th><th>Estado</th><th>Configuración</th><th>Multiplicador</th><th>X medidor · TI</th><th>Testblock</th></tr></thead><tbody>';
-  visibles.forEach(x => {
-    const m = x.mult || {}; const k = calcularMultiplicador(m, redDeCaso(x));
-    const tieneDatos = m.configuracion || k.ecamec;
-    html += `<tr onclick="abrirMultiplicador(${jsArg(c.clave)}, ${jsArg(x.id)})">
-      <td class="cod"><b>${esc(x.codigo || x.codigoEnte)}</b><small>${esc(x.nombre)}</small>${x.alimentador ? `<small>${esc(x.alimentador)}</small>` : ''}</td>
-      <td data-l="Estado">${tgEstado(m.estado)}</td>
-      <td data-l="Configuración" class="${tieneDatos ? '' : 'vacio-m'}">${esc(m.configuracion) || '—'}${m.tap ? `<small>TAP ${esc(m.tap)}</small>` : ''}</td>
-      <td data-l="Multiplicador" class="num ${tieneDatos ? '' : 'vacio-m'}">${esc(k.ecamec) || '—'}${k.dranetz !== null ? `<small>DRANETZ ${redondear(k.dranetz)}</small>` : ''}</td>
-      <td data-l="X medidor · TI" class="num ${tieneDatos ? '' : 'vacio-m'}">${esc(m.xMedidor) || '—'}${k.ti ? `<small>TI ${esc(k.ti)}</small>` : ''}</td>
-      <td data-l="Testblock" class="${m.testblock ? '' : 'vacio-m'}">${esc(m.testblock) || '—'}</td></tr>`;
-  });
-  if (!visibles.length) html += '<tr><td colspan="6" class="vacia tabla-vacia">No hay casos con ese filtro</td></tr>';
-  return html + '</tbody></table></div></div>';
+  const casos = ordenarCasos(c.casos); const r = resumenMultiplicadores(casos); const filtro = r.porGrupo[state.multFiltro] === undefined ? 'todos' : state.multFiltro;
+  const visibles = casos.filter(x => (filtro === 'todos' || grupoDeEstado(x.mult?.estado) === filtro) && coincideCaso(x));
+  const cont = [['todos', casos.length, 'Todos'], ...GRUPOS_ESTADO.map(([k, t]) => [k, r.porGrupo[k], t.replace(' para medir', '<span class="en-pc"> para medir</span>'), k === 'por_resolver' ? 'am' : ''])];
+  // Con un grupo elegido, en qué estado está cada uno; con todos, cómo van los CR obligatorios
+  const obligatorios = obligatoriosDe(state.campanas?.[c.clave], c.area);
+  const nota = filtro !== 'todos' ? Object.entries(r.porEstado).filter(([e]) => grupoDeEstado(e) === filtro).sort((a, b) => b[1] - a[1]).map(([e, n]) => `${n} ${esc(e || 'sin estado')}`).join(' · ') : obligatorios ? `<b>${r.crListos}</b> de ${obligatorios} CR obligatorios listos para medir` : '';
+  const ayuda = '<summary><i class="ic ic-ayuda"></i> ¿Cómo se calculan los multiplicadores?</summary><p>Toca un caso para anotar lo que se vio en campo: configuración, posición del TAP, tensión según la placa del transformador, tensión de baja y X del medidor. El multiplicador ECAMEC, el DRANETZ y el TI se calculan con las mismas fórmulas del Excel. Si el usuario ya se midió antes, se puede usar su histórico. "Multiplicadores" carga una hoja ya hecha, con sus fechas y equipos.</p>';
+  return barraCampana(c, { ayuda, filtros: contadores(cont, filtro, 'setMultFiltro') }) + (nota ? `<p class="camp-nota">${nota}</p>` : '') + avisoCodigosSistema(c)
+    + tablaCampana(['Caso', 'Alimentador', 'Configuración', 'TAP', 'ECAMEC', 'DRANETZ', 'TI', 'X medidor', 'Testblock', 'Estado'], visibles.map(x => {
+      const m = x.mult || {}; const k = calcularMultiplicador(m, redDeCaso(x)); const td = v => `<td class="en-pc">${esc(v) || '—'}</td>`;
+      return `<tr onclick="abrirMultiplicador(${jsArg(c.clave)}, ${jsArg(x.id)})">${celdaCaso(x, enLinea([m.configuracion, m.tap && `TAP\u00a0${m.tap}`, k.ecamec, k.ti && `TI\u00a0${k.ti}`, m.xMedidor && `X\u00a0${m.xMedidor}`]) || esc(x.alimentador))}
+        ${td(x.alimentador)}${td(m.configuracion)}${td(m.tap)}${td(k.ecamec)}${td(k.dranetz === null ? '' : redondear(k.dranetz))}${td(k.ti)}${td(m.xMedidor)}${td(m.testblock)}
+        <td class="der">${m.estado ? `<span class="pil ${PIL_GRUPO[grupoDeEstado(m.estado)]}">${esc(m.estado)}</span>` : '<span class="pil man">Sin estado</span>'}</td></tr>`;
+    }));
 }
 
 // Resultado calculado (se actualiza sin redibujar mientras se escribe)

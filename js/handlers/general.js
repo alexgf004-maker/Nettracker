@@ -156,7 +156,7 @@ window.goBack = () => {
 window.switchTab = t => {
   if (!dejarAnalisis()) return;
   state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null; state.ftEdit = null; state.analisisReclamo = null; state.estudio = null;
-  state.showMas = false; state.showCrear = false; state.invRegistrar = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = '';
+  state.showMas = false; state.showCrear = false; state.invRegistrar = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosBusqueda = ''; state.campArchivos = '';
   if (t === 'firmar') state.revMemo = null;
   if (t === 'red') state.hred = null;
   if (t === 'agenda') state.agendaDia = '';
@@ -191,7 +191,7 @@ window.setAreaFiltro = f => { state.areaFiltro = f; render(); };
 // Reclamos: filtro de arriba (conteos y chips) y buscador
 window.setRecFiltro = f => { state.recFiltro = f; state.recBuscar = ''; render(); };
 window.setRecBuscar = v => { state.recBuscar = v; render(); };
-window.abrirCampanaTrabajo = clave => { state.campanaVista = 'precampana'; state.multFiltro = 'todos'; state.resultadosFiltro = 'todos'; state.resultadosTipo = 'CR'; state.casosFiltro = 'todos'; state.casosBusqueda = ''; state.tab = 'campanas'; state.view = 'lista'; state.campanaClave = clave; state.showMas = false; render(); };
+window.abrirCampanaTrabajo = clave => { state.campanaVista = 'precampana'; state.multFiltro = 'todos'; state.resultadosFiltro = 'todos'; state.resultadosTipo = 'CR'; state.casosFiltro = 'todos'; state.medFiltro = 'todos'; state.casosBusqueda = ''; state.campArchivos = ''; state.fechaCampos = ''; state.tab = 'campanas'; state.view = 'lista'; state.campanaClave = clave; state.showMas = false; render(); };
 Object.assign(window, { marcarCampanaEntregada, desmarcarCampanaEntregada, marcarInformeEntregado, desmarcarInformeEntregado, setEntregaLimite, marcarRequerimientoEntregado, desmarcarRequerimientoEntregado });
 window.cerrarSesion = cerrarSesion;
 Object.assign(window, { abrirRespaldo, cerrarRespaldo, descargarRespaldo, teclaPin, volverAPerfiles, toggleMenuPerfil, borrarPin, abrirCuentasAutorizadas, cerrarCuentasAutorizadas, autorizarCuenta, rechazarSolicitud, quitarAutorizacion, copiarReglas, reintentarAutorizacion });

@@ -28,7 +28,7 @@ export function renderGraficasModal() {
   html += `<div class="modal-head"><div><div class="modal-titulo">${esc(caso.nombre || caso.codigo || caso.codigoEnte)}</div><div class="page-sub"><b>${esc(caso.codigo || caso.codigoEnte)}</b>${r.febNoPer !== undefined && r.febNoPer !== '' ? `, FebNoPer ${esc(r.febNoPer)} %` : ''} ${estado}</div></div><button class="modal-cerrar" onclick="cerrarGraficas()" title="Cerrar" aria-label="Cerrar"><i class="ic ic-x"></i></button></div>`;
   if (g.cargando) return html + '<div class="graf-vacio">Cargando las gráficas…</div></div></div>';
   if (g.error) return html + `<div class="cft-av amarillo"><i class="ic ic-alerta"></i><span>No se pudieron cargar: ${esc(g.error)}</span></div></div></div>`;
-  if (!g.datos) return html + '<div class="graf-vacio">Este caso no tiene gráficas guardadas. Sube su TXT con "Analizar TXT" en Resultados y guarda los resultados.</div></div></div>';
+  if (!g.datos) return html + '<div class="graf-vacio">Este caso no tiene gráficas guardadas. Sube su TXT en Archivos de la campaña ("TXT de las mediciones") y guarda los resultados.</div></div></div>';
   const d = preparar(g.datos); const nominal = d.nominal || 0; const tol = d.tolerancia || 0; const dec = nominal >= 1000 ? 0 : 1;
   const banda = nominal ? { nominal, tol, sup: nominal * (1 + tol), inf: nominal * (1 - tol) } : null;
   const fU = fasesActivas(d.U); const fI = fasesActivas(d.I);

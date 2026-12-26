@@ -1,17 +1,17 @@
-// Pestaña Resultados de una campaña (cuadro resumen) y su editor
-import { ordenarCasos } from '../domain/listados.js';
+// Pestañas Resultados y DA y DF de una campaña, el editor de un resultado y la vista previa del análisis de los TXT
+import { contarTipos, ordenarCasos } from '../domain/listados.js';
 import { aSubirDe, corteSubida, instalacionDeCaso, margenCR, MEDICION, obligatoriosDe, resultadoCaso, resumenResultados, situacionCaso, subidaPerturbaciones } from '../domain/resultados.js';
 import { agruparCampanas, flujoBT, hoyLocal } from '../domain/trabajo.js';
-import { casosFT, DIAS_SOLUCION_FT, faltaAviso, llevaAviso, perturbacionesFT } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, faltaAviso, llevaAviso } from '../domain/ft.js';
 import { state } from '../state.js';
 import { hayTXTEnMemoria, recalculablesBT, txtEnMemoriaDe } from '../actions/resultados.js';
 import { registrosTXT, voltajeBajo } from '../domain/recorte.js';
 import { digitoInstalacion, INSTALACIONES_BT } from '../domain/analisis-bt.js';
 import { nivelDeAlimentador, UMBRAL_FT } from '../domain/analisis.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { barraCampana, celdaCaso, coincideCaso, contadores, dia, diaSem, enLinea, tablaCampana, tiposDeCaso } from './campana-piezas.js';
 
 const esc = s => escapeHtml(s ?? '');
-const CLASE_SITUACION = { sin_instalar: 'tag-gris', sin_medir: 'tag-gris', en_campo: 'tag-azul', descarga: 'tag-amarillo', descargado: 'tag-verde' };
 
 // Lo que falta para completar los CR obligatorios y cuántos de los que quedan pueden fallar todavía
 function textoFaltanCR({ faltan, quedan, margen }) {
@@ -27,133 +27,85 @@ export function filasResultados(c) {
   });
 }
 
-const tagMedicion = r => ({
-  valida: '<span class="tg verde"><i class="ic ic-check"></i> Válida</span>',
-  fallida: '<span class="tg rojo"><i class="ic ic-x"></i> Fallida</span>',
-  revisar: '<span class="tg ambar"><i class="ic ic-alerta"></i> Por revisar</span>',
-  no_medida: '<span class="tg gris">No medida</span>',
-}[r.medicion] || '');
-
 const esFT = r => r.medicion === 'valida' && r.tolerancia === 'fuera';
 const FILTRO_RES = {
   todos: () => true,
   valida: f => f.resultado.medicion === 'valida',
   ft: f => esFT(f.resultado),
+  dentro: f => f.resultado.medicion === 'valida' && !esFT(f.resultado),
   fallida: f => f.resultado.medicion === 'fallida',
   revisar: f => f.resultado.medicion === 'revisar',
   pendiente: f => !f.resultado.medicion && f.situacion.clave !== 'sin_medir',
 };
 
-// Resultado anotado a mano (sin TXT): quién y cuándo, y el fallo de la descarga si lo hubo (así no queda "Fallida" sin más)
-const manual = (res = {}, r) => `<small class="txt-gris">Anotado a mano${res.por ? ` por ${esc(res.por)}` : ''}${res.fecha ? ` el ${fmtDate(res.fecha)}` : ''}${!r.nota && !r.falloDescarga ? ' · sin nota ni TXT analizado' : ''}</small>${r.falloDescarga ? `<small class="txt-ambar">Al descargar: ${esc(r.falloDescarga)}</small>` : ''}`;
-
-// Bloque rojo con los casos fuera de tolerancia: se penalizan, hay que avisar y remedir en 90 días
-function bloqueFT(c, hoy) {
-  const lista = casosFT({ [c.clave]: state.campanas?.[c.clave] }, state.records, hoy);
-  // Perturbaciones FT en tensión: solo se informa (no se avisa a DELSUR ni se remide)
-  const pert = perturbacionesFT(state.campanas?.[c.clave]);
-  const noSuben = casosFT({ [c.clave]: state.campanas?.[c.clave] }, state.records, hoy, { noSuben: true });
-  const infoNoSuben = noSuben.length ? `<div class="aviso aviso-azul ft-info-nosube"><i class="ic ic-info"></i><div><b>${noSuben.length} ${noSuben.length === 1 ? 'CR fuera de tolerancia no se sube' : 'CR fuera de tolerancia no se suben'} al sistema</b> (quedan después de la medición hasta la que se sube; no llevan seguimiento FT): ${noSuben.map(x => `${esc(x.codigo)}${x.caso.resultado?.febNoPer !== undefined ? ` (${esc(x.caso.resultado.febNoPer)} %)` : ''}`).join(', ')}</div></div>` : '';
-  const info = infoNoSuben + (pert.length ? `<div class="aviso aviso-azul ft-info-pert"><i class="ic ic-info"></i><div><b>${pert.length} ${pert.length === 1 ? 'perturbación salió' : 'perturbaciones salieron'} fuera de tolerancia en tensión</b> (solo informativo, no lleva seguimiento FT): ${pert.map(x => `${esc(x.codigo)}${x.caso.resultado?.febNoPer !== undefined ? ` (${esc(x.caso.resultado.febNoPer)} %)` : ''}`).join(', ')}</div></div>` : '');
-  if (!lista.length) return info;
-  const sinAviso = lista.filter(x => faltaAviso(x) && !x.cerrado).length;
-  let html = '<div class="ft-bloque">';
-  html += `<div class="ft-head"><div class="ft-head-ic"><i class="ic ic-sirena"></i></div><div class="ft-head-tx">
-    <div class="ft-head-t">${lista.length} ${lista.length === 1 ? 'caso fuera de tolerancia' : 'casos fuera de tolerancia'}</div>
-    <div class="ft-head-s">Se penalizan. ${llevaAviso(c) ? 'Avisa a DELSUR de inmediato y normaliza' : 'Normaliza cada caso'} con una remedición antes de ${DIAS_SOLUCION_FT} días desde la instalación.</div></div>
-    ${sinAviso ? `<span class="pil roj">${sinAviso} sin avisar</span>` : ''}</div>`;
-  lista.forEach(x => {
-    const pct = x.dias === null ? 0 : Math.min(100, Math.round(x.dias * 100 / DIAS_SOLUCION_FT));
-    const feb = x.caso.resultado?.febNoPer;
-    html += `<div class="ft-item" onclick="abrirFT(${jsArg(c.clave)}, ${jsArg(x.id)})">
-      <div class="ft-pct">${feb === undefined || feb === '' ? '—' : esc(feb) + '%'}<small>FebNoPer</small></div>
-      <div class="ft-info"><b>${esc(x.codigo)}</b><div class="n">${esc(x.caso.nombre)}</div>${x.caso.direccion || x.caso.direccionEnte ? `<div class="ft-dir"><i class="ic ic-mapa"></i> ${esc(x.caso.direccion || x.caso.direccionEnte)}</div>` : ''}
-        <div class="tags">${x.cerrado ? '<span class="tg verde"><i class="ic ic-check"></i> Normalizado</span>' : !llevaAviso(x) ? '' : x.ft.aviso ? `<span class="tg verde"><i class="ic ic-correo"></i> Avisado ${fmtDate(x.ft.aviso.fecha)}</span>` : '<span class="tg rojo"><i class="ic ic-correo"></i> Falta avisar a DELSUR</span>'}
-          ${x.limite ? `<span class="tg ${x.vencido ? 'rojo' : 'gris'}"><i class="ic ic-reloj"></i> ${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT} · hasta ${fmtDate(x.limite)}`}</span>${x.inicioTXT ? `<span class="tg gris" title="Sin instalación registrada: se cuenta desde que empieza el TXT">Desde el TXT (${fmtDate(x.inicio)})</span>` : ''}` : '<span class="tg gris">Sin instalación registrada</span>'}</div>
-        ${x.limite && !x.cerrado ? `<div class="ft-dias"><i class="${x.vencido || pct >= 80 ? 'mal' : ''}" style="width:${pct}%"></i></div>` : ''}</div>
-      ${x.caso.resultado?.graficas ? `<button class="b b-g" onclick="event.stopPropagation(); verGraficas(${jsArg(c.clave)}, ${jsArg(x.id)})"><i class="ic ic-grafica"></i> Gráficas</button>` : ''}
-      <i class="ic ic-chevron-right" style="color:var(--text3)"></i></div>`;
-  });
-  html += '<div class="ft-pie"><button class="b b-g" onclick="switchTab(\'ft\')"><i class="ic ic-ft"></i> Ir a Seguimiento FT</button></div>';
-  return html + '</div>' + info;
+// La etiqueta de cada caso: cómo salió o, si todavía no tiene resultado, en qué va
+const pil = (tono, texto, titulo = '') => `<span class="pil ${tono}" ${titulo ? `title="${titulo}"` : ''}>${texto}</span>`;
+const PIL_SITUACION = { sin_instalar: ['gris', 'Por instalar'], sin_medir: ['gris', 'No se mide'], en_campo: ['cam', 'En campo'], descarga: ['man', 'Por descargar'], descargado: ['man', 'Por analizar'] };
+function pilResultado({ resultado: r, situacion: s, inst }) {
+  const feb = r.febNoPer === '' ? '' : `${esc(r.febNoPer)} %`;
+  if (esFT(r)) return pil('roj', `FT ${feb}`.trim(), 'Fuera de tolerancia');
+  if (r.medicion === 'valida') return pil('dis', feb || (r.tolerancia === 'dentro' ? 'Dentro' : 'Válida'), r.tolerancia === 'dentro' ? 'Dentro de tolerancia' : 'Medición válida');
+  if (r.medicion) return pil({ fallida: 'pre', revisar: 'man', no_medida: 'gris' }[r.medicion], MEDICION[r.medicion]);
+  if (s.clave === 'en_campo' && inst.fechaInstalacion > hoyLocal()) return pil('gris', 'Programada');
+  return pil(...PIL_SITUACION[s.clave]);
 }
 
+// Resultado anotado a mano (sin TXT): quién y cuándo, y el fallo de la descarga si lo hubo (así no queda "Fallida" sin más)
+const manual = (res = {}, r) => `Anotado a mano${res.por ? ` por ${esc(res.por)}` : ''}${res.fecha ? ` el ${fmtDate(res.fecha)}` : ''}${!r.nota && !r.falloDescarga ? ', sin nota ni TXT analizado' : ''}`;
+
+// Cómo va el seguimiento de un caso FT: a DELSUR se le avisa (menos en BT) y se normaliza con una remedición en 90 días
+function estadoFT(x, c) {
+  const plazo = !x.limite ? 'Sin instalación registrada' : x.vencido ? `<b class="txt-rojo">Plazo vencido el ${fmtDate(x.limite)}</b>` : `Día ${x.dias} de ${DIAS_SOLUCION_FT}, hasta el ${fmtDate(x.limite)}`;
+  const aviso = !llevaAviso(x) ? '' : faltaAviso(x) ? '<b class="txt-rojo">Falta avisar a DELSUR</b>' : `Avisado el ${dia(x.ft.aviso.fecha)}`;
+  const partes = x.cerrado ? ['<b class="txt-verde">Normalizado</b>'] : [aviso, plazo, x.limite && x.inicioTXT ? `se cuenta desde el TXT (${fmtDate(x.inicio)})` : ''].filter(Boolean);
+  return `<span class="camp-ft"><span>${partes.map(t => `<span>${t}</span>`).join('<i class="en-pc"> · </i>')}</span><button class="eqf-link" aria-label="Ver en Seguimiento FT" onclick="event.stopPropagation(); abrirFT(${jsArg(c.clave)}, ${jsArg(x.id)})"><span class="en-pc">Ver en </span>Seguimiento<span class="en-pc"> FT</span></button></span>`;
+}
+
+// Pestaña Resultados: primero los FT, y a la derecha de cada caso cómo salió o qué le falta
 export function renderResultados(c) {
-  const hoy = hoyLocal();
-  const filas = filasResultados(c);
-  const n = resumenResultados(filas);
+  const hoy = hoyLocal(); const g = state.campanas?.[c.clave]; const filas = filasResultados(c); const n = resumenResultados(filas);
   // La lista va por tipo de caso (CR, DA o DF) para no mezclarlos; las DA/DF del mes de MT y BT tienen su pestaña
   const tipos = ['CR', 'DA', 'DF'].filter(t => filas.some(f => f.caso.tipo === t));
   const tipo = tipos.includes(state.resultadosTipo) ? state.resultadosTipo : tipos[0];
-  const delTipo = filas.filter(f => f.caso.tipo === tipo);
-  const nt = resumenResultados(delTipo);
+  const delTipo = filas.filter(f => f.caso.tipo === tipo); const nt = resumenResultados(delTipo);
   const filtro = FILTRO_RES[state.resultadosFiltro] ? state.resultadosFiltro : 'todos';
-  const visibles = delTipo.filter(FILTRO_RES[filtro]);
-  let html = bloqueFT(c, hoy);
+  const obligatorios = obligatoriosDe(g, c.area); const corte = obligatorios ? corteSubida(filas, obligatorios) : null;
+  const deFT = new Map(casosFT({ [c.clave]: g }, state.records, hoy).map(x => [x.id, x]));
 
-  // Analizar y recalcular quedan fijos arriba al bajar por la lista (con 100 casos no hay que volver a subir)
-  html += `<div class="barra-acciones res-fija">
-    <label class="b b-p"><i class="ic ic-subir"></i> Analizar TXT<input type="file" accept=".txt" data-recibe="medicion" data-clave="${esc(c.clave)}" multiple hidden onchange="analizarTXT(${jsArg(c.clave)}, this.files); this.value=''"></label>
-    ${hayTXTEnMemoria(c.clave) || recalculablesBT(c.clave).length ? `<button class="b b-g" aria-label="Recalcular con los datos actuales" title="Recalcular con los datos actuales" onclick="recalcularTXT(${jsArg(c.clave)})"><i class="ic ic-repetir"></i> Recalcular</button>` : ''}
-    <label class="b b-g" title="Corregir TXT para DELSUR: pasa los TXT a comas y quita las columnas repetidas"><i class="ic ic-archivo-editar"></i> Corregir TXT<input type="file" accept=".txt" data-encima multiple hidden onchange="corregirArchivosTXT(this.files); this.value=''"></label>
-    <button class="b b-g" onclick="abrirPlanillasContratista(${jsArg(c.clave)})" title="Excel del contratista: horas contra los TXT, energía y datos para DELSUR"><i class="ic ic-clipboard"></i> Planillas del contratista</button>
-  </div>`;
+  const cont = [['todos', delTipo.length, 'Todos'], ...(tipo === 'CR' ? [['ft', nt.ft, 'FT', 'ro'], ['dentro', nt.valida - nt.ft, 'Dentro']] : [['valida', nt.valida, 'Válidas']]),
+    ['fallida', nt.fallida, nt.fallida === 1 ? 'Fallida' : 'Fallidas'], ...(nt.revisar || filtro === 'revisar' ? [['revisar', nt.revisar, 'Por revisar', 'am']] : []), ['pendiente', nt.pendiente, nt.pendiente === 1 ? 'Pendiente' : 'Pendientes']];
+  // Hasta cuál se sube (o cuántas faltan), las válidas de más y las que no se medirán
+  const demas = Math.max(0, n.crValidas - obligatorios);
+  const nota = [tipo === 'CR' && corte ? (corte.codigo ? `Se sube al sistema hasta <b>${esc(corte.codigo)}</b>` : textoFaltanCR(margenCR(filas, obligatorios))) : '', tipo === 'CR' && obligatorios && demas ? `${demas === 1 ? '1 válida' : `${demas} válidas`} de más` : '',
+    nt.sinMedir ? `${nt.sinMedir} no se ${nt.sinMedir === 1 ? 'medirá' : 'medirán'}` : ''].filter(Boolean).join(' · ');
+  const ayuda = '<summary><i class="ic ic-ayuda"></i> ¿Cómo se calculan los resultados?</summary>' + (flujoBT(c.area)
+    ? `<p>Sube los TXT de ECAMEC (el nombre del archivo es el código del caso): se validan y se calcula el FebNoPer como en la macro de BT, sobre 120 V con ±7 % urbano y ±8 % rural, usando el tipo de instalación y la urbanidad del control de puntos. Más de ${UMBRAL_FT * 100} % es fuera de tolerancia. Las advertencias quedan "por revisar" (fases que no coinciden con el tipo de instalación, columnas o un dato que falta): corrige el dato del caso y recalcula. También se puede anotar el resultado a mano tocando el caso.</p>`
+    : `<p>Sube los TXT de ECAMEC (el nombre del archivo es el código del caso): se validan y se calcula el FebNoPer como en la macro. Más de ${UMBRAL_FT * 100} % es fuera de tolerancia. Las advertencias quedan "por revisar": corrige el dato del caso (suele ser el nivel de tensión) y recalcula. También se puede anotar el resultado a mano tocando el caso.</p>`);
+  // En la compu, analizar y recalcular también quedan a mano en la barra (en el celular están en Archivos)
+  const accion = `<span class="camp-acc">${hayTXTEnMemoria(c.clave) || recalculablesBT(c.clave).length ? `<button class="camp-b" title="Con los datos actuales, sin volver a subir los TXT" onclick="recalcularTXT(${jsArg(c.clave)})"><i class="ic ic-repetir"></i> Recalcular</button>` : ''}<button class="camp-b p" onclick="this.closest('.camp-barra').querySelector('[data-recibe=medicion]').click()"><i class="ic ic-subir"></i> Analizar TXT</button></span>`;
+  const html = barraCampana(c, { accion, ayuda, filtros: tiposDeCaso(tipos, contarTipos(c.casos), Object.fromEntries(tipos.map(t => [t, filas.filter(f => f.caso.tipo === t && esFT(f.resultado)).length])), tipo, 'setResultadosTipo') + contadores(cont, filtro, 'setResultadosFiltro') }) + (nota ? `<p class="camp-nota">${nota}</p>` : '');
 
-  // 1. Resumen y acciones
-  html += '<div class="bloque">';
-  html += '<div class="bloque-head"><div class="bloque-titulo">Resultados de la campaña</div></div>';
-  const obligatorios = obligatoriosDe(state.campanas?.[c.clave], c.area);
-  const corte = obligatorios ? corteSubida(filas, obligatorios) : null;
-  if (obligatorios) {
-    const ok = n.crValidas >= obligatorios;
-    // Lo de abajo del título: hasta cuál se sube (o cuántas faltan) y cuántas no se medirán, separados por un solo punto
-    const detalle = [corte.codigo ? `<b class="txt-corte">Se sube al sistema hasta ${esc(corte.codigo)}</b>` : textoFaltanCR(margenCR(filas, obligatorios)), n.sinMedir ? `${n.sinMedir} no se medirán` : ''].filter(Boolean).join(' · ');
-    // Con más válidas que las obligatorias: se cuentan las obligatorias y aparte las de más (no se suben)
-    const demas = Math.max(0, n.crValidas - obligatorios);
-    html += `<div class="meta ${ok ? 'ok' : ''}"><div class="meta-tx">CR obligatorios con medición válida<small>${detalle}</small></div>
-      <div class="meta-barra"><i style="width:${Math.min(100, Math.round(n.crValidas * 100 / obligatorios))}%"></i></div><div class="meta-num">${Math.min(n.crValidas, obligatorios)}<small> / ${obligatorios}</small>${demas ? `<small class="meta-demas">+${demas} de más</small>` : ''}</div></div>`;
-  }
-  html += `<div class="barra-acciones">
-    <button class="b b-g" onclick="exportarCuadroResumen(${jsArg(c.clave)})"><i class="ic ic-excel"></i> Exportar cuadro resumen</button>
-    <button class="b b-g" onclick="exportarAnalisis(${jsArg(c.clave)})"><i class="ic ic-grafica"></i> Exportar análisis (Resumen de la macro)</button>
-  </div>`;
-  html += flujoBT(c.area)
-    ? `<details class="ayuda"><summary><i class="ic ic-ayuda"></i> ¿Cómo se calculan?</summary><p>Sube los TXT de ECAMEC (el nombre del archivo es el código del caso): se validan y se calcula el FebNoPer como en la macro de BT, sobre 120 V con ±7 % urbano y ±8 % rural, usando el tipo de instalación y la urbanidad del control de puntos. Más de ${UMBRAL_FT * 100} % es fuera de tolerancia. Las advertencias quedan "por revisar" (fases que no coinciden con el tipo de instalación, columnas o un dato que falta): corrige el dato del caso y recalcula. También se puede anotar el resultado a mano tocando el caso.</p></details>`
-    : `<details class="ayuda"><summary><i class="ic ic-ayuda"></i> ¿Cómo se calculan?</summary><p>Sube los TXT de ECAMEC (el nombre del archivo es el código del caso): se validan y se calcula el FebNoPer como en la macro. Más de ${UMBRAL_FT * 100} % es fuera de tolerancia. Las advertencias quedan "por revisar": corrige el dato del caso (suele ser el nivel de tensión) y recalcula. También se puede anotar el resultado a mano tocando el caso.</p></details>`;
-  html += '</div>';
-
-  // 2. Casos del tipo elegido, con sus filtros por resultado
-  html += '<div class="bloque res-casos">';
-  html += `<div class="bloque-head"><div class="bloque-titulo">Casos</div>${tipos.length > 1 ? `<div class="segmento">${tipos.map(t => `<button class="${t === tipo ? 'active' : ''}" onclick="setResultadosTipo(${jsArg(t)})">${t} <b>${filas.filter(f => f.caso.tipo === t).length}</b></button>`).join('')}</div>` : ''}</div>`;
-  const tile = (k, v, l, clase, icono = '') => `<button class="tile ${clase} ${filtro === k ? 'sel' : ''} ${v ? '' : 'vacio'}" onclick="setResultadosFiltro(${jsArg(filtro === k ? 'todos' : k)})">${icono ? `<i class="ic ic-${icono}"></i>` : ''}<span class="v">${v}</span><span class="l">${l}</span></button>`;
-  html += '<div class="tiles resumen-estado-lista">'
-    + tile('valida', nt.valida, 'Válidas', 't-verde', 'check')
-    + (tipo === 'CR' ? tile('ft', nt.ft, 'Fuera de tolerancia', nt.ft ? 't-rojo pulso' : 't-gris', 'sirena') : '')
-    + tile('fallida', nt.fallida, 'Fallidas', 't-morado', 'x')
-    + tile('revisar', nt.revisar, 'Por revisar', 't-ambar', 'alerta')
-    + tile('pendiente', nt.pendiente, 'Sin resultado', 't-azul', 'reloj') + '</div>';
-  if (filtro !== 'todos') html += `<div class="filtros"><span class="pildora active">${{ valida: 'Válidas', ft: 'Fuera de tolerancia', fallida: 'Fallidas', revisar: 'Por revisar', pendiente: 'Sin resultado' }[filtro]} <b>${visibles.length}</b></span><button class="b b-l" onclick="setResultadosFiltro('todos')">Ver todos</button></div>`;
-  html += '</div>';
-
-  html += '<div class="tabla-caja"><div class="tabla-scroll"><table class="tabla-r tabla-casos"><thead><tr><th>Código</th><th>Situación</th><th>Instalación</th><th>Resultado</th><th>FebNoPer</th></tr></thead><tbody>';
   // Después del corte, los CR ya no se suben al sistema
-  let pasoCorte = false;
-  const despuesDelCorte = new Set();
+  let pasoCorte = false; const despuesDelCorte = new Set();
   filas.forEach(f => { if (pasoCorte && f.caso.tipo === 'CR') despuesDelCorte.add(f.caso.id); if (corte?.codigo && (f.caso.codigo || f.caso.codigoEnte) === corte.codigo) pasoCorte = true; });
-  visibles.forEach(({ caso, inst, situacion, resultado: r }) => {
-    const ft = esFT(r);
-    const esCorte = corte?.codigo && (caso.codigo || caso.codigoEnte) === corte.codigo;
-    const noSube = despuesDelCorte.has(caso.id);
-    html += `<tr class="${ft ? 'fila-ft' : ''} ${esCorte ? 'fila-corte' : ''} ${noSube ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(c.clave)}, ${jsArg(caso.id)})">
-      <td class="cod"><b>${esc(caso.codigo || caso.codigoEnte)}</b><small>${esc(caso.nombre)}</small>${esCorte ? '<span class="tg azul tg-corte"><i class="ic ic-bandera"></i> Hasta aquí se sube</span>' : ''}${noSube ? '<small>No se sube</small>' : ''}</td>
-      <td data-l="Situación"><span class="tag ${CLASE_SITUACION[situacion.clave]}">${esc(situacion.texto)}</span></td>
-      <td data-l="Instalación" class="${inst ? '' : 'vacio-m'}">${inst ? `${fmtDate(inst.fechaInstalacion)}<small>${esc(inst.serie)}${inst.fechaRetiroReal ? ' · retiro ' + fmtDate(inst.fechaRetiroReal) : ''}</small>` : '—'}</td>
-      <td data-l="Resultado">${r.medicion ? `${ft ? '<span class="tg ft"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>' : r.medicion === 'valida' && r.tolerancia === 'dentro' ? '<span class="tg verde"><i class="ic ic-check"></i> Dentro de tolerancia</span>' : tagMedicion(r)}${r.analisis ? `<small>${esc(r.analisis.detalle)}</small>${r.analisis.avisoFormato ? `<small class="txt-rojo">${esc(r.analisis.avisoFormato)}</small>` : ''}` : ''}${r.nota ? `<small>${esc(r.nota)}</small>` : ''}${!r.analisis ? manual(caso.resultado, r) : ''}` : situacion.clave === 'sin_medir' ? '<span class="tg gris">No medida</span>' : `<span class="falta">${situacion.clave === 'descargado' ? 'Falta analizar el TXT' : 'Pendiente'}</span>${r.falloDescarga ? `<small class="txt-ambar">Al descargar: ${esc(r.falloDescarga)}</small>` : ''}`}</td>
-      <td data-l="FebNoPer" class="num">${r.febNoPer === '' ? '—' : `<span class="${ft ? 'ft-valor' : ''}">${esc(r.febNoPer)} %</span>`}${caso.resultado?.graficas ? `<button class="b-graf" title="Ver gráficas de voltaje y corriente" onclick="event.stopPropagation(); verGraficas(${jsArg(c.clave)}, ${jsArg(caso.id)})"><i class="ic ic-grafica"></i></button>` : ''}</td>
-    </tr>`;
-  });
-  if (!visibles.length) html += '<tr><td colspan="5" class="vacia">No hay casos con ese filtro</td></tr>';
-  return html + '</tbody></table></div></div>';
+  const visibles = delTipo.filter(f => FILTRO_RES[filtro](f) && coincideCaso(f.caso, f.inst?.serie));
+  const enOrden = [...visibles.filter(f => esFT(f.resultado)), ...visibles.filter(f => !esFT(f.resultado))];
+  return html + tablaCampana(['Caso', 'Fecha', 'Equipo', 'Instalado', 'Retirado', 'Resultado', 'Detalle'], enOrden.map(f => {
+    const { caso, inst, situacion, resultado: r } = f; const ft = esFT(r); const esCorte = corte?.codigo && (caso.codigo || caso.codigoEnte) === corte.codigo; const noSube = despuesDelCorte.has(caso.id);
+    const equipo = inst?.serie || caso.programa?.equipo || ''; const fecha = caso.programa?.fecha; const bien = r.medicion === 'valida' && !ft;
+    // Lo que explica el resultado: [texto, solo en la compu]. En el celular, de las que salieron bien solo se ve la etiqueta
+    const detalle = [
+      ft && deFT.has(caso.id) ? [estadoFT(deFT.get(caso.id), c)] : '',
+      ft && !deFT.has(caso.id) ? [caso.tipo === 'CR' ? 'No lleva seguimiento FT: queda después de la medición hasta la que se sube' : 'Solo informativo: las DA y DF no llevan seguimiento FT'] : '',
+      r.analisis?.detalle ? [esc(r.analisis.detalle), bien || ft] : '', r.analisis?.avisoFormato ? [`<b class="txt-rojo">${esc(r.analisis.avisoFormato)}</b>`] : '', r.nota ? [esc(r.nota)] : '',
+      r.falloDescarga ? [`<b class="txt-ambar">Al descargar: ${esc(r.falloDescarga)}</b>`] : '', r.medicion && !r.analisis ? [manual(caso.resultado, r), bien] : '', !r.medicion && situacion.clave === 'sin_medir' ? [esc(situacion.texto)] : '',
+    ].filter(Boolean);
+    const notas = [ft ? esc(caso.direccion || caso.direccionEnte) : '', esCorte ? '<span class="camp-corte"><i class="ic ic-bandera"></i> Hasta aquí se sube</span>' : '', noSube ? 'No se sube' : ''];
+    return `<tr class="${noSube ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(c.clave)}, ${jsArg(caso.id)})">${celdaCaso(caso, enLinea([equipo, fecha ? `Fecha ${fecha}` : 'Sin fecha']), notas)}
+      <td class="en-pc">${esc(fecha) || '—'}</td><td class="en-pc">${esc(equipo) || '—'}</td><td class="en-pc">${diaSem(inst?.fechaInstalacion) || '—'}</td><td class="en-pc">${diaSem(inst?.fechaRetiroReal) || '—'}</td>
+      <td class="der">${pilResultado(f)}${caso.resultado?.graficas ? `<button class="b-graf en-pc" title="Ver gráficas de voltaje y corriente" onclick="event.stopPropagation(); verGraficas(${jsArg(c.clave)}, ${jsArg(caso.id)})"><i class="ic ic-grafica"></i></button>` : ''}</td>
+      <td class="abajo ${detalle.some(([, soloPC]) => !soloPC) ? '' : 'en-pc'}">${detalle.map(([t, soloPC]) => `<small class="${soloPC ? 'en-pc' : ''}">${t}</small>`).join('')}</td></tr>`;
+  }));
 }
 
 // ── DA y DF del mes (MT y BT juntas) ──
@@ -166,51 +118,25 @@ export function filasPerturbacionesMes(c) {
 }
 
 const AREA_CORTA = a => String(a || '').replace('CPT ', '');
-const TAG_SUBIDA = {
-  sube: '<span class="tg verde"><i class="ic ic-check"></i> Se sube</span>',
-  pendiente: '<span class="tg azul"><i class="ic ic-reloj"></i> Pendiente</span>',
-  no_entra: '<span class="tg morado"><i class="ic ic-x"></i> No entra</span>',
-  no_sube: '<span class="tg gris">No se sube</span>',
-};
+const PIL_SUBIDA = { sube: ['dis', 'Se sube'], pendiente: ['cam', 'Pendiente'], no_entra: ['pre', 'No entra'], no_sube: ['gris', 'No se sube'] };
 
 // Pestaña "DA y DF": las perturbaciones del mes de MT y BT juntas y cuáles se suben
 export function renderPerturbaciones(c) {
-  const todas = filasPerturbacionesMes(c);
-  if (!todas.length) return '<div class="empty"><div class="empty-text">No hay DA ni DF este mes.</div></div>';
-  let html = '<div class="bloque bloque-pert">';
-  html += `<div class="bloque-head"><div class="bloque-titulo">DA y DF del mes · MT y BT</div></div>`;
-  const nDA = aSubirDe(state.campanas, c, 'DA'); const nDF = aSubirDe(state.campanas, c, 'DF');
-  html += `<details class="ayuda"><summary><i class="ic ic-ayuda"></i> ¿Cómo se reparten?</summary><p>Las DA y DF del mes de MT y BT van juntas. Se suben ${nDA === nDF ? nDA : `${nDA} DA y ${nDF} DF`} (lo que dice el listado del ente; si no lo trae, 9): en orden de código, las primeras válidas, sin importar el área. Si una sale fallida o no se mide, entra la siguiente, si la hay.</p></details>`;
-  ['DA', 'DF'].forEach(tipo => {
-    const filas = todas.filter(f => f.caso.tipo === tipo);
-    if (!filas.length) return;
-    const PERTURBACIONES_A_SUBIR = aSubirDe(state.campanas, c, tipo);
-    const s = subidaPerturbaciones(filas, PERTURBACIONES_A_SUBIR);
-    const areas = Object.entries(s.porArea).sort(([a], [b]) => a.localeCompare(b));
-    const pie = s.corte
-      ? `<b class="txt-corte">Se sube hasta ${esc(s.corte)}</b>`
-      : `${s.faltan === 1 ? 'Falta 1 válida' : `Faltan ${s.faltan} válidas`}${s.proyectado ? ` · si las pendientes salen válidas, se sube hasta ${esc(s.proyectado)}` : ' · no alcanzan las que quedan'}`;
-    html += `<div class="pert-tipo"><div class="meta ${s.corte ? 'ok' : ''}"><div class="meta-tx">${tipo === 'DA' ? 'Armónicos (DA)' : 'Flicker (DF)'}: ${s.validas >= PERTURBACIONES_A_SUBIR ? PERTURBACIONES_A_SUBIR : s.validas} de ${PERTURBACIONES_A_SUBIR} válidas
-      <small>${pie}</small><small>${areas.map(([a, x]) => `${esc(AREA_CORTA(a))} sube ${x.sube}${x.pendiente ? ` · ${x.pendiente} ${x.pendiente === 1 ? 'pendiente' : 'pendientes'}` : ''} (${x.total} en el listado)`).join(' · ')}</small></div>
-      <div class="meta-barra"><i style="width:${Math.min(100, Math.round(s.validas * 100 / PERTURBACIONES_A_SUBIR))}%"></i></div><div class="meta-num">${Math.min(s.validas, PERTURBACIONES_A_SUBIR)}<small> / ${PERTURBACIONES_A_SUBIR}</small></div></div>`;
-    html += '<div class="tabla-caja"><div class="tabla-scroll"><table class="tabla-r tabla-casos tabla-pert"><thead><tr><th>Código</th><th>Área</th><th>Equipo</th><th>Situación</th><th>Subida</th></tr></thead><tbody>';
-    s.filas.forEach((f, i) => {
-      const cod = f.caso.codigo || f.caso.codigoEnte;
-      const est = s.estado[cod];
-      const propia = f.area === c.area;
-      const marca = cod === s.corte ? '<span class="tg azul tg-corte"><i class="ic ic-bandera"></i> Hasta aquí se sube</span>' : !s.corte && cod === s.proyectado ? '<span class="tg ambar tg-corte">Hasta aquí si las pendientes salen válidas</span>' : '';
-      const equipo = f.inst?.serie || f.caso.programa?.equipo || '';
-      html += `<tr class="${propia ? '' : 'fila-otra-area'} ${cod === s.corte ? 'fila-corte' : ''} ${est === 'no_sube' ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(f.clave)}, ${jsArg(f.caso.id)})">
-        <td class="cod"><b><span class="pert-n">${i + 1}</span> ${esc(cod)}</b><small>${esc(f.caso.nombre)}</small>${marca}</td>
-        <td data-l="Área"><span class="tg ${propia ? 'azul' : 'gris'}">${esc(AREA_CORTA(f.area))}</span></td>
-        <td data-l="Equipo" class="${equipo ? 'num' : 'vacio-m'}">${esc(equipo) || '—'}</td>
-        <td data-l="Situación">${f.resultado.medicion ? tagMedicion(f.resultado) : `<span class="tag ${CLASE_SITUACION[f.situacion.clave]}">${esc(f.situacion.texto)}</span>`}</td>
-        <td data-l="Subida">${TAG_SUBIDA[est] || ''}</td>
-      </tr>`;
-    });
-    html += '</tbody></table></div></div></div>';
-  });
-  return html + '</div>';
+  const todas = filasPerturbacionesMes(c); const nDA = aSubirDe(state.campanas, c, 'DA'); const nDF = aSubirDe(state.campanas, c, 'DF');
+  const ayuda = `<summary><i class="ic ic-ayuda"></i> ¿Cómo se reparten las DA y DF?</summary><p>Las DA y DF del mes de MT y BT van juntas. Se suben ${nDA === nDF ? nDA : `${nDA} DA y ${nDF} DF`} (lo que dice el listado del ente; si no lo trae, 9): en orden de código, las primeras válidas, sin importar el área. Si una sale fallida o no se mide, entra la siguiente, si la hay.</p>`;
+  return barraCampana(c, { ayuda }) + ['DA', 'DF'].filter(tipo => todas.some(f => f.caso.tipo === tipo)).map(tipo => {
+    const aSubir = aSubirDe(state.campanas, c, tipo); const s = subidaPerturbaciones(todas.filter(f => f.caso.tipo === tipo), aSubir);
+    const areas = Object.entries(s.porArea).sort(([a], [b]) => a.localeCompare(b)).map(([a, x]) => `${esc(AREA_CORTA(a))} sube ${x.sube} de ${x.total}${x.pendiente ? `, con ${x.pendiente} ${x.pendiente === 1 ? 'pendiente' : 'pendientes'}` : ''}`).join(' · ');
+    const van = s.corte ? `Se sube hasta <b>${esc(s.corte)}</b>` : `${s.faltan === 1 ? 'Falta 1 válida' : `Faltan ${s.faltan} válidas`}${s.proyectado ? `: si las pendientes salen válidas, se sube hasta ${esc(s.proyectado)}` : ' y no alcanzan las que quedan'}`;
+    const filas = s.filas.map((f, i) => [f, i + 1]).filter(([f]) => coincideCaso(f.caso, f.inst?.serie));
+    return `<section class="camp-pert"><h2>${tipo === 'DA' ? 'Armónicos (DA)' : 'Flicker (DF)'}, ${Math.min(s.validas, aSubir)} de ${aSubir} válidas</h2><p class="camp-nota">${van}<br>${areas}</p>` + tablaCampana(['Caso', 'Área', 'Equipo', 'Medición', 'Subida'], filas.map(([f, orden]) => {
+      const cod = f.caso.codigo || f.caso.codigoEnte; const est = s.estado[cod]; const equipo = f.inst?.serie || f.caso.programa?.equipo || '';
+      const nota = cod === s.corte ? '<span class="camp-corte"><i class="ic ic-bandera"></i> Hasta aquí se sube</span>' : !s.corte && cod === s.proyectado ? '<b class="txt-ambar">Hasta aquí si las pendientes salen válidas</b>' : '';
+      return `<tr class="${est === 'no_sube' ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(f.clave)}, ${jsArg(f.caso.id)})">${celdaCaso({ ...f.caso, codigo: `${orden}. ${cod}` }, enLinea([AREA_CORTA(f.area), equipo, f.resultado.medicion ? MEDICION[f.resultado.medicion] : f.situacion.texto]), [nota])}
+        <td class="en-pc">${esc(AREA_CORTA(f.area))}</td><td class="en-pc">${esc(equipo) || '—'}</td><td class="en-pc">${f.resultado.medicion ? pil({ valida: 'dis', fallida: 'pre', revisar: 'man', no_medida: 'gris' }[f.resultado.medicion], MEDICION[f.resultado.medicion]) : esc(f.situacion.texto)}</td>
+        <td class="der">${PIL_SUBIDA[est] ? pil(...PIL_SUBIDA[est]) : ''}</td></tr>`;
+    })) + '</section>';
+  }).join('');
 }
 
 export function renderResultadoModal() {

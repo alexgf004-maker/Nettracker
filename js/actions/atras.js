@@ -5,7 +5,7 @@ import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { alRedibujar, render } from '../views/render.js';
 
-const encima = () => [...document.querySelectorAll('.modal-overlay, .mas-overlay')].pop() || null;
+const encima = () => [...document.querySelectorAll('.modal-overlay, .mas-overlay, .camp-arch.abierto .camp-velo')].pop() || null;
 const volver = () => document.querySelector('header .back-btn');
 const dentro = () => !!state.sesionUsuario && (!!encima() || state.menuPerfil || !!volver() || state.tab !== 'dashboard');
 

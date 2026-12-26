@@ -60,12 +60,12 @@ test('Fecha: la app propone un equipo para cada caso; las DA y DF, solo clase A'
   await de('CR1O2026202').selectOption('MT-05'); await expect(de('CR1O2026203')).toHaveValue('MT-02'); await de('CR1O2026203').selectOption('MT-01'); await expect(de('DA1O2026011')).toHaveValue(''); await expect(v.getByRole('button', { name: 'Asignar 2 de 3' })).toBeVisible();
   await de('DA1O2026011').selectOption('BT-01'); await expect(fila('DA1O2026011')).toContainText('De CPT BT'); await v.getByRole('button', { name: 'Asignar los 3' }).click(); await expect(v).toHaveCount(0); await expect(page.locator('#toast')).toHaveText('3 equipos asignados en la Fecha 1');
   expect((await app.escrituras()).at(-1)).toEqual(['update', `campanas/${CLAVE}`, { 'casos/CR1O2026202/programa/equipo': 'MT-05', 'casos/CR1O2026203/programa/equipo': 'MT-01', 'casos/DA1O2026011/programa/equipo': 'BT-01' }]);
-  await expect(page.getByRole('button', { name: 'Enviar a Despachos' })).toBeEnabled(); await expect(page.locator('.fecha-avisos')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Enviar a Despachos' })).toBeEnabled(); await expect(page.locator('.camp-avisos')).toHaveCount(0);
   // Una DA con un equipo que no es clase A: la Fecha lo avisa y la ventana de ese caso solo ofrece los que sí
-  await app.ejecutar(k => asignarEquipo(k, 'DA1O2026011', 'MT-02'), CLAVE); await expect(page.locator('.fecha-avisos .tg')).toHaveText(['MT-02 no es clase A y no mide perturbaciones (DA1O2026011)']);
+  await app.ejecutar(k => asignarEquipo(k, 'DA1O2026011', 'MT-02'), CLAVE); await expect(page.locator('.camp-avisos li')).toHaveText(['MT-02 no es clase A y no mide perturbaciones (DA1O2026011)']);
   await page.getByLabel('Equipo de DA1O2026011').click(); const uno = page.locator('.eqf-modal'); await expect(uno.locator('.page-sub').first()).toHaveText('USUARIO DOS · 1 disponible clase A para el 28/09'); await expect(uno.locator('.eqf-op b')).toHaveText(['MT-02', 'BT-01', 'MT-01']); await foto('asignar-uno-da'); await uno.locator('.modal-cerrar').click();
   // Si los clase A no alcanzan, lo dice
-  await app.ejecutar(k => { asignarEquipo(k, 'DA1O2026011', ''); }, CLAVE); await expect(page.locator('.fecha-avisos .tg')).toHaveText(['1 sin equipo asignado', 'Para el 28/09 no hay equipos clase A libres de CPT MT y falta 1 para las DA y DF. De otra área hay 1']);
+  await app.ejecutar(k => { asignarEquipo(k, 'DA1O2026011', ''); }, CLAVE); await expect(page.getByRole('button', { name: 'Asignar el equipo que falta' })).toBeVisible(); await expect(page.locator('.camp-avisos li')).toHaveText(['Para el 28/09 no hay equipos clase A libres de CPT MT y falta 1 para las DA y DF. De otra área hay 1']);
   // En Despachos sale aparte, pero se deja enviar
   await app.ejecutar(k => { asignarEquipo(k, 'DA1O2026011', 'MT-02'); enviarFechaADespachos(k, '1'); }, CLAVE); const g = page.locator('.des-hoja .ag-grupo', { hasText: 'No miden DA ni DF' }); await expect(g.locator('.des-r').last()).toContainText('No es clase A'); await foto('asignar-despacho');
 });
@@ -156,7 +156,7 @@ test('Fallos: al descargar con un fallo que ya se repite se dice cuántos lleva,
   await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: { ...fixture, equipos, analizadores, campanas, reclamos: {} } }); await cerrarAlerta(page);
   await app.ejecutar(() => openDescargaModal('r2')); await page.getByRole('button', { name: 'Tuvo fallos' }).click(); await page.getByRole('button', { name: 'No midió (archivo vacío)' }).click(); await page.locator('.ret .segmento button').first().click();
   await page.getByRole('button', { name: 'Confirmar descarga' }).click(); await expect(page.locator('#toast')).toHaveText('Descarga registrada, fallo anotado. MT-01 ya lleva 2 en 12 meses');
-  await app.ejecutar(k => { abrirCampanaTrabajo(k); setCampanaVista('fechas'); setFechaTab(k, '1'); }, CLAVE); await page.getByRole('button', { name: 'Asignar los 2 que faltan' }).click();
+  await app.ejecutar(k => { abrirCampanaTrabajo(k); setCampanaVista('fechas'); setFechaTab(k, '1'); }, CLAVE); await page.getByRole('button', { name: 'Asignar los 2 equipos' }).click();
   const v = page.getByRole('dialog', { name: 'Equipos para la Fecha 1' }); await expect(v.getByLabel('Equipo para CR1O2026501')).toHaveValue('MT-02'); await expect(v.getByLabel('Equipo para CR1O2026502')).toHaveValue('MT-01'); await expect(v.locator('.asg-f').last()).toContainText('Falló en 2 de sus 2 mediciones'); await anchos(page);
   await app.ejecutar(k => { cerrarAsignarFecha(); abrirEquipoFecha(k, 'CR1O2026501'); }, CLAVE); await expect(page.locator('.eqf-op', { hasText: 'MT-01' })).toContainText('Falló en 2 de sus 2 mediciones en 12 meses');
 });

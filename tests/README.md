@@ -24,6 +24,7 @@ GitHub también las corre solo en cada pull request y en cada push a `main` (pes
 | Archivo | Qué es |
 |---|---|
 | `app.spec.js` | Las pruebas, agrupadas por área |
+| `campanas.spec.js` | Las pestañas de una campaña: Archivos, buscador, contadores y Fechas; que a seis anchos no haya nada encimado ni cortado |
 | `equipos.spec.js` | Clase A, equipos de una Fecha y los que más fallan |
 | `apoyo.spec.js`, `escaner.spec.js` | Avisos y resúmenes; escanear la viñeta de un equipo |
 | `red.spec.js` | Solicitud de un alimentador en Word |
@@ -31,7 +32,7 @@ GitHub también las corre solo en cada pull request y en cada push a `main` (pes
 | `archivos.spec.js` | Archivos que se sueltan en cualquier pantalla: qué es cada uno y a dónde va |
 | `logo.spec.js` | El logo en la entrada, el encabezado y la hoja de vida; que los íconos guardados sean los del dibujo de hoy |
 | `fixture.js` | Datos de ejemplo (instalaciones, equipos, validaciones, despachos) |
-| `helpers.js` | `abrirApp()`: abre la app con la Firebase falsa y la fecha fija en 23/09/2026 |
+| `helpers.js` | `abrirApp()`: abre la app con la Firebase falsa y la fecha fija en 23/09/2026. `abrirCampana()` abre una pestaña de una campaña y `enArchivos()` da una opción de su hoja de Archivos |
 | `mock/` | Reemplazo de Firebase que guarda todo en memoria y registra cada escritura |
 | `server.js` | Servidor local (`npm run serve` → http://localhost:8000) |
 

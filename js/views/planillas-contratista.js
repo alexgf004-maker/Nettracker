@@ -27,9 +27,9 @@ export function renderPlanillasContratista() {
   html += `<div class="barra-acciones pc-acciones">
     <button class="b b-p" onclick="copiarTablaPlanillas(${jsArg(clave)})"><i class="ic ic-clipboard"></i> Copiar tabla para DELSUR</button>
     ${porRecortar ? `<button class="b b-p" onclick="recortarParaPlanillas(${jsArg(clave)})"><i class="ic ic-editar"></i> Recortar los TXT (${porRecortar})</button>` : ''}
-    <button class="b b-g" onclick="bajarTXTPlanillas(${jsArg(clave)})" ${enMemoria ? '' : 'disabled title="Sube los TXT en Analizar TXT"'}><i class="ic ic-descargar"></i> Bajar TXT para DELSUR${enMemoria ? ` (${enMemoria})` : ''}</button>
+    <button class="b b-g" onclick="bajarTXTPlanillas(${jsArg(clave)})" ${enMemoria ? '' : 'disabled title="Primero sube los TXT de las mediciones, en Archivos"'}><i class="ic ic-descargar"></i> Bajar TXT para DELSUR${enMemoria ? ` (${enMemoria})` : ''}</button>
     ${subir('Cambiar Excel', 'b-g')}</div>`;
-  if (!enMemoria) html += '<div class="aviso aviso-azul"><i class="ic ic-info"></i> Para revisar las horas con el TXT completo, recortar y bajar los TXT, sube los TXT de la campaña con "Analizar TXT". Sin ellos se revisan contra el inicio y fin del análisis guardado.</div>';
+  if (!enMemoria) html += '<div class="aviso aviso-azul"><i class="ic ic-info"></i> Para revisar las horas con el TXT completo, recortar y bajar los TXT, sube los TXT de la campaña en Archivos, "TXT de las mediciones". Sin ellos se revisan contra el inicio y fin del análisis guardado.</div>';
   if (rev.sinPlanilla.length) html += `<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> Medidos sin fila en el Excel: ${rev.sinPlanilla.map(esc).join(', ')}</div>`;
   // Tabla: cada valor se copia con un toque (como se digita en DELSUR)
   const copiable = v => (v === '' || v === null || v === undefined ? '<span class="pc-nada">—</span>' : `<button class="pc-copiar" title="Copiar" onclick="copiarValorPlanilla(${esc(JSON.stringify(String(v)))})">${esc(v)}</button>`);
