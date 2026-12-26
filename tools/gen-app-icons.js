@@ -6,12 +6,12 @@ const { chromium } = require('@playwright/test');
 const dir = path.join(__dirname, '../icons');
 const ESQUINAS = 116;
 // archivo, lado en px (los SVG no llevan) y versión: la pestaña y la barra de tareas usan los dibujos simples; Android
-// recorta el suyo en círculo (el dibujo va dentro del 80 % del centro) y el iPhone le redondea las esquinas
+// recorta el suyo en círculo (las letras van dentro del 80 % del centro) y el iPhone le redondea las esquinas
 const SALIDAS = [
-  ['logo.svg', 0, 'completo', { esquinas: ESQUINAS }], ['logo-pestana.svg', 0, 'minimo', { esquinas: ESQUINAS }],
-  ['logo-32.png', 32, 'minimo', { esquinas: ESQUINAS }], ['logo-48.png', 48, 'chico', { esquinas: ESQUINAS }], ['logo-96.png', 96, 'chico', { esquinas: ESQUINAS }],
-  ['logo-192.png', 192, 'completo', { esquinas: ESQUINAS }], ['logo-512.png', 512, 'completo', { esquinas: ESQUINAS }],
-  ['logo-android-512.png', 512, 'completo', { escala: .86 }], ['logo-iphone-180.png', 180, 'completo', {}],
+  ['onda.svg', 0, 'completo', { esquinas: ESQUINAS }], ['onda-pestana.svg', 0, 'minimo', { esquinas: ESQUINAS }],
+  ['onda-32.png', 32, 'minimo', { esquinas: ESQUINAS }], ['onda-48.png', 48, 'chico', { esquinas: ESQUINAS }], ['onda-96.png', 96, 'chico', { esquinas: ESQUINAS }],
+  ['onda-192.png', 192, 'completo', { esquinas: ESQUINAS }], ['onda-512.png', 512, 'completo', { esquinas: ESQUINAS }],
+  ['onda-android-512.png', 512, 'completo', { escala: .84 }], ['onda-iphone-180.png', 180, 'completo', {}],
 ];
 (async () => {
   const { logo } = await import('../js/views/logo.js');

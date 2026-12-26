@@ -1,5 +1,5 @@
-// Logo de la app (El ciclo del caso): el mismo dibujo en la entrada, el encabezado, la pestaña, la hoja de vida y los
-// íconos de la app instalada
+// Logo de la app (La onda): el mismo dibujo en la entrada, el encabezado, la pestaña, la hoja de vida y los íconos de la
+// app instalada
 const { test, expect } = require('@playwright/test');
 const { abrirApp, cerrarAlerta } = require('./helpers');
 
@@ -13,7 +13,6 @@ test('logo: completo en la entrada, sin tocar el dibujo de la red ni el saludo',
   app = await abrirApp(page, { usuario: null });
   const entrada = page.locator('.entrada-saludo .entrada-logo');
   expect(await entrada.innerHTML()).toBe(await dibujo(page, 'completo'));
-  await expect(entrada.locator('svg > g')).toHaveCount(6); // un ícono por cada paso del caso
   // Llena su cuadro y deja aire con los postes del dibujo de la red y con el saludo, en celulares y en la compu
   for (const [ancho, alto, lado] of [[320, 568, 76], [360, 640, 76], [390, 844, 76], [430, 932, 76], [600, 960, 76], [844, 390, 76], [1280, 720, 104], [1366, 600, 104], [1920, 1080, 104]]) {
     await page.setViewportSize({ width: ancho, height: alto });
@@ -28,6 +27,22 @@ test('logo: completo en la entrada, sin tocar el dibujo de la red ni el saludo',
     expect(m.titulo.y - m.caja.y2, donde).toBeGreaterThanOrEqual(12);
     for (const p of m.postes) { const eje = (p.x + p.x2) / 2; expect(eje - m.caja.x2 >= 10 || m.caja.x - eje >= 10 || m.caja.y - p.y2 >= 6, `un poste toca el logo en ${donde}: ${JSON.stringify([p, m.caja])}`).toBe(true); }
   }
+});
+
+test('logo: la onda cambia el color de las letras, blancas arriba y azules abajo', async ({ page }) => {
+  app = await abrirApp(page, { usuario: null });
+  const colores = (cual, opciones, puntos) => page.evaluate(async ([c, o, P]) => {
+    const { logo } = await import('/js/views/logo.js'); const i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(logo(c, o).replace('<svg ', '<svg width="512" height="512" ')); await i.decode();
+    const x = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }).getContext('2d'); x.drawImage(i, 0, 0);
+    return P.map(([px, py]) => { const [r, g, b, a] = x.getImageData(px, py, 1, 1).data; return !a ? 'nada' : r > 240 && g > 240 && b > 240 ? 'blanco' : r === 251 && g === 191 && b === 36 ? 'amarillo' : r < 30 && g < 50 && b < 100 ? 'azul' : `${r},${g},${b}`; });
+  }, [cual, opciones, puntos]);
+  // Arriba y abajo del cuadro; C, P y T arriba y abajo de la onda; y entre la T y la orilla, debajo de la onda
+  const puntos = [[256, 60], [256, 460], [122, 185], [122, 325], [240, 190], [240, 330], [412, 190], [412, 320], [472, 320]];
+  for (const cual of ['completo', 'chico', 'minimo']) expect(await colores(cual, {}, puntos), cual).toEqual(['azul', 'amarillo', 'blanco', 'azul', 'blanco', 'azul', 'blanco', 'azul', 'amarillo']);
+  // A sangre y con las letras más chicas (Android) los dos colores llegan a la orilla; con esquinas redondas, no
+  const orillas = [[1, 1], [510, 1], [1, 510], [510, 510]];
+  expect(await colores('completo', { escala: .84 }, orillas)).toEqual(['azul', 'azul', 'amarillo', 'amarillo']);
+  expect(await colores('completo', { esquinas: 116 }, [...orillas, [256, 1], [256, 510]])).toEqual(['nada', 'nada', 'nada', 'nada', 'azul', 'amarillo']);
 });
 
 test('logo: encabezado, cuenta por autorizar y hoja de vida del equipo', async ({ page }) => {
@@ -54,14 +69,14 @@ test('logo: los íconos de la app instalada y de la pestaña salen del mismo dib
   app = await abrirApp(page);
   // Los SVG guardados son los del módulo (si cambia el dibujo hay que correr node tools/gen-app-icons.js)
   const guardado = archivo => page.evaluate(async a => { const d = document.createElement('div'); d.innerHTML = (await (await fetch(a)).text()).trim(); return d.innerHTML; }, archivo);
-  expect(await guardado('icons/logo.svg')).toBe(await dibujo(page, 'completo', { esquinas: 116 }));
-  expect(await guardado('icons/logo-pestana.svg')).toBe(await dibujo(page, 'minimo', { esquinas: 116 }));
-  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', 'icons/logo-pestana.svg');
+  expect(await guardado('icons/onda.svg')).toBe(await dibujo(page, 'completo', { esquinas: 116 }));
+  expect(await guardado('icons/onda-pestana.svg')).toBe(await dibujo(page, 'minimo', { esquinas: 116 }));
+  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', 'icons/onda-pestana.svg');
   // Cada PNG: su medida real, si la esquina es transparente (el sistema no la recorta) o a sangre (Android y iPhone sí) y
   // que sea el dibujo de hoy: se compara contra el módulo pintado al mismo tamaño
   const png = await page.evaluate(async () => {
     const { logo } = await import('/js/views/logo.js'); const m = await (await fetch('manifest.webmanifest')).json();
-    const ESPERADO = { 'icons/logo-32.png': ['minimo', { esquinas: 116 }], 'icons/logo-48.png': ['chico', { esquinas: 116 }], 'icons/logo-96.png': ['chico', { esquinas: 116 }], 'icons/logo-192.png': ['completo', { esquinas: 116 }], 'icons/logo-512.png': ['completo', { esquinas: 116 }], 'icons/logo-android-512.png': ['completo', { escala: .86 }], 'icons/logo-iphone-180.png': ['completo', {}] };
+    const ESPERADO = { 'icons/onda-32.png': ['minimo', { esquinas: 116 }], 'icons/onda-48.png': ['chico', { esquinas: 116 }], 'icons/onda-96.png': ['chico', { esquinas: 116 }], 'icons/onda-192.png': ['completo', { esquinas: 116 }], 'icons/onda-512.png': ['completo', { esquinas: 116 }], 'icons/onda-android-512.png': ['completo', { escala: .84 }], 'icons/onda-iphone-180.png': ['completo', {}] };
     const pixeles = async (src, lado) => { const i = new Image(); i.src = src; await i.decode(); const l = lado || i.naturalWidth; const c = document.createElement('canvas'); c.width = c.height = l; const x = c.getContext('2d'); x.drawImage(i, 0, 0, l, l); return { l, alto: i.naturalHeight, d: x.getImageData(0, 0, l, l).data }; };
     const salida = {};
     for (const src of [...m.icons.map(i => i.src), document.querySelector('link[rel=apple-touch-icon]').getAttribute('href')]) {
@@ -73,5 +88,5 @@ test('logo: los íconos de la app instalada y de la pestaña salen del mismo dib
     return salida;
   });
   const ok = (medida, esquina) => ({ medida, esquina, distinto: false });
-  expect(png).toEqual({ 'icons/logo-32.png': ok('32x32', 0), 'icons/logo-48.png': ok('48x48', 0), 'icons/logo-96.png': ok('96x96', 0), 'icons/logo-192.png': ok('192x192', 0), 'icons/logo-512.png': ok('512x512', 0), 'icons/logo-android-512.png': ok('512x512', 255), 'icons/logo-iphone-180.png': ok('180x180', 255) });
+  expect(png).toEqual({ 'icons/onda-32.png': ok('32x32', 0), 'icons/onda-48.png': ok('48x48', 0), 'icons/onda-96.png': ok('96x96', 0), 'icons/onda-192.png': ok('192x192', 0), 'icons/onda-512.png': ok('512x512', 0), 'icons/onda-android-512.png': ok('512x512', 255), 'icons/onda-iphone-180.png': ok('180x180', 255) });
 });
