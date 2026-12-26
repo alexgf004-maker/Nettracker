@@ -7284,7 +7284,7 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.meses.slice(0, 3).map(m => m.mes)).toEqual([10, 11, 12]);
     expect(r.meses[3]).toEqual({ n: 1, resto: 'O2026203' });
     expect(r.linea).toEqual(['expediente:hecho', 'despacho:hecho', 'retiro:actual', 'analisis:pendiente', 'estudio:pendiente', 'memo:pendiente', 'seguimiento:no_aplica', 'remedicion:no_aplica', 'cierre:no_aplica']);
-    expect(r.lineaFT).toEqual(['hecho', 'hecho', 'hecho', 'hecho', 'hecho', 'actual']);
+    expect(r.lineaFT).toEqual(['hecho', 'hecho', 'hecho', 'hecho', 'hecho', 'actual', 'pendiente', 'pendiente']); // seguimiento, remedición y correo de cierre
     expect([r.da, r.req]).toEqual([0, 0]); // DA, DF y requerimientos sin línea por ahora
     expect(r.btcr).toEqual(['listado', 'fechas', 'resultados', 'seguimiento', 'estudio', 'memo', 'remedicion', 'cierre']);
   });
@@ -7334,7 +7334,10 @@ test.describe('Expedientes de reclamo', () => {
         ftAvisado: ver({ ft: { aviso: { fecha: '2026-09-18' } } }, [inst({ ...ret, analisisReclamo: res(0.09), ...entregado })]),
         btNuevo: ver(bt, []), btVisita: ver(bt, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]), btEstudio: ver({ ...bt, ...visto }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]),
         btMemo: ver({ ...bt, estudio: { diagnostico: 'x', puntos: { a: {} } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.01) }), ds]),
-        ...Object.fromEntries([['btCargar', {}], ['btCorreo', { remCargada: { fecha: '2026-09-22', por: 'X' } }], ['btFin', { remCargada: { fecha: '2026-09-22', por: 'X' }, correoDT: { fecha: '2026-09-23', por: 'X' } }]].map(([k, hitos]) => [k, ver({ ...bt, estudio: { diagnostico: 'x', memo: { codigo: 'M-1' } }, ft: { remedicion: { normalizado: true, fecha: '2026-09-21', codigo: 'RE292026900' }, solucion: { hitos } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09), ...entregado }), ds])])),
+        ...Object.fromEntries([['Cargar', {}], ['Correo', { remCargada: { fecha: '2026-09-22', por: 'X' } }], ['Fin', { remCargada: { fecha: '2026-09-22', por: 'X' }, correoDT: { fecha: '2026-09-23', por: 'X' } }]].flatMap(([k, hitos]) => {
+          const ft = { remedicion: { normalizado: true, fecha: '2026-09-21', codigo: 'RE292026900' }, solucion: { hitos } }; const mal = { ...ret, analisisReclamo: res(0.09), ...entregado };
+          return [[`bt${k}`, ver({ ...bt, estudio: { diagnostico: 'x', memo: { codigo: 'M-1' } }, ft }, [inst({ ...cs, ...mal }), ds])], [`mt${k}`, ver({ ft }, [inst(mal)])]];
+        })),
       };
     });
     expect(r.nuevo).toEqual({ sigue: ['ubicado', 'Ubicar al usuario e instalar'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:act instalado:fal retirado:fal analizado:fal subida:fal inspeccion:fal informe:fal'] });
@@ -7346,15 +7349,17 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'Informe en 6 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:sin inspeccion:ok informe:act'] });
     expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:sin inspeccion:sin informe:ok'] });
     expect(r.sinUbicar.sigue).toEqual(['ubicado', 'Ubicar al usuario']);
-    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal subida:sin inspeccion:sin informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal'] });
+    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal subida:sin inspeccion:sin informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal cierre:fal'] });
     expect(r.ftAvisado.sigue).toEqual(['solucion', 'Subir el caso al sistema']);
     expect(r.btNuevo).toEqual({ sigue: ['despachado', 'Despachar los equipos'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:ok despachado:act instalado:fal retirado:fal analizado:fal subida:fal inspeccion:fal estudio:fal memo:fal informe:fal'] });
     expect(r.btEstudio.sigue).toEqual(['estudio', 'Hacer el estudio']);
     expect(r.btEstudio.pasos[0]).toBe('recibido:ok ubicado:ok despachado:ok instalado:ok retirado:ok analizado:mal subida:sin inspeccion:ok estudio:act memo:fal informe:fal solucion:fal remedicion:fal normalizado:fal cierre:fal'); // en BT no va el aviso
     expect(r.btMemo.sigue).toEqual(['memo', 'Hacer el memo CPT I']); // el memo se emite aunque salga DT
-    // En BT se cierra con el correo que lleva el Resumen punto medido: antes hay que cargar la remedición al sistema, que es de donde sale
-    expect(r.btCargar.sigue).toEqual(['cierre', 'Cargar la remedición al sistema CPT DELSUR']); expect(r.btCorreo.sigue).toEqual(['cierre', 'Enviar el correo de cierre (DT)']); expect(r.btCorreo.pasos[0]).toMatch(/ normalizado:ok cierre:act$/);
-    expect(r.btFin.sigue).toBeNull(); expect(r.btFin.pasos[0]).toMatch(/ normalizado:ok cierre:ok$/); expect([r.btCargar, r.btCorreo, r.btFin].map(x => x.plazo)).toEqual(['Normalizado', 'Normalizado', 'Cerrado']);
+    // Un FT se cierra, en BT y en MT, con el correo que lleva el Resumen punto medido: antes hay que cargar la remedición al sistema, que es de donde sale
+    for (const [cargar, correo, fin] of [[r.btCargar, r.btCorreo, r.btFin], [r.mtCargar, r.mtCorreo, r.mtFin]]) {
+      expect(cargar.sigue).toEqual(['cierre', 'Cargar la remedición al sistema CPT DELSUR']); expect(correo.sigue).toEqual(['cierre', 'Enviar el correo de cierre (DT)']); expect(correo.pasos[0]).toMatch(/ normalizado:ok cierre:act$/);
+      expect(fin.sigue).toBeNull(); expect(fin.pasos[0]).toMatch(/ normalizado:ok cierre:ok$/); expect([cargar, correo, fin].map(x => x.plazo)).toEqual(['Normalizado', 'Normalizado', 'Cerrado']);
+    }
     // En la compu: pasos, lo que sigue y, a la derecha, accesos, usuario e inspección
     await cerrarAlerta(page); await page.setViewportSize({ width: 1440, height: 900 });
     await nav(page, 'Reclamos'); await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
@@ -7386,15 +7391,17 @@ test.describe('Expedientes de reclamo', () => {
     await expect(page.locator('.cft [data-paso="sistema"]')).toHaveCount(1); await expect(page.locator('.cft [data-paso="resumen"]')).toHaveCount(0);
   });
 
-  test('cierre de un reclamo de BT: el DT con trabajos se cierra con el correo de su remedición; el FT, cargándola antes al sistema', async ({ page }) => {
+  test('cierre de un reclamo: en BT el DT con trabajos se cierra con el correo de su remedición; el FT, en BT y en MT, cargándola antes al sistema', async ({ page }) => {
     const datos = JSON.parse(JSON.stringify(fixture)); const h = f => ({ fecha: f, por: 'David García' });
     const re = (codigo, nombre, mas) => ({ codigo, nombre, ct: 'CT30003', corte: 'DS30003', nc: '900300', area: 'CPT BT', recibido: '2026-08-20', lat: 13.6, lng: -89.2, ...mas });
     const medida = (caso, dia, febNoPer, min, id, mas = {}) => ({ serie: `SN-${id}`, caso, lugar: 'x', fechaInstalacion: `2026-08-${dia}`, fechaRetiro: `2026-08-${dia + 7}`, retirado: true, fechaRetiroReal: `2026-08-${dia + 7}`, areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', informeEntregado: h('2026-09-12'),
       analisisReclamo: { fecha: '2026-09-10', archivos: { tension: 'x.txt' }, params: { fases: 2, nominal: '120', red: 'urbano_bt' }, resultado: { tension: { febNoPer, estado: febNoPer > 0.05 ? 'FUERA DE TOLERANCIA' : 'DENTRO DE TOLERANCIA' }, minimos: { min, fase: '1', limite: 111.6, bajos: min < 111.6 ? 20 : 0, validos: 100 } } }, ...mas });
     const memo = { codigo: 'CPT I-900-2026', descargado: h('2026-09-01') };
     datos.reclamos = { 'RE-82026881': re('RE182026881', 'DENTRO CON TRABAJOS', { trabajosDT: { mandados: { motivo: 'Mínimos bajos', ...h('2026-09-01') } }, estudio: { diagnostico: 'x', memo, cierre: { trabajos: { a: { texto: 'Cambiar la acometida', n: 1, fecha: '2026-09-05', orden: 1 }, b: { texto: 'Balancear cargas', n: 1, fecha: '2026-09-02', orden: 2 } } } } }),
-      'RE-82026882': re('RE182026882', 'FUERA YA NORMALIZADO', { estudio: { diagnostico: 'x', memo }, ft: { remedicion: { normalizado: true, fecha: '2026-08-20', codigo: 'RE282026882' }, solucion: { hitos: { ejecutado: h('2026-08-19') } } } }) };
-    datos.analizadores = { a1: medida('RE182026881', 10, 0.012, 104, 'a1'), a2: medida('RE282026881', 20, 0, 114.2, 'a2'), b1: medida('RE182026882', 10, 0.09, 100, 'b1'), b2: medida('RE282026882', 20, 0.01, 115, 'b2') };
+      'RE-82026882': re('RE182026882', 'FUERA YA NORMALIZADO', { estudio: { diagnostico: 'x', memo }, ft: { remedicion: { normalizado: true, fecha: '2026-08-20', codigo: 'RE282026882' }, solucion: { hitos: { ejecutado: h('2026-08-19') } } } }),
+      'RE-82026883': re('RE182026883', 'DE MT YA NORMALIZADO', { area: 'CPT MT', ft: { aviso: h('2026-08-19'), remedicion: { normalizado: true, fecha: '2026-08-20', codigo: 'RE282026883' } } }) };
+    const mt = { areaInstalacion: 'CPT MT', areaBeneficiaria: undefined };
+    datos.analizadores = { c1: medida('RE182026883', 10, 0.12, 100, 'c1', mt), c2: medida('RE282026883', 20, 0.02, 115, 'c2', mt), a1: medida('RE182026881', 10, 0.012, 104, 'a1'), a2: medida('RE282026881', 20, 0, 114.2, 'a2'), b1: medida('RE182026882', 10, 0.09, 100, 'b1'), b2: medida('RE282026882', 20, 0.01, 115, 'b2') };
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos }); await cerrarAlerta(page); page.on('dialog', d => d.accept());
     const sigue = page.locator('.cft-sigue'); const v = page.locator('.modal.correo-ft'); const texto = v.locator('#correo-paso-texto'); const paso = n => page.locator(`.exp-medicion[data-n="${n}"] [data-paso="cierre"]`); const db = id => page.evaluate(k => JSON.parse(JSON.stringify(window.__DB__.reclamos[k])), id);
     const abrir = id => app.ejecutar(k => { setAreaFiltro('todas'); switchTab('reclamos'); abrirExpediente(k); }, id);
@@ -7420,6 +7427,10 @@ test.describe('Expedientes de reclamo', () => {
     await expect(sigue).toContainText('Enviar el correo de cierre (DT)'); await expect(paso(1)).toContainText('Remedición cargada al sistema el 23/09/2026'); await sigue.getByRole('button', { name: 'Preparar el correo de cierre' }).click(); await expect(texto).toHaveValue(/La medición inicial RE182026882 había resultado fuera de tolerancia con 9\.00%\.\n\nLos trabajos se ejecutaron el 19\/08\/2026\./);
     await v.getByRole('button', { name: 'Ya lo envié' }).click(); const ft = (await db('RE-82026882')).ft.solucion.hitos; expect([ft.remCargada.fecha, ft.correoDT.fecha]).toEqual(['2026-09-23', '2026-09-23']); await expect(sigue).toHaveCount(0); await expect(paso(1)).toHaveClass(/ ok /);
     await expect(page.locator('.cft-plazo')).toContainText('Cerrado'); await page.locator('.back-btn').click(); await expect(lista).toHaveText('Cerrado');
+    // En MT, igual cuando salió FT
+    await expect(page.locator('.exp-card', { hasText: 'DE MT YA NORMALIZADO' }).locator('.rec-bd')).toHaveText('Falta el correo de cierre'); await expect(page.locator('.exp-card', { hasText: 'DE MT YA NORMALIZADO' })).toHaveCSS('opacity', '1'); await abrir('RE-82026883'); await expect(page.locator('.cft-plazo')).toContainText('Normalizado'); await expect(sigue).toContainText('De ahí sale el Resumen punto medido de RE282026883, para el correo de cierre');
+    await sigue.getByRole('button', { name: 'Marcar la remedición como cargada al sistema' }).click(); await sigue.getByRole('button', { name: 'Preparar el correo de cierre' }).click(); await expect(v.locator('#correo-paso-asunto')).toHaveValue('Cierre del caso RE182026883, dentro de tolerancia'); await expect(v.locator('.aviso')).toHaveCount(0);
+    await v.getByRole('button', { name: 'Ya lo envié' }).click(); await expect(sigue).toHaveCount(0); await expect(page.locator('.cft-plazo')).toContainText('Cerrado'); await expect(paso(1)).toHaveClass(/ ok /);
   });
 
   test('trabajos de un reclamo DT con mínimos bajos: avisa, se mandan, queda abierto, pasan al estudio y se cierra al remedir', async ({ page }) => {

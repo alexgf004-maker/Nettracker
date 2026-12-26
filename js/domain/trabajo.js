@@ -230,7 +230,7 @@ export const ETAPAS_PROCESO = {
   'MT-CR': [E('listado', 'Listado'), E('precampana', 'Precampaña'), E('multiplicadores', 'Multiplicadores'), E('fechas', 'Fechas'), E('resultados', 'Resultados'),
     E('seguimiento', 'Seguimiento', { ft: true }), E('remedicion', 'Remedición', { ft: true })],
   'MT-RE': [E('expediente', 'Expediente'), E('instalacion', 'Instalación'), E('retiro', 'Retiro'), E('analisis', 'Análisis'), E('informe', 'Informe Word'),
-    E('seguimiento', 'Seguimiento', { ft: true })],
+    E('seguimiento', 'Seguimiento', { ft: true }), E('remedicion', 'Remedición', { ft: true }), E('cierre', 'Correo de cierre', { ft: true })],
   'BT-CR': [E('listado', 'Listado'), E('fechas', 'Fechas'), E('resultados', 'Resultados'), E('seguimiento', 'Seguimiento', { ft: true }),
     E('estudio', 'Estudio', { ft: true }), E('memo', 'Memo', { ft: true }), E('remedicion', 'Remedición', { ft: true }),
     E('cierre', 'Correo de cierre', { ft: true })],
