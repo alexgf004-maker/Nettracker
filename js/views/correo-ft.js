@@ -30,9 +30,10 @@ export function renderCorreoFT() {
 
 // Los demás correos del caso (domain/correos-caso.js): el texto se corrige aquí y se copia o se abre en el correo
 export function renderCorreoPaso() {
-  const c = state.correoPaso; const rec = esRecordatorio(c.k); const falta = c.texto.includes(MEMO_FALTA) || c.asunto.includes(MEMO_FALTA);
+  const c = state.correoPaso; const rec = esRecordatorio(c.k); const aviso = (color, t) => `<div class="aviso aviso-${color}"><i class="ic ic-alerta"></i> ${t}</div>`;
+  const falta = c.texto.includes(MEMO_FALTA) || c.asunto.includes(MEMO_FALTA); const huecos = !falta && c.texto.includes('(escribir ');
   return `<div class="modal-overlay"><div class="modal hoja modal-ancha correo-ft"><div class="modal-head"><div><div class="modal-titulo">${CORREOS_PASO[c.k].titulo}</div><div class="page-sub">${esc(c.codigo)}. Revisa el texto y cópialo; los destinatarios${rec ? '' : ' y los adjuntos'} los pones tú.</div></div><button class="modal-cerrar" onclick="cerrarCorreoPaso()" title="Cerrar">✕</button></div>
-    ${falta ? '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El caso todavía no tiene el número del memo: escríbelo en el texto.</div>' : ''}
+    ${falta ? aviso('amarillo', 'El caso todavía no tiene el número del memo: escríbelo en el texto.') : huecos ? aviso('amarillo', 'La app no tiene todos los datos de la medición: completa lo que va entre paréntesis.') : ''}${c.revisar ? aviso('rojo', `${esc(c.revisar)}: revísala antes de enviar este correo.`) : ''}
     <div class="field"><label for="correo-paso-asunto">Asunto</label><input id="correo-paso-asunto" value="${esc(c.asunto)}" onchange="setCorreoPaso('asunto', this.value)"></div>
     <div class="field"><label for="correo-paso-texto">Texto</label><textarea id="correo-paso-texto" rows="8" onchange="setCorreoPaso('texto', this.value)">${esc(c.texto)}</textarea></div>
     <div class="barra-acciones correo-ft-acciones"><button class="b b-p" onclick="copiarCorreoPaso()"><i class="ic ic-clipboard"></i> Copiar correo</button><button class="b b-g" onclick="copiarAsuntoPaso()"><i class="ic ic-clipboard"></i> Copiar asunto</button><button class="b b-g" onclick="abrirEnCorreoPaso()"><i class="ic ic-correo"></i> Abrir en mi correo</button>${rec ? '' : '<button class="b b-g" onclick="marcarCorreoPaso()"><i class="ic ic-check"></i> Ya lo envié</button>'}</div>

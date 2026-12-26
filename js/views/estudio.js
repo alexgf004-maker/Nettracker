@@ -1,5 +1,5 @@
 // Pantalla del estudio de BT por pasos (diseño elegido por el equipo, propuesta 1): Puntos (qué se midió), Comparar (dónde
-// está el problema), Solución (TAP, carga y qué se propone), Fotos y Memo (memo CPT I, informe no procedente y memo de
+// está el problema), Solución (TAP, carga y qué se propone), Fotos y Memo (memo CPT I, informe no procedente y lo del
 // cierre). En la compu los pasos van a la izquierda y, con espacio, el resumen a la derecha. Todo editable.
 import { contextoMemo, diagnosticoDeEntrada } from '../actions/estudio.js';
 import { puede } from '../actions/practica.js';

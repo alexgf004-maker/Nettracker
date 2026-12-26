@@ -10,12 +10,13 @@ import { analizarPunto, diagnosticoEstudio, tapEstudio } from '../domain/estudio
 import { digitoInstalacion } from '../domain/analisis-bt.js';
 import { CIERRE_NO_PROCEDENTE, FIRMANTES_VACIOS, inspeccionSugerida, modeloMemo, NOTIFICAR, recomendacionesMemo } from '../domain/memo-bt.js';
 import { memoHecho } from '../domain/control.js';
-import { modeloCierre, remedicionDeCampana, remedicionDeReclamo, trabajosCierre } from '../domain/memo-cierre.js';
+import { remedicionDeCampana, remedicionDeReclamo } from '../domain/cierre-caso.js';
 import { medicionesExpediente, puntosEstudioDeReclamo, todosFT } from '../domain/expedientes.js';
+import { trabajosCierre } from '../domain/trabajos-dt.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { descargarDocx } from '../docx.js';
 import { generarDocxMemo } from '../docx-memo.js';
-import { defMemo, partesGraficaWord, rotulosPorDia } from '../graficas-word.js';
+import { defMemo, partesGraficaWord } from '../graficas-word.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { codigoParejo, tomarCodigo } from './codigos-cpt.js';
 import { render } from '../views/render.js';
@@ -40,7 +41,7 @@ const leerArchivo = file => new Promise((resolve, reject) => {
 });
 
 // tipo: 'campana' | 'reclamo'; clave: la de la campaña (o 'reclamo'); id: caso o expediente. datos.ir: 'memo', 'informe' o
-// 'cierre' para entrar directo a ese documento, o 'comparar'
+// 'cierre' para entrar directo a esa parte del último paso, o 'comparar'
 let alturaAntes = 0;
 export async function abrirEstudio(tipo, clave, id, datos = {}) {
   if (!state.estudio) alturaAntes = window.scrollY;
@@ -58,12 +59,12 @@ export async function abrirEstudio(tipo, clave, id, datos = {}) {
   Object.assign(state.estudio, { cargando: false, ...pasoDeEntrada(datos.ir) });
   render();
 }
-// Entra al documento pedido, al memo de cierre si ya se remidió o, si no, al primer paso que falta
+// Entra a lo pedido, al cierre si ya se remidió o, si no, al primer paso que falta
 function pasoDeEntrada(ir) {
   if (ir === 'comparar') return { paso: ir }; // de vuelta del levantamiento
   if (ir) return { paso: 'memo', doc: ir };
   const est = datosEstudio(); const puntos = puntosEstudio();
-  if (est.cierre?.codigo || remedicionEstudio()) return { paso: 'memo', doc: 'cierre' };
+  if (remedicionEstudio()) return { paso: 'memo', doc: 'cierre' };
   if (!puntos.length || puntos.some(p => !p.analisis)) return { paso: 'puntos' };
   if (memoHecho(est.memo)) return { paso: 'memo', doc: 'memo' };
   return { paso: 'comparar' };
@@ -290,21 +291,17 @@ export async function descargarInformeNoProcedente() {
 // Las gráficas de los anexos van como gráficas de Word (pedido del equipo), con los datos de cada punto del estudio;
 // sin datos queda el recuadro para pegarla. Devuelve cuántas se pusieron.
 export function graficasMemo(anexos, puntos) {
-  const defs = anexos.map(b => (b.t === 'grafica' && b.g ? defMemo(b.g, puntos.find(x => x.pid === b.g.pid)?.analisis) : null));
-  // Las que se comparan (antes y después) llevan la misma escala y un rótulo por día, para que quepan en una hoja
-  const juntas = defs.filter((d, i) => d && anexos[i].g.comparar);
-  if (juntas.length) { const y = { min: Math.min(...juntas.map(d => d.y.min)), max: Math.max(...juntas.map(d => d.y.max)) }; juntas.forEach(d => { d.y = y; Object.assign(d, rotulosPorDia(d.categorias)); }); }
   let n = 0;
-  defs.forEach((def, i) => {
-    if (!def) return;
-    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 17, altoCm: anexos[i].g.comparar ? 7.2 : 9 }; n++; // 9 es el tamaño de siempre (el equipo las vio aplastadas más bajas)
+  anexos.forEach((b, i) => {
+    const def = b.t === 'grafica' && b.g ? defMemo(b.g, puntos.find(x => x.pid === b.g.pid)?.analisis) : null; if (!def) return;
+    anexos[i] = { t: 'grafico', ...partesGraficaWord(def), cm: 17, altoCm: 9 }; n++; // 9 es el tamaño de siempre (el equipo las vio aplastadas más bajas)
   });
   return n;
 }
 
-// ── MEMO DE CIERRE (Fase 6) ──
+// ── CIERRE ── no lleva memo (confirmado): se cierra con el correo del Resumen punto medido (correos-caso.js)
 
-// TXT de la remedición, para la hoja "Antes y después" y su perfil: el del seguimiento FT o el de la medición RE2
+// TXT de la remedición, para la tabla "Antes y después": el del seguimiento FT o el de la medición RE2
 export async function leerTXTRemedicion(e) {
   const rem = remedicionEstudio(e); if (!rem) return null;
   const gz = (await get(ref(db, rem.instId ? `archivosReclamo/${rem.instId}/tension` : `archivosRemedicion/${e.clave}/${e.id}`))).val()?.gz;
@@ -315,14 +312,14 @@ async function cargarRemedicion() {
   try {
     const d = await leerTXTRemedicion(e);
     if (state.estudio === e && d) e.lecturaRem = d;
-  } catch { /* sin el TXT el memo sale sin esa hoja y la revisión lo avisa */ }
+  } catch { /* sin el TXT el cierre sale sin esa tabla */ }
 }
-// Remedición del caso: el análisis del TXT del seguimiento FT (campaña) o la medición RE2 del expediente (reclamo)
+// Remedición del caso: el análisis del TXT del seguimiento FT (campaña) o la medición que sigue en el expediente (reclamo)
 export function remedicionEstudio(e = state.estudio) {
   let rem;
   if (e.tipo === 'reclamo') {
     const exp = state.reclamos?.[e.id];
-    rem = exp ? remedicionDeReclamo(medicionesExpediente({ ...exp, id: e.id }, state.records, hoyLocal())) : null;
+    rem = exp ? remedicionDeReclamo(medicionesExpediente({ ...exp, id: e.id }, state.records, hoyLocal()), exp) : null;
   } else rem = remedicionDeCampana(state.campanas?.[e.clave]?.casos?.[e.id]?.ft?.remedicion);
   if (!rem || !e.lecturaRem) return rem;
   // Con las fases y la tolerancia del usuario del estudio, para comparar lo mismo
@@ -330,11 +327,9 @@ export function remedicionEstudio(e = state.estudio) {
   return { ...rem, analisis: analizarPunto(e.lecturaRem, { fases: u.fases, urbanidad: u.urbanidad, vll: u.vll }) };
 }
 const rutaCierre = () => `${rutaEstudio(state.estudio)}/cierre`;
-// Campos del cierre: fecha, numero, codigo, tapFinal, unidadNueva, textos/resumen, textos/trabajos, textos/frase…
+// Cómo quedó el transformador: tapFinal y unidadNueva (de ahí salen el historial de la red y lo previsto contra lo medido)
 export function setCierre(campo, valor) {
-  if (!state.estudio) return;
-  const v = campo === 'codigo' ? codigoParejo(valor) : String(valor ?? '');
-  update(ref(db, rutaCierre()), { [campo]: v.trim() ? v : null });
+  if (state.estudio) update(ref(db, rutaCierre()), { [campo]: String(valor ?? '').trim() || null });
 }
 export function agregarTrabajoCierre(texto = '') {
   if (!state.estudio) return;
@@ -356,27 +351,6 @@ export function setTrabajoCierre(tid, campo, valor) {
   update(ref(db, `${rutaCierre()}/trabajos/${tid}`), { [campo]: String(valor || '').trim() || null });
 }
 export function quitarTrabajoCierre(tid) {
-  if (!state.estudio || !confirm('¿Quitar este trabajo del cierre?')) return;
+  if (!state.estudio || !confirm('¿Quitar este trabajo?')) return;
   remove(ref(db, `${rutaCierre()}/trabajos/${tid}`));
-}
-
-// Descarga el Word del cierre; la primera vez asigna el código CPT I (mismo correlativo que los memos)
-export async function descargarCierre() {
-  const e = state.estudio; if (!e) return;
-  const ctx = contextoMemo(e); const cierre = ctx.est.cierre || {};
-  const fecha = cierre.fecha || hoyLocal();
-  let codigo = cierre.codigo;
-  if (!codigo) {
-    codigo = await tomarCodigo({ fecha, numero: cierre.numero }, rutaEstudio(e), 'cierre'); if (!codigo) return;
-    await update(ref(db, rutaCierre()), { codigo, fecha, numero: null });
-  }
-  const est = { ...ctx.est, cierre: { ...cierre, fecha, codigo } };
-  const rem = remedicionEstudio(e);
-  const m = modeloCierre({ ...ctx, est }, rem, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
-  // Las gráficas van puestas, como en el memo CPT I: las del estudio y las del antes y después
-  const usuario = ctx.puntos.find(x => x.rol === 'usuario' && x.analisis);
-  const puestas = graficasMemo(m.anexos, [...ctx.puntos, { pid: 'antes', analisis: usuario?.analisis }, { pid: 'despues', analisis: rem?.analisis }]);
-  update(ref(db, rutaCierre()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
-  descargarDocx(generarDocxMemo(m, 'innova', { logo: await logoMemo() }), `MEMO_${codigo.replace(/\s+/g, '_')}_CIERRE_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
-  showToast(`Memo de cierre ${codigo} descargado${puestas ? ` con ${puestas} ${puestas === 1 ? 'gráfica' : 'gráficas'}` : ''}`);
 }

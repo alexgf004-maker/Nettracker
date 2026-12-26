@@ -3031,7 +3031,7 @@ test.describe('Precampaña', () => {
     await page.evaluate(() => { window.__preguntas = []; window.confirm = m => { window.__preguntas.push(m); return false; }; });
     await modal.getByRole('button', { name: 'Sí, se normalizó' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/remedicion', { normalizado: true, registradoPor: 'David García' }]);
-    await expect(modal).toContainText('Caso cerrado por remedición normalizada');
+    await expect(modal).toContainText('El voltaje se normalizó. Falta el correo de cierre');
     await expect.poll(() => page.evaluate(() => window.__preguntas.join(' '))).toContain('El caso quedó cerrado. ¿Quitar de la app las 2 fotos del memo para liberar espacio?');
     expect(await page.evaluate(() => window.__preguntas.join(' '))).toContain('Ya van en el Word del memo (descargado el 10/09/2026)');
     await app.ejecutar(() => cerrarFT());
@@ -3849,7 +3849,7 @@ test.describe('Precampaña', () => {
     expect(ft.remedicion.normalizado).toBeUndefined();
     expect(await page.evaluate(() => Object.keys(window.__DB__.archivosRemedicion['2026-10_CPT-BT']))).toEqual(['CR1O2026001']);
     await modal.getByRole('button', { name: 'Sí, se normalizó' }).click();
-    await expect(modal).toContainText('Caso cerrado por remedición normalizada');
+    await expect(modal).toContainText('El voltaje se normalizó. Falta el correo de cierre');
     // Con una remedición FT la sugerencia es "No"
     await modal.locator('.rem-analisis input[type=file]').setInputFiles({ name: 'CR2O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txtRem(i => (i < 100 ? 110 : 120))) });
     await expect(modal.locator('.rem-datos .tg')).toHaveText('FT');
@@ -3866,8 +3866,7 @@ test.describe('Precampaña', () => {
     expect(s).toEqual([true, false, null, null]);
   });
 
-  test('memo de cierre: hoja Antes y después con el cuadro y los dos perfiles en la misma escala, y las gráficas puestas', async ({ page }) => {
-    const XLSX = require('xlsx');
+  test('cierre del estudio: el cuadro Antes y después con la medición inicial del usuario y la remedición', async ({ page }) => {
     const datos = conCampanaBT();
     datos.analizadores = { ...datos.analizadores, r30: { serie: 'SN-300', caso: 'CR1O2026001', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
     const gz = t => require('zlib').gzipSync(Buffer.from(t)).toString('base64');
@@ -3876,7 +3875,7 @@ test.describe('Precampaña', () => {
       estudio: { trafoCaso: 'CT9', puntos: { u1: { rol: 'usuario', nombre: 'Usuario', fases: 2, urbanidad: 'U', archivo: 'CR1O2026001.txt', orden: 1 } }, memo: { codigo: 'CPT I-010-2026', region: '4', alimentador: 'AL124-23.2KV' } } } });
     datos.archivosEstudio = { '2026-10_CPT-BT': { CR1O2026001: { u1: { nombre: 'CR1O2026001.txt', gz: gz(txtBT({ u: () => 105 })) } } } };
     datos.archivosRemedicion = { '2026-10_CPT-BT': { CR1O2026001: { nombre: 'CR2O2026001.txt', gz: gz(txtBT({ u: () => 121, i1: 40 })) } } };
-    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos, excel: true });
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
     await cerrarAlerta(page);
     await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
     await page.getByRole('button', { name: /^Estudio/ }).click();
@@ -3885,18 +3884,6 @@ test.describe('Precampaña', () => {
     await expect(fila('Tensión promedio')).toHaveText('Tensión promedio105.0 V, 105.0 V121.0 V, 121.0 V+16.0 V, +16.0 V');
     await expect(fila('Corriente promedio')).toHaveText('Corriente promedio30.0 A, 30.0 A24.0 A, 30.0 A−6.0 A, +0.0 A');
     await expect(fila('Estado')).toHaveText('EstadoFTDT');
-    await expect(page.locator('.est-cierre .cft-av', { hasText: 'sin la hoja' })).toHaveCount(0);
-    const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Descargar memo de cierre (Word)' }).click();
-    const zip = XLSX.CFB.read(require('fs').readFileSync(await (await descarga).path()), { type: 'buffer' });
-    const leer = r => XLSX.CFB.find(zip, r).content.toString();
-    const texto = leer('/word/document.xml').replace(/<[^>]+>/g, '');
-    expect(texto).toMatch(/ANTES Y DESPUÉS.*El FEBNOPER del usuario pasó de 100\.00% a 0\.00%\..*MEDICIÓN INICIAL.*REMEDICIÓN/);
-    expect(texto).not.toContain('Perfil de tensión promedio en el usuario, remedición'); // ya no queda el recuadro para pegarla
-    const [g1, g2] = ['/word/charts/chart1.xml', '/word/charts/chart2.xml'].map(leer);
-    expect(g1).toContain('ANTES, CR1O2026001'); expect(g2).toContain('DESPUÉS, CR2O2026001');
-    const escala = g => [g.match(/<c:min val="([\d.]+)"/)[1], g.match(/<c:max val="([\d.]+)"/)[1]];
-    expect(escala(g1)).toEqual(escala(g2)); expect(Number(escala(g1)[0])).toBeLessThan(105);
   });
 
   test('previsto contra medido: la regla en el cierre del estudio, se guarda solo y el marcador compara los casos de antes', async ({ page }) => {
@@ -3923,65 +3910,44 @@ test.describe('Precampaña', () => {
     await fila('DS900103').click(); await expect(caja).toContainText('También se hizo: balanceo de cargas.'); await foto('regla-pc'); await page.locator('.back-btn').click(); await expect(m).toBeVisible(); expect(await guardado('CR1O2026004')).toBe(null); expect(app.errores).toEqual([]);
   });
 
-  test('memo de cierre: remedición DT, trabajos ejecutados con su orden de trabajo, Word con medición inicial y remedición (Fase 6)', async ({ page }) => {
-    const XLSX = require('xlsx');
-    const datos = conCampanaBT();
+  test('cierre de un caso FT: sin memo ni código, con el correo del Resumen punto medido y los trabajos que se hicieron', async ({ page }) => {
+    const datos = conCampanaBT(); const casos = datos.campanas['2026-10_CPT-BT'].casos;
     datos.analizadores = { ...datos.analizadores, r30: { serie: 'SN-300', caso: 'CR1O2026001', lugar: 'X', fechaInstalacion: '2026-09-01', fechaRetiro: '2026-09-09', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', retirado: true, fechaRetiroReal: '2026-09-09', fechaRegistro: '2026-09-01' } };
-    Object.assign(datos.campanas['2026-10_CPT-BT'].casos.CR1O2026001, { resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 }, ft: {
-      remedicion: { codigo: 'CR2O2026001', fecha: '2026-11-02', analisis: { archivo: 'CR2O2026001', medicion: 'valida', febNoPer: 2.98, tolerancia: 'dentro', registros: 672 } },
-      estudio: { trafoCaso: 'CT9', memo: { codigo: 'CPT I-010-2026', region: '4', alimentador: 'AL124-23.2KV', extras: 'Cambio de unidad de 15 KVA dañada en CT9' } } } });
+    const ft = (febNoPer, tolerancia) => ({ remedicion: { codigo: 'CR2O2026001', fecha: '2026-11-02', analisis: { archivo: 'CR2O2026001', medicion: 'valida', febNoPer, tolerancia, registros: 672 } },
+      estudio: { trafoCaso: 'CT9', memo: { codigo: 'CPT I-010-2026', region: '4', alimentador: 'AL124-23.2KV', extras: 'Cambio de unidad de 15 KVA dañada en CT9' } } });
+    const fuera = { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9.1 }; Object.assign(casos.CR1O2026001, { resultado: fuera, ft: ft(2.98, 'dentro') });
+    casos.CR1O2026007 = { ...casos.CR1O2026001, codigo: 'CR1O2026007', nombre: 'SIGUE FUERA', ft: ft(8.5, 'fuera') };
     datos.config = { ...datos.config, memoBT: { ultimos: { 2026: 10 } } };
-    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos, excel: true });
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
     await cerrarAlerta(page);
-    await page.locator('.ft-caso', { hasText: 'CR1O2026001' }).click();
+    await app.ejecutar(() => { switchTab('ft'); abrirFT('2026-10_CPT-BT', 'CR1O2026001'); });
     await page.getByRole('button', { name: /^Estudio/ }).click();
-    const bloque = page.locator('.est-cierre');
+    const bloque = page.locator('.est-cierre'); const v = page.locator('.modal.correo-ft'); const ver = () => page.evaluate(() => window.__DB__.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft);
     await expect(page.locator('.est').getByRole('tab', { name: 'Cierre' })).toHaveAttribute('aria-selected', 'true'); // ya remedido, entra al cierre
-    await expect(bloque.locator('.rem-datos')).toContainText('RemediciónCR2O2026001');
-    await expect(bloque.locator('.rem-datos .pil')).toHaveText('DT');
-    await expect(bloque.locator('.cft-av.rojo', { hasText: 'Faltan los trabajos ejecutados' })).toHaveCount(1);
+    await expect(bloque.locator('.rem-datos')).toContainText('RemediciónCR2O2026001'); await expect(bloque.locator('.rem-datos .pil')).toHaveText('DT');
+    await expect(bloque).not.toContainText('CPT I-'); await expect(bloque.getByRole('button', { name: /Descargar/ })).toHaveCount(0); // ni código ni Word
+    // El correo lleva el Resumen punto medido de la remedición; al enviarlo queda marcado en el caso
+    await bloque.getByRole('button', { name: 'Preparar correo' }).click();
+    await expect(v.locator('.modal-titulo')).toHaveText('Cierre del caso'); await expect(v.locator('#correo-paso-asunto')).toHaveValue('Cierre del caso CR1O2026001, dentro de tolerancia');
+    await expect(v.locator('#correo-paso-texto')).toHaveValue('Buenos días estimados.\n\nLes informo que la remedición CR2O2026001 se encuentra dentro de tolerancia, con un FebNoPer de 2.98%. La medición inicial CR1O2026001 había resultado fuera de tolerancia con 9.10%.\n\nAdjunto el Resumen punto medido de la remedición.'); await expect(v.locator('.aviso')).toHaveCount(0);
+    await v.getByRole('button', { name: 'Ya lo envié' }).click(); expect((await ver()).solucion.hitos.correoDT).toEqual({ fecha: '2026-09-23', por: 'Francisco Chulo' });
+    await expect(bloque.locator('.eqf-t .pil')).toHaveText('Enviado el 23/09/2026'); await expect(bloque.getByRole('button', { name: 'Ver el correo' })).toBeVisible();
     // Trabajos: se traen las recomendaciones del memo CPT I y se completan con la orden de trabajo y la fecha
     await bloque.getByRole('button', { name: 'Traer las recomendaciones del memo CPT I' }).click();
     await expect(bloque.locator('.ct-texto')).toHaveValue('Cambio de unidad de 15 KVA dañada en CT9');
-    await expect(bloque.locator('.cft-av.rojo', { hasText: 'Falta la orden de trabajo de: Cambio de unidad' })).toHaveCount(1);
     await bloque.locator('.ct-wo').fill('WO-735955'); await bloque.locator('.ct-wo').press('Tab');
     await bloque.locator('.ct-fecha').fill('2026-10-17'); await bloque.locator('.ct-fecha').press('Tab');
     await page.locator('#cierre-unidad').fill('15'); await page.locator('#cierre-unidad').press('Tab');
     await page.locator('#cierre-tap').fill('3'); await page.locator('#cierre-tap').press('Tab');
-    await expect(page.locator('#cierre-trabajos-texto')).toHaveValue('El día 17/10/2026, bajo la orden de trabajo WO-735955, se ejecutó: cambio de unidad de 15 KVA dañada en CT9.\nSe instaló nueva unidad de 15 KVA, dejando el TAP en posición 3.');
-    await expect(page.locator('#cierre-frase')).toHaveValue('Se instaló analizador de red en la acometida del usuario para validar la mejora de voltaje (remedición CR2O2026001, con un FEBNOPER de 2.98%). El usuario se encuentra DENTRO DE TOLERANCIA.');
-    await expect(bloque.locator('.cft-av.rojo')).toHaveCount(0);
-    // Mismo correlativo que los memos CPT I
-    await expect(page.locator('#cierre-numero')).toHaveValue('11');
-    const descarga = page.waitForEvent('download');
-    await bloque.getByRole('button', { name: 'Descargar memo de cierre (Word)' }).click();
-    const archivo = await descarga;
-    expect(archivo.suggestedFilename()).toBe('MEMO_CPT_I-011-2026_CIERRE_CR1O2026001.docx');
-    const db = await page.evaluate(() => window.__DB__);
-    expect(db.config.memoBT.ultimos['2026']).toBe(11);
-    expect(db.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft.estudio.cierre).toMatchObject({ codigo: 'CPT I-011-2026', tapFinal: '3', unidadNueva: '15' });
-    const texto = XLSX.CFB.find(XLSX.CFB.read(require('fs').readFileSync(await archivo.path()), { type: 'buffer' }), '/word/document.xml').content.toString().replace(/<[^>]+>/g, '');
-    expect(texto).toContain('INFORME DE CIERRE');
-    expect(texto).toContain('CR1O2026001');
-    expect(texto).toContain('CPT I-011-2026');
-    expect(texto).toContain('alimentado por AL124-23.2KV, en la REGION 4');
-    expect(texto).toMatch(/Trabajos de mejora:.*Cambio de unidad de 15 KVA dañada en CT9/);
-    expect(texto).toMatch(/MEDICIÓN INICIAL.*REMEDICIÓN.*Resumen de punto medido de la remedición CR2O2026001.*UBICACIÓN Y FOTOGRAFÍAS/);
-    expect(texto).not.toContain('Ejecutado por:'); // sin tabla de ejecución
-    expect(texto).not.toContain('Dichos trabajos deberán'); // sin fecha límite
-    expect(texto).not.toContain('Notificar al finalizar');
-    // Al cerrar el estudio se vuelve al caso, con el memo de cierre en la solución
-    await page.locator('.back-btn').click();
-    await page.locator('.cft').getByRole('tab', { name: 'Datos' }).click();
-    await expect(page.locator('.cft-solucion')).toContainText('Memo de cierreCPT I-011-2026');
-    // Dominio: remedición FT → aviso en rojo, sin bloquear
-    const avisos = await page.evaluate(async () => {
-      const m = await import('/js/domain/memo-cierre.js');
-      const rem = m.remedicionDeCampana({ codigo: 'CR2X', analisis: { medicion: 'valida', febNoPer: 8.5, tolerancia: 'fuera' } });
-      return { rem, avisos: m.revisarCierre({ est: { cierre: {} } }, rem, { apertura: '', resumen: [], trabajosTexto: [], fraseCierre: '' }).map(a => a.texto) };
-    });
-    expect(avisos.rem).toEqual({ codigo: 'CR2X', fecha: '', febNoPer: 8.5, dt: false, valida: true });
-    expect(avisos.avisos[0]).toBe('La remedición CR2X está FUERA DE TOLERANCIA (FEBNOPER 8.50%): el caso no se puede cerrar con este memo.');
+    const { cierre } = (await ver()).estudio; expect(Object.keys(cierre).sort()).toEqual(['tapFinal', 'trabajos', 'unidadNueva']); expect(cierre).toMatchObject({ tapFinal: '3', unidadNueva: '15' });
+    expect(Object.values(cierre.trabajos)).toMatchObject([{ texto: 'Cambio de unidad de 15 KVA dañada en CT9', wo: 'WO-735955', fecha: '2026-10-17' }]); expect(await page.evaluate(() => window.__DB__.config.memoBT.ultimos)).toEqual({ 2026: 10 }); // no gasta número
+    // Si la remedición sigue fuera, no hay correo que mandar; desde el caso sale el aviso
+    await page.evaluate(() => estudioCasoFT('2026-10_CPT-BT', 'CR1O2026007', 'cierre')); await expect(bloque.locator('.cft-av.rojo')).toHaveText('Salió fuera de tolerancia: el caso no se puede cerrar todavía.'); await expect(bloque.getByRole('button', { name: /correo/i })).toHaveCount(0);
+    await page.evaluate(() => abrirCorreoPaso('2026-10_CPT-BT', 'CR1O2026007', 'correoDT')); await expect(v.locator('.aviso-rojo')).toContainText('La remedición CR2O2026001 salió fuera de tolerancia'); await v.getByRole('button', { name: '✕' }).click();
+    await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.campanas['2026-10_CPT-BT'].casos.CR1O2026001.ft.remedicion.analisis.medicion = 'novalida'; abrirCorreoPaso('2026-10_CPT-BT', 'CR1O2026001', 'correoDT'); });
+    await expect(v.locator('.aviso-rojo')).toHaveText('La remedición CR2O2026001 no es una medición válida: revísala antes de enviar este correo.'); await v.getByRole('button', { name: '✕' }).click();
+    const rem = await page.evaluate(async () => (await import('/js/domain/cierre-caso.js')).remedicionDeCampana({ codigo: 'CR2X', analisis: { medicion: 'valida', febNoPer: 8.5, tolerancia: 'fuera' } }));
+    expect(rem).toEqual({ codigo: 'CR2X', fecha: '', febNoPer: 8.5, dt: false, valida: true });
   });
 
   test('seguimiento FT: pasados los 90 días queda vencido', async ({ page }) => {
@@ -5730,9 +5696,6 @@ test.describe('Análisis de reclamos', () => {
     // Lo que no se marca no sale
     await caja.getByRole('button', { name: /^BDI/ }).click(); await caja.getByRole('button', { name: 'Plano', exact: true }).click(); const sin = (await word()).doc;
     expect(sin).not.toContain('Nomenclatura'); expect(sin).toMatch(/insertar gráfica: Referencia eléctrica/); expect(sin).not.toContain('landscape');
-    // En el cierre no va el plano y los anexos no se mezclan con la medición
-    const cierre = await page.evaluate(async () => { const { anexosCierre } = await import('/js/domain/memo-cierre.js'); const { contextoMemo } = await import('/js/actions/estudio.js'); const x = contextoMemo(); x.est = { ...x.est, dibujo: { id: 'd1' } }; return anexosCierre(x, null).map(b => b.texto || b.t); });
-    expect(cierre).toContain('Resumen de punto medido'); ['ANEXOS', 'seccion', 'bdi'].forEach(t => expect(cierre).not.toContain(t));
     // Ir a corregirlo y volver: se guarda solo
     await caja.getByRole('button', { name: 'Abrir en Dibujar' }).click(); await expect(page.locator('.dib-app')).toBeVisible();
     await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.dibujo.elementos.find(e => e.id === 's2').reemplazo.altura = '40'; state.dibujo.sinGuardar = true; });
@@ -7371,7 +7334,7 @@ test.describe('Expedientes de reclamo', () => {
         ftAvisado: ver({ ft: { aviso: { fecha: '2026-09-18' } } }, [inst({ ...ret, analisisReclamo: res(0.09), ...entregado })]),
         btNuevo: ver(bt, []), btVisita: ver(bt, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]), btEstudio: ver({ ...bt, ...visto }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]),
         btMemo: ver({ ...bt, estudio: { diagnostico: 'x', puntos: { a: {} } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.01) }), ds]),
-        btCierre: ver({ ...bt, estudio: { diagnostico: 'x', memo: { codigo: 'M-1' } }, ft: { remedicion: { normalizado: true, fecha: '2026-09-21' } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09), ...entregado }), ds]),
+        ...Object.fromEntries([['btCargar', {}], ['btCorreo', { remCargada: { fecha: '2026-09-22', por: 'X' } }], ['btFin', { remCargada: { fecha: '2026-09-22', por: 'X' }, correoDT: { fecha: '2026-09-23', por: 'X' } }]].map(([k, hitos]) => [k, ver({ ...bt, estudio: { diagnostico: 'x', memo: { codigo: 'M-1' } }, ft: { remedicion: { normalizado: true, fecha: '2026-09-21', codigo: 'RE292026900' }, solucion: { hitos } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09), ...entregado }), ds])])),
       };
     });
     expect(r.nuevo).toEqual({ sigue: ['ubicado', 'Ubicar al usuario e instalar'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:act instalado:fal retirado:fal analizado:fal subida:fal inspeccion:fal informe:fal'] });
@@ -7389,7 +7352,9 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.btEstudio.sigue).toEqual(['estudio', 'Hacer el estudio']);
     expect(r.btEstudio.pasos[0]).toBe('recibido:ok ubicado:ok despachado:ok instalado:ok retirado:ok analizado:mal subida:sin inspeccion:ok estudio:act memo:fal informe:fal solucion:fal remedicion:fal normalizado:fal cierre:fal'); // en BT no va el aviso
     expect(r.btMemo.sigue).toEqual(['memo', 'Hacer el memo CPT I']); // el memo se emite aunque salga DT
-    expect(r.btCierre.sigue).toEqual(['cierre', 'Hacer el memo de cierre']);
+    // En BT se cierra con el correo que lleva el Resumen punto medido: antes hay que cargar la remedición al sistema, que es de donde sale
+    expect(r.btCargar.sigue).toEqual(['cierre', 'Cargar la remedición al sistema CPT DELSUR']); expect(r.btCorreo.sigue).toEqual(['cierre', 'Enviar el correo de cierre (DT)']); expect(r.btCorreo.pasos[0]).toMatch(/ normalizado:ok cierre:act$/);
+    expect(r.btFin.sigue).toBeNull(); expect(r.btFin.pasos[0]).toMatch(/ normalizado:ok cierre:ok$/); expect([r.btCargar, r.btCorreo, r.btFin].map(x => x.plazo)).toEqual(['Normalizado', 'Normalizado', 'Cerrado']);
     // En la compu: pasos, lo que sigue y, a la derecha, accesos, usuario e inspección
     await cerrarAlerta(page); await page.setViewportSize({ width: 1440, height: 900 });
     await nav(page, 'Reclamos'); await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
@@ -7421,7 +7386,43 @@ test.describe('Expedientes de reclamo', () => {
     await expect(page.locator('.cft [data-paso="sistema"]')).toHaveCount(1); await expect(page.locator('.cft [data-paso="resumen"]')).toHaveCount(0);
   });
 
-  test('trabajos de un reclamo DT con mínimos bajos: avisa, se mandan, queda abierto, pasan al memo de cierre y se cierra al remedir', async ({ page }) => {
+  test('cierre de un reclamo de BT: el DT con trabajos se cierra con el correo de su remedición; el FT, cargándola antes al sistema', async ({ page }) => {
+    const datos = JSON.parse(JSON.stringify(fixture)); const h = f => ({ fecha: f, por: 'David García' });
+    const re = (codigo, nombre, mas) => ({ codigo, nombre, ct: 'CT30003', corte: 'DS30003', nc: '900300', area: 'CPT BT', recibido: '2026-08-20', lat: 13.6, lng: -89.2, ...mas });
+    const medida = (caso, dia, febNoPer, min, id, mas = {}) => ({ serie: `SN-${id}`, caso, lugar: 'x', fechaInstalacion: `2026-08-${dia}`, fechaRetiro: `2026-08-${dia + 7}`, retirado: true, fechaRetiroReal: `2026-08-${dia + 7}`, areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', informeEntregado: h('2026-09-12'),
+      analisisReclamo: { fecha: '2026-09-10', archivos: { tension: 'x.txt' }, params: { fases: 2, nominal: '120', red: 'urbano_bt' }, resultado: { tension: { febNoPer, estado: febNoPer > 0.05 ? 'FUERA DE TOLERANCIA' : 'DENTRO DE TOLERANCIA' }, minimos: { min, fase: '1', limite: 111.6, bajos: min < 111.6 ? 20 : 0, validos: 100 } } }, ...mas });
+    const memo = { codigo: 'CPT I-900-2026', descargado: h('2026-09-01') };
+    datos.reclamos = { 'RE-82026881': re('RE182026881', 'DENTRO CON TRABAJOS', { trabajosDT: { mandados: { motivo: 'Mínimos bajos', ...h('2026-09-01') } }, estudio: { diagnostico: 'x', memo, cierre: { trabajos: { a: { texto: 'Cambiar la acometida', n: 1, fecha: '2026-09-05', orden: 1 }, b: { texto: 'Balancear cargas', n: 1, fecha: '2026-09-02', orden: 2 } } } } }),
+      'RE-82026882': re('RE182026882', 'FUERA YA NORMALIZADO', { estudio: { diagnostico: 'x', memo }, ft: { remedicion: { normalizado: true, fecha: '2026-08-20', codigo: 'RE282026882' }, solucion: { hitos: { ejecutado: h('2026-08-19') } } } }) };
+    datos.analizadores = { a1: medida('RE182026881', 10, 0.012, 104, 'a1'), a2: medida('RE282026881', 20, 0, 114.2, 'a2'), b1: medida('RE182026882', 10, 0.09, 100, 'b1'), b2: medida('RE282026882', 20, 0.01, 115, 'b2') };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos }); await cerrarAlerta(page); page.on('dialog', d => d.accept());
+    const sigue = page.locator('.cft-sigue'); const v = page.locator('.modal.correo-ft'); const texto = v.locator('#correo-paso-texto'); const paso = n => page.locator(`.exp-medicion[data-n="${n}"] [data-paso="cierre"]`); const db = id => page.evaluate(k => JSON.parse(JSON.stringify(window.__DB__.reclamos[k])), id);
+    const abrir = id => app.ejecutar(k => { setAreaFiltro('todas'); switchTab('reclamos'); abrirExpediente(k); }, id);
+    // DT con trabajos: la remedición salió bien y solo falta el correo
+    await abrir('RE-82026881'); await expect(sigue).toContainText('Enviar el correo de cierre (DT)'); await expect(sigue).toContainText('Lleva el Resumen punto medido de RE282026881'); await expect(page.locator('#app')).not.toContainText(/memo de cierre/i);
+    await sigue.getByRole('button', { name: 'Preparar el correo de cierre' }).click(); await expect(v.locator('#correo-paso-asunto')).toHaveValue('Cierre del caso RE182026881, dentro de tolerancia');
+    await expect(texto).toHaveValue('Buenos días estimados.\n\nLes informo que la remedición RE282026881 se encuentra dentro de tolerancia, con un FebNoPer de 0.00%. La medición inicial RE182026881 también resultó dentro de tolerancia, con 1.20%, y se mandaron trabajos por mínimos bajos.\n\nLos trabajos se ejecutaron entre el 02/09/2026 y el 05/09/2026. Adjunto el Resumen punto medido de la remedición.');
+    await v.getByRole('button', { name: 'Ya lo envié' }).click(); expect((await db('RE-82026881')).trabajosDT.correo).toEqual({ n: 2, fecha: '2026-09-23', por: 'Francisco Chulo' }); expect((await db('RE-82026881')).ft).toBeUndefined(); // no se vuelve caso FT
+    await expect(sigue).toHaveCount(0); await expect(page.locator('.cft-plazo')).toContainText('Cerrado'); await expect(paso(2)).toHaveClass(/ ok /); await expect(paso(2)).toContainText('Correo de cierre'); await expect(paso(1)).toHaveCount(0);
+    // En el estudio se ve enviado y compara la medición que motivó los trabajos, no la remedición
+    const est = await page.evaluate(async () => {
+      const x = await import('/js/domain/expedientes.js'); const { state } = await import('/js/state.js'); const { remedicionDeReclamo } = await import('/js/domain/cierre-caso.js');
+      const e = { ...state.reclamos['RE-82026881'], id: 'RE-82026881' }; const m = x.medicionesExpediente(e, state.records, '2026-09-23'); const con = n => [...m, { n, codigo: `RE${n}82026881`, puntos: [], inst: { id: `a${n}`, fechaInstalacion: '2026-09-15' }, resultado: null }];
+      return { usuario: x.puntosEstudioDeReclamo(e, m).map(p => [p.rol, p.instId]), rem: [remedicionDeReclamo(m, e).codigo, remedicionDeReclamo(con(3), e).codigo, remedicionDeReclamo(m, { ...e, trabajosDT: null })] };
+    });
+    expect(est).toEqual({ usuario: [['usuario', 'a1']], rem: ['RE282026881', 'RE282026881', null] }); // sin analizar la tercera, vale la segunda
+    await app.ejecutar(() => estudioReclamo('RE-82026881', 'cierre')); await expect(page.locator('.est-cierre .eqf-t .pil').first()).toHaveText('Enviado el 23/09/2026'); await expect(page.locator('.est-cierre .rem-datos')).toContainText('RE282026881'); await page.locator('.back-btn').click();
+    await paso(2).getByRole('button', { name: 'Quitar el correo de cierre como enviado' }).click(); await expect(sigue).toContainText('Enviar el correo de cierre (DT)'); expect((await db('RE-82026881')).trabajosDT.correo).toBeUndefined();
+    await sigue.getByRole('button', { name: 'Marcar el correo de cierre como enviado' }).click(); await expect(page.locator('.cft-plazo')).toContainText('Cerrado');
+    // FT que ya se normalizó: se carga la remedición al sistema y de ahí sale lo que lleva el correo. Son los pasos del caso FT
+    const lista = page.locator('.exp-card', { hasText: 'FUERA YA NORMALIZADO' }).locator('.rec-bd'); await page.evaluate(() => { document.querySelector('.back-btn').click(); setRecFiltro('cerrados'); }); await expect(lista).toHaveText('Falta el correo de cierre');
+    await abrir('RE-82026882'); await expect(page.locator('.cft-plazo')).toContainText('Normalizado'); await expect(page.locator('.cft-plazo')).toContainText('Falta el correo de cierre'); await expect(sigue).toContainText('Cargar la remedición al sistema CPT DELSUR'); await expect(sigue).toContainText('De ahí sale el Resumen punto medido de RE282026882, para el correo de cierre'); await sigue.getByRole('button', { name: 'Marcar la remedición como cargada al sistema' }).click();
+    await expect(sigue).toContainText('Enviar el correo de cierre (DT)'); await expect(paso(1)).toContainText('Remedición cargada al sistema el 23/09/2026'); await sigue.getByRole('button', { name: 'Preparar el correo de cierre' }).click(); await expect(texto).toHaveValue(/La medición inicial RE182026882 había resultado fuera de tolerancia con 9\.00%\.\n\nLos trabajos se ejecutaron el 19\/08\/2026\./);
+    await v.getByRole('button', { name: 'Ya lo envié' }).click(); const ft = (await db('RE-82026882')).ft.solucion.hitos; expect([ft.remCargada.fecha, ft.correoDT.fecha]).toEqual(['2026-09-23', '2026-09-23']); await expect(sigue).toHaveCount(0); await expect(paso(1)).toHaveClass(/ ok /);
+    await expect(page.locator('.cft-plazo')).toContainText('Cerrado'); await page.locator('.back-btn').click(); await expect(lista).toHaveText('Cerrado');
+  });
+
+  test('trabajos de un reclamo DT con mínimos bajos: avisa, se mandan, queda abierto, pasan al estudio y se cierra al remedir', async ({ page }) => {
     const datos = JSON.parse(JSON.stringify(fixture)); const dt = { tension: { febNoPer: 0.01, estado: 'DENTRO DE TOLERANCIA' } };
     datos.reclamos['RE-92026888'] = { codigo: 'RE192026888', ct: 'CT30003', corte: 'DS30003', nc: '900300', nombre: 'USUARIO DT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-01', lat: 13.6, lng: -89.2, estudio: { diagnostico: 'x', memo: { codigo: 'CPT I-900-2026' }, puntos: { a: { rol: 'usuario' } } } };
     // Análisis guardado antes de que se guardaran los mínimos: se leen de su TXT
@@ -7454,12 +7455,12 @@ test.describe('Expedientes de reclamo', () => {
     await app.ejecutar(() => goBack());
     await expect(page.locator('.exp-card', { hasText: 'RE192026888' }).locator('.rec-bd')).toHaveText('Trabajos 0 de 1');
     await app.ejecutar(() => abrirExpediente('RE-92026888'));
-    // Hecho: toca remedir, y el trabajo ya está en el memo de cierre del estudio
+    // Hecho: toca remedir, y el trabajo ya está en el cierre del estudio
     await sigue.getByRole('button', { name: 'Marcar hecho' }).click();
     expect((await db()).estudio.cierre.trabajos[tid].fecha).toBe('2026-09-23');
     await expect(sigue).toContainText('Remedir'); await expect(sigue.getByRole('button', { name: 'Despachar remedición RE292026888' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Registrar remedición/ })).toHaveCount(1);
-    await caja.getByRole('button', { name: 'Abrir el memo de cierre' }).click();
+    await app.ejecutar(() => estudioReclamo('RE-92026888', 'cierre')); await expect(page.locator('.est-cierre')).toContainText('Todavía no hay remedición analizada: se analiza en el expediente.'); await expect(page.locator('.est-cierre').getByRole('button', { name: /correo/i })).toHaveCount(0);
     await expect(page.locator('.est-cierre .ct-texto')).toHaveValue('Cambiar el transformador a 50 kVA'); await expect(page.locator('.est-cierre .ct-fecha')).toHaveValue('2026-09-23');
     await page.locator('.back-btn').click();
     // Corregir y quitar: sin trabajos vuelve a quedar cerrado
@@ -7471,7 +7472,7 @@ test.describe('Expedientes de reclamo', () => {
     await sigue.getByRole('button', { name: 'No hace falta mandar trabajos' }).click();
     expect((await db()).trabajosDT.sinTrabajos).toEqual({ n: 1, fecha: '2026-09-23', por: 'David García' });
     await expect(sigue).toHaveCount(0); await expect(page.getByRole('button', { name: 'Mandar a hacer trabajos' })).toBeVisible(); // se puede cambiar de idea
-    // El resto del camino: remedición con mínimos bajos o buenos, memo de cierre solo en BT, y FT manda sobre los trabajos
+    // El resto del camino: remedición con mínimos bajos o buenos, correo de cierre solo en BT, y FT manda sobre los trabajos
     const r = await page.evaluate(async () => {
       const { listaExpedientes } = await import('/js/domain/expedientes.js'); const { recorridoExpediente } = await import('/js/domain/recorrido.js'); const { minimosTension } = await import('/js/domain/reclamo.js');
       const inst = (n, min, mas = {}) => ({ id: 'i' + n, serie: 'S' + n, caso: `RE${n}92026900`, fechaInstalacion: '2026-09-0' + n, retirado: true, fechaRetiroReal: '2026-09-1' + n, areaInstalacion: 'CPT MT', informeEntregado: { fecha: '2026-09-15', por: 'X' },
@@ -7480,19 +7481,20 @@ test.describe('Expedientes de reclamo', () => {
         const e = listaExpedientes({ 'RE-92026900': { codigo: 'RE192026900', area, recibido: '2026-08-30', lat: 1, lng: 1, estudio: { diagnostico: 'x', memo: { codigo: 'M' }, cierre: { trabajos: { a: { texto: 'T', n: 1, fecha: '2026-09-20' } }, ...cierre } }, trabajosDT: { mandados: { motivo: 'm' } }, ...mas } }, regs, '2026-09-23')[0];
         const x = recorridoExpediente(e, regs, '2026-09-23'); return [e.resumen.estado, x.sigue?.k || null, x.plazo.titulo, x.plazo.detalle];
       };
-      const ft = { analisisReclamo: { resultado: { tension: { febNoPer: 0.2, estado: 'FUERA DE TOLERANCIA' } } } };
-      return { bt: ver('CPT BT', {}, [inst(1, 104), inst(2, 114.2)]), btFin: ver('CPT BT', { codigo: 'C' }, [inst(1, 104), inst(2, 114.2)]), mtFin: ver('CPT MT', {}, [inst(1, 104), inst(2, 114.2)]),
+      const ft = { analisisReclamo: { resultado: { tension: { febNoPer: 0.2, estado: 'FUERA DE TOLERANCIA' } } } }; const correo = n => ({ trabajosDT: { mandados: { motivo: 'm' }, correo: { n, fecha: '2026-09-22', por: 'X' } } });
+      return { bt: ver('CPT BT', {}, [inst(1, 104), inst(2, 114.2)]), btFin: ver('CPT BT', {}, [inst(1, 104), inst(2, 114.2)], correo(2)), btDeAntes: ver('CPT BT', { codigo: 'C' }, [inst(1, 104), inst(2, 114.2)]), btOtra: ver('CPT BT', {}, [inst(1, 104), inst(2, 114.2), inst(3, 114.3)], correo(2)), mtFin: ver('CPT MT', {}, [inst(1, 104), inst(2, 114.2)]),
         bajos: ver('CPT BT', {}, [inst(1, 104), inst(2, 106)]), otraVez: ver('CPT MT', { trabajos: { a: { texto: 'T', n: 1, fecha: '2026-09-20' }, b: { texto: 'Otro', n: 2 } } }, [inst(1, 104), inst(2, 106)]),
         remFT: ver('CPT BT', {}, [inst(1, 104), inst(2, 0, ft)]), sinMandar: ver('CPT BT', {}, [inst(1, 114)], { trabajosDT: null }), pocos: ver('CPT MT', {}, [inst(1, 110.5)], { trabajosDT: null }),
         min: minimosTension({ 1: { v: [120, 120, 50, null], min: [104.04, 0, 40, null] }, 2: { v: [120, 113, 120, 120], min: [118, 110, 118, 118] } }, ['1', '2'], 120, 0.07), sinColumna: minimosTension({ 1: { v: [120], min: null } }, ['1'], 120, 0.07) };
     });
     expect(r.bt.slice(0, 2)).toEqual(['abierto', 'cierre']);
-    expect(r.btFin).toEqual(['cerrado', null, 'Cerrado', 'Los mínimos mejoraron, de 104 V a 114.2 V']);
+    expect(r.btFin).toEqual(['cerrado', null, 'Cerrado', 'Los mínimos mejoraron, de 104 V a 114.2 V']); expect(r.btDeAntes).toEqual(r.btFin); // el que se cerró con un código no se reabre
+    expect(r.btOtra.slice(0, 2)).toEqual(['abierto', 'cierre']); // se remidió otra vez: el correo de la anterior no la cierra
     expect(r.mtFin.slice(0, 3)).toEqual(['cerrado', null, 'Cerrado']);
     expect(r.bajos.slice(0, 2)).toEqual(['abierto', 'decidir']);
     expect(r.otraVez.slice(0, 3)).toEqual(['abierto', 'trabajo', 'Trabajos en proceso']);
     expect(r.remFT[0]).toBe('ft');
-    expect(r.sinMandar.slice(0, 2)).toEqual(['cerrado', null]); // trabajos escritos solo en el memo de cierre no lo abren
+    expect(r.sinMandar.slice(0, 2)).toEqual(['cerrado', null]); // trabajos escritos solo en el estudio no lo abren
     expect(r.pocos.slice(0, 2)).toEqual(['cerrado', null]); // hasta el 5 % de los registros no pregunta
     expect(r.min).toEqual({ min: 104, fase: '1', limite: 111.6, bajos: 2, validos: 2 }); // sin cortes ni huecos
     expect(r.sinColumna).toBeNull();

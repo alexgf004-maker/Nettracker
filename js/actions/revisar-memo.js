@@ -35,7 +35,7 @@ export const motivoMemo = e => (e?.name === 'PasswordException' ? 'el PDF tiene 
 export function casoDeMemo(codigo) {
   const c = normalizarCodigo(codigo); if (!c) return null; const hoy = hoyLocal();
   const armar = (clave, id, x, est, feb, ft) => { const f = todosFT(clave === 'reclamo' ? {} : { [clave]: state.campanas?.[clave] }, clave === 'reclamo' ? { [id]: state.reclamos[id] } : {}, state.records, hoy).find(y => y.id === id);
-    return { clave, id, codigo: x.codigo || x.codigoEnte || '', nc: x.nc || '', medidor: x.medidor || '', nombre: x.nombre || '', alimentador: est?.memo?.alimentador || x.alimentador || '', trafo: est?.trafoCaso || x.ct || x.corte || '', febNoPer: feb, ft, limite: f?.limite || null, codigoMemo: est?.memo?.codigo || '', codigoCierre: est?.cierre?.codigo || '' }; };
+    return { clave, id, codigo: x.codigo || x.codigoEnte || '', nc: x.nc || '', medidor: x.medidor || '', nombre: x.nombre || '', alimentador: est?.memo?.alimentador || x.alimentador || '', trafo: est?.trafoCaso || x.ct || x.corte || '', febNoPer: feb, ft, limite: f?.limite || null, codigoMemo: est?.memo?.codigo || '' }; };
   if (/^RE/.test(c)) {
     const id = Object.keys(state.reclamos || {}).find(k => normalizarCodigo(state.reclamos[k]?.codigo) === c) || claveExpediente(c); const e = state.reclamos?.[id]; if (!e) return null;
     const r = listaExpedientes({ [id]: e }, state.records, hoy)[0]?.resumen; const t = (r?.ft?.medicion || r?.mediciones[0])?.resultado?.tension;

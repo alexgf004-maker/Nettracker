@@ -13,7 +13,7 @@ const PIDEN = {
   calculo: ['analizarTXT', 'analizarArchivos', 'recalcularTXT', 'subirTXTRemedicionFT'],
   graficas: ['verGraficas', 'verGraficaRemedicionFT'],
   estudio: ['abrirEstudio'],
-  memos: ['abrirSolicitud', 'descargarMemo', 'descargarCierre', 'descargarInformeNoProcedente', 'exportarInformeExpediente', 'exportarBorradorInforme',
+  memos: ['abrirSolicitud', 'descargarMemo', 'descargarInformeNoProcedente', 'exportarInformeExpediente', 'exportarBorradorInforme',
     'abrirAnotar', 'abrirMemoSuelto', 'abrirTraer', 'abrirUltimo', 'agregarAlCodigo', 'anularPide', 'deshacerCodigos', 'firmarMemoSuelto', 'generarCodigos', 'noLlevanCodigo', 'recuperarCodigo', 'sacarDelCodigo', 'siLlevaCodigo', 'soltarCodigo', 'yaSeHizo'],
 };
 Object.entries(PIDEN).forEach(([k, lista]) => lista.forEach(n => { window[n] = conPermiso(() => k, window[n]); }));

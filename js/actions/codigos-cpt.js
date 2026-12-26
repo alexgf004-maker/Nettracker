@@ -12,8 +12,9 @@ import { sinConexion } from './conexion.js';
 
 export const SIN_SENAL = 'Sin conexión: el código se asigna con señal, para que no se repita';
 export const registroCodigos = () => state.configMemoBT?.codigos || {};
-// Códigos del año que ya se usaron: Map número → [{ ruta del estudio, caso }] (memo y cierre de los casos de la app). Los
-// que solo están en el libro (anulados, sin caso o de casos que no están en la app) van con la lista vacía
+// Códigos del año que ya se usaron: Map número → [{ ruta del estudio, caso }] (los de los casos de la app, también los que se
+// dieron a un cierre cuando la app los pedía). Los que solo están en el libro (anulados, sin caso o de casos que no están en
+// la app) van con la lista vacía
 export function codigosUsados(anio) {
   const m = new Map();
   const ver = (ruta, caso, est) => ['memo', 'cierre'].forEach(k => {
@@ -51,13 +52,12 @@ export function codigoPropuesto(doc = {}) {
 // Escrito a mano queda siempre igual: "cpti-47-2026" y "CPT_I-0047-2026" → "CPT I-047-2026"
 export const codigoParejo = v => { const c = leerCodigoCPTI(v); return c ? codigoCPTI(c.n, c.anio) : String(v ?? ''); };
 
-// Toma el código para un documento del estudio (ruta; que: 'memo' o 'cierre') y lo anota en el libro. Devuelve null si no
-// se pudo o si se canceló
+// Toma el código para el memo del estudio (ruta) y lo anota en el libro. Devuelve null si no se pudo o si se canceló
 const pidiendo = new Set(); // un doble toque no gasta dos números
-export async function tomarCodigo(doc, ruta, que = 'memo') {
+export async function tomarCodigo(doc, ruta) {
   if (pidiendo.has(ruta)) return null;
   pidiendo.add(ruta);
-  try { const codigo = await tomar(doc, ruta); if (codigo) anotar(codigo, ruta, que); return codigo; } finally { pidiendo.delete(ruta); }
+  try { const codigo = await tomar(doc, ruta); if (codigo) anotar(codigo, ruta); return codigo; } finally { pidiendo.delete(ruta); }
 }
 async function tomar({ fecha, numero }, ruta) {
   if (sinConexion()) { showToast(SIN_SENAL, { error: true }); return null; }
@@ -68,8 +68,8 @@ async function tomar({ fecha, numero }, ruta) {
   await transformar(ultimo, u => Math.max(Number(u) || 0, n));
   return codigo;
 }
-function anotar(codigo, ruta, que) {
+function anotar(codigo, ruta) {
   const { n, anio } = leerCodigoCPTI(codigo); const [raiz, a, , b] = ruta.split('/'); const reclamo = raiz === 'reclamos';
   const caso = reclamo ? state.reclamos?.[a] : state.campanas?.[a]?.casos?.[b]; const key = reclamo ? claveDeCaso('reclamo', a) : claveDeCaso(a, b); const ya = registroCodigos()[anio]?.[claveNumero(n)];
-  update(ref(db, `config/memoBT/codigos/${anio}/${claveNumero(n)}`), { que: ya?.casos?.[key] ? ya.que : que, [`casos/${key}`]: quienEs({ codigo: caso?.codigo || caso?.codigoEnte || (reclamo ? a : b), nombre: caso?.nombre }), anulado: null, ...(ya?.fecha ? {} : { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' }) });
+  update(ref(db, `config/memoBT/codigos/${anio}/${claveNumero(n)}`), { que: 'memo', [`casos/${key}`]: quienEs({ codigo: caso?.codigo || caso?.codigoEnte || (reclamo ? a : b), nombre: caso?.nombre }), anulado: null, ...(ya?.fecha ? {} : { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' }) });
 }

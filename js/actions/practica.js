@@ -15,7 +15,7 @@ export const PERMISOS = {
   calculo: { titulo: 'Cálculo automático', detalle: 'Subir el TXT y que la app dé el FebNoPer', leccion: 'febnoper' },
   graficas: { titulo: 'Gráficas', detalle: 'Graficar y ver las gráficas de una medición', leccion: 'limites' },
   estudio: { titulo: 'Estudios de BT', detalle: 'Comparar puntos, TAP y carga', leccion: 'problema' },
-  memos: { titulo: 'Memos e informes', detalle: 'Generar el memo, el cierre y los informes en Word', leccion: 'plazos' },
+  memos: { titulo: 'Memos e informes', detalle: 'Generar el memo y los informes en Word', leccion: 'plazos' },
 };
 export const COMPANEROS = USUARIOS.filter(u => u.nombre !== ADMIN);
 const miClave = () => clavePerfil(state.sesionUsuario?.nombre || '');

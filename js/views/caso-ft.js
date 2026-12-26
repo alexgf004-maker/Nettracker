@@ -70,8 +70,8 @@ function plazo({ x, pz }) {
     ${ejec ? `<p>ejecutar antes del ${dm(pz.limiteEjec)}</p>` : ''}</div>`;
 }
 
-const avisos = ({ x, pz }) => pz.avisos.map(a => `<div class="cft-av ${a.nivel}">${ic('alerta')}<span>${esc(a.texto)}</span></div>`).join('')
-  + (x.cerrado ? `<div class="cft-av verde">${ic('check')}<span>Caso cerrado por remedición normalizada</span></div>` : '');
+const avisos = ({ x, pz, linea }) => pz.avisos.map(a => `<div class="cft-av ${a.nivel}">${ic('alerta')}<span>${esc(a.texto)}</span></div>`).join('')
+  + (x.cerrado ? `<div class="cft-av verde">${ic('check')}<span>${linea.sigue ? 'El voltaje se normalizó. Falta el correo de cierre' : 'Caso cerrado por remedición normalizada'}</span></div>` : '');
 
 function acciones({ x, a }) {
   const b = (icono, texto, nombre, onclick) => `<button type="button" aria-label="${nombre}" title="${nombre}" onclick="${onclick}">${ic(icono)}${texto}</button>`;
@@ -224,10 +224,10 @@ function usuario({ x, a, inst }) {
 }
 
 function solucion({ x, a, ui }) {
-  const sol = x.ft?.solucion || {}; const comp = x.ft?.compensacionDiaria; const cierre = estudioDe(x).cierre?.codigo; const ri = x.remedicionInstalada; const rem = x.ft?.remedicion || {};
+  const sol = x.ft?.solucion || {}; const comp = x.ft?.compensacionDiaria; const ri = x.remedicionInstalada; const rem = x.ft?.remedicion || {};
   if (!ui.solucion) {
     return caja('Solución', '<button type="button" class="eqf-link" onclick="editarSolucionFT(true)">Editar</button>', `<div class="eqf-datos">${dato('¿Necesita presupuesto?', PRESUPUESTO[sol.trabajo], false, 'Sin definir')}${dato('Responsable', sol.responsable, false, 'Sin asignar')}
-      ${dato('Memo', memoDe(x))}${dato('Estado en los reportes', sol.estado ? `${sol.estado} (a mano)` : 'Automático')}${dato('PPTO / RI', sol.ri)}${dato('Código FPE', sol.fpe)}${dato('Compensación diaria', comp ? `$${Number(comp).toFixed(2)}` : '', false, 'Sin dato')}${dato('Remedición', ri?.codigo || rem.codigo)}${cierre ? dato('Memo de cierre', cierre) : ''}</div>`, 'cft-solucion');
+      ${dato('Memo', memoDe(x))}${dato('Estado en los reportes', sol.estado ? `${sol.estado} (a mano)` : 'Automático')}${dato('PPTO / RI', sol.ri)}${dato('Código FPE', sol.fpe)}${dato('Compensación diaria', comp ? `$${Number(comp).toFixed(2)}` : '', false, 'Sin dato')}${dato('Remedición', ri?.codigo || rem.codigo)}</div>`, 'cft-solucion');
   }
   const campo = (t, h) => `<label class="cft-campo"><span>${t}</span>${h}</label>`; const guardar = k => `onchange="setSolucionFT(${a}, '${k}', this.value)"`;
   const op = (lista, v) => lista.map(o => `<option ${v === o ? 'selected' : ''}>${esc(o)}</option>`).join('');

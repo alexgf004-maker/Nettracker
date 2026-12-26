@@ -5,8 +5,10 @@
 // casos del mismo lugar; en los reclamos que no proceden unas veces va código y otras no, así que eso lo elige el equipo.
 // El caso lleva su código en estudio/memo/codigo (apartado = { fecha, por } mientras el memo no se hace; traido = vino del
 // Excel; noLleva = no lleva código) y cada número queda además en config/memoBT/codigos/{año}/n{número} = { que: 'memo' |
-// 'cierre' | 'otro', casos: { 'clave~id': { codigo, nombre } del caso }, fuera: { código de un caso que no está en la app: nombre },
+// 'otro', casos: { 'clave~id': { codigo, nombre } del caso }, fuera: { código de un caso que no está en la app: nombre },
 // asunto, fecha, por, firmado: { fecha, por }, anulado: { fecha, por, motivo, hecho }, de: archivo del que vino }
+// El cierre de un caso no lleva memo ni código (confirmado). La app pedía uno: los que se alcanzaron a dar siguen en
+// estudio/cierre/codigo (que: 'cierre'), se ven en el libro y se pueden anular.
 import { memoHecho, normBusqueda, pasoSuperado } from './control.js';
 import { claveExpediente } from './expedientes.js';
 import { normalizar } from './listados.js';
@@ -122,11 +124,12 @@ export function aniosLibro(enCasos, registro, hoy) { return [...new Set([...enCa
 export function sinAnotar(filas, ultimo) { const hay = new Set(filas.map(f => f.n)); const max = Math.max(Number(ultimo) || 0, ...hay, 0); return Array.from({ length: max }, (_, i) => i + 1).filter(n => !hay.has(n)); }
 
 // Quién lleva el código, en palabras: el caso (o los casos) y debajo los nombres, el asunto o el motivo
+const DE_CIERRE = 'Cierre del caso';
 const corto = l => { const p = l[0]?.slice(0, -3); return l.length > 1 && l.every(c => c.slice(0, -3) === p) ? `${l[0]}${l.slice(1, -1).map(c => `, ${c.slice(-3)}`).join('')} y ${l.at(-1).slice(-3)}` : juntar(l); };
 export function textoFila(f) {
   const casos = f.casos.length ? f.casos : f.otros; const cods = casos.map(c => c.codigo);
   const nombres = juntar([...new Set(casos.map(c => c.nombre).filter(Boolean))]);
-  return { caso: cods.length ? corto(cods) : 'Sin caso', detalle: f.anulado ? f.anulado.motivo || '' : f.que === 'cierre' ? ['Memo de cierre', nombres].filter(Boolean).join(', ') : f.asunto || nombres };
+  return { caso: cods.length ? corto(cods) : 'Sin caso', detalle: f.anulado ? f.anulado.motivo || '' : f.que === 'cierre' ? [DE_CIERRE, nombres].filter(Boolean).join(', ') : f.asunto || nombres };
 }
 export const buscarEnLibro = (filas, texto) => {
   const palabras = normBusqueda(texto).split(/\s+/).filter(Boolean); if (!palabras.length) return filas;
@@ -137,7 +140,7 @@ export const COLUMNAS_LIBRO = ['CÓDIGO', 'CASO', 'USUARIO', 'NC', 'TRANSFORMADO
 export function filasExcel(filas) {
   const dma = f => String(f || '').split('-').reverse().join('/');
   return [COLUMNAS_LIBRO, ...[...filas].reverse().flatMap(f => (f.casos.length + f.otros.length ? [...f.casos, ...f.otros] : [{}]).map(c =>
-    [f.codigo, c.codigo || 'Sin caso', c.nombre || '', c.nc || '', c.ds || '', f.asunto || (f.que === 'cierre' ? 'Memo de cierre' : ''), dma(f.fecha), f.por, f.estado.texto, f.anulado?.motivo || '']))];
+    [f.codigo, c.codigo || 'Sin caso', c.nombre || '', c.nc || '', c.ds || '', f.asunto || (f.que === 'cierre' ? DE_CIERRE : ''), dma(f.fecha), f.por, f.estado.texto, f.anulado?.motivo || '']))];
 }
 
 // ── Traer los que ya se dieron ── del MCI o del Resumen CPT del equipo (todas sus hojas; manda la más reciente)

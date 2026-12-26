@@ -68,6 +68,7 @@ const enLibro = (anio, n, v) => [`config/memoBT/codigos/${anio}`, claveNumero(n)
 // Al darle un código a un caso se olvida lo del que tuvo antes (su Word, que vino de un Excel); al quitárselo, vuelve a esperar
 const conCodigo = (codigo, apartado) => ({ codigo, apartado, numero: null, descargado: null, traido: null });
 const SIN_CODIGO = { codigo: null, apartado: null, traido: null };
+const enCierre = (c, codigo) => [raizDe(c), `${rutaMemo(c)}/cierre/codigo`, codigo]; // el que se le dio a un cierre
 
 // Lo que toma un número necesita señal. Tomado, el resto se escribe sin esperar respuesta: si se corta, queda por enviar
 let ocupado = false; // un doble toque no gasta otra tanda
@@ -140,19 +141,19 @@ export function abrirMemoLibro(clave, id) {
 export const setHojaCodigo = (k, v) => { estado().hoja[k] = v; };
 export function anularPide(si) { estado().hoja.anula = si; render(); if (si) enfocar('cod-motivo'); }
 const hojaFila = () => { const h = estado().hoja; return h?.tipo === 'codigo' ? filaDelLibro(h.anio, h.n) : null; };
-// El código deja de servir y no se vuelve a dar: sus casos esperan otro
+// El código deja de servir y no se vuelve a dar: sus casos esperan otro (los que lo tenían de un cierre no llevan)
 export function anularCodigo() {
   const f = hojaFila(); if (!f) return;
-  if (f.cierre) return showToast('Lo lleva el memo de cierre: cámbialo en el estudio del caso', { error: true });
   const { motivo = '' } = estado().hoja; const hecho = f.casos.some(c => !sinHacer(c));
-  escribir([...f.casos.flatMap(c => enCaso(c, SIN_CODIGO)), enLibro(f.anio, f.n, { ...(f.reg || {}), que: f.que, casos: { ...(f.reg?.casos || {}), ...Object.fromEntries(f.casos.map(c => [c.key, quienEs(c)])) }, fecha: f.reg?.fecha || f.fecha || hoyLocal(), por: f.por, anulado: { ...firma(), motivo: motivo.trim(), ...(hecho ? { hecho: true } : {}) } })]);
+  escribir([...f.en.flatMap(x => (x.doc === 'cierre' ? [enCierre(x.caso, null)] : enCaso(x.caso, SIN_CODIGO))), enLibro(f.anio, f.n, { ...(f.reg || {}), que: f.que, casos: { ...(f.reg?.casos || {}), ...Object.fromEntries(f.casos.map(c => [c.key, quienEs(c)])) }, fecha: f.reg?.fecha || f.fecha || hoyLocal(), por: f.por, anulado: { ...firma(), motivo: motivo.trim(), ...(hecho ? { hecho: true } : {}) } })]);
   estado().hoja.anula = false; render(); showToast(`${f.codigo} anulado`);
 }
 // Vuelve a servir y regresa a los casos que todavía no tienen otro
 export function recuperarCodigo() {
   const f = hojaFila(); if (!f?.anulado) return;
-  const libres = Object.keys(f.reg.casos || {}).map(partesClave).filter(c => casoDe(c) && !memoDe(c)?.codigo);
-  escribir([...libres.flatMap(c => enCaso(c, { codigo: f.codigo, apartado: f.anulado.hecho ? null : firma(), traido: f.reg.de ? { ...firma(), de: f.reg.de } : null })), [`config/memoBT/codigos/${f.anio}`, `${claveNumero(f.n)}/anulado`, null]]);
+  const casos = Object.keys(f.reg.casos || {}).map(partesClave).filter(casoDe); const libres = casos.filter(c => !memoDe(c)?.codigo);
+  const suyos = f.reg.que === 'cierre' ? casos.map(c => enCierre(c, f.codigo)) : libres.flatMap(c => enCaso(c, { codigo: f.codigo, apartado: f.anulado.hecho ? null : firma(), traido: f.reg.de ? { ...firma(), de: f.reg.de } : null }));
+  escribir([...suyos, [`config/memoBT/codigos/${f.anio}`, `${claveNumero(f.n)}/anulado`, null]]);
   render(); showToast(`${f.codigo} vuelve a servir`);
 }
 // El último de todos y sin usar: el número queda libre para el siguiente
