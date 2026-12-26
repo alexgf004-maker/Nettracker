@@ -48,11 +48,11 @@ function estadoFecha(lista, hoy) {
   const [corto, tono] = !lista.length ? ['Sin casos', ''] : n.faltan ? [`Faltan ${n.faltan}`, 'am'] : n.en_campo ? ['En campo', ''] : n.descarga ? ['Por descargar', 'am'] : n.quedan ? ['Con equipos', ''] : n.programada ? ['Programada', ''] : ['Medida', ''];
   return { ...n, sin, corto, tono };
 }
-// Cómo salieron los casos de una Fecha ya medida: "11 dentro, 1 FT, 2 fallidas"
+// Cómo salieron los casos de una Fecha ya medida: "11 dentro, 1 FT, 2 fallidas", con los FT en rojo
 function resumenMedida(lista) {
   const es = f => lista.filter(x => f(x.resultado || {})).length; const fallidas = es(r => r.medicion === 'fallida');
-  return [[es(r => r.medicion === 'valida' && r.tolerancia !== 'fuera'), 'dentro'], [es(r => r.medicion === 'valida' && r.tolerancia === 'fuera'), 'FT'], [fallidas, fallidas === 1 ? 'fallida' : 'fallidas'], [es(r => r.medicion === 'revisar'), 'por revisar'], [es(r => !r.medicion), 'por analizar']]
-    .filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(', ');
+  return [[es(r => r.medicion === 'valida' && r.tolerancia !== 'fuera'), 'dentro'], [es(r => r.medicion === 'valida' && r.tolerancia === 'fuera'), 'FT', 'txt-rojo'], [fallidas, fallidas === 1 ? 'fallida' : 'fallidas'], [es(r => r.medicion === 'revisar'), 'por revisar'], [es(r => !r.medicion), 'por analizar']]
+    .filter(([n]) => n).map(([n, t, tono]) => (tono ? `<b class="${tono}">${n} ${t}</b>` : `${n} ${t}`)).join(', ');
 }
 
 // Pestaña Fechas: arriba las Fechas con lo que les falta, la elegida con lo que toca en un solo botón (lo demás en ⋯) y

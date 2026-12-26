@@ -2856,9 +2856,8 @@ test.describe('Precampaña', () => {
     await page.locator('#res-febNoPer').fill('7,5');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026202/resultado', { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5, por: 'David García', fecha: '2026-09-23' }]);
-    await expect(fila('CR1O2026202').locator('.pil')).toHaveText('FT 7.5 %');
-    await expect(fila('CR1O2026202').locator('.pil')).toHaveClass(/roj/); // resalta en rojo
-    await expect(page.locator('.camp-t tbody tr').first()).toContainText('CR1O2026202'); // y va primero
+    await expect(page.locator('.camp-t tbody').first()).toHaveClass('camp-fts'); // va primero, en el bloque rojo
+    await expect(page.locator('.camp-fts')).toContainText('1 caso fuera de tolerancia'); await expect(page.locator('.camp-fts').locator('tr', { hasText: 'CR1O2026202' }).locator('.camp-feb')).toHaveText('7.5 %');
     await expect(fila('CR1O2026202')).toContainText('Falta avisar a DELSUR');
     await expect(page.locator('.camp-cont button', { hasText: 'FT' })).toHaveText('1 FT');
     await expect(page.locator('.paso-tab', { hasText: 'Resultados' })).toContainText('1 FT');
@@ -3223,7 +3222,7 @@ test.describe('Precampaña', () => {
     }
     // Resultados de la campaña
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
-    const deFT = page.locator('.camp-t tr:has(.pil.roj)', { hasText: 'CR1O2026001' });
+    const deFT = page.locator('.camp-fts tr', { hasText: 'CR1O2026001' });
     await expect(deFT.getByRole('button', { name: 'Ver en Seguimiento FT' })).toBeVisible();
     await expect(deFT).not.toContainText(/avisa/i);
     await expect(page.locator('#app')).not.toContainText('sin avisar');
@@ -4541,7 +4540,7 @@ test.describe('Precampaña', () => {
     expect((await descarga).suggestedFilename()).toMatch(/^FT abiertos \d\d-\d\d-\d{4}\.kml$/);
     // En Resultados de la campaña: los FT van primero, con su plazo o por qué no llevan seguimiento
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-08_CPT-MT'); setCampanaVista('resultados'); });
-    const deFT = page.locator('.camp-t tr:has(.pil.roj)'); await expect(deFT).toHaveCount(4); await expect(deFT.getByRole('button', { name: 'Ver en Seguimiento FT' })).toHaveCount(3);
+    const deFT = page.locator('.camp-fts tr:not(.quieta)'); await expect(deFT).toHaveCount(4); await expect(deFT.getByRole('button', { name: 'Ver en Seguimiento FT' })).toHaveCount(3);
     await expect(deFT.filter({ hasText: 'CR1O2026239' })).toContainText('No lleva seguimiento FT: queda después de la medición hasta la que se sube');
     await expect(deFT.filter({ hasText: 'CR1O2026205' })).toContainText('COLONIA X, CALLE 1, 12, SANTA TECLA, LA LIBERTAD');
   });
@@ -4561,7 +4560,7 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.camp-tipos')).toHaveText('CR 1 1 FTDA 1 1 FT');
     await page.locator('.camp-tipos').getByRole('button', { name: /^DA/ }).click();
     const da = page.locator('.camp-t tr', { hasText: 'DA1O2026083O00' });
-    await expect(da).toContainText('FT 12 %'); await expect(da).toContainText('Solo informativo: las DA y DF no llevan seguimiento FT');
+    await expect(page.locator('.camp-fts-t')).toHaveText('1 DA fuera de toleranciaSolo informativo'); await expect(da).toContainText('12 %'); await expect(da).toContainText('Las DA y DF no llevan seguimiento FT');
     await expect(da.getByRole('button', { name: 'Ver en Seguimiento FT' })).toHaveCount(0);
   });
 
