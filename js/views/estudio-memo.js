@@ -1,6 +1,6 @@
 // Documentos del estudio de BT (paso Memo) y sus fotografías: memo CPT I, informe no procedente y memo de cierre. Son
 // borradores editables; el Word se descarga de cada uno. ctx: contextoMemo del estudio.
-import { casosConCodigo, codigoPropuesto } from '../actions/codigos-cpt.js';
+import { codigoPropuesto, usoDelCodigo } from '../actions/codigos-cpt.js';
 import { firmantesMemo, remedicionEstudio, rutaEstudio } from '../actions/estudio.js';
 import { cajaPrevisto } from './previsto.js';
 import { antesDespues, modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
@@ -27,15 +27,16 @@ const descargar = (nombre, onclick, lista = []) => {
   const rojos = lista.filter(a => a.nivel === 'rojo').length;
   return `${boton(`${ic('descargar')} ${nombre}`, onclick)}${rojos ? `<p class="cft-nota mal">${rojos} ${rojos === 1 ? 'observación' : 'observaciones'} en rojo: revísalas antes de enviarlo</p>` : ''}`;
 };
-// Un código es de varios casos solo cuando es un mismo memo: si ya lo tiene otro, se dice ahí mismo. El año es el de la fecha
+// Un código es de varios casos solo cuando es un mismo memo: si ya lo tiene otro (o está en el libro de códigos), se dice
+// ahí mismo. El año es el de la fecha
 const avisoCodigo = (codigo, fecha, e) => {
-  const l = casosConCodigo(codigo, rutaEstudio(e)); const c = leerCodigoCPTI(codigo); const anio = Number(String(fecha).slice(0, 4));
-  return [l.length && `Ya es del caso ${esc(l.join(' y '))}: úsalo solo si es el mismo memo.`, !c && 'No tiene la forma CPT I-001-2026.', c && c.anio !== anio && `El código es de ${c.anio} y el memo tiene fecha de ${anio}.`].filter(Boolean).map(t => `<small class="mal">${t}</small>`).join('');
+  const uso = usoDelCodigo(codigo, rutaEstudio(e)); const c = leerCodigoCPTI(codigo); const anio = Number(String(fecha).slice(0, 4));
+  return [uso && `${esc(uso.texto[0].toUpperCase() + uso.texto.slice(1))}: ${uso.mismo ? 'úsalo solo si es el mismo memo' : 'usa otro'}.`, !c && 'No tiene la forma CPT I-001-2026.', c && c.anio !== anio && `El código es de ${c.anio} y el memo tiene fecha de ${anio}.`].filter(Boolean).map(t => `<small class="mal">${t}</small>`).join('');
 };
 const codigoDe = (doc, prop, base, poner, fecha, e) => (doc.codigo
   ? campo('Código', `<input id="${base}-codigo" value="${esc(doc.codigo)}" onchange="${poner}('codigo', this.value)">${avisoCodigo(doc.codigo, fecha, e)}`)
   : campo('Correlativo', `<input id="${base}-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="${poner}('numero', this.value)"><small>${esc(prop.codigo)}, se asigna al descargar</small>${avisoCodigo(prop.codigo, fecha, e)}`));
-const descargado = doc => (doc.codigo ? pil('dis', `${esc(doc.codigo)}${doc.descargado ? `, descargado ${dma(doc.descargado.fecha)}` : ''}`) : '');
+const descargado = doc => (doc.codigo ? pil(doc.apartado ? 'man' : 'dis', `${esc(doc.codigo)}${doc.apartado ? ', falta el Word' : doc.descargado ? `, descargado ${dma(doc.descargado.fecha)}` : ''}`) : '');
 
 // Informe no procedente (formato del informe de MT, pedido del equipo): texto de la inspección, frase de cierre y Word
 export function bloqueInformeNP(e, ctx) {
@@ -120,7 +121,7 @@ export function bloqueCierre(e, ctx) {
     <div class="exped-bot dos">${boton('Traer las recomendaciones del memo CPT I', 'traerRecomendacionesCierre()', true)}${boton('Agregar trabajo', 'agregarTrabajoCierre()', true)}</div>`;
   const datos = `<div class="cft-form">${remedicion}<div class="cft-par est-tres">${campo('Unidad nueva (kVA)', `<input id="cierre-unidad" inputmode="decimal" value="${esc(cierre.unidadNueva)}" onchange="setCierre('unidadNueva', this.value)">`)}
     ${campo('Posición final del TAP', `<input id="cierre-tap" value="${esc(cierre.tapFinal)}" onchange="setCierre('tapFinal', this.value)">`)}
-    ${campo('Fecha del memo', `<input id="cierre-fecha" type="date" value="${esc(fecha)}" onchange="setCierre('fecha', this.value)">`)}${codigoDe(cierre, prop, 'cierre', 'setCierre', fecha, e)}</div></div>`;
+    ${campo('Fecha del memo', `<input id="cierre-fecha" type="date" value="${esc(fecha)}" onchange="setCierre('fecha', this.value)">`)}${codigoDe(cierre, prop, 'cierre', 'setCierre', fecha, e)}</div>${memo.codigo && !cierre.codigo ? `<button type="button" class="eqf-link cierre-mismo" onclick="setCierre('codigo', ${jsArg(memo.codigo)})">Usar el mismo código del primer memo, ${esc(memo.codigo)}</button>` : ''}</div>`;
   const textos = `<div class="cft-form">${campo('Resumen del problema original (un párrafo por línea)', texto('cierre-resumen', 6, cierre.textos?.resumen || m.resumen.join('\n'), "setCierre('textos/resumen', this.value)", 'Resumen del problema original'), volver('resumen'))}
     ${campo('Trabajos ejecutados', texto('cierre-trabajos-texto', 4, cierre.textos?.trabajos || textoTrabajos(cierre).join('\n'), "setCierre('textos/trabajos', this.value)", 'Texto de los trabajos ejecutados'), volver('trabajos'))}
     ${campo('Frase de cierre', texto('cierre-frase', 4, cierre.textos?.frase || textoFraseCierre(rem), "setCierre('textos/frase', this.value)", 'Frase de cierre'), volver('frase'))}

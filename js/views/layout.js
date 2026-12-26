@@ -13,7 +13,7 @@ import { jsArg } from '../utils.js';
 // Secciones del menú: [pestaña, nombre, ícono]
 export const SECCIONES = [
   { titulo: null, items: [['dashboard', 'Inicio', 'home']] },
-  { titulo: 'Casos', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'escudo'], ['red', 'Historial de la red', 'capas'], ['firmar', 'Por firmar', 'archivo-editar']] },
+  { titulo: 'Casos', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'escudo'], ['red', 'Historial de la red', 'capas'], ['firmar', 'Por firmar', 'archivo-editar'], ['codigos', 'Códigos CPT', 'etiqueta']] },
   { titulo: 'Campo', items: [['agenda', 'Agenda del día', 'ruta'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['carga', 'Despachos', 'despachos'], ['inventario', 'Equipos', 'equipos'], ['levantamiento', 'Levantamiento', 'map-pin'], ['mapa', 'Mapa', 'mapa']] },
   { titulo: 'Análisis', items: [['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['validaciones', 'Validación de TAP', 'validacion'], ['practica', 'Práctica', 'casco']] },
 ];

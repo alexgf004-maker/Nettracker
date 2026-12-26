@@ -13,7 +13,7 @@
 import { instalacionesMismoCaso, porReclamo } from './resultados.js';
 import { casosFT, DIAS_SOLUCION_FT } from './ft.js';
 import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
-import { pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { memoHecho, pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { DIAS_INSPECCION_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
 
 export const MAX_MEDICIONES = 6;
@@ -123,7 +123,7 @@ export function medicionesExpediente(exp, registros, hoy) {
   const m = lista[0];
   if (m?.informeTentativo) {
     const est = exp.estudio || {}; const rem = lista.find(x => x.n > m.n && x.inst);
-    if (!est.diagnostico && !est.memo?.codigo && !pasoSuperado({ ft: exp.ft, remedicionInstalada: rem }, 'inspeccion')) m.inspeccionLimite = sumarDias(m.inst.fechaRetiroReal, DIAS_INSPECCION_RECLAMO);
+    if (!est.diagnostico && !memoHecho(est.memo, exp.ft) && !pasoSuperado({ ft: exp.ft, remedicionInstalada: rem }, 'inspeccion')) m.inspeccionLimite = sumarDias(m.inst.fechaRetiroReal, DIAS_INSPECCION_RECLAMO);
   }
   lista.forEach(x => { x.plazo = x.informe || !x.informeLimite ? null : x.inspeccionLimite ? { k: 'inspeccion', fecha: x.inspeccionLimite } : { k: 'informe', fecha: x.informeLimite }; });
   return lista;

@@ -42,6 +42,7 @@ import { renderAgendaDia } from './agenda-dia.js';
 import { renderRecibidos } from './archivos-recibidos.js';
 import { renderAsignarFecha } from './asignar-fecha.js';
 import { renderClaseA } from './clase-a.js';
+import { renderCodigos, renderHojaCodigo } from './codigos-cpt.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
 import { renderPermisoCerrado, renderPractica } from './practica.js';
 import { puede, vePractica } from '../actions/practica.js';
@@ -55,6 +56,7 @@ export const TAB_VIEWS = {
   control: renderControl,
   red: renderHistorialRed,
   firmar: renderPorFirmar,
+  codigos: renderCodigos,
   agenda: renderAgendaDia,
   instalaciones: renderInstalaciones,
   inventario: renderInventario,
@@ -154,6 +156,7 @@ export function render() {
   if (state.notaRed) html += renderNotaRed();
   if (state.solicitudAlim) html += renderSolicitudAlim();
   if (state.resumenMes) html += renderResumenMes();
+  if (state.tab === 'codigos' && state.codigos?.hoja && !state.estudio) html += renderHojaCodigo();
   if (state.correoFT) html += renderCorreoFT();
   if (state.correoPaso) html += renderCorreoPaso();
   if (state.planillasContr) html += renderPlanillasContratista();

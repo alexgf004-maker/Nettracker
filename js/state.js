@@ -163,6 +163,7 @@ export const state = {
   agendaDia: '', // día de la agenda en campo ('' = hoy)
   controlVista: 'casos', // Control de casos: casos | costo (lo que cuesta esperar) | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)
   costoAnotar: false, // en Costo, la lista para anotar la compensación diaria de los que no la tienen
+  codigos: null, // libro de códigos CPT: año, pestaña, casos marcados y ventana abierta (actions/libro-codigos.js)
   resumenMes: null, // { mes: 'aaaa-mm', texto } resumen del mes abierto; texto: null = el que redacta la app (actions/resumen-mes.js)
   faltan: null, // { dato, tocados, todos } en Datos que faltan (actions/datos-faltan.js)
   avisosTodos: false,

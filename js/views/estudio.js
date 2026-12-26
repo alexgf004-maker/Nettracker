@@ -3,6 +3,7 @@
 // cierre). En la compu los pasos van a la izquierda y, con espacio, el resumen a la derecha. Todo editable.
 import { contextoMemo, diagnosticoDeEntrada } from '../actions/estudio.js';
 import { puede } from '../actions/practica.js';
+import { memoHecho } from '../domain/control.js';
 import { NOTIFICAR, recomendacionesMemo, recomendacionesSugeridas, recomendacionMarcada } from '../domain/memo-bt.js';
 import { avisosEstudio, baseDesbalance, desbalance, DIAGNOSTICOS, diagnosticoEstudio, NOMINAL_BT, PARAMETROS_ESTUDIO, perfilesJuntos, repotenciacion, repotenciarPropuesto, ROLES_PUNTO, tamanosEstudio, trasladoCarga } from '../domain/estudio-bt.js';
 import { medicionesExpediente } from '../domain/expedientes.js';
@@ -56,7 +57,7 @@ export function pasosEstudio(ctx) {
     { k: 'comparar', titulo: 'Comparar', ok: !!diag, detalle: diag ? CORTO_DIAG[clave] || 'Diagnóstico escrito' : 'Falta el diagnóstico' },
     { k: 'solucion', titulo: 'Solución', ok: puntos.length > sin && recs > 0, detalle: recs ? cuantos(recs, 'recomendación', 'recomendaciones') : 'Sin recomendaciones' },
     { k: 'fotos', titulo: 'Fotos', ok: fotos > 0, detalle: fotos ? cuantos(fotos, 'foto', 'fotos') : 'Sin fotos' },
-    { k: 'memo', titulo: 'Memo', ok: !!est.memo?.codigo, detalle: est.memo?.codigo ? esc(est.memo.codigo) : 'Sin código' },
+    { k: 'memo', titulo: 'Memo', ok: memoHecho(est.memo), detalle: est.memo?.codigo ? esc(est.memo.codigo) : 'Sin código' },
   ];
 }
 const SEGUIR = { comparar: 'Comparar los puntos', solucion: 'Seguir con la solución', fotos: 'Seguir con las fotos', memo: 'Seguir con el memo' };

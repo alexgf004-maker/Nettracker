@@ -8,7 +8,7 @@ const MAP = {
   despachos: 'send', mapa: 'map', 'map-pin': 'map-pin', buscar: 'search', salir: 'log-out', usuario: 'user',
   check: 'circle-check', alerta: 'triangle-alert', repetir: 'repeat', descargar: 'download', subir: 'upload',
   cuadro: 'square', 'cuadro-check': 'square-check', x: 'circle-x', grafica: 'chart-column', archivo: 'file-text',
-  editar: 'pencil', borrar: 'trash-2', clipboard: 'clipboard', antena: 'radio-tower', etiqueta: 'tag',
+  editar: 'pencil', borrar: 'trash-2', clipboard: 'clipboard', antena: 'radio-tower', etiqueta: 'tag', copiar: 'copy',
   'archivo-editar': 'file-pen', reloj: 'clock', bandeja: 'inbox', casco: 'hard-hat', candado: 'lock',
   calendario: 'calendar', correo: 'mail', campana: 'bell', fabrica: 'factory', enlace: 'link',
   'flecha-abajo': 'arrow-down', menu: 'menu', ajustes: 'settings', 'octagon-x': 'octagon-x', carpeta: 'folder',
@@ -18,7 +18,7 @@ const MAP = {
   ruta: 'route', medidor: 'gauge',
   usuarios: 'users', pasos: 'list-checks', sliders: 'sliders-horizontal', 'calendario-dias': 'calendar-days', sirena: 'siren',
   ayuda: 'circle-help', 'chevron-down': 'chevron-down', bandera: 'flag', 'reloj-alerta': 'clock-alert',
-  escanear: 'scan-barcode', linterna: 'flashlight',
+  escanear: 'scan-barcode', linterna: 'flashlight', foto: 'image',
 };
 let css = '/* Íconos Lucide (https://lucide.dev, licencia ISC) usados como máscara: toman el color del texto.\n   Uso: <i class="ic ic-home"></i> o, dentro de textos, <i class=ic-home></i> (sin comillas). Generado por un script; para agregar uno, agrega su SVG aquí. */\n';
 css += '.ic, [class^=\"ic-\"], [class*=\" ic-\"] { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex-shrink: 0; background-color: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }\n';

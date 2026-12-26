@@ -2,6 +2,7 @@
 import { cuentaFirmas } from '../actions/firmas-memo.js';
 import { listaExpedientes, todosFT } from '../domain/expedientes.js';
 import { porFirmar } from '../domain/equipo-trabajo.js';
+import { sueltosPorFirmar } from '../domain/codigos-cpt.js';
 import { cuando } from '../domain/recorrido.js';
 import { hoyLocal, sumarDias } from '../domain/trabajo.js';
 import { state } from '../state.js';
@@ -14,7 +15,7 @@ export const DIAS_FIRMAS_EQUIPOS = 30; // los memos de equipos de antes se firma
 
 export function listaPorFirmar(area = areaVista(), hoy = hoyLocal()) {
   const ft = todosFT(state.campanas, state.reclamos, state.records, hoy); const expedientes = listaExpedientes(state.reclamos, state.records, hoy);
-  return porFirmar({ ft, expedientes, memosEquipos: state.memosEquipos, despachos: state.historialCargas, records: state.records }, cuentaFirmas, { desde: sumarDias(hoy, -DIAS_FIRMAS_EQUIPOS) }).filter(x => !area || !x.area || x.area === area);
+  return porFirmar({ ft, expedientes, memosEquipos: state.memosEquipos, despachos: state.historialCargas, records: state.records, sueltos: sueltosPorFirmar(state.configMemoBT?.codigos) }, cuentaFirmas, { desde: sumarDias(hoy, -DIAS_FIRMAS_EQUIPOS) }).filter(x => !area || !x.area || x.area === area);
 }
 
 export function renderPorFirmar() {
@@ -22,8 +23,8 @@ export function renderPorFirmar() {
   const hoy = hoyLocal(); const l = listaPorFirmar(); const memos = l.filter(x => x.clase === 'memo'); const eq = l.filter(x => x.clase !== 'memo');
   const plazo = x => (x.limite ? `<span class="${x.limite < hoy ? 'exped-urge' : ''}">${x.limite < hoy ? 'venció' : 'vence'} ${cuando(x.limite, hoy)}</span>` : 'sin plazo');
   const grupo = (t, n, cuerpo, pie = '') => `<section class="eqf-caja firm-caja"><div class="eqf-t"><span>${t}<small>${n}</small></span></div>${cuerpo}${pie}</section>`;
-  const memo = x => { const a = `${jsArg(x.clave)}, ${jsArg(x.id)}`; return `<div class="firm-fila"><button type="button" class="firm-tx" onclick="irAMemo(${a})"><b>${esc(x.titulo)}</b><small>${esc([x.nombre, x.caso].filter(Boolean).join(', '))}, ${plazo(x)}</small></button>
-      <div class="firm-bot"><button type="button" class="b b-g" onclick="abrirRevisarMemo({ clave: ${jsArg(x.clave)}, id: ${jsArg(x.id)}, titulo: ${jsArg(x.titulo)}, caso: ${jsArg(x.caso)} })">Revisar</button><button type="button" class="b b-p" aria-label="Marcar firmado ${esc(x.titulo)}" onclick="marcarMemoFirmado(${a}, ${jsArg(x.titulo)})">Firmado</button></div></div>`; };
+  const memo = x => { const a = `${jsArg(x.clave)}, ${jsArg(x.id)}`; const suelto = x.clave === 'libro'; return `<div class="firm-fila"><button type="button" class="firm-tx" onclick="${suelto ? `switchTab('codigos'); abrirCodigo(${x.anio}, ${x.n})` : `irAMemo(${a})`}"><b>${esc(x.titulo)}</b><small>${esc([x.nombre, x.caso].filter(Boolean).join(', '))}, ${plazo(x)}</small></button>
+      <div class="firm-bot"><button type="button" class="b b-g" onclick="abrirRevisarMemo({ clave: ${jsArg(suelto ? '' : x.clave)}, id: ${jsArg(x.id)}, titulo: ${jsArg(x.titulo)}, caso: ${jsArg(suelto ? '' : x.caso)} })">Revisar</button><button type="button" class="b b-p" aria-label="Marcar firmado ${esc(x.titulo)}" onclick="${suelto ? `firmarMemoSuelto(${x.anio}, ${x.n})` : `marcarMemoFirmado(${a}, ${jsArg(x.titulo)})`}">Firmado</button></div></div>`; };
   const equipo = x => `<div class="firm-fila"><div class="firm-tx"><b>${esc(x.titulo)}</b><small>${esc(x.nombre)}, ${x.total - x.hechas === 1 ? 'falta 1 firma' : `faltan ${x.total - x.hechas} firmas`}</small></div><div class="firm-bot"><button type="button" class="b b-p" onclick="abrirFirmasMemo(${jsArg(x.clase)}, ${jsArg(x.id)})">Firmar</button></div></div>`;
   return `<div class="content firmar">${heroSeccion({ titulo: 'Por firmar', sub: `${memos.length} ${memos.length === 1 ? 'memo' : 'memos'} y ${eq.length} de equipos`, derecha: areaHero() })}
     <button type="button" class="b b-g firm-suelto" onclick="abrirRevisarMemo()">${ic('subir')} Revisar un memo en Word o PDF</button>
