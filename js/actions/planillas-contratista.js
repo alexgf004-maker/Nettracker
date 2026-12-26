@@ -111,7 +111,7 @@ const CARPETA = { sube: 'Se suben', no_sube: 'No se suben', no_entra: 'No se sub
 export async function bajarTXTPlanillas(clave) {
   const rev = revisionPlanillas(clave); if (!rev) return;
   const listos = rev.lista.filter(x => x.enMemoria); const n = listos.length;
-  if (!n) return showToast('Sube los TXT en "Analizar TXT" para bajarlos listos');
+  if (!n) return showToast('Sube los TXT en Archivos, "TXT de las mediciones", para bajarlos listos');
   const sinRecortar = listos.filter(x => x.recorte).length; const falta = sinRecortar ? `. ${sinRecortar} todavía sin recortar` : ''; const de = x => { const a = txtEnMemoriaDe(clave, x.id); return [a.nombre, corregirTXT(a.texto).texto]; };
   if (n === 1 || !hayZip()) { listos.forEach((x, i) => setTimeout(() => bajarTexto(...de(x)), i * 400)); return showToast(`${n} TXT${falta}`); }
   const g = state.campanas?.[clave] || {}; const estado = subidaCampana(clave); const casos = g.casos || {}; const cuenta = {}; const archivos = [];

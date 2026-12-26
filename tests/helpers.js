@@ -73,4 +73,12 @@ async function cerrarAlerta(page) {
   await page.evaluate(() => window.cerrarAlerta && window.cerrarAlerta());
 }
 
-module.exports = { abrirApp, cerrarAlerta, fixture, HOY };
+// La campaña abierta en una de sus pestañas, y una opción de su hoja de Archivos (la abre, como quien la usa). La opción es
+// un botón, o la etiqueta de un campo de archivo: ahí se usa .locator('input').setInputFiles(…)
+const abrirCampana = (page, clave, vista) => page.evaluate(([c, v]) => { abrirCampanaTrabajo(c); if (v) setCampanaVista(v); }, [clave, vista]);
+async function enArchivos(page, nombre) {
+  if (!await page.locator('.camp-arch.abierto').count()) await page.locator('.camp-arch [data-abre]').click();
+  return page.locator('.camp-hoja').getByRole('button', { name: nombre });
+}
+
+module.exports = { abrirApp, abrirCampana, cerrarAlerta, enArchivos, fixture, HOY };

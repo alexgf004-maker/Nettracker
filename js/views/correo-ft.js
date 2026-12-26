@@ -17,7 +17,7 @@ export function renderCorreoFT() {
   html += c.cargando ? '<div class="graf-vacio">Cargando los registros para la tabla, la gráfica y el análisis…</div>'
     : area('analisis', 'Resumen de análisis (borrador de la app: revísalo)', 5, 'Sin registros guardados no se puede sugerir: escríbelo');
   html += area('propuesta', 'Propuesta', 2, PROPUESTA_FALTA);
-  if (!c.cargando && !c.png) html += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El caso no tiene registros guardados: sube su TXT (Analizar TXT en Resultados o el análisis del reclamo) para la tabla por fase, la gráfica y el borrador del análisis.</div>';
+  if (!c.cargando && !c.png) html += '<div class="aviso aviso-amarillo"><i class="ic ic-alerta"></i> El caso no tiene registros guardados: sube su TXT (en Archivos de la campaña o en el análisis del reclamo) para la tabla por fase, la gráfica y el borrador del análisis.</div>';
   html += `<div class="barra-acciones correo-ft-acciones">
     <button class="b b-p" onclick="copiarCorreoFT()" ${c.cargando ? 'disabled' : ''}><i class="ic ic-clipboard"></i> Copiar correo</button>
     <button class="b b-g" onclick="copiarAsuntoFT()"><i class="ic ic-clipboard"></i> Copiar asunto</button>

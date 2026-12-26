@@ -56,18 +56,40 @@ window.setCasoSistema = s => { state.casoForm.codigo = codigoConSistema(state.ca
 
 // Multiplicadores
 Object.assign(window, { ajustarCodigosSistema, crearValidacionTap, cambiarMultiplicador, abrirMultiplicador, cerrarMultiplicador, guardarMultiplicador, usarHistorico, exportarMultiplicadores, exportarListadoAMedir, exportarPorValidar, importarMultiplicadores, procesarMultiplicadores, guardarImportMultiplicadores, cerrarImportMultiplicadores });
-window.setCampanaVista = v => { state.campanaVista = v; render(); };
-// Pasos de la campaña en el celular: al cambiar de paso, el abierto queda a la vista en la tira (sin mover la que se deslizó a mano)
-let pasoALaVista = '';
+window.setCampanaVista = v => { state.campanaVista = v; state.campArchivos = ''; render(); };
+window.setMedFiltro = f => { state.medFiltro = f; render(); };
+window.cambiarDiasFecha = (clave, n) => { const k = `${clave}/${n}`; state.fechaCampos = state.fechaCampos === k ? '' : k; render(); };
+
+// Archivos de la campaña: la hoja con lo que entra a la app y lo que sale (views/campana-piezas.js)
+window.abrirArchivosCampana = clave => { state.campArchivos = state.campArchivos === clave ? '' : clave; render(); if (state.campArchivos) document.querySelector('.camp-hoja')?.focus({ preventScroll: true }); };
+window.cerrarArchivosCampana = () => { if (!state.campArchivos) return; state.campArchivos = ''; render(); document.querySelector('.camp-arch [data-abre]')?.focus({ preventScroll: true }); };
+// Las opciones que piden un archivo son <label>: con Enter o espacio también se abren
+window.teclaArchivosCampana = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('label')) { e.preventDefault(); e.target.querySelector('input').click(); } };
+// Al arrastrar un archivo sobre Archivos se abre la hoja, para soltarlo encima de lo que es
+let sobreArchivos = 0;
+document.addEventListener('dragover', e => {
+  const b = e.target instanceof Element && e.target.closest('.camp-arch:not(.abierto) [data-abre]');
+  if (!b) { clearTimeout(sobreArchivos); sobreArchivos = 0; } else sobreArchivos ||= setTimeout(() => { sobreArchivos = 0; if (b.isConnected) b.click(); }, 400);
+});
+
+// Pestañas de la campaña: si no caben con lo que les falta, se quita ese texto (data-corta); si aun así no caben (celular), se
+// deslizan con la abierta a la vista (sin mover la que se deslizó a mano) y el borde se difumina del lado donde hay más.
+// Lo mismo con las Fechas cuando son más de cuatro. Van en atributos y no en clases: al redibujar, el desplazamiento de cada
+// elemento se busca por sus clases
+const alCentro = (tira, e) => { if (tira.scrollWidth > tira.clientWidth) tira.scrollLeft = Math.max(0, e.offsetLeft - (tira.clientWidth - e.offsetWidth) / 2); };
+const masPestanas = t => { t.toggleAttribute('data-antes', t.scrollLeft > 4); t.toggleAttribute('data-mas', t.scrollLeft + t.clientWidth < t.scrollWidth - 4); };
+const acomodar = t => { t.removeAttribute('data-corta'); t.toggleAttribute('data-corta', t.scrollWidth > t.clientWidth + 1); masPestanas(t); };
+const aLaVista = { tab: '', fecha: '' };
 alRedibujar(() => {
   const tira = document.querySelector('.pasos-tabs'); const act = tira?.querySelector('.paso-tab.active'); const k = act ? `${state.campanaClave}/${state.campanaVista}` : '';
-  if (k === pasoALaVista) return; pasoALaVista = k; if (!act || tira.scrollWidth <= tira.clientWidth) return;
-  tira.scrollLeft = Math.max(0, act.offsetLeft - tira.offsetLeft - (tira.clientWidth - act.offsetWidth) / 2);
+  if (tira) { acomodar(tira); tira.onscroll = () => masPestanas(tira); } if (k !== aLaVista.tab) { aLaVista.tab = k; if (act) { alCentro(tira, act); masPestanas(tira); } }
+  const fechas = document.querySelector('.fecha-tabs'); const fecha = fechas?.querySelector('.activo'); const f = fecha ? `${k}/${state.fechaTab?.[state.campanaClave]}` : '';
+  if (f !== aLaVista.fecha) { aLaVista.fecha = f; if (fecha) alCentro(fechas, fecha); }
 });
+addEventListener('resize', () => { const t = document.querySelector('.pasos-tabs'); if (t) acomodar(t); });
 window.setMultFiltro = f => { state.multFiltro = f; render(); };
 window.setResultadosFiltro = f => { state.resultadosFiltro = f; render(); };
 window.setResultadosTipo = t => { state.resultadosTipo = t; state.resultadosFiltro = 'todos'; render(); };
-window.verFTCampana = () => { state.campanaVista = 'resultados'; state.resultadosTipo = 'CR'; state.resultadosFiltro = 'ft'; render(); };
 window.setMultSelect = (k, v) => { cambiarMultiplicador(k, v); render(); };
 // Mientras se escribe solo se actualiza el cálculo (y el estado automático), para no perder el foco
 window.setMultField = (k, v) => {

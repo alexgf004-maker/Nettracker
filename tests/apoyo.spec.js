@@ -22,18 +22,18 @@ test('riesgo antes de medir: la marca en el listado, ver solo los marcados y por
   };
   await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: { ...fixture, campanas, reclamos: {} } }); await cerrarAlerta(page);
   const abrir = clave => page.evaluate(async k => { const { state } = await import('/js/state.js'); state.areaFiltro = 'todas'; switchTab('campanas'); abrirCampanaTrabajo(k); setCampanaVista('casos'); }, clave);
-  await abrir('BT-2026-10'); const fila = n => page.locator('.tabla-casos tbody tr', { hasText: n });
+  await abrir('BT-2026-10'); const fila = n => page.locator('.camp-t tbody tr', { hasText: n });
   // Una marca por tema: el usuario (dos veces, aunque en agosto también tuvo la DA) y su transformador
   await expect(fila('USUARIO UNO').locator('.pil')).toHaveText(['2 veces FT', 'DS pendiente']); await expect(fila('USUARIO DOS').locator('.pil')).toHaveText(['DS pendiente']); await expect(fila('USUARIO TRES').locator('.pil')).toHaveText(['DS con 2 FT']); await expect(fila('USUARIO CUATRO').locator('.pil')).toHaveText(['Salió 4.62 %']);
   // Resuelto de fondo: al mismo usuario se le recuerda en amarillo y a los vecinos ya no se les marca
   await expect(fila('USUARIO NUEVE').locator('.pil.man')).toHaveText(['1 vez FT']); await expect(fila('USUARIO ONCE').locator('.pil')).toHaveCount(0); await expect(fila('USUARIO CINCO').locator('.pil')).toHaveCount(0);
   await foto('riesgo-cel'); for (const width of [340, 390]) { await page.setViewportSize({ width, height: 844 }); expect(await seSalen(page), `a ${width}`).toEqual([]); }
-  await page.getByRole('button', { name: 'Ver solo los marcados (5)' }).click(); await expect(page.locator('.tabla-casos tbody tr')).toHaveCount(5); await page.getByRole('button', { name: 'Ver todos' }).click(); await expect(page.locator('.tabla-casos tbody tr')).toHaveCount(8);
+  const marcados = page.locator('.camp-cont').getByRole('button', { name: /antecedentes/ }); await expect(marcados).toHaveText('5 Con antecedentes'); await marcados.click(); await expect(page.locator('.camp-t tbody tr')).toHaveCount(5); await marcados.click(); await expect(page.locator('.camp-t tbody tr')).toHaveCount(8);
   // Al tocar el caso se lee por qué, con el enlace a los de antes
   await fila('USUARIO UNO').click(); const v = page.locator('.modal'); await expect(v).toContainText('Este usuario ya tuvo otros 3 casos'); await expect(v).toContainText('El DS900107 ya tenía pendiente: Recalibrar la red. Red en #4.'); await foto('riesgo-caso', v); await v.locator('.modal-cerrar').click();
-  await page.setViewportSize({ width: 1360, height: 860 }); await expect(page.locator('.tabla-casos th', { hasText: 'Antecedentes' })).toBeVisible(); await foto('riesgo-pc');
+  await page.setViewportSize({ width: 1360, height: 860 }); await expect(page.locator('.camp-t th', { hasText: 'Antecedentes' })).toBeVisible(); await foto('riesgo-pc');
   // En la primera campaña no hay nada antes: ni columna ni botón
-  await abrir('BT-2026-03'); await expect(page.locator('.tabla-casos tbody tr')).toHaveCount(4); await expect(page.locator('.tabla-casos th', { hasText: 'Antecedentes' })).toHaveCount(0); await expect(page.getByRole('button', { name: /Ver solo los marcados/ })).toHaveCount(0);
+  await abrir('BT-2026-03'); await expect(page.locator('.camp-t tbody tr')).toHaveCount(4); await expect(page.locator('.camp-t th', { hasText: 'Antecedentes' })).toHaveCount(0); await expect(marcados).toHaveCount(0);
   // Un problema anotado en el alimentador marca a los suyos
   await page.evaluate(() => { window.__DB__.notasRed = { AL901: { n1: { texto: 'Baja tensión al final de la línea', fecha: '2026-09-01', por: 'David García' } } }; });
   const conNota = await page.evaluate(async () => { const { marcasRiesgo } = await import('/js/domain/riesgo.js'); const { casosRed } = await import('/js/actions/historial-red.js'); return marcasRiesgo('BT-2026-10', casosRed(), window.__DB__.notasRed).get('CR112026002'); });
@@ -108,8 +108,8 @@ test('fechas: equipos libres para ese día con los que se retiran antes, y aviso
   await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: { ...fixture, equipos, analizadores, campanas, reclamos: {} } }); await cerrarAlerta(page);
   await app.ejecutar(k => { abrirCampanaTrabajo(k); setCampanaVista('fechas'); setFechaTab(k, '1'); }, clave);
   // El que sigue en campo ese día, el que está en otra Fecha que se cruza, y cuántos hay libres para los que faltan
-  const avisos = page.locator('.fecha-avisos .tg');
-  await expect(avisos).toHaveText(['2 sin equipo asignado', 'MT-03 sigue en campo hasta el 10/10 (CR192026103)', 'MT-01 también está en la Fecha 2 (CR1O2026203)', 'Para el 28/09 hay 1 equipo libre de CPT MT y faltan 2. De otra área hay 1']);
+  const avisos = page.locator('.camp-avisos li'); await expect(page.getByRole('button', { name: 'Asignar los 2 que faltan' })).toBeVisible();
+  await expect(avisos).toHaveText(['MT-03 sigue en campo hasta el 10/10 (CR192026103)', 'MT-01 también está en la Fecha 2 (CR1O2026203)', 'Para el 28/09 hay 1 equipo libre de CPT MT y faltan 2. De otra área hay 1']);
   await foto('fecha-equipos-cel'); for (const width of [340, 390]) { await page.setViewportSize({ width, height: 844 }); expect(await seSalen(page), `a ${width}`).toEqual([]); }
   // La ventana ofrece el que se retira antes; no el atrasado, el que no llega ni el fuera de servicio. El comprometido va al final
   await page.getByLabel('Equipo de CR1O2026204').click(); const ventana = page.locator('.eqf-modal');
@@ -119,7 +119,7 @@ test('fechas: equipos libres para ese día con los que se retiran antes, y aviso
   await expect(ventana).toHaveCount(0); await expect(avisos).toHaveText(['MT-03 sigue en campo hasta el 10/10 (CR192026103)', 'MT-01 también está en la Fecha 2 (CR1O2026203)']);
   // La otra Fecha: si se instala cuando la primera ya terminó, el equipo se puede repetir
   await app.ejecutar(k => setFechaTab(k, '2'), clave); await expect(avisos).toHaveText(['MT-01 también está en la Fecha 1 (CR1O2026202)']);
-  await app.ejecutar(k => setDatoFecha(k, '2', 'instalacion', '2026-10-06'), clave); await expect(page.locator('.fecha-avisos')).toHaveCount(0);
+  await app.ejecutar(k => setDatoFecha(k, '2', 'instalacion', '2026-10-06'), clave); await expect(page.locator('.camp-avisos')).toHaveCount(0);
   // Lo programado para después del retiro no estorba; lo programado encima, sí. Los de otra campaña se comparan por fecha
   const r = await page.evaluate(async () => {
     const { choquesFecha, equiposParaFecha } = await import('/js/domain/equipos-fecha.js'); const eq = [{ id: 'a', serie: 'A', area: 'CPT MT' }]; const prog = (i, f) => [{ id: 'r', serie: 'A', equipoId: 'a', caso: 'C-9', fechaInstalacion: i, fechaRetiro: f }];

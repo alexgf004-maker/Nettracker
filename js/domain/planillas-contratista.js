@@ -119,7 +119,7 @@ export function revisarFila(r, ctx = {}) {
     if (malIni) err(`Instalación ${r.hInst} del ${r.fInst.split('-').reverse().join('/')}, pero el TXT empieza ${corto(ctx.txt.inicio)}: la hora anotada tiene que ser antes`);
     if (malFin) err(`Retiro ${r.hRet} del ${r.fRet.split('-').reverse().join('/')}, pero el TXT termina ${corto(ctx.txt.fin)}: la hora anotada tiene que ser después`);
     if ((malIni || malFin) && ctx.fechas?.length) recorte = recorteParaPlanilla(ctx.fechas, r);
-    if ((malIni || malFin) && !ctx.fechas?.length) av('Sube el TXT en "Analizar TXT" para recortarlo');
+    if ((malIni || malFin) && !ctx.fechas?.length) av('Sube el TXT en Archivos, "TXT de las mediciones", para recortarlo');
   }
   // Energía
   const e = energiaFila(r, ctx.correccion);

@@ -1,7 +1,7 @@
 // Pruebas automáticas de NetTracker: recorren la app con datos de ejemplo
 // (tests/fixture.js) y una Firebase falsa en memoria. Ver tests/README.md
 const { test, expect } = require('@playwright/test');
-const { abrirApp, cerrarAlerta, fixture } = require('./helpers');
+const { abrirApp, cerrarAlerta, enArchivos, fixture } = require('./helpers');
 
 const app$ = page => page.locator('#app');
 // Análisis (Graficar y reclamos): cambia de vista (Medición, Cortes, Armónicos, TAP, Datos)
@@ -415,7 +415,7 @@ test.describe('Trabajo', () => {
     await page.locator('.camp-card', { hasText: 'Agosto 2026' }).click();
     await expect(app$(page)).toContainText('DA182026201');
     await expect(app$(page)).toContainText('1 con descarga pendiente');
-    await page.locator('.camp-movil summary').click(); // en el celular va en el menú ⋯
+    await page.getByLabel('Más de esta campaña').click(); // va en el menú ⋯
     await page.getByRole('button', { name: 'Marcar como cargada en CPT DELSUR' }).click();
     expect(await app.escrituras()).toContainEqual(['set', 'campanas/2026-08_CPT-MT/entrega', { fecha: '2026-09-23', por: 'David García' }]);
     await expect(app$(page)).toContainText('Entregada el 23/09/2026 · David García');
@@ -425,7 +425,7 @@ test.describe('Trabajo', () => {
 
   test('desde una medición de la campaña, volver regresa a la campaña', async ({ page }) => {
     await app.ejecutar(() => abrirCampanaTrabajo('2026-08_CPT-MT'));
-    await page.locator('.fila', { hasText: 'DA182026201' }).click();
+    await page.locator('.camp-t tr', { hasText: 'DA182026201' }).click();
     await expect(app$(page)).toContainText('Quezaltepeque');
     await app.ejecutar(() => goBack());
     await expect(app$(page)).toContainText('Marcar como cargada en CPT DELSUR');
@@ -2156,8 +2156,9 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { excel: true, datos: conCampana() });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('casos'); });
-    await expect(page.locator('.tabla-casos')).toContainText('CR1O2026201');
-    await expect(page.locator('.tg', { hasText: 'con datos faltantes' })).toHaveText('3 con datos faltantes');
+    const fila = page.locator('.camp-t tr', { hasText: 'CR1O2026201' });
+    await expect(fila).toContainText('Faltan las coordenadas');
+    await expect(page.locator('.camp-cont button', { hasText: 'Faltan datos' })).toHaveText('3 Faltan datos');
 
     const control = excel('Puntos_Control_TOTAL.xlsx', [
       ['CONF', 'Punto de Control', 'NC', 'Tipo de punto de control', 'Nivel de Tensión', 'Fecha de Colocación', 'Fecha de Retiro', 'Tipo de Instalacion', 'Tipo de Medicion', 'comprobacion bdth', 'TARIFA', 'URBANIDAD', 'CENTROMTBT', 'POTENCIA INSTALADA', 'AL', 'NOMBRE', 'DIRECCION', 'ENERGIA', 'TENSION', 'MEDIDOR', 'FASES', 'PERIODO', 'X', 'PERIODO', 'NC'],
@@ -2165,7 +2166,7 @@ test.describe('Precampaña', () => {
       [222, 'CR1O2026202', 222, 'B', 'MT', '', '', 'MONOFÁSICO', 'MEDICIONES', '', 212, 'R', 'CT999', 10, 'AL013', 'USUARIO 222', 'DIR 222', 1, 13200, 777, 'A'],
       ['Usuario', 'Punto', 111, 'basura', '', '', '', 'BASURA', '', '', '', '#N/A', '#N/A'],
     ], 'LISTADO');
-    await page.locator('label', { hasText: 'Completar con control de puntos' }).locator('input').setInputFiles(control);
+    await (await enArchivos(page, 'Control de puntos')).locator('input').setInputFiles(control);
     await expect.poll(async () => (await app.escrituras()).length).toBe(1);
     const [op, ruta, datos] = (await app.escrituras())[0];
     expect([op, ruta]).toEqual(['update', 'campanas/2026-10_CPT-MT']);
@@ -2175,10 +2176,10 @@ test.describe('Precampaña', () => {
 
     // Mismo formato que la base del equipo: IDCLIENTE, COORDX (latitud), COORDY (longitud)
     const coordenadas = excel('coor.xlsx', [['IDCLIENTE', 'COORDX', 'COORDY'], [111, 13.7001, -89.21], [222, 506769.6, 264759.8], [444, 13.5, -89.0]]);
-    await page.locator('label', { hasText: 'o desde un archivo' }).locator('input').setInputFiles(coordenadas);
+    await (await enArchivos(page, 'De un archivo')).locator('input').setInputFiles(coordenadas);
     await expect.poll(async () => (await app.escrituras()).length).toBe(2);
     expect((await app.escrituras())[1][2]).toEqual({ 'casos/CR1O2026201/lat': 13.7001, 'casos/CR1O2026201/lng': -89.21 });
-    await expect(page.locator('.tabla-casos tr', { hasText: 'CR1O2026201' })).toContainText('13.70010, -89.21000');
+    await expect(fila).not.toContainText('Faltan las coordenadas');
   });
 
   test('el control de puntos se busca por código: si el ente cambió el NC, completa y avisa', async ({ page }) => {
@@ -2193,18 +2194,18 @@ test.describe('Precampaña', () => {
       ['', '', '', ''], ['', 'Usuarios con cambios o de baja'], ['', 'Punto de Control', 'IDCLIENTE', 'nombre', 'PERIODO', 'DIRECCION', 'IDCENTRO'],
       ['', 'CR1O2026220', 500447201, 'ISRAEL CRUZ CALDERON', 45901, 'CASERIO BARRIO NUEVO', 'CT3708'], ['', '', 903857600, 'ISRAEL CALDERON', 46235, 'CASERIO BARRIO NUEVO', 'CT3708'],
     ], 'LISTADO');
-    await page.locator('label', { hasText: 'Completar con control de puntos' }).locator('input').setInputFiles(control);
+    await (await enArchivos(page, 'Control de puntos')).locator('input').setInputFiles(control);
     await expect.poll(async () => (await app.escrituras()).length).toBe(1);
     const escrito = (await app.escrituras())[0][2];
     expect(escrito).toMatchObject({ 'casos/CR1O2026220/ct': 'CT3708', 'casos/CR1O2026220/alimentador': 'AL181-13200', 'casos/CR1O2026220/ncControl': '903857600' });
     expect(escrito['casos/CR1O2026220/tipoInstalacion']).toBe('MONOFÁSICO'); // la tabla de cambios del final no se lee
     expect(escrito['casos/CR1O2026220/nc']).toBeUndefined(); // el NC del ente no se cambia
     await expect(page.locator('.toast')).toContainText('1 con otro NC en el control de puntos');
-    await expect(page.locator('.tabla-casos tr', { hasText: 'CR1O2026220' })).toContainText('Control: 903857600');
+    await expect(page.locator('.camp-t tr', { hasText: 'CR1O2026220' })).toContainText('En el control de puntos: 903857600');
 
     // Sin coordenadas para el NC del ente, se usan las del NC del control de puntos
     const coordenadas = excel('coor.xlsx', [['IDCLIENTE', 'COORDX', 'COORDY'], [903857600, 13.974043, -89.340876]]);
-    await page.locator('label', { hasText: 'o desde un archivo' }).locator('input').setInputFiles(coordenadas);
+    await (await enArchivos(page, 'De un archivo')).locator('input').setInputFiles(coordenadas);
     await expect.poll(async () => (await app.escrituras()).length).toBe(2);
     expect((await app.escrituras())[1][2]).toMatchObject({ 'casos/CR1O2026220/lat': 13.974043, 'casos/CR1O2026220/lng': -89.340876 });
   });
@@ -2213,7 +2214,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos: conCampana() });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('casos'); });
-    await page.locator('.tabla-casos tr', { hasText: 'DA1O2026011O00' }).click();
+    await page.locator('.camp-t tr', { hasText: 'DA1O2026011O00' }).click();
     await page.locator('.modal').getByRole('button', { name: 'Trifásico' }).click();
     await expect(page.locator('.modal-titulo')).toHaveText('DA1O2026013O00');
     await page.locator('#caso-ct').fill('CT555');
@@ -2221,7 +2222,7 @@ test.describe('Precampaña', () => {
     const [, ruta, datos] = (await app.escrituras()).at(-1);
     expect(ruta).toBe('campanas/2026-10_CPT-MT/casos/DA1O2026011O00');
     expect(datos).toMatchObject({ codigo: 'DA1O2026013O00', ct: 'CT555', 'manual/codigo': true, 'manual/ct': true, editadoPor: 'David García' });
-    await expect(page.locator('.tabla-casos tr', { hasText: 'DA1O2026013O00' })).toContainText('Ente: DA1O2026011O00');
+    await expect(page.locator('.camp-t tr', { hasText: 'DA1O2026013O00' })).toContainText('Ente: DA1O2026011O00');
   });
 
   test('filtros de la tabla y exportar el listado con las columnas del equipo', async ({ page }) => {
@@ -2229,11 +2230,11 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('casos'); });
     await app.ejecutar(() => setCasosFiltro('DA'));
-    await expect(page.locator('.tabla-casos tbody tr')).toHaveCount(1);
+    await expect(page.locator('.camp-t tbody tr')).toHaveCount(1);
     await app.ejecutar(() => { setCasosFiltro('todos'); setCasosBusqueda('usuario 111'); });
-    await expect(page.locator('.tabla-casos tbody tr')).toHaveCount(1);
+    await expect(page.locator('.camp-t tbody tr')).toHaveCount(1);
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Exportar listado' }).click();
+    await (await enArchivos(page, 'Listado de casos')).click();
     const archivo = await descarga;
     expect(archivo.suggestedFilename()).toBe('Listado_Octubre_2026_CPT_MT.xlsx');
     const wb = XLSX.readFile(await archivo.path());
@@ -2251,7 +2252,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('casos'); });
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Mapa para My Maps' }).click();
+    await (await enArchivos(page, 'Mapa para My Maps')).click();
     const archivo = await descarga;
     expect(archivo.suggestedFilename()).toBe('Mapa_Octubre_2026_CPT_MT.kml');
     const kml = require('fs').readFileSync(await archivo.path(), 'utf8');
@@ -2280,7 +2281,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('multiplicadores'); });
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Listado a medir (4)' }).click();
+    await (await enArchivos(page, 'Listado a medir (4)')).click();
     const archivo = await descarga;
     expect(archivo.suggestedFilename()).toBe('Listado_usuarios_a_medir_octubre_2026_MT.xlsx');
     const ruta = await archivo.path();
@@ -2316,7 +2317,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('fechas'); });
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Excel de la programación' }).click();
+    await (await enArchivos(page, 'Excel de la programación')).click();
     const archivo = await descarga;
     expect(archivo.suggestedFilename()).toBe('Programacion_instalaciones_octubre_2026_MT.xlsx');    const filas = XLSX.utils.sheet_to_json(XLSX.readFile(await archivo.path()).Sheets.Programacion, { header: 1, defval: '' });
     expect(filas[0][0]).toBe('PROGRAMACIÓN DE INSTALACIONES');
@@ -2349,7 +2350,7 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('multiplicadores'); });
     // Por validar: el pendiente y el de acceso denegado (no el realizado, el sin estado ni el de revisar)
     let descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Listado por validar (3)' }).click();
+    await (await enArchivos(page, 'Listado por validar (3)')).click();
     let archivo = await descarga;
     expect(archivo.suggestedFilename()).toBe('Por_validar_Octubre_2026_CPT_MT.xlsx');
     const filas = XLSX.utils.sheet_to_json(XLSX.readFile(await archivo.path()).Sheets['Por validar'], { header: 1 });
@@ -2358,7 +2359,7 @@ test.describe('Precampaña', () => {
     expect(filas.slice(1).map(f => [f[1], f[11], f[12], f[13]])).toEqual([['CR1O2026202', 'Pendiente de validar', 'Pendiente de validar: TAP con tapón', 'Llamar antes'],
       ['CR1O2026205', 'Pendiente de validar', 'Pendiente de validar: TAP interno', ''], ['DA1O2026011O00', 'Acceso denegado', 'Acceso denegado', '']]);
     descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Mapa por validar' }).click();
+    await (await enArchivos(page, 'Mapa por validar')).click();
     archivo = await descarga;
     const kml = require('fs').readFileSync(await archivo.path(), 'utf8');
     // La gota dice por qué está ahí (nombre y descripción) y tiene el color del motivo
@@ -2423,8 +2424,8 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { excel: true, datos: conCampana() });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('multiplicadores'); });
-    await expect(page.locator('.aviso')).toContainText('0 de 38 CR obligatorios listos para medir');
-    await page.locator('.tabla-casos tr', { hasText: 'CR1O2026201' }).click();
+    await expect(page.locator('.camp-nota')).toHaveText('0 de 38 CR obligatorios listos para medir');
+    await page.locator('.camp-t tr', { hasText: 'CR1O2026201' }).click();
     const modal = page.locator('.modal');
     await modal.locator('select').nth(0).selectOption('Realizado');
     await modal.locator('select').nth(1).selectOption('Estrella');
@@ -2440,11 +2441,11 @@ test.describe('Precampaña', () => {
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/mult',
       { estado: 'Realizado', configuracion: 'Estrella', tap: '3', tensionTap: 13200, tensionBT: 240, xMedidor: 80, vab: 241, editadoPor: 'David García', fecha: '2026-09-23' }]);
-    await expect(page.locator('.tile', { hasText: 'Listos para medir' })).toContainText('1');
-    await expect(page.locator('.aviso')).toContainText('1 de 38 CR obligatorios');
+    await expect(page.locator('.camp-cont button', { hasText: 'Listos para medir' })).toHaveText('1 Listos para medir');
+    await expect(page.locator('.camp-nota')).toContainText('1 de 38 CR obligatorios');
 
     // Medición primaria: TI = (X/120)·5/5
-    await page.locator('.tabla-casos tr', { hasText: 'CR1O2026202' }).click();
+    await page.locator('.camp-t tr', { hasText: 'CR1O2026202' }).click();
     await modal.locator('select').nth(2).selectOption('MP');
     await page.locator('#mult-xMedidor').fill('240');
     await expect(page.locator('#mult-calculo')).toContainText('10/5');
@@ -2454,12 +2455,12 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => cerrarMultiplicador());
 
     // Solo los DF pueden quedar como "Conexión no posible"
-    await page.locator('.tabla-casos tr', { hasText: 'DA1O2026011O00' }).click();
+    await page.locator('.camp-t tr', { hasText: 'DA1O2026011O00' }).click();
     await expect(modal.locator('select').nth(0).locator('option', { hasText: 'Conexión no posible' })).toHaveCount(0);
     await app.ejecutar(() => cerrarMultiplicador());
 
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Exportar multiplicadores' }).click();
+    await (await enArchivos(page, 'Excel de multiplicadores')).click();
     const wb = XLSX.readFile(await (await descarga).path());
     const filas = XLSX.utils.sheet_to_json(wb.Sheets.Multiplicadores, { header: 1 });
     expect(filas[0].slice(0, 13)).toEqual(['ESTADO', 'Código SIGET', 'NC', 'Alimentador', 'Configuración', 'Posición de TAP', 'Nivel de tensión según TAP (KV)', 'Nivel de Baja Tensión (V)', 'Multiplicador ECAMEC', 'Multiplicador DRANETZ', 'X medidor', 'TI', 'Testblock']);
@@ -2474,7 +2475,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('multiplicadores'); });
-    const abrir = async cod => { await page.locator('.tabla-casos tr', { hasText: cod }).click(); };
+    const abrir = async cod => { await page.locator('.camp-t tr', { hasText: cod }).click(); };
     const v = id => page.locator('#mult-' + id);
     // Red de 23000, delta: TAP 3 → 22900 y 240 en baja; TAP 4 → 22290; estrella → 208
     await abrir('CR1O2026201');
@@ -2542,7 +2543,7 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('multiplicadores'); });
     const v = id => page.locator('#mult-' + id);
     // CR en estrella, TAP 3: 22900/208, X 1, testblock Sí → Realizado
-    await page.locator('.tabla-casos tr', { hasText: 'CR1O2026202' }).click();
+    await page.locator('.camp-t tr', { hasText: 'CR1O2026202' }).click();
     await v('configuracion').selectOption('Estrella'); await v('tap').selectOption('3');
     await v('xMedidor').fill('1'); await v('testblock').selectOption('Sí');
     await expect(v('estado')).toHaveValue('Realizado');
@@ -2556,12 +2557,12 @@ test.describe('Precampaña', () => {
     // DF con X escrito a mano y una nota: se conservan
     expect(upd[2]['casos/DF1O2026012O00/mult']).toMatchObject({ estado: 'Realizado', configuracion: 'Estrella', tensionTap: 13200, tensionBT: 120, xMedidor: 2, notas: 'poste en patio' });
     // El DA abierto muestra de dónde salió
-    await page.locator('.tabla-casos tr', { hasText: 'DA1O2026011O00' }).click();
+    await page.locator('.camp-t tr', { hasText: 'DA1O2026011O00' }).click();
     await expect(page.locator('.modal')).toContainText('Se rellena al guardar el multiplicador de su CR (CR1O2026202)');
     await expect(v('tensionTap')).toHaveValue('13200');
     await app.ejecutar(() => cerrarMultiplicador());
     // Delta: igual que el CR
-    await page.locator('.tabla-casos tr', { hasText: 'CR1O2026202' }).click();
+    await page.locator('.camp-t tr', { hasText: 'CR1O2026202' }).click();
     await v('configuracion').selectOption('Delta');
     await expect(v('tensionTap')).toHaveValue('22900'); await expect(v('tensionBT')).toHaveValue('240');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -2580,7 +2581,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('multiplicadores'); });
-    await page.getByRole('button', { name: 'Validación de TAP (1)' }).click();
+    await (await enArchivos(page, 'Validación de TAP (1)')).click();
     const creada = (await app.escrituras()).find(([op, ruta]) => op === 'push' && ruta === 'validaciones');
     expect(creada[2]).toMatchObject({ nombre: 'Validación Octubre 2026 · CPT MT', campana: '2026-10_CPT-MT', creadoPor: 'David García' });
     expect(creada[2].usuarios).toEqual([expect.objectContaining({ siget: 'CR1O2026202', nc: '222', casoId: 'CR1O2026202', configuracion: 'Monofásico', tapCampo: 'Tapón', estado: 'pendiente', alimentador: 'AL020-13200' })]);
@@ -2623,7 +2624,7 @@ test.describe('Precampaña', () => {
         ['', 'DF1O2026023O00', 333, '', '', '', '', '', '/', '#DIV/0!', '', '0/5'],
       ],
     });
-    await page.locator('label', { hasText: 'Importar desde Excel' }).locator('input').setInputFiles(archivo);
+    await (await enArchivos(page, /^Multiplicadores/)).locator('input').setInputFiles(archivo);
     const modal = page.locator('.modal');
     await expect(modal).toContainText('3 casos');
     await expect(modal).toContainText('Ya tenían multiplicador y se reemplaza con el del archivo: CR1O2026202');
@@ -2670,21 +2671,24 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { excel: true, datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('fechas'); });
-    await expect(page.locator('.meta')).toContainText('1 caso listo para medir no tiene fecha');
+    await expect(page.locator('.paso-tab', { hasText: 'Fechas' })).toContainText('1 sin fecha');
+    await expect(page.locator('.fecha-tab', { hasText: 'Sin fecha' })).toHaveText('Sin fecha2 casos1 listo');
     // Pestañas: se abre la Fecha 1 (solo sus casos, con lo que se toma al programar); el caso sin fecha está en "Sin fecha"
     await expect(page.locator('.fecha-tab.activo')).toContainText('Fecha 1');
-    await expect(page.locator('.fecha-tab.activo')).toContainText('Todos con equipo');
-    await expect(page.locator('.tabla-fechas thead')).toContainText('Tipo de instalación');
-    await expect(page.locator('.tabla-fechas tbody tr')).toHaveCount(1);
-    await expect(page.locator('.tabla-fechas tbody tr')).toContainText('Estrella');
-    await expect(page.locator('.tabla-fechas tbody tr')).toContainText('13200/240');
+    await expect(page.locator('.fecha-tab.activo')).toContainText('Con equipos');
+    await expect(page.locator('.camp-t thead')).toContainText('Tipo de instalación');
+    await expect(page.locator('.camp-t tbody tr')).toHaveCount(1);
+    await expect(page.locator('.camp-t tbody tr')).toContainText('Estrella');
+    await expect(page.locator('.camp-t tbody tr')).toContainText('13200/240');
     await page.locator('.fecha-tab', { hasText: 'Sin fecha' }).click();
     await page.getByLabel('Fecha de CR1O2026201').selectOption('1');
     expect((await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/programa', { fecha: '1' }]);
     // La Fecha 1 ahora tiene uno sin equipo y no deja enviar a Despachos
     await page.locator('.fecha-tab', { hasText: 'Fecha 1' }).click(); // en "Sin fecha" queda el que no se mide
-    await expect(page.locator('.fecha-tab.activo')).toContainText('1 de 2 con equipo');
-    await expect(page.locator('.fecha-card').getByRole('button', { name: 'Enviar a Despachos' })).toBeDisabled();
+    await expect(page.locator('.fecha-tab.activo')).toContainText('Faltan 1');
+    const tarjeta = page.locator('.camp-fecha'); const mas = tarjeta.getByLabel('Más de la Fecha 1');
+    await expect(tarjeta.getByRole('button', { name: 'Asignar el equipo que falta' })).toBeVisible();
+    await mas.click(); await expect(tarjeta.getByRole('button', { name: 'Enviar a Despachos' })).toBeDisabled(); await mas.click();
     const copia = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const f = await import('/js/domain/fechas.js');
       const casos = Object.entries(state.campanas['2026-10_CPT-MT'].casos).map(([id, c]) => ({ id, ...c })).filter(c => c.programa?.fecha === '1');
       return f.tablaParaCopiar(casos); });
@@ -2707,15 +2711,15 @@ test.describe('Precampaña', () => {
     await expect(ventana.locator('.eqf-op').last()).toContainText('SN-105');
     await expect(ventana.locator('.eqf-op').last()).toContainText('Ya asignado a CR1O2026201 (Fecha 1)');
     await app.ejecutar(() => cerrarEquipoFecha());
-    const tarjeta = page.locator('.fecha-card', { hasText: 'Fecha 1' });
-    await expect(tarjeta).toContainText('2 casos');
-    await expect(tarjeta).toContainText('Faltan las fechas de instalación o de retiro');
+    await expect(tarjeta).toContainText('Fecha 1, 2 casos');
+    await expect(tarjeta).toContainText('Pon los días de instalación y de retiro');
     await tarjeta.locator('input[type=date]').nth(0).fill('2026-10-05');
     await tarjeta.locator('input[type=date]').nth(1).fill('2026-10-13');
     await expect.poll(async () => (await app.escrituras()).at(-1)).toEqual(['update', 'campanas/2026-10_CPT-MT/fechas/1', { retiro: '2026-10-13' }]);
-    await expect(tarjeta.locator('.boleto-avisos')).toHaveCount(0);
+    await expect(tarjeta).toContainText('Del lun 5/10 al mar 13/10');
+    await expect(tarjeta.locator('.camp-avisos')).toHaveCount(0);
 
-    const descarga = page.waitForEvent('download');
+    await mas.click(); const descarga = page.waitForEvent('download');
     await tarjeta.getByRole('button', { name: 'Exportar Excel' }).click();
     const archivo = await descarga;
     expect(archivo.suggestedFilename()).toBe('Fecha1_Octubre_2026_CPT_MT.xlsx');
@@ -2740,14 +2744,14 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('fechas'); });
-    await expect(page.locator('.tabla-fechas tbody tr').first()).toContainText('Sí'); // testblock
+    await expect(page.locator('.camp-t tbody tr').first()).toContainText('Sí'); // testblock
     await page.getByLabel('Equipo de CR1O2026201').click();
     await page.locator('#eq-fecha-buscar').fill('sn-105'); await page.locator('#eq-fecha-buscar').press('Enter');
     await expect(page.locator('.eqf-modal .modal-titulo')).toHaveText('Equipo para CR1O2026202');
     await expect(page.locator('#eq-fecha-buscar')).toBeFocused();
     await page.locator('#eq-fecha-buscar').fill('sn-106'); await page.locator('#eq-fecha-buscar').press('Enter');
     await expect(page.locator('.eqf-modal')).toHaveCount(0);
-    await expect(page.locator('.fecha-card').getByRole('button', { name: 'Enviar a Despachos' })).toBeEnabled();
+    await expect(page.locator('.camp-toca').getByRole('button', { name: 'Enviar a Despachos' })).toBeEnabled(); // ya es lo que toca: queda a la vista
   });
 
   test('descargas en bloque desde una Fecha: técnico para todos y fallo por equipo', async ({ page }) => {
@@ -2762,7 +2766,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('fechas'); });
     // La programada a futuro (SN-403) no se puede descargar todavía
-    await page.locator('.fecha-card').first().getByRole('button', { name: 'Registrar descargas (2)' }).click();
+    await page.locator('.camp-toca').getByRole('button', { name: 'Registrar descargas (2)' }).click();
     const modal = page.locator('.desc-bloque');
     await expect(modal.locator('.desc-fila')).toHaveCount(2);
     await expect(modal.locator('.desc-fila', { hasText: 'SN-402' })).toContainText('Retirado 22/09/2026');
@@ -2786,11 +2790,11 @@ test.describe('Precampaña', () => {
     expect(esc.some(([, ruta]) => ruta === 'analizadores/d3')).toBe(false);
     // Descargar no da resultado: eso solo sale del análisis de los TXT (o anotado a mano)
     await app.ejecutar(() => setCampanaVista('resultados'));
-    const fila = codigo => page.locator('.tabla-casos tr', { hasText: codigo });
-    await expect(fila('CR1O2026201')).not.toContainText('Válida');
-    await expect(fila('CR1O2026202')).toContainText('Falta analizar el TXT');
+    const fila = codigo => page.locator('.camp-t tr', { hasText: codigo });
+    await expect(fila('CR1O2026201').locator('.pil')).toHaveText('En campo'); // descargado, pero sigue instalado
+    await expect(fila('CR1O2026202').locator('.pil')).toHaveText('Por analizar');
     await expect(fila('CR1O2026202')).toContainText('Al descargar: No midio (archivo vacio)');
-    await expect(page.locator('.meta', { hasText: 'CR obligatorios' })).toContainText('0 / 38');
+    await expect(page.locator('.camp-van')).toContainText('0 de 38 obligatorias');
   });
 
   test('importar la programación: cada día de instalación queda como una Fecha', async ({ page }) => {
@@ -2806,7 +2810,7 @@ test.describe('Precampaña', () => {
       ['CR1O2026201', 999, 'OTRO DUEÑO', 'X', 'Y', new Date(Date.UTC(2026, 9, 1)), 'CT1', 'AL014', 'B', 'MT', 'C&S'],
       ['CR1O2026999', 555, 'NO EXISTE', 'X', 'Y', new Date(Date.UTC(2026, 9, 1)), 'CT1', 'AL014', 'B', 'MT', 'C&S'],
     ], 'DATA GENERAL');
-    await page.locator('label', { hasText: 'Importar programación' }).locator('input').setInputFiles(programacion);
+    await (await enArchivos(page, /^Programación/)).locator('input').setInputFiles(programacion);
     const modal = page.locator('.modal');
     await expect(modal).toContainText('Fecha 1');
     await expect(modal).toContainText('01/10/2026 · 1 caso');
@@ -2829,24 +2833,22 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { excel: true, datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('resultados'); });
-    const fila = codigo => page.locator('.tabla-casos:not(.tabla-pert) tr', { hasText: codigo });
+    const fila = codigo => page.locator('.camp-t tr', { hasText: codigo }); const van = page.locator('.camp-van');
     // Descargado pero sin analizar: marcar "medición correcta" al descargar no la da por válida
-    await expect(fila('CR1O2026201')).toContainText('Descargado');
-    await expect(fila('CR1O2026201')).toContainText('Falta analizar el TXT');
-    await expect(fila('CR1O2026201')).not.toContainText('Válida');
-    await expect(page.locator('.meta', { hasText: 'CR obligatorios con medición válida' })).toContainText('0 / 38');
+    await expect(fila('CR1O2026201').locator('.pil')).toHaveText('Por analizar');
+    await expect(van).toContainText('0 de 38 obligatorias');
     await fila('CR1O2026201').click();
     await page.locator('.modal').getByRole('button', { name: 'Válida' }).click();
     await page.locator('.modal').getByRole('button', { name: 'Dentro', exact: true }).click();
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-    await expect(fila('CR1O2026201')).toContainText('Dentro de tolerancia');
-    await expect(fila('CR1O2026202')).toContainText('Sin instalar');
+    await expect(fila('CR1O2026201').locator('.pil')).toHaveText('Dentro');
+    await expect(fila('CR1O2026202').locator('.pil')).toHaveText('Por instalar');
     // La lista va por tipo: CR primero; las DA en su pestaña de la lista
     await expect(fila('DA1O2026011O00')).toHaveCount(0);
-    await page.locator('.res-casos .segmento').getByRole('button', { name: /^DA/ }).click();
+    await page.locator('.camp-tipos').getByRole('button', { name: /^DA/ }).click();
     await expect(fila('DA1O2026011O00')).toContainText('Acceso denegado');
-    await page.locator('.res-casos .segmento').getByRole('button', { name: /^CR/ }).click();
-    await expect(page.locator('.meta', { hasText: 'CR obligatorios con medición válida' })).toContainText('1 / 38');
+    await page.locator('.camp-tipos').getByRole('button', { name: /^CR/ }).click();
+    await expect(van).toContainText('1 de 38 obligatorias');
 
     await fila('CR1O2026202').click();
     await page.locator('.modal').getByRole('button', { name: 'Válida' }).click();
@@ -2854,14 +2856,15 @@ test.describe('Precampaña', () => {
     await page.locator('#res-febNoPer').fill('7,5');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026202/resultado', { medicion: 'valida', tolerancia: 'fuera', febNoPer: 7.5, por: 'David García', fecha: '2026-09-23' }]);
-    await expect(fila('CR1O2026202')).toContainText('Fuera de tolerancia');
-    await expect(fila('CR1O2026202')).toHaveClass(/fila-ft/); // resalta en rojo
-    await expect(page.locator('.ft-bloque')).toContainText('1 caso fuera de tolerancia');
-    await expect(page.locator('.ft-bloque')).toContainText('Falta avisar a DELSUR');
-    await expect(page.locator('.tile', { hasText: 'Fuera de tolerancia' })).toContainText('1');
+    await expect(fila('CR1O2026202').locator('.pil')).toHaveText('FT 7.5 %');
+    await expect(fila('CR1O2026202').locator('.pil')).toHaveClass(/roj/); // resalta en rojo
+    await expect(page.locator('.camp-t tbody tr').first()).toContainText('CR1O2026202'); // y va primero
+    await expect(fila('CR1O2026202')).toContainText('Falta avisar a DELSUR');
+    await expect(page.locator('.camp-cont button', { hasText: 'FT' })).toHaveText('1 FT');
+    await expect(page.locator('.paso-tab', { hasText: 'Resultados' })).toContainText('1 FT');
 
     const descarga = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Exportar cuadro resumen' }).click();
+    await (await enArchivos(page, 'Cuadro resumen')).click();
     const hoja = XLSX.readFile(await (await descarga).path(), { cellStyles: true, cellFormula: true }).Sheets['Cuadro resumen'];
     const filas = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: '', blankrows: true });
     // Mismo formato que el cuadro del equipo: CR a la izquierda y DA/DF a la derecha
@@ -2897,7 +2900,7 @@ test.describe('Precampaña', () => {
     poner(1, 'valida'); poner(2, 'fallida'); poner(3); poner(4, 'revisar'); poner(5); poner(6);
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos }); await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
-    const meta = page.locator('.meta', { hasText: 'CR obligatorios' });
+    const meta = page.locator('.camp-nota');
     await expect(meta).toContainText('Faltan 2 CR válidas y quedan 4 por medir o analizar: pueden fallar hasta 2');
     // Conforme se anotan resultados: justo los que hacen falta, no alcanzan y completo
     const anotar = (n, medicion) => page.evaluate(async ([k, m]) => { const { state } = await import('/js/state.js'); state.campanas['2026-10_CPT-BT'].casos[k].resultado = { medicion: m }; (await import('/js/views/render.js')).render(); }, [`CR1O202690${n}`, medicion]);
@@ -2922,7 +2925,7 @@ test.describe('Precampaña', () => {
     expect((await tira.boundingBox()).y).toBeLessThan(200); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     for (const v of ['precampana', 'mediciones', 'resultados']) { await app.ejecutar(x => setCampanaVista(x), v); await expect(activo).toBeInViewport({ ratio: 1 }); }
     await tira.evaluate(x => { x.scrollLeft = 5; }); await app.ejecutar(async () => { (await import('/js/views/render.js')).render(); }); expect(await tira.evaluate(x => x.scrollLeft)).toBe(5);
-    await expect(page.locator('.camp-cab .hero-acciones')).toBeHidden(); await page.locator('.camp-movil summary').click(); await expect(page.locator('.camp-movil')).toContainText('Se entrega el');
+    const mas = page.locator('.camp-mas'); await expect(mas.getByRole('button')).toBeHidden(); await page.getByLabel('Más de esta campaña').click(); await expect(mas).toContainText('Se entrega el');
   });
 
   const conCampanaBT = () => {
@@ -2937,10 +2940,10 @@ test.describe('Precampaña', () => {
   };
 
   test('campaña: la cabecera de la Fecha no se descuadra a ningún ancho de compu', async ({ page }) => {
-    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: conCampanaBT() }); await cerrarAlerta(page); await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('fechas'); });
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: conCampanaBT() }); await cerrarAlerta(page); await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('fechas'); setFechaTab('2026-10_CPT-BT', '1'); cambiarDiasFecha('2026-10_CPT-BT', '1'); });
     for (const width of [1100, 1280, 1366, 1440, 1536, 1680, 1920]) {
       await page.setViewportSize({ width, height: 900 });
-      const tops = await page.locator('.fecha-campos input').evaluateAll(l => l.map(e => Math.round(e.getBoundingClientRect().top))); expect(tops.length).toBe(3); expect(new Set(tops).size, `a ${width}`).toBe(1); // los tres campos en un renglón
+      const tops = await page.locator('.camp-campos input').evaluateAll(l => l.map(e => Math.round(e.getBoundingClientRect().top))); expect(tops.length).toBe(3); expect(new Set(tops).size, `a ${width}`).toBe(1); // los tres campos en un renglón
     }
   });
 
@@ -2950,19 +2953,19 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => abrirCampanaTrabajo('2026-10_CPT-BT'));
     const tabs = page.locator('.paso-tab');
     await expect(tabs).toHaveText([/Casos/, /Fechas/, /Resultados/, /Mediciones/]);
-    await expect(page.locator('.hero-kpi').nth(1)).toContainText('2Con fecha');
+    await expect(page.locator('.paso-tab', { hasText: 'Fechas' })).toContainText('1 sin fecha');
 
     await app.ejecutar(() => setCampanaVista('fechas'));
-    await expect(page.locator('.tabla-fechas thead')).toContainText('CT/DS');
-    await expect(page.locator('.tabla-fechas thead')).not.toContainText('Multiplicador');
-    await expect(page.locator('.bloque').first()).toContainText('1 caso no tiene fecha');
+    await expect(page.locator('.camp-t thead')).toContainText('CT/DS');
+    await expect(page.locator('.camp-t thead')).not.toContainText('Multiplicador');
+    await expect(page.locator('.fecha-tab', { hasText: 'Sin fecha' })).toHaveText('Sin fecha1 casoPor poner');
     // Se abre la primera Fecha con equipos por asignar (la 2); la 1 ya está completa
     await expect(page.locator('.fecha-tab.activo')).toContainText('Fecha 2');
     await page.locator('.fecha-tab', { hasText: 'Fecha 1' }).click();
-    const tarjeta = page.locator('.fecha-card').first();
-    await expect(tarjeta.locator('.boleto-avisos')).toHaveCount(0); // sin aviso de multiplicador
+    const tarjeta = page.locator('.camp-fecha');
+    await expect(tarjeta.locator('.camp-avisos')).toHaveCount(0); // sin aviso de multiplicador
 
-    const descarga = page.waitForEvent('download');
+    await tarjeta.getByLabel('Más de la Fecha 1').click(); const descarga = page.waitForEvent('download');
     await tarjeta.getByRole('button', { name: 'Exportar Excel' }).click();
     const archivo = await descarga;
     const filas = XLSX.utils.sheet_to_json(XLSX.readFile(await archivo.path()).Sheets.Fecha1, { header: 1, defval: '', blankrows: true });
@@ -2980,8 +2983,8 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     const docs = await capturarDocsPrecampana(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('fechas'); setFechaTab('2026-10_CPT-BT', '1'); });
-    const tarjeta = page.locator('.fecha-card').first();
-    await tarjeta.getByRole('button', { name: 'Cartas' }).click();
+    const tarjeta = page.locator('.camp-fecha'); await expect(tarjeta).toContainText('sin cartas');
+    await tarjeta.getByLabel('Más de la Fecha 1').click(); await tarjeta.getByRole('button', { name: 'Cartas' }).click();
     await expect(page.locator('.modal-titulo')).toHaveText('Generar cartas · Fecha 1');
     await expect(page.locator('.caso-check')).toHaveCount(1);
     await expect(page.locator('.modal input:not([type])').first()).toHaveValue('el 5 de octubre de 2026');
@@ -3023,18 +3026,18 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
-    await expect(page.locator('.meta', { hasText: 'CR obligatorios' })).toContainText('0 / 105');
+    await expect(page.locator('.camp-van')).toContainText('0 de 105 obligatorias');
     // Las DA/DF del mes de MT y BT van en su propia pestaña, no en Resultados
-    await expect(page.locator('.bloque-pert')).toHaveCount(0);
+    await expect(page.locator('.camp-pert')).toHaveCount(0);
     await expect(page.locator('.paso-tab', { hasText: 'DA y DF' })).toContainText('1/9 DA');
     await page.locator('.paso-tab', { hasText: 'DA y DF' }).click();
-    const bloque = page.locator('.bloque-pert');
-    await expect(bloque).toContainText('Armónicos (DA): 1 de 9 válidas');
-    await expect(bloque).toContainText('BT sube 0 · 1 pendiente (2 en el listado) · MT sube 1 (1 en el listado)');
+    const bloque = page.locator('.camp-pert');
+    await expect(bloque).toContainText('Armónicos (DA), 1 de 9 válidas');
+    await expect(bloque).toContainText('BT sube 0 de 2, con 1 pendiente · MT sube 1 de 1');
     const filas = bloque.locator('tbody tr');
     await expect(filas).toHaveCount(3);
     await expect(filas.nth(0)).toContainText('DA1O2026011O00');
-    await expect(filas.nth(0)).toHaveClass(/fila-otra-area/);
+    await expect(filas.nth(0).locator('td').nth(1)).toHaveText('MT'); // la de la otra área, con su área
     await expect(filas.nth(0)).toContainText('Se sube');
     await expect(filas.nth(1)).toContainText('SN-106');
     await expect(filas.nth(1)).toContainText('No entra');
@@ -3220,8 +3223,9 @@ test.describe('Precampaña', () => {
     }
     // Resultados de la campaña
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
-    await expect(page.locator('.ft-bloque')).toContainText('CR1O2026001');
-    await expect(page.locator('.ft-bloque')).not.toContainText(/avisa/i);
+    const deFT = page.locator('.camp-t tr:has(.pil.roj)', { hasText: 'CR1O2026001' });
+    await expect(deFT.getByRole('button', { name: 'Ver en Seguimiento FT' })).toBeVisible();
+    await expect(deFT).not.toContainText(/avisa/i);
     await expect(page.locator('#app')).not.toContainText('sin avisar');
     // Pendientes y datos del mapa: en MT sí, en BT no
     const r = await page.evaluate(async () => {
@@ -4042,7 +4046,7 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
     // TXT de 20 registros cada 15 min: 01/10/2026 08:00 a 12:45
     const txt = hacerTXT({ n: 20, v: () => [120, 120, 0] });
-    await page.locator('.res-fija label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([
+    await (await enArchivos(page, 'TXT de las mediciones')).locator('input').setInputFiles([
       { name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }, { name: 'CR1O2026002.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }]);
     await page.getByRole('button', { name: 'Guardar resultados' }).click();
     // Excel del contratista (datos inventados): el 001 instalado después del primer registro y retirado antes del último;
@@ -4053,7 +4057,7 @@ test.describe('Precampaña', () => {
       ['Regulación (CR)', 'CR1O2026002', '902', 'SN-106', 'USUARIO 902', 'X', 'Y', '01/10/2026', '7:55', '01/10/2026', '12:50', 'CT8', 'M-8', 'M', 60, 70, 'Lectura 10 + 20 + 30'],
     ];
     const libro = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), 'Instalaciones');
-    await page.getByRole('button', { name: 'Planillas del contratista' }).click();
+    await (await enArchivos(page, 'Planillas del contratista')).click();
     const modal = page.locator('.pc-modal');
     await modal.locator('input[type=file]').setInputFiles({ name: 'Planillas-instaladas.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: XLSX.write(libro, { type: 'buffer', bookType: 'xlsx' }) });
     await expect(modal.locator('.pc-tabla')).toBeVisible();
@@ -4166,7 +4170,7 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
     await expect(page.locator('details.ayuda', { hasText: 'macro de BT' })).toHaveCount(1);
     const txt = hacerTXT({ v: i => (i % 10 === 0 ? [130, 120, 120] : [120, 120, 120]) });
-    await page.locator('label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([{ name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }]);
+    await (await enArchivos(page, 'TXT de las mediciones')).locator('input').setInputFiles([{ name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }]);
     const modal = page.locator('.modal');
     await expect(modal).toContainText('1 válida');
     await expect(modal).toContainText('1 fuera de tolerancia');
@@ -4181,7 +4185,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: conCampanaBT() });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
-    await expect(page.locator('.res-fija')).toHaveCSS('position', 'sticky');
+    await expect(page.locator('.camp-barra')).toHaveCSS('position', 'sticky');
     const txt = hacerTXT({ v: () => [120, 0, 0] });
     const r = await page.evaluate(async t => {
       const archivos = ['CR1O2026001', 'CR1O2026002', 'CR1O2026003'].map(c => ({ nombre: c + '.txt', texto: t }));
@@ -4260,8 +4264,8 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
     // Sin TXT en memoria igual se puede recalcular
-    await expect(page.getByRole('button', { name: 'Recalcular con los datos actuales' })).toBeVisible();
-    await page.locator('.tabla-casos:not(.tabla-pert) tr', { hasText: 'CR1O2026001' }).click();
+    await expect(await enArchivos(page, 'Recalcular')).toBeVisible(); await page.keyboard.press('Escape');
+    await page.locator('.camp-t tr', { hasText: 'CR1O2026001' }).click();
     await expect(page.locator('.modal')).toContainText('Ahora: MONOFÁSICO (control de puntos)');
     await page.locator('.modal').getByRole('button', { name: 'Bifásico' }).click();
     await expect(page.locator('.modal')).toHaveCount(0);
@@ -4275,7 +4279,7 @@ test.describe('Precampaña', () => {
     expect(await app.escrituras()).toContainEqual(['update', 'series/2026-10_CPT-BT', { 'CR1O2026001/nominal': 120, 'CR1O2026001/tolerancia': 0.07 }]);
 
     // Recalcular todo sin TXT: vista previa con los registros guardados
-    await page.getByRole('button', { name: 'Recalcular con los datos actuales' }).click();
+    await (await enArchivos(page, 'Recalcular')).click();
     const modal = page.locator('.modal');
     await expect(modal).toContainText('Recalculado con los registros guardados');
     await expect(modal).toContainText('1 válida');
@@ -4298,7 +4302,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
-    await page.locator('.tabla-casos:not(.tabla-pert) tr', { hasText: 'CR1O2026001' }).click();
+    await page.locator('.camp-t tr', { hasText: 'CR1O2026001' }).click();
     await page.locator('.modal').getByRole('button', { name: 'Bifásico' }).click();
     await expect(page.locator('.toast')).toContainText('Instalación bifásico · 1 medición recalculada');
     // Quedó en la base (no solo en pantalla): al recargar sigue bifásico y la medición recalculada
@@ -4307,7 +4311,7 @@ test.describe('Precampaña', () => {
     // Cambiar de pestaña y volver no lo cambia
     await app.ejecutar(() => setCampanaVista('casos'));
     await app.ejecutar(() => setCampanaVista('resultados'));
-    await page.locator('.tabla-casos:not(.tabla-pert) tr', { hasText: 'CR1O2026001' }).click();
+    await page.locator('.camp-t tr', { hasText: 'CR1O2026001' }).click();
     await expect(page.locator('.modal')).toContainText('Ahora: BIFÁSICO (corregida en campo)');
   });
 
@@ -4317,7 +4321,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
-    await page.locator('label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([{ name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(hacerTXT({ v: () => [120, 120, 0] })) }]);
+    await (await enArchivos(page, 'TXT de las mediciones')).locator('input').setInputFiles([{ name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(hacerTXT({ v: () => [120, 120, 0] })) }]);
     const modal = page.locator('.modal');
     await expect(modal).toContainText('1 por revisar');
     await expect(modal).toContainText('Verificar con planilla física');
@@ -4378,8 +4382,8 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
     // Los 2 primeros registros sin voltaje (el equipo todavía sin conectar) y el último con una fase caída
     const txt = hacerTXT({ v: i => (i < 2 ? [0, 0, 0] : i === 699 ? [96, 0, 0] : [120, 120, 0]) });
-    await page.locator('.res-fija label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([{ name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }]);
-    const fila = page.locator('.modal .tabla-casos tr', { hasText: 'CR1O2026001' });
+    await (await enArchivos(page, 'TXT de las mediciones')).locator('input').setInputFiles([{ name: 'CR1O2026001.txt', mimeType: 'text/plain', buffer: Buffer.from(txt) }]);
+    const fila = page.locator('.modal .an-txt tr', { hasText: 'CR1O2026001' });
     await expect(fila).toContainText('700');
     await fila.getByRole('button', { name: 'Recortar' }).click();
     const rc = page.locator('.recorte-modal');
@@ -4450,7 +4454,7 @@ test.describe('Precampaña', () => {
     // Sin analizar: "Corregir TXT" (para DELSUR) baja el corregido
     await app.ejecutar(() => cerrarAnalisis());
     const otra = page.waitForEvent('download');
-    await page.locator('label', { hasText: 'Corregir TXT' }).locator('input').setInputFiles({ name: 'DA1O2026072O00.txt', mimeType: 'text/plain', buffer: Buffer.from(triple) });
+    await (await enArchivos(page, 'Corregir TXT')).locator('input').setInputFiles({ name: 'DA1O2026072O00.txt', mimeType: 'text/plain', buffer: Buffer.from(triple) });
     const d2 = await otra;
     expect(d2.suggestedFilename()).toBe('DA1O2026072O00.txt');
     expect(require('fs').readFileSync(await d2.path(), 'utf8')).toBe(comas);
@@ -4464,7 +4468,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos, usuario: 'Francisco Chulo' });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-BT'); setCampanaVista('resultados'); });
-    await expect(page.locator('tr', { hasText: 'CR1O2026045' })).toContainText('Anotado a mano por David García el 20/10/2026 · sin nota ni TXT analizado');
+    await expect(page.locator('tr', { hasText: 'CR1O2026045' })).toContainText('Anotado a mano por David García el 20/10/2026, sin nota ni TXT analizado');
   });
 
   test('FT sin instalación registrada: el plazo se cuenta desde que empieza el TXT', async ({ page }) => {
@@ -4535,11 +4539,11 @@ test.describe('Precampaña', () => {
     const descarga = page.waitForEvent('download');
     await page.locator('.ftk-mas summary').click(); await page.getByRole('button', { name: /Bajar KML/ }).click();
     expect((await descarga).suggestedFilename()).toMatch(/^FT abiertos \d\d-\d\d-\d{4}\.kml$/);
-    // En Resultados de la campaña: aviso informativo
+    // En Resultados de la campaña: los FT van primero, con su plazo o por qué no llevan seguimiento
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-08_CPT-MT'); setCampanaVista('resultados'); });
-    await expect(page.locator('.ft-info-nosube')).toContainText('1 CR fuera de tolerancia no se sube al sistema');
-    await expect(page.locator('.ft-bloque .ft-head-t')).toHaveText('3 casos fuera de tolerancia');
-    await expect(page.locator('.ft-bloque .ft-item', { hasText: 'CR1O2026205' }).locator('.ft-dir')).toHaveText('COLONIA X, CALLE 1, 12, SANTA TECLA, LA LIBERTAD');
+    const deFT = page.locator('.camp-t tr:has(.pil.roj)'); await expect(deFT).toHaveCount(4); await expect(deFT.getByRole('button', { name: 'Ver en Seguimiento FT' })).toHaveCount(3);
+    await expect(deFT.filter({ hasText: 'CR1O2026239' })).toContainText('No lleva seguimiento FT: queda después de la medición hasta la que se sube');
+    await expect(deFT.filter({ hasText: 'CR1O2026205' })).toContainText('COLONIA X, CALLE 1, 12, SANTA TECLA, LA LIBERTAD');
   });
 
   test('perturbaciones: un FT en tensión es solo informativo, sin seguimiento FT', async ({ page }) => {
@@ -4553,9 +4557,12 @@ test.describe('Precampaña', () => {
     const ft = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const m = await import('/js/domain/ft.js'); return m.casosFT(state.campanas, state.records, '2026-10-30').map(x => x.codigo); });
     expect(ft).toEqual(['CR1O2026201']);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('resultados'); });
-    await expect(page.locator('.ft-bloque')).toContainText('1 caso fuera de tolerancia');
-    await expect(page.locator('.ft-info-pert')).toContainText('1 perturbación salió fuera de tolerancia en tensión');
-    await expect(page.locator('.ft-info-pert')).toContainText('DA1O2026083O00 (12 %)');
+    await expect(page.locator('.paso-tab', { hasText: 'Resultados' })).toContainText('1 FT'); // solo el CR
+    await expect(page.locator('.camp-tipos')).toHaveText('CR 1 1 FTDA 1 1 FT');
+    await page.locator('.camp-tipos').getByRole('button', { name: /^DA/ }).click();
+    const da = page.locator('.camp-t tr', { hasText: 'DA1O2026083O00' });
+    await expect(da).toContainText('FT 12 %'); await expect(da).toContainText('Solo informativo: las DA y DF no llevan seguimiento FT');
+    await expect(da.getByRole('button', { name: 'Ver en Seguimiento FT' })).toHaveCount(0);
   });
 
   test('MT: corregir el alimentador desde el resultado recalcula sin volver a subir el TXT', async ({ page }) => {
@@ -4582,7 +4589,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('resultados'); });
-    await page.locator('.tabla-casos tr', { hasText: 'CR1O2026201' }).click();
+    await page.locator('.camp-t tr', { hasText: 'CR1O2026201' }).click();
     const modal = page.locator('.modal');
     await expect(modal.locator('.res-red')).toContainText('Nivel de tensión: 13200 V. Ahora: válida, FebNoPer 100.00 %');
     await page.locator('#res-alimentador').fill('AL013-23000');
@@ -4593,7 +4600,7 @@ test.describe('Precampaña', () => {
     expect(escritura).toMatchObject({ 'casos/CR1O2026201/alimentador': 'AL013-23000', 'casos/CR1O2026201/manual/alimentador': true,
       'casos/CR1O2026201/resultado': { medicion: 'valida', tolerancia: 'dentro', febNoPer: 0, origen: 'txt', graficas: true } });
     expect(await app.escrituras()).toContainEqual(['update', 'series/2026-10_CPT-MT/CR1O2026201', { nominal: 23000, tolerancia: 0.06 }]);
-    await expect(page.locator('.tabla-casos tr', { hasText: 'CR1O2026201' })).toContainText('Dentro de tolerancia');
+    await expect(page.locator('.camp-t tr', { hasText: 'CR1O2026201' }).getByTitle('Dentro de tolerancia')).toHaveText('0 %');
   });
 
   test('MT: en la vista previa del análisis se corrige el alimentador y se recalcula', async ({ page }) => {
@@ -4602,7 +4609,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('resultados'); });
-    await page.locator('label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([{ name: 'CR1O2026201.txt', mimeType: 'text/plain', buffer: Buffer.from(hacerTXT({ v: () => [23000, 23000, 23000] })) }]);
+    await (await enArchivos(page, 'TXT de las mediciones')).locator('input').setInputFiles([{ name: 'CR1O2026201.txt', mimeType: 'text/plain', buffer: Buffer.from(hacerTXT({ v: () => [23000, 23000, 23000] })) }]);
     const modal = page.locator('.modal');
     await expect(modal).toContainText('1 fuera de tolerancia');
     await modal.getByLabel('Alimentador de CR1O2026201').fill('AL013-23000');
@@ -4695,7 +4702,7 @@ test.describe('Precampaña', () => {
       const u = i % 10 === 0 ? 8300 : 7700; // 10 % de los registros arriba del +6 %
       lineas.push([`${f(d.getUTCDate())}/${f(d.getUTCMonth() + 1)}/2026 ${f(d.getUTCHours())}:${f(d.getUTCMinutes())}:00`, u + 50, u, u - 50, 6, 5, 4, 2, 1, 1, 30, 25 + (i % 4), 20, 0, 0, 0, 0, 0, 0, ...Array(74 - enc.length).fill('1')].join(','));
     }
-    await page.locator('label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([{ name: 'CR1O2026201.txt', mimeType: 'text/plain', buffer: Buffer.from(lineas.join('\r\n')) }]);
+    await (await enArchivos(page, 'TXT de las mediciones')).locator('input').setInputFiles([{ name: 'CR1O2026201.txt', mimeType: 'text/plain', buffer: Buffer.from(lineas.join('\r\n')) }]);
     await page.getByRole('button', { name: 'Guardar resultados' }).click();
     const escritas = await app.escrituras();
     const serie = escritas.find(([op, ruta]) => op === 'update' && ruta === 'series/2026-10_CPT-MT')[2].CR1O2026201;
@@ -4705,8 +4712,9 @@ test.describe('Precampaña', () => {
     expect(serie.I['1'].v.slice(0, 2)).toEqual([25, 26]);
     expect(escritas.find(([, ruta]) => ruta === 'campanas/2026-10_CPT-MT')[2]['casos/CR1O2026201/resultado']).toMatchObject({ graficas: true, tolerancia: 'fuera' });
 
-    // Botón en la fila: abre voltaje (solo V1, la única fase con tensión) y corriente
-    await page.locator('.tabla-casos tr', { hasText: 'CR1O2026201' }).locator('.b-graf').click();
+    // Desde el caso (en la compu, también desde su fila): voltaje (solo V1, la única fase con tensión) y corriente
+    const fila = page.locator('.camp-t tr', { hasText: 'CR1O2026201' }); await expect(fila.locator('.b-graf')).toHaveCount(1);
+    await fila.click(); await page.getByRole('button', { name: 'Ver gráficas de voltaje y corriente' }).click();
     const modal = page.locator('.graf-modal');
     await expect(modal).toContainText('±6 %, 7,163 a 8,077 V');
     await expect(modal.locator('.graf-dato')).toHaveCount(1);
@@ -4733,7 +4741,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('resultados'); });
     const archivo = (name, texto) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(texto) });
-    await page.locator('label', { hasText: 'Analizar TXT' }).locator('input').setInputFiles([
+    await (await enArchivos(page, 'TXT de las mediciones')).locator('input').setInputFiles([
       archivo('CR1O2026201.txt', hacerTXT({ v: i => (i % 10 === 0 ? [14500, 13200, 13200] : [13200, 13200, 13200]) })),
       archivo('CR1O2026202.txt', hacerTXT({ columnas: 73 })),
       archivo('CR1O2026999.txt', hacerTXT()),
@@ -4749,11 +4757,11 @@ test.describe('Precampaña', () => {
     expect([op, ruta]).toEqual(['update', 'campanas/2026-10_CPT-MT']);
     expect(guardado['casos/CR1O2026201/resultado']).toMatchObject({ medicion: 'valida', febNoPer: 10, tolerancia: 'fuera', origen: 'txt', por: 'David García', analisis: { estado: 'VALIDA', registros: 700 } });
     expect(guardado['casos/CR1O2026202/resultado']).toMatchObject({ medicion: 'revisar', analisis: { estado: 'ADVERTENCIA' } });
-    await expect(page.locator('.tabla-casos tr', { hasText: 'CR1O2026202' })).toContainText('Por revisar');
-    await expect(page.locator('.tabla-casos tr', { hasText: 'CR1O2026202' })).toContainText('Número de columnas incorrecto');
+    await expect(page.locator('.camp-t tr', { hasText: 'CR1O2026202' })).toContainText('Por revisar');
+    await expect(page.locator('.camp-t tr', { hasText: 'CR1O2026202' })).toContainText('Número de columnas incorrecto');
 
     // Recalcular con los datos actuales (sin volver a subir los TXT)
-    await page.getByRole('button', { name: 'Recalcular con los datos actuales' }).click();
+    await (await enArchivos(page, 'Recalcular')).click();
     await expect(modal).toContainText('Análisis de 2 mediciones');
     await app.ejecutar(() => cerrarAnalisis());
     await nav(page, 'Seguimiento FT');
@@ -4767,7 +4775,7 @@ test.describe('Precampaña', () => {
     await cerrarAlerta(page);
     // Botón de la campaña: CR1O2026202 tiene el CT corregido a mano pero no coordenadas
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('casos'); });
-    await page.getByRole('button', { name: 'Completar coordenadas' }).click();
+    await (await enArchivos(page, 'Coordenadas')).click();
     await expect.poll(async () => (await app.escrituras()).at(-1)?.[1]).toBe('campanas/2026-10_CPT-MT');
     expect((await app.escrituras()).at(-1)[2]).toMatchObject({ 'casos/CR1O2026201/lat': 13.7001, 'casos/CR1O2026201/lng': -89.21, 'casos/CR1O2026202/lat': 13.6, 'casos/DA1O2026011O00/lat': 13.6 });
 

@@ -3,7 +3,7 @@
 import { areaElegida } from '../config.js';
 import {
   agruparCampanas, areaDeInstalacion, diasEntre, ETAPAS, etapaInstalacion, flujoBT, hoyLocal, pasoActual,
-  registrosDeTipo, subtipoCampana, urgencia,
+  registrosDeTipo, urgencia,
 } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { areaHero, heroSeccion } from './componentes.js';
@@ -11,7 +11,8 @@ import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { avancePrecampana, renderCasosCampana, renderPrecampana } from './casos.js';
 import { contarTipos, faltantes } from '../domain/listados.js';
 import { grupoDeEstado, resumenMultiplicadores } from '../domain/multiplicadores.js';
-import { aSubirDe, resumenResultados, subidaPerturbaciones } from '../domain/resultados.js';
+import { aSubirDe, instalacionDeCaso, obligatoriosDe, resumenResultados, subidaPerturbaciones } from '../domain/resultados.js';
+import { barraCampana, celdaCaso, coincide, contadores, dia, diaSem, enLinea, tablaCampana } from './campana-piezas.js';
 import { renderFechas } from './fechas.js';
 import { esPerturbacion } from '../domain/ft.js';
 import { renderMultiplicadores } from './multiplicadores.js';
@@ -44,17 +45,6 @@ function vacio(icono, texto) {
   return `<div class="empty"><i class="empty-icon ic ic-${icono}"></i><div class="empty-text">${texto}</div></div>`;
 }
 
-// Fila de una instalación dentro de un caso (abre el detalle de la instalación)
-function filaInstalacion(r, hoy, extra = '') {
-  return `<div class="fila" onclick="goToInstall(${jsArg(r.id)})">
-    <div class="fila-main">
-      <div class="fila-titulo mono">${esc(r.caso) || 'Sin caso'}</div>
-      <div class="fila-sub">${esc(r.lugar)}${r.serie ? ' · ' + esc(r.serie) : ''}</div>
-    </div>
-    <div class="fila-lado">${tagEtapa(r, hoy)}${extra}</div>
-  </div>`;
-}
-
 // ── CAMPAÑAS ──
 
 // Avance de una campaña por paso del proceso (lo usan la lista y el encabezado del detalle)
@@ -70,8 +60,8 @@ export function avanceCampana(c) {
   const fechas = new Set(casos.map(x => x.programa?.fecha).filter(Boolean)).size;
   const filas = casos.length ? filasResultados(c) : [];
   const res = resumenResultados(filas);
-  const ft = filas.filter(f => f.resultado.medicion === 'valida' && f.resultado.tolerancia === 'fuera');
-  const ftSinAviso = bt ? 0 : ft.filter(f => !f.caso.ft?.aviso && !esPerturbacion(f.caso)).length; // en BT no se avisa; las perturbaciones FT solo se informan
+  const ft = filas.filter(f => f.resultado.medicion === 'valida' && f.resultado.tolerancia === 'fuera' && !esPerturbacion(f.caso)); // las perturbaciones FT solo se informan
+  const ftSinAviso = bt ? 0 : ft.filter(f => !f.caso.ft?.aviso).length; // en BT no se avisa
   const pasos = [
     ...(bt ? [['casos', 'Listado', casos.length > 0 && !casos.some(x => faltantes(x).length)]] : [
       ['precampana', 'Precampaña', pre.hechos === pre.total],
@@ -92,15 +82,12 @@ export function avanceCampana(c) {
 }
 
 // Pestaña "DA y DF" (las del mes de MT y BT juntas): cuántas válidas van de las que se suben
-function pestanaPerturbaciones(c) {
-  if (!c.casos.some(x => x.tipo === 'DA' || x.tipo === 'DF')) return [];
+function avancePerturbaciones(c) {
+  if (!c.casos.some(x => x.tipo === 'DA' || x.tipo === 'DF')) return '';
   const todas = filasPerturbacionesMes(c);
-  const estado = ['DA', 'DF'].filter(t => todas.some(f => f.caso.tipo === t))
+  return ['DA', 'DF'].filter(t => todas.some(f => f.caso.tipo === t))
     .map(t => { const n = aSubirDe(state.campanas, c, t); return `${Math.min(subidaPerturbaciones(todas.filter(f => f.caso.tipo === t), n).validas, n)}/${n} ${t}`; }).join(' · ');
-  return [['perturbaciones', 'DA y DF', 'antena', estado, estado.replace(/ D[AF]/g, '')]];
 }
-
-const CLASE_CHIP_PLAZO = { vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: '' };
 
 // Lo que sigue en el paso actual de la campaña, con los números que ya tiene la app
 function sigueCampana(a, paso, c, hoy) {
@@ -157,85 +144,58 @@ export function renderCampanas() {
   return html + '</div>';
 }
 
-function barraEtapas(r) {
-  const partes = [['programada', 'gris'], ['en_campo', 'azul'], ['descarga_pendiente', 'amarillo'], ['retirada', 'verde']];
-  let barra = '<div class="barra">';
-  partes.forEach(([k, color]) => { if (r[k]) barra += `<span class="barra-${color}" style="flex:${r[k]}"></span>`; });
-  barra += '</div><div class="barra-leyenda">';
-  partes.forEach(([k, color]) => { if (r[k]) barra += `<span><i class="punto punto-${color}"></i>${r[k]} ${ETAPAS[k].toLowerCase()}</span>`; });
-  return barra + '</div>';
+// Encabezado de la campaña: cuánto va de lo que hay que entregar y cuánto falta para la entrega; lo demás, en el menú ⋯
+function cabezaCampana(c, a, hoy) {
+  const { entrega } = a; const d = diasEntre(hoy, c.fechaEntrega); const dias = n => cuantos(n, 'día', 'días');
+  const obligatorios = c.casos.length ? obligatoriosDe(state.campanas?.[c.clave], c.area) : 0; const van = obligatorios ? Math.min(a.res.crValidas, obligatorios) : a.res.valida; const total = obligatorios || c.casos.length;
+  const cuando = entrega ? '' : d < 0 ? `atraso de ${dias(-d)}` : d === 0 ? 'hoy' : d === 1 ? 'mañana' : dias(d);
+  const plazo = entrega ? `Entregada<span class="en-pc"> el ${fmtDate(entrega.fecha)}</span>`
+    : `<span class="en-pc">Entrega el ${fmtDate(c.fechaEntrega)}, ${d > 1 ? 'en ' : ''}<b>${cuando}</b></span><span class="en-cel">${d < 0 ? `<b>Atraso de ${dias(-d)}</b>` : `Entrega ${d > 1 ? 'en ' : ''}<b>${cuando}</b>`}</span>`;
+  const n = contarTipos(c.casos); const r = c.resumen; const enCampo = r.en_campo + r.programada;
+  const detalle = [['CR', 'DA', 'DF'].filter(t => n[t]).map(t => `${n[t]} ${t}`).join(' · '), enCampo ? `${enCampo} en campo o ${enCampo === 1 ? 'programada' : 'programadas'}` : '', r.descarga_pendiente ? `${r.descarga_pendiente} con descarga pendiente` : '',
+    entrega ? `Entregada el ${firmado(entrega)}` : `<span class="en-cel">Se entrega el ${fmtDate(c.fechaEntrega)}</span>`].filter(Boolean);
+  const accion = entrega ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada(${jsArg(c.clave)})">Quitar marca de entregada</button>`
+    : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada(${jsArg(c.clave)})"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`;
+  return `<section class="camp-cab"><div class="camp-cab-t"><h1>${esc(c.nombre)}</h1><span class="cc-area ${c.area === 'CPT BT' ? 'bt' : 'mt'}">${esc(c.area)}</span></div>
+    <p class="camp-van">${c.casos.length ? `<b>${van}</b> de ${total} ${obligatorios ? 'obligatorias<span class="en-pc"> válidas</span>' : 'casos<span class="en-pc"> con medición válida</span>'}` : `<b>${r.total}</b> ${r.total === 1 ? 'medición' : 'mediciones'}`}</p>
+    ${total ? `<div class="camp-meta"><i style="width:${Math.min(100, Math.round(van * 100 / total))}%"></i></div>` : ''}
+    <p class="camp-plazo ${entrega ? 'ok' : d < 0 ? 'tarde' : d <= 3 ? 'pronto' : ''}">${plazo}</p>
+    <details class="ctl-reportes camp-mas"><summary title="Más de esta campaña" aria-label="Más de esta campaña">⋯</summary><div class="ctl-reportes-menu"><p>${detalle.join('<br>')}</p>${accion}</div></details></section>`;
+}
+
+const ETAPA_PIL = { programada: 'gris', en_campo: 'cam', descarga_pendiente: 'man', retirada: 'dis' };
+// Pestaña Mediciones: las instalaciones registradas en la app con códigos de la campaña
+function renderMediciones(c, hoy) {
+  const r = c.resumen; const filtro = r[state.medFiltro] ? state.medFiltro : 'todos';
+  const filas = [...c.registros].sort((x, y) => (x.caso || '').localeCompare(y.caso || ''))
+    .filter(x => (filtro === 'todos' || etapaInstalacion(x, hoy) === filtro) && coincide(x.caso, x.idUsuario, x.lugar, x.serie, x.direccion));
+  const cont = [['todos', c.registros.length, 'Todas'], ['programada', r.programada, 'Programadas'], ['en_campo', r.en_campo, 'En campo'], ['descarga_pendiente', r.descarga_pendiente, 'Por descargar', 'am'], ['retirada', r.retirada, 'Retiradas']];
+  let html = barraCampana(c, { filtros: c.registros.length ? contadores(cont.filter(([k, n]) => k === 'todos' || n), filtro, 'setMedFiltro') : '' });
+  if (!c.registros.length) return html + vacio('instalaciones', 'Todavía no hay instalaciones registradas con códigos de esta campaña.');
+  const fin = x => (x.retirado ? x.fechaRetiroReal || x.fechaRetiro : x.fechaRetiro) || '';
+  html += tablaCampana(['Caso', 'Equipo', 'Instalado', 'Retiro', 'Etapa'], filas.map(x => { const e = etapaInstalacion(x, hoy); return `<tr onclick="goToInstall(${jsArg(x.id)})">
+    ${celdaCaso({ codigo: x.caso || 'Sin caso', nombre: x.lugar }, enLinea([x.serie, x.fechaInstalacion && `${x.fechaInstalacion > hoy ? 'desde el' : 'instalado'} ${dia(x.fechaInstalacion)}`, fin(x) && `retiro ${dia(fin(x))}`]))}
+    <td class="en-pc">${esc(x.serie) || '—'}</td><td class="en-pc">${diaSem(x.fechaInstalacion) || '—'}</td><td class="en-pc">${diaSem(fin(x)) || '—'}</td><td class="der"><span class="pil ${ETAPA_PIL[e]}">${ETAPAS[e]}</span></td></tr>`; }));
+  return html;
 }
 
 function renderCampanaDetalle(c, hoy) {
-  const a = avanceCampana(c);
-  const entrega = a.entrega;
-  const pendientesDescarga = c.resumen.descarga_pendiente;
-  const enCampo = c.resumen.en_campo + c.resumen.programada;
-  const n = contarTipos(c.casos);
-  let html = '<div class="content">';
-
-  // Encabezado: campaña, plazo de entrega y lo más importante en números
-  const plazo = entrega
-    ? `<span class="hero-chip verde"><i class="ic ic-check"></i> Entregada el ${firmado(entrega)}</span>`
-    : `<span class="hero-chip ${CLASE_CHIP_PLAZO[urgencia(c.fechaEntrega, hoy)]}"><i class="ic ic-calendario"></i> Entrega ${fmtDate(c.fechaEntrega)} · ${textoPlazo(c.fechaEntrega, hoy)}</span>`;
-  const enCurso = [enCampo ? `${enCampo} en campo o programadas` : '', pendientesDescarga ? `${pendientesDescarga} con descarga pendiente` : ''].filter(Boolean).join(' · ');
-  const tipos = ['CR', 'DA', 'DF'].filter(t => n[t]).map(t => `${n[t]} ${t}`).join(' · ');
-  // En el celular (elegido por el equipo, "pasos en una tira"): lo que falta para entregar en una línea y la acción en el menú ⋯
-  const faltaEntrega = diasEntre(hoy, c.fechaEntrega); const dias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
-  const plazoCorto = entrega ? 'Entregada' : faltaEntrega < 0 ? `Atraso de ${dias(-faltaEntrega)}` : faltaEntrega === 0 ? 'Entrega hoy' : `Entrega en ${dias(faltaEntrega)}`;
-  const detalle = [tipos, enCurso].filter(Boolean).join(' · ') || `${c.resumen.total} ${c.resumen.total === 1 ? 'medición' : 'mediciones'}`;
-  const accionEntrega = entrega ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada(${jsArg(c.clave)})">Quitar marca de entregada</button>`
-    : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada(${jsArg(c.clave)})"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`;
-  html += `<div class="hero camp-cab"><div class="camp-movil"><details class="ctl-reportes"><summary title="Más de esta campaña" aria-label="Más de esta campaña">⋯</summary><div class="ctl-reportes-menu"><p>${detalle}<br>${entrega ? `Entregada el ${firmado(entrega)}` : `Se entrega el ${fmtDate(c.fechaEntrega)}`}</p>${accionEntrega}</div></details></div>
-    <div class="hero-top"><div><h1 class="hero-titulo">${c.nombre} <span class="cc-area ${c.area === 'CPT BT' ? 'bt' : 'mt'}">${esc(c.area)}</span></h1>
-      <div class="hero-sub">${detalle}</div><div class="camp-plazo ${entrega ? 'ok' : faltaEntrega < 0 ? 'tarde' : faltaEntrega <= 3 ? 'pronto' : ''}">${plazoCorto}</div></div>
-      <div class="hero-acciones">${plazo}${accionEntrega}</div></div>`;
-  if (c.casos.length) {
-    html += `<div class="hero-kpis">
-      <button class="hero-kpi" onclick="setCampanaVista('casos')"><b>${c.casos.length}</b><span>Casos</span></button>
-      ${a.bt ? `<button class="hero-kpi" onclick="setCampanaVista('fechas')"><b>${a.conFecha}</b><span>Con fecha</span></button>` : `<button class="hero-kpi" onclick="setCampanaVista('multiplicadores')"><b>${a.listos}</b><span>Listos</span></button>`}
-      <button class="hero-kpi" onclick="setCampanaVista('resultados')"><b>${a.res.valida}</b><span>Válidas</span></button>
-      <button class="hero-kpi ${a.ft.length ? 'alerta' : ''}" onclick="verFTCampana()"><b>${a.ft.length}</b><span class="lg">${a.ft.length && a.ftSinAviso ? `FT · ${a.ftSinAviso} sin avisar` : 'Fuera de tolerancia'}</span><span class="ct" aria-hidden="true">FT</span></button>
-    </div>`;
-  }
-  html += '</div>';
-
-  // Pestañas como pasos del proceso, cada una con su estado
-  const pasoOk = Object.fromEntries(a.pasos.map(([k, , ok]) => [k, ok]));
-  const faltan = c.casos.filter(x => faltantes(x).length).length;
+  const a = avanceCampana(c); const pert = avancePerturbaciones(c); const { hechos, total } = a.pre; const resolver = a.mult.porGrupo.por_resolver;
+  const sinEquipo = c.casos.filter(x => x.programa?.fecha && !x.programa.equipo && !x.resultado?.medicion && !instalacionDeCaso(x, state.records)).length;
+  // Pestañas con lo que les falta. En el celular solo sale el FT; lo demás se ve al entrar a cada una
   const secciones = [
-    ['precampana', 'Precampaña', 'pasos', `${a.pre.hechos} de ${a.pre.total} pasos`, `${a.pre.hechos} de ${a.pre.total}`],
-    ['casos', 'Casos', 'usuarios', faltan ? `${faltan} con datos faltantes` : cuantos(c.casos.length, 'caso completo', 'casos completos'), faltan ? `Faltan ${faltan}` : c.casos.length],
-    ['multiplicadores', 'Multiplicadores', 'sliders', `${cuantos(a.listos, 'listo', 'listos')} · ${a.mult.porGrupo.por_resolver} por resolver`, cuantos(a.listos, 'listo', 'listos')],
-    ['fechas', 'Fechas', 'calendario-dias', a.fechas ? `${a.fechas} ${a.fechas === 1 ? 'fecha' : 'fechas'} · ${cuantos(a.conFecha, 'caso', 'casos')}` : 'Sin programar', a.conFecha ? cuantos(a.conFecha, 'caso', 'casos') : 'Sin fecha'],
-    ['resultados', 'Resultados', 'grafica', `${cuantos(a.res.valida, 'válida', 'válidas')} · ${cuantos(a.res.pendiente, 'pendiente', 'pendientes')}`, cuantos(a.res.valida, 'válida', 'válidas')],
-    ...pestanaPerturbaciones(c),
-    ['mediciones', 'Mediciones', 'instalaciones', `${c.registros.length} en la app`, c.registros.length],
+    ['precampana', 'Precampaña', `${hechos} de ${total} pasos`, hechos < total ? 'am' : ''],
+    ['casos', 'Casos', a.faltanDatos ? `faltan datos en ${a.faltanDatos}` : '', 'am'],
+    ['multiplicadores', 'Multiplicadores', resolver ? `${resolver} por resolver` : '', 'am'],
+    ['fechas', 'Fechas', a.sinFecha ? `${a.sinFecha} sin fecha` : sinEquipo ? `${sinEquipo === 1 ? 'falta 1 equipo' : `faltan ${sinEquipo} equipos`}` : '', 'am'],
+    ['resultados', 'Resultados', a.ft.length ? `${a.ft.length} FT` : '', 'ro'],
+    ...(pert ? [['perturbaciones', 'DA y DF', pert, '']] : []),
+    ['mediciones', 'Mediciones', '', ''],
   ].filter(([k]) => (c.casos.length || k === 'mediciones') && !(a.bt && (k === 'precampana' || k === 'multiplicadores')));
   const vista = secciones.some(([k]) => k === state.campanaVista) ? state.campanaVista : secciones[0][0];
-  if (secciones.length > 1) {
-    html += `<div class="pasos-tabs" role="tablist" style="--n:${secciones.length}">` + secciones.map(([k, label, icono, estado, corto]) => {
-      const alerta = k === 'resultados' && a.ft.length;
-      const listo = !alerta && (k === 'casos' ? !faltan : pasoOk[k]);
-      return `<button role="tab" class="paso-tab ${vista === k ? 'active' : ''} ${listo ? 'listo' : ''} ${alerta ? 'alerta' : ''}" onclick="setCampanaVista(${jsArg(k)})">
-        <span class="paso-tab-ic"><i class="ic ic-${listo ? 'check' : icono}"></i></span><span class="paso-tab-tx"><b>${label}</b><small title="${esc(estado)}"><span class="lg">${estado}</span><span class="ct" aria-hidden="true">${corto}</span></small></span>
-        ${alerta ? `<span class="badge-ft">${a.ft.length} FT</span>` : ''}</button>`;
-    }).join('') + '</div>';
-  }
-  if (vista === 'precampana') html += renderPrecampana(c);
-  if (vista === 'casos') html += renderCasosCampana(c);
-  if (vista === 'multiplicadores') html += renderMultiplicadores(c);
-  if (vista === 'fechas') html += renderFechas(c);
-  if (vista === 'resultados') html += renderResultados(c, a);
-  if (vista === 'perturbaciones') html += renderPerturbaciones(c);
-  if (vista === 'mediciones') {
-    if (!c.registros.length) return html + vacio('instalaciones', 'Todavía no hay instalaciones registradas con códigos de esta campaña.') + '</div>';
-    html += `<div class="bloque"><div class="bloque-head"><div class="bloque-titulo">Mediciones en la app <span class="cuenta">${c.registros.length}</span></div></div>${barraEtapas(c.resumen)}</div>`;
-    html += '<div class="filas">';
-    [...c.registros].sort((x, y) => (x.caso || '').localeCompare(y.caso || ''))
-      .forEach(r => { html += filaInstalacion(r, hoy, `<span class="tag tag-gris">${subtipoCampana(r.caso)}</span>`); });
-    html += '</div>';
-  }
+  let html = '<div class="content camp">' + cabezaCampana(c, a, hoy);
+  if (secciones.length > 1) html += `<div class="pasos-tabs" role="tablist" aria-label="Partes de la campaña">${secciones.map(([k, t, s, tono]) => `<button role="tab" aria-selected="${vista === k}" class="paso-tab ${vista === k ? 'active' : ''}" onclick="setCampanaVista(${jsArg(k)})">${t}${s ? ` <small class="${tono} ${tono === 'ro' ? '' : 'en-pc'}">${s}</small>` : ''}</button>`).join('')}</div>`;
+  html += { precampana: renderPrecampana, casos: renderCasosCampana, multiplicadores: renderMultiplicadores, fechas: renderFechas, resultados: renderResultados, perturbaciones: renderPerturbaciones, mediciones: renderMediciones }[vista](c, hoy);
   return html + '</div>';
 }
 

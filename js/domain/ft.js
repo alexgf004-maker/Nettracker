@@ -82,10 +82,6 @@ export function ftDeRemedicion(codigo, listaFT) {
 // Perturbaciones (DA armónicas, DF flicker): un FT en tensión es solo informativo, no lleva seguimiento (confirmado)
 export const esPerturbacion = caso => /^D[AF]/i.test(String(caso?.codigo || caso?.codigoEnte || '').trim()) || ['DA', 'DF'].includes(String(caso?.tipo || '').toUpperCase());
 const esFT = caso => caso.resultado?.medicion === 'valida' && caso.resultado?.tolerancia === 'fuera';
-// Perturbaciones que salieron FT en tensión (para mostrarlas como aviso, sin seguimiento)
-export function perturbacionesFT(g) {
-  return Object.entries(g?.casos || {}).filter(([, c]) => esFT(c) && esPerturbacion(c)).map(([id, caso]) => ({ id, caso, codigo: caso.codigo || caso.codigoEnte }));
-}
 
 // Fecha en que empieza la medición según el TXT analizado ('aaaa-mm-dd'), para contar el plazo cuando el caso no
 // tiene instalación registrada en la app (confirmado: BT todavía no registra las instalaciones)

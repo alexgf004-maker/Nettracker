@@ -3,7 +3,7 @@
 const { test, expect } = require('@playwright/test');
 const XLSX = require('xlsx');
 const fixture = require('./fixture');
-const { abrirApp, cerrarAlerta } = require('./helpers');
+const { abrirApp, cerrarAlerta, enArchivos } = require('./helpers');
 
 let app;
 test.afterEach(() => { expect(app.errores, 'errores de JavaScript en la página').toEqual([]); });
@@ -189,9 +189,10 @@ test('en la pantalla que los pide van directo a su lugar, como siempre; si son d
   await soltar(page, [txt('RE192026456.txt', 13200)], { en: 'header' });
   await expect(fila(page, 'RE192026456.txt')).toContainText('Medición de un reclamo'); await expect(titulo(page)).toHaveText('1 archivo reconocido');
   await lista(page).getByTitle('Cerrar').click();
-  // Encima de "Corregir TXT" sí van ahí, y mientras se arrastran se marca solo ese botón
+  // Encima de "Corregir TXT" (en Archivos) sí van ahí, y mientras se arrastran se marca solo esa opción
+  await enArchivos(page, 'Corregir TXT');
   const bajada = page.waitForEvent('download');
-  const antes = await soltar(page, [texto('CR1O2026002.txt', txt('x').buffer.toString().replace(/,/g, '\t'))], { en: '.res-fija label:nth-of-type(2)' });
+  const antes = await soltar(page, [texto('CR1O2026002.txt', txt('x').buffer.toString().replace(/,/g, '\t'))], { en: '.camp-op:has([data-encima])' });
   expect(antes).toEqual({ todo: false, zonas: 1 }); expect((await bajada).suggestedFilename()).toBe('CR1O2026002.txt');
   await expect(lista(page)).toHaveCount(0);
 });
