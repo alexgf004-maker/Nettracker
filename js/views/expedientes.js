@@ -73,7 +73,7 @@ const coincideTexto = (texto, q) => q.normalize('NFD').replace(/[\u0300-\u036f]/
 function insigniaReclamo(e, hoy) {
   const r = e.resumen;
   if (r.estado === 'ft') return '<span class="rec-bd ft"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>';
-  if (r.estado === 'cerrado' && r.ft && e.area === 'CPT BT' && !r.ft.ft.solucion?.hitos?.correoDT) return '<span class="rec-bd azul">Falta el correo de cierre</span>'; // normalizado
+  if (r.estado === 'cerrado' && r.ft && !r.ft.ft.solucion?.hitos?.correoDT) return '<span class="rec-bd azul">Falta el correo de cierre</span>'; // normalizado
   if (r.estado === 'cerrado') return '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>';
   const inf = plazoPendiente(e); const sub = limiteSubida(e);
   if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd rojo">Subir al sistema ${textoPlazo(sub, hoy)}</span>`;

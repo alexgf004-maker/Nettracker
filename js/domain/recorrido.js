@@ -2,7 +2,7 @@
 // sigue ahora y el plazo que manda. MT: recibido → ubicado → instalado → retirado → analizado → informe. BT agrega el
 // despacho (usuario + DS), el estudio y el memo CPT I (se emite aunque salga DT). La inspección va después del análisis y
 // antes del informe, salga DT o FT: de la visita salen las fotos y las soluciones. Si es FT: aviso (solo MT), solución,
-// remedición, si se normalizó y, en BT, el correo de cierre con el Resumen punto medido. Funciones puras.
+// remedición, si se normalizó y el correo de cierre con el Resumen punto medido (MT y BT). Funciones puras.
 import { remedicionDeReclamo } from './cierre-caso.js';
 import { ftReclamos, inspeccionReclamo, instaladaPorContratista, lineaPlazosExpediente, plazoPendiente, PUNTO_DS, subidaReclamo } from './expedientes.js';
 import { memoHecho, PLAZOS_CONTROL } from './control.js';
@@ -70,9 +70,9 @@ function loQueSigue(e, linea, hoy, leidos) {
   const d = mandarTrabajos(e, leidos);
   if (d) return { k: 'decidir', decidir: true, n: d.m.n, titulo: d.m.n === 1 ? 'Salió DT, pero con muchos mínimos bajos' : 'Los mínimos siguen bajos',
     detalle: `La mínima llegó a ${voltios(d.x.min)} y el límite es ${voltios(d.x.limite)}. Bajó del límite en ${d.x.bajos.toLocaleString('en-US')} de ${d.x.validos.toLocaleString('en-US')} registros (${Math.round((d.x.bajos * 100) / d.x.validos)} %). ¿Se mandan a hacer trabajos?` };
-  // En BT se cierra con un correo que lleva el Resumen punto medido de la remedición; ese sale al cargarla al sistema, que
-  // en un FT es un paso aparte (hito: 'remCargada' o 'correoDT', los del caso)
-  if (bt && (t ? !t.terminado : linea?.sigue)) {
+  // Un FT se cierra, en MT y en BT (confirmado), con un correo que lleva el Resumen punto medido de la remedición; ese sale
+  // al cargarla al sistema, que es un paso aparte (hito: 'remCargada' o 'correoDT', los del caso)
+  if (t ? bt && !t.terminado : linea?.sigue) {
     const hito = t ? 'correoDT' : linea.sigue.k; const rem = remedicionDeReclamo(r.mediciones, e)?.codigo || 'la remedición';
     return { k: 'cierre', hito, m: t ? t.rem : r.ft.medicion, titulo: t ? 'Enviar el correo de cierre (DT)' : linea.sigue.falta,
       detalle: hito === 'correoDT' ? `Lleva el Resumen punto medido de ${rem}` : `De ahí sale el Resumen punto medido de ${rem}, para el correo de cierre` };
@@ -131,7 +131,7 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
     poner('remedicion', 'Remedición', ri || rem.fecha, ri?.fecha || rem.fecha, ri ? `${ri.codigo} ${ri.retirado ? 'retirada' : 'en campo'}` : rem.fecha ? rem.codigo : limite ? `Antes del ${f8(limite)}, día ${DIAS_SOLUCION_FT}` : '');
     poner('normalizado', cerrado ? 'Se normalizó' : rem.normalizado === false ? 'No se normalizó' : '¿Se normalizó?', cerrado, null, cerrado ? 'Con la remedición' : '', { mal: rem.normalizado === false });
     const h = ft.solucion?.hitos || {};
-    if (bt) poner('cierre', 'Correo de cierre', h.correoDT, h.correoDT?.fecha, h.correoDT ? h.correoDT.por : h.remCargada ? `Remedición cargada al sistema el ${f8(f10(h.remCargada.fecha))}` : '');
+    poner('cierre', 'Correo de cierre', h.correoDT, h.correoDT?.fecha, h.correoDT ? h.correoDT.por : h.remCargada ? `Remedición cargada al sistema el ${f8(f10(h.remCargada.fecha))}` : '');
   }
   // DT con trabajos: el correo va con la remedición (antes se cerraba con un código, que se sigue viendo)
   const t = r.ft ? null : r.trabajos; const antes = e.estudio?.cierre?.codigo;
