@@ -5655,9 +5655,44 @@ test.describe('Análisis de reclamos', () => {
     expect(texto).toMatch(/ParámetrosSTOTAL \[KVA\]% CapacidadMáx28\.190112\.8%Prom28\.190112\.8%/);
     expect(texto).toContain('El transformador se encuentra operando a 112.8% de su capacidad nominal.');
     expect(texto).not.toContain('[insertar gráfica: Perfil de tensión promedio');
+    // Con el código ya puesto, sin señal también baja (antes se quedaba esperando la conexión)
+    await page.evaluate(() => window.__CONECTAR__(false)); const otra = page.waitForEvent('download');
+    await memo.getByRole('button', { name: 'Descargar memo (Word)' }).click(); expect((await otra).suggestedFilename()).toBe(archivo.suggestedFilename());
+    await page.evaluate(() => window.__CONECTAR__(true));
     // La línea del proceso marca el memo
     await page.locator('.back-btn').click();
     await expect(page.locator('.exp-medicion .cft-p.ok[data-paso="memo"]')).toHaveCount(1);
+  });
+
+  test('código del memo: no se repite aunque dos lo pidan a la vez, se escriba a mano o cambie el año', async ({ page }) => {
+    const datos = { ...fixture, config: { ...(fixture.config || {}), memoBT: { ultimos: { 2026: 76 } } }, reclamos: { ...fixture.reclamos,
+      'RE-92026777': { codigo: 'RE192026777', ct: 'CT20002', nc: '900200', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-09-20' },
+      'RE-92026778': { codigo: 'RE192026778', ct: 'CT20003', nc: '900201', nombre: 'OTRO USUARIO', area: 'CPT BT', recibido: '2026-09-20', estudio: { memo: { codigo: 'CPT I-077-2026', fecha: '2026-09-21' } } } } };
+    app = await abrirApp(page, { usuario: 'Francisco Chulo', datos }); await cerrarAlerta(page);
+    const r = await page.evaluate(async () => {
+      const { casosConCodigo, codigoParejo, codigoPropuesto, tomarCodigo } = await import('/js/actions/codigos-cpt.js'); const base = () => window.__DB__.config.memoBT.ultimos; const mio = 'reclamos/RE-92026777/estudio'; const x = {};
+      const preguntas = []; const contestar = si => { window.confirm = t => { preguntas.push(t); return si; }; };
+      x.propuesto = codigoPropuesto({ fecha: '2026-09-23' }).codigo; // el 077 lo escribieron a mano en otro caso: se salta
+      x.dos = await Promise.all([tomarCodigo({ fecha: '2026-09-23' }, mio), tomarCodigo({ fecha: '2026-09-23' }, 'reclamos/otro/estudio'), tomarCodigo({ fecha: '2026-09-23' }, mio)]); x.trasDos = base()[2026]; // el tercero es un doble toque del primero
+      base()[2026] = 90; x.otraPersona = await tomarCodigo({ fecha: '2026-09-23' }, mio); // alguien avanzó y a esta pantalla no le ha llegado
+      contestar(false); x.cancela = await tomarCodigo({ fecha: '2026-09-23', numero: '77' }, mio); contestar(true); x.mismoMemo = await tomarCodigo({ fecha: '2026-09-23', numero: 'CPT I-077-2026' }, mio); x.preguntas = preguntas;
+      x.trasEscribir = base()[2026]; x.otros = casosConCodigo('CPT I-077-2026', mio); x.propio = casosConCodigo('CPT I-077-2026', 'reclamos/RE-92026778/estudio');
+      x.escrito = [await tomarCodigo({ fecha: '2026-09-23', numero: '95' }, mio), base()[2026]];
+      x.anioNuevo = [await tomarCodigo({ fecha: '2027-01-04' }, mio), await tomarCodigo({ fecha: '2026-12-30' }, mio), await tomarCodigo({ fecha: '2027-01-04' }, mio)];
+      window.__CONECTAR__(false); await new Promise(ok => setTimeout(ok, 20)); x.sinSenal = await tomarCodigo({ fecha: '2027-01-05' }, mio); x.final = { ...base() }; window.__CONECTAR__(true); x.parejo = ['cpti-47-2026', 'CPT_I-0100-2026', ' CPT I - 9 - 2027 ', 'pendiente', undefined].map(codigoParejo); return x;
+    });
+    expect(r.parejo).toEqual(['CPT I-047-2026', 'CPT I-100-2026', 'CPT I-009-2027', 'pendiente', '']);
+    expect(r.propuesto).toBe('CPT I-078-2026'); expect(r.dos).toEqual(['CPT I-078-2026', 'CPT I-079-2026', null]); expect(r.trasDos).toBe(79); expect(r.otraPersona).toBe('CPT I-091-2026');
+    expect(r.cancela).toBeNull(); expect(r.mismoMemo).toBe('CPT I-077-2026'); expect(r.preguntas).toHaveLength(2); expect(r.preguntas[0]).toContain('El CPT I-077-2026 ya es del caso RE192026778'); expect(r.trasEscribir).toBe(91);
+    expect(r.otros).toEqual(['RE192026778']); expect(r.propio).toEqual([]); expect(r.escrito).toEqual(['CPT I-095-2026', 95]);
+    expect(r.anioNuevo).toEqual(['CPT I-001-2027', 'CPT I-096-2026', 'CPT I-002-2027']); expect(r.sinSenal).toBeNull(); expect(r.final).toEqual({ 2026: 96, 2027: 2 });
+    await expect(page.locator('.toast')).toContainText('Sin conexión: el código se asigna con señal');
+    // En el memo: avisa si el número ya es de otro caso, si no tiene la forma o si el año no es el de la fecha; escrito a mano queda parejo
+    await nav(page, 'Reclamos'); await app.ejecutar(() => abrirExpediente('RE-92026777')); await page.getByRole('button', { name: /^Estudio/ }).click(); const est = page.locator('.est'); await est.getByRole('button', { name: 'Usuario' }).click();
+    await est.locator('.est-pasos').getByRole('button', { name: 'Memo' }).click(); const poner = async (id, v) => { await page.locator(id).fill(v); await page.locator(id).press('Tab'); }; const aviso = est.locator('.est-memo .cft-campo small.mal');
+    await expect(page.locator('#memo-numero')).toHaveValue('97'); await expect(aviso).toHaveCount(0); await poner('#memo-numero', '77'); await expect(aviso).toHaveText('Ya es del caso RE192026778: úsalo solo si es el mismo memo.');
+    await page.evaluate(() => setMemo('codigo', 'cpti-98-2026')); await expect(page.locator('#memo-codigo')).toHaveValue('CPT I-098-2026'); await expect(aviso).toHaveCount(0);
+    await poner('#memo-fecha', '2027-01-04'); await expect(aviso).toHaveText('El código es de 2026 y el memo tiene fecha de 2027.'); await poner('#memo-codigo', 'pendiente'); await expect(aviso).toHaveText('No tiene la forma CPT I-001-2026.');
   });
 
   test('memo CPT I: el plano y la BDI del dibujo del caso van solos en el Word; elegirlo, ir a Dibujar y volver', async ({ page }) => {
@@ -5994,7 +6029,7 @@ test.describe('Análisis de reclamos', () => {
       const m = await import('/js/domain/memo-bt.js');
       return {
         fecha: m.fechaMemo('2026-01-06'), limite: m.fechaLimiteSugerida('2026-01-06'), limiteTx: m.fechaLimiteTexto('2026-01-26'),
-        codigo: m.codigoCPTI(4, 2026), sig: [m.siguienteCorrelativo({ 2026: 76 }, 2026), m.siguienteCorrelativo({ 2026: 76 }, 2027)],
+        codigo: m.codigoCPTI(4, 2026), sig: [m.siguienteCorrelativo({ 2026: 76 }, 2026), m.siguienteCorrelativo({ 2026: 76 }, 2027), m.siguienteCorrelativo({ 2026: 76 }, 2026, new Map([[77, 1], [78, 1], [80, 1]]))],
         leer: m.leerCodigoCPTI('cpt i-012-2026'),
         asuntos: [m.asuntoSugerido({ tipo: 'campana' }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'FT' } }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'DT', bajos: 3 } }), m.asuntoSugerido({ tipo: 'reclamo', usuario: { dtft: 'DT', bajos: 0 } })],
         marcada: [m.recomendacionMarcada({ clave: 'a' }, {}), m.recomendacionMarcada({ clave: 'a', marcada: false }, {}), m.recomendacionMarcada({ clave: 'a', marcada: false }, { quitar: { a: false } }), m.recomendacionMarcada({ clave: 'a' }, { quitar: { a: true } })],
@@ -6009,7 +6044,7 @@ test.describe('Análisis de reclamos', () => {
     expect(r.limite).toBe('2026-01-26'); // + 20 días
     expect(r.limiteTx).toBe('26/enero/2026');
     expect(r.codigo).toBe('CPT I-004-2026');
-    expect(r.sig).toEqual([77, 1]);
+    expect(r.sig).toEqual([77, 1, 79]); // vuelve a 1 cada año y se salta los que ya tiene algún caso
     expect(r.leer).toEqual({ n: 12, anio: 2026 });
     expect(r.asuntos).toEqual(['ft', 'estudio', 'tendencia', 'estudio']);
     expect(r.marcada).toEqual([true, false, true, false]);
@@ -9473,6 +9508,17 @@ Atentamente`;
     await page.setInputFiles('#memo-archivo', { name: 'malo.docx', mimeType: 'application/octet-stream', buffer: Buffer.from('nada') }); await expect(page.locator('.cft-av.rojo')).toContainText('No se pudo leer malo.docx');
     await page.locator('.back-btn').click(); await fila.getByRole('button', { name: /Marcar firmado/ }).click(); await expect(fila).toHaveCount(0);
     expect(await page.evaluate(() => window.__DB__.campanas['2026-9_CPT-MT'].casos.CR1O2026091.ft.solucion.hitos.memoFirmado)).toMatchObject({ fecha: '2026-09-23', por: 'David García' });
+  });
+
+  test('revisar un memo: el código de otro caso se marca; el de un memo para dos casos no', async ({ page }) => {
+    const d = datos(); const g = d.campanas['2026-9_CPT-MT'].casos; g.CR1O2026092.ft = { ...(g.CR1O2026092.ft || {}), estudio: { memo: { codigo: 'CPT I-900-2026' }, cierre: { codigo: 'CPT I-950-2026' } } };
+    app = await abrirApp(page, { datos: d }); await cerrarAlerta(page);
+    const r = await page.evaluate(async memo => {
+      const { revisarTexto } = await import('/js/actions/revisar-memo.js'); const ver = t => revisarTexto(t).hallazgos.map(h => `${h.titulo}. ${h.detalle}`).filter(t2 => /código de memo/.test(t2));
+      return { mismo: ver(memo), segundo: ver(memo.replaceAll('CR1O2026091', 'CR1O2026092')), otro: ver(memo.replaceAll('CR1O2026091', 'CR1O2026093')), distinto: ver(memo.replaceAll('I-900-', 'I-901-')) };
+    }, MEMO);
+    expect(r.mismo).toEqual([]); expect(r.segundo).toEqual([]); expect(r.otro).toEqual(['Ese código de memo ya lo tiene otro caso. CPT I-900-2026 es de CR1O2026091 y CR1O2026092.']);
+    expect(r.distinto).toEqual(['El caso ya tiene otro código de memo en la app. CPT I-900-2026; este dice CPT I-901-2026.']);
   });
 
   test('revisar un memo en PDF: se lee en el navegador, sin guardar nada', async ({ page }) => {

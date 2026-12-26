@@ -2,6 +2,7 @@
 // compara con el caso de la app y arma las observaciones (js/domain/revisar-memo.js)
 import { claveExpediente, listaExpedientes, todosFT } from '../domain/expedientes.js';
 import { leerMemo, limpiarTexto, revisarMemoAjeno } from '../domain/revisar-memo.js';
+import { casosConCodigo } from './codigos-cpt.js';
 import { hoyLocal, normalizarCodigo } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -34,7 +35,7 @@ export const motivoMemo = e => (e?.name === 'PasswordException' ? 'el PDF tiene 
 export function casoDeMemo(codigo) {
   const c = normalizarCodigo(codigo); if (!c) return null; const hoy = hoyLocal();
   const armar = (clave, id, x, est, feb, ft) => { const f = todosFT(clave === 'reclamo' ? {} : { [clave]: state.campanas?.[clave] }, clave === 'reclamo' ? { [id]: state.reclamos[id] } : {}, state.records, hoy).find(y => y.id === id);
-    return { clave, id, codigo: x.codigo || x.codigoEnte || '', nc: x.nc || '', medidor: x.medidor || '', nombre: x.nombre || '', alimentador: est?.memo?.alimentador || x.alimentador || '', trafo: est?.trafoCaso || x.ct || x.corte || '', febNoPer: feb, ft, limite: f?.limite || null, codigoMemo: est?.memo?.codigo || '' }; };
+    return { clave, id, codigo: x.codigo || x.codigoEnte || '', nc: x.nc || '', medidor: x.medidor || '', nombre: x.nombre || '', alimentador: est?.memo?.alimentador || x.alimentador || '', trafo: est?.trafoCaso || x.ct || x.corte || '', febNoPer: feb, ft, limite: f?.limite || null, codigoMemo: est?.memo?.codigo || '', codigoCierre: est?.cierre?.codigo || '' }; };
   if (/^RE/.test(c)) {
     const id = Object.keys(state.reclamos || {}).find(k => normalizarCodigo(state.reclamos[k]?.codigo) === c) || claveExpediente(c); const e = state.reclamos?.[id]; if (!e) return null;
     const r = listaExpedientes({ [id]: e }, state.records, hoy)[0]?.resumen; const t = (r?.ft?.medicion || r?.mediciones[0])?.resultado?.tension;
@@ -46,15 +47,9 @@ export function casoDeMemo(codigo) {
   }
   return null;
 }
-// Códigos de memo que ya tienen los casos de la app
-export function codigosDeMemo() {
-  const m = {}; Object.values(state.campanas || {}).forEach(g => Object.values(g?.casos || {}).forEach(x => { const c = x.ft?.estudio?.memo?.codigo; if (c) m[c] = normalizarCodigo(x.codigo || x.codigoEnte); }));
-  Object.values(state.reclamos || {}).forEach(e => { const c = e?.estudio?.memo?.codigo; if (c) m[c] = normalizarCodigo(e.codigo); }); return m;
-}
-
 export function revisarTexto(texto, archivo = '') {
   const m = leerMemo(limpiarTexto(texto)); const caso = casoDeMemo(m.caso);
-  return { m, caso, ...revisarMemoAjeno(m, { caso, otros: codigosDeMemo(), hoy: hoyLocal(), archivo }) };
+  return { m, caso, ...revisarMemoAjeno(m, { caso, duenos: casosConCodigo(m.codigo).map(normalizarCodigo), hoy: hoyLocal(), archivo }) };
 }
 
 // ── Pantalla ──

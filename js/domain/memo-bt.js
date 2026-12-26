@@ -50,11 +50,11 @@ export function fechaLimiteTexto(fecha) {
 const sumar = (fecha, dias) => { const t = new Date(`${fecha}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + dias); return t.toISOString().slice(0, 10); };
 export const fechaLimiteSugerida = fecha => (fecha ? sumar(fecha, DIAS_FECHA_LIMITE) : '');
 
-// Correlativo: "CPT I-004-2026"; el siguiente es el último usado en el año + 1
+// Correlativo: "CPT I-004-2026"; el siguiente es el último que dio la app en el año + 1, sin los que ya tiene algún caso
 export const codigoCPTI = (n, anio) => `CPT I-${String(n).padStart(3, '0')}-${anio}`;
-export const siguienteCorrelativo = (ultimos = {}, anio) => (Number(ultimos?.[anio]) || 0) + 1;
+export const siguienteCorrelativo = (ultimos = {}, anio, usados = new Map()) => { let n = (Number(ultimos?.[anio]) || 0) + 1; while (usados.has(n)) n++; return n; };
 export function leerCodigoCPTI(texto) {
-  const m = String(texto || '').toUpperCase().match(/CPT\s*I\s*-\s*(\d{1,4})\s*-\s*(\d{4})/);
+  const m = String(texto || '').toUpperCase().match(/CPT[\s_]*I[\s_]*-[\s_]*(\d{1,4})[\s_]*-[\s_]*(\d{4})(?!\d)/);
   return m ? { n: Number(m[1]), anio: Number(m[2]) } : null;
 }
 
