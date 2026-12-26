@@ -12,11 +12,13 @@ const deAnalisis = (id, op) => { const r = state.records.find(x => x.id === id);
 const PIDEN = {
   calculo: ['analizarTXT', 'analizarArchivos', 'recalcularTXT', 'subirTXTRemedicionFT'],
   graficas: ['verGraficas', 'verGraficaRemedicionFT'],
-  estudio: ['abrirEstudio', 'estudioCasoFT'],
-  memos: ['abrirSolicitud', 'descargarMemo', 'descargarCierre', 'descargarInformeNoProcedente', 'exportarInformeExpediente', 'exportarBorradorInforme'],
+  estudio: ['abrirEstudio'],
+  memos: ['abrirSolicitud', 'descargarMemo', 'descargarCierre', 'descargarInformeNoProcedente', 'exportarInformeExpediente', 'exportarBorradorInforme',
+    'abrirAnotar', 'abrirMemoSuelto', 'abrirTraer', 'abrirUltimo', 'agregarAlCodigo', 'anularPide', 'deshacerCodigos', 'firmarMemoSuelto', 'generarCodigos', 'noLlevanCodigo', 'recuperarCodigo', 'sacarDelCodigo', 'siLlevaCodigo', 'soltarCodigo', 'yaSeHizo'],
 };
 Object.entries(PIDEN).forEach(([k, lista]) => lista.forEach(n => { window[n] = conPermiso(() => k, window[n]); }));
 window.abrirAnalisisReclamo = conPermiso(deAnalisis, window.abrirAnalisisReclamo);
 // El paso Memo del estudio también, y abrirlo directo en un documento pide los dos
 window.irPasoEstudio = conPermiso(paso => (paso === 'memo' ? 'memos' : ''), window.irPasoEstudio);
 window.estudioReclamo = conPermiso((id, ir) => ['estudio', ir ? 'memos' : ''], window.estudioReclamo);
+window.estudioCasoFT = conPermiso((clave, id, ir) => ['estudio', ir ? 'memos' : ''], window.estudioCasoFT);

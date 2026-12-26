@@ -4,7 +4,7 @@
 // antes del informe, salga DT o FT: de la visita salen las fotos y las soluciones. Si es FT: aviso (solo MT), solución,
 // remedición, si se normalizó y, en BT, el memo de cierre. Funciones puras.
 import { ftReclamos, inspeccionReclamo, instaladaPorContratista, lineaPlazosExpediente, plazoPendiente, PUNTO_DS, subidaReclamo } from './expedientes.js';
-import { PLAZOS_CONTROL } from './control.js';
+import { memoHecho, PLAZOS_CONTROL } from './control.js';
 import { DIAS_SOLUCION_FT, llevaAviso } from './ft.js';
 import { lineaCaso } from './linea-caso.js';
 import { mandarTrabajos, minimosMedicion, muchosMinimos, voltios } from './trabajos-dt.js';
@@ -51,7 +51,7 @@ function loQueSigue(e, linea, hoy, leidos) {
     if (!m.informe) {
       if (m.inspeccionLimite) return { k: 'inspeccion', m, titulo: 'Hacer la inspección', detalle: `${nota}. De la visita salen las fotos y las soluciones del informe`, urge };
       if (bt && r.mediciones.length === 1 && !e.estudio?.diagnostico) return { k: 'estudio', m, titulo: 'Hacer el estudio', detalle: `Informe: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}`, urge };
-      if (bt && r.mediciones.length === 1 && !e.estudio?.memo?.codigo) return { k: 'memo', m, titulo: 'Hacer el memo CPT I', detalle: `Informe: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}`, urge };
+      if (bt && r.mediciones.length === 1 && !memoHecho(e.estudio?.memo, e.ft)) return { k: 'memo', m, titulo: 'Hacer el memo CPT I', detalle: `${e.estudio?.memo?.codigo ? `Es el ${e.estudio.memo.codigo}. ` : ''}Informe: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}`, urge };
       return { k: 'informe', m, titulo: m.n === 1 ? 'Entregar el informe' : `Entregar el informe de la remedición ${m.n - 1}`, detalle: nota, urge };
     }
   }
@@ -112,7 +112,7 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
   if (bt && primera) {
     const est = e.estudio || {}; const n = Object.keys(est.puntos || {}).length;
     poner('estudio', 'Estudio', est.diagnostico, null, est.diagnostico ? `${n} ${n === 1 ? 'punto' : 'puntos'}` : n ? `Falta el diagnóstico, ${n} ${n === 1 ? 'punto' : 'puntos'}` : '');
-    poner('memo', 'Memo CPT I', est.memo?.codigo, null, est.memo?.codigo || 'Después del estudio');
+    poner('memo', 'Memo CPT I', memoHecho(est.memo, e.ft), null, est.memo?.codigo ? `${est.memo.codigo}${memoHecho(est.memo, e.ft) ? '' : ', falta hacerlo'}` : 'Después del estudio');
   }
   if (!m.externa) {
     const lim = m.inspeccionLimite ? null : m.informeLimite;

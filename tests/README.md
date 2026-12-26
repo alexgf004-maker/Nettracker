@@ -27,6 +27,7 @@ GitHub también las corre solo en cada pull request y en cada push a `main` (pes
 | `equipos.spec.js` | Clase A, equipos de una Fecha y los que más fallan |
 | `apoyo.spec.js`, `escaner.spec.js` | Avisos y resúmenes; escanear la viñeta de un equipo |
 | `red.spec.js` | Solicitud de un alimentador en Word |
+| `codigos.spec.js` | Libro de códigos CPT I: tandas, un memo para varios casos, anulados, memos sin caso y traerlos de un Excel |
 | `archivos.spec.js` | Archivos que se sueltan en cualquier pantalla: qué es cada uno y a dónde va |
 | `logo.spec.js` | El logo en la entrada, el encabezado y la hoja de vida; que los íconos guardados sean los del dibujo de hoy |
 | `fixture.js` | Datos de ejemplo (instalaciones, equipos, validaciones, despachos) |

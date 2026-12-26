@@ -1,6 +1,6 @@
 // Organización del trabajo (ideas de la revisión general): lo que espera firma, carga de cada quien, tiempos por etapa,
 // agenda del día en campo y avisos de casos. Todo sale de lo que ya se registra. Funciones puras.
-import { filasControl, HITOS_SOLUCION, pasoSuperado, reclamosControl } from './control.js';
+import { esperaFirma, filasControl, HITOS_SOLUCION, pasoSuperado, reclamosControl } from './control.js';
 import { inspeccionReclamo, listaExpedientes, todosFT } from './expedientes.js';
 import { claveAlim } from './historial-red.js';
 import { posicionTap } from './previsto.js';
@@ -10,19 +10,21 @@ const f10 = f => String(f || '').slice(0, 10);
 
 // ── Por firmar ──
 // Memos CPT I con código y sin marcar "Memo firmado por la revisión", y memos de equipos y despachos con firmas en
-// blanco. firmas: { equipos, despacho, danio } → cuántas llevan (cuentaFirmas). desde: no arrastra los memos de equipos de antes
-export function porFirmar({ ft = [], expedientes = [], memosEquipos = [], despachos = [], records = [] }, cuenta, { desde = '' } = {}) {
+// blanco. sueltos: memos sin caso del libro de códigos. firmas: { equipos, despacho, danio } → cuántas llevan (cuentaFirmas).
+// desde: no arrastra los memos de equipos de antes
+export function porFirmar({ ft = [], expedientes = [], memosEquipos = [], despachos = [], records = [], sueltos = [] }, cuenta, { desde = '' } = {}) {
   const lista = [];
   for (const x of ft) {
     const memo = x.tipo === 'reclamo' ? expedientes.find(e => e.id === x.id)?.estudio?.memo : x.ft?.estudio?.memo;
-    if (!memo?.codigo || x.cerrado || x.ft?.solucion?.hitos?.memoFirmado || pasoSuperado(x, 'memoFirmado')) continue;
+    if (!esperaFirma(memo) || x.cerrado || x.ft?.solucion?.hitos?.memoFirmado || pasoSuperado(x, 'memoFirmado')) continue;
     lista.push({ clase: 'memo', id: x.id, clave: x.tipo === 'reclamo' ? 'reclamo' : x.clave, titulo: memo.codigo, caso: x.codigo, nombre: x.caso?.nombre || '', area: x.area, fecha: f10(memo.fecha), limite: x.limite, responsable: x.ft?.solucion?.responsable || '' });
   }
   // Reclamos que salieron dentro: el memo se entrega como informe
   for (const e of expedientes) {
-    const m = e.estudio?.memo; if (e.resumen.ft || !m?.codigo || e.resumen.actual?.informe || e.resumen.estado === 'cerrado' || e.ft?.solucion?.hitos?.memoFirmado) continue;
+    const m = e.estudio?.memo; if (e.resumen.ft || !esperaFirma(m) || e.resumen.actual?.informe || e.resumen.estado === 'cerrado' || e.ft?.solucion?.hitos?.memoFirmado) continue;
     lista.push({ clase: 'memo', id: e.id, clave: 'reclamo', titulo: m.codigo, caso: e.codigo, nombre: e.nombre || '', area: e.area, fecha: f10(m.fecha), limite: e.resumen.actual?.plazo?.fecha || null, responsable: e.ft?.solucion?.responsable || '' });
   }
+  sueltos.forEach(s => lista.push({ clase: 'memo', id: `${s.anio}-${s.n}`, clave: 'libro', anio: s.anio, n: s.n, titulo: s.codigo, caso: 'sin caso', nombre: s.asunto, area: 'CPT BT', fecha: s.fecha, limite: null, responsable: '' }));
   const falta = (tipo, id, memo, titulo, fecha, sub) => { if (desde && f10(fecha) < desde) return; const c = cuenta(tipo, memo); if (c.hechas < c.total) lista.push({ clase: tipo, id, titulo, nombre: sub, fecha: f10(fecha), hechas: c.hechas, total: c.total }); };
   memosEquipos.forEach(m => falta('equipos', m.id, m, `${m.tipo === 'prestamo' ? 'Préstamo' : 'Devolución'} de ${m.equipos?.length || 0} ${m.equipos?.length === 1 ? 'equipo' : 'equipos'}`, m.fecha, `${m.de} a ${m.a}`));
   despachos.forEach(c => falta('despacho', c.id, c, `Despacho de ${c.total || 0} ${Number(c.total) === 1 ? 'equipo' : 'equipos'}`, c.fecha, `${c.areaOrigen || 'CPT'} a Campos y Servicios`));

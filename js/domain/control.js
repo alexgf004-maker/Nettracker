@@ -69,6 +69,12 @@ export function pasoSuperado(x, k) {
   return ORDEN_FT.slice(i + 1).some(q => h[q]) || (i < HITOS_SOLUCION.length && remidiendo);
 }
 
+// ¿El memo ya se hizo? Con el código solo no basta: el libro de códigos lo da antes (`apartado`, se quita al descargar el
+// Word o al decir que se hizo fuera de la app). Uno firmado o mandado ya se hizo (ft: el del caso, con sus hitos)
+export const memoHecho = (memo, ft) => !!memo?.codigo && (!memo.apartado || ['memoFirmado', 'memoEnviado', 'memoAprobado'].some(k => ft?.solucion?.hitos?.[k]));
+// Hecho aquí o escrito a mano: espera la firma. De los que se trajeron del Excel no se sabe, así que no se piden
+export const esperaFirma = memo => memoHecho(memo) && (!memo.traido || !!memo.descargado);
+
 // Estado del caso según lo marcado (y lo que la app ya sabe: remedición instalada o normalizada)
 export function estadoControl(x) {
   const manual = x.ft?.solucion?.estado;

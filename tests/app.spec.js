@@ -1643,12 +1643,16 @@ test.describe('Vista de PC', () => {
     await page.setViewportSize({ width: 1366, height: 650 });
     app = await abrirApp(page);
     await cerrarAlerta(page);
-    const r = await page.evaluate(() => { const b = [...document.querySelectorAll('nav.bottom-nav .nav-btn')].filter(x => x.getBoundingClientRect().height > 0);
-      return { n: b.length, ultimo: b[b.length - 1].getBoundingClientRect().bottom, alto: innerHeight, minimo: Math.min(...b.map(x => x.getBoundingClientRect().height)) }; });
-    expect(r.n).toBeGreaterThan(10);
-    expect(r.ultimo).toBeLessThanOrEqual(r.alto);
-    expect(r.minimo).toBeGreaterThanOrEqual(30);
-    await expect(page.locator('nav.bottom-nav button[title="Mapa"]')).toBeInViewport({ ratio: 1 });
+    // Con los nombres (1366), solo los íconos (1100) y en Dibujar
+    for (const [width, tab] of [[1366, 'dashboard'], [1100, 'dashboard'], [1366, 'dibujar']]) {
+      await page.setViewportSize({ width, height: 650 }); await app.ejecutar(t => switchTab(t), tab);
+      const r = await page.evaluate(() => { const b = [...document.querySelectorAll('nav.bottom-nav .nav-btn')].filter(x => x.getBoundingClientRect().height > 0);
+        return { n: b.length, ultimo: b[b.length - 1].getBoundingClientRect().bottom, alto: innerHeight, minimo: Math.min(...b.map(x => x.getBoundingClientRect().height)) }; });
+      expect(r.n).toBe(19);
+      expect(r.ultimo, `${width} ${tab}`).toBeLessThanOrEqual(r.alto);
+      expect(r.minimo).toBeGreaterThanOrEqual(30);
+      await expect(page.locator('nav.bottom-nav button[title="Mapa"]')).toBeInViewport({ ratio: 1 });
+    }
   });
 
   test('en celular el menú sigue abajo', async ({ page }) => {
