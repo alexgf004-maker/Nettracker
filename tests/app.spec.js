@@ -1682,12 +1682,12 @@ test('instalar la app: manifiesto con íconos PNG, aviso del navegador y pasos s
   // Manifiesto e íconos que pide Android y el iPhone
   const r = await page.evaluate(async () => {
     const m = await (await fetch('manifest.webmanifest')).json();
-    const estados = await Promise.all([...m.icons.map(i => i.src), 'icons/logo-iphone-180.png', 'sw.js'].map(async u => [u, (await fetch(u)).status]));
+    const estados = await Promise.all([...m.icons.map(i => i.src), 'icons/onda-iphone-180.png', 'sw.js'].map(async u => [u, (await fetch(u)).status]));
     return { tipos: m.icons.map(i => `${i.sizes} ${i.purpose}`), estados, apple: document.querySelector('link[rel=apple-touch-icon]').getAttribute('href'), sw: (await navigator.serviceWorker?.getRegistrations?.())?.length ?? 0 };
   });
   expect(r.tipos).toEqual(['32x32 any', '48x48 any', '96x96 any', '192x192 any', '512x512 any', '512x512 maskable']);
   expect(r.estados.every(([, e]) => e === 200)).toBe(true);
-  expect(r.apple).toBe('icons/logo-iphone-180.png');
+  expect(r.apple).toBe('icons/onda-iphone-180.png');
   expect(r.sw).toBe(0); // en local no se registra el service worker
 
   // Sin aviso del navegador: se explican los pasos
