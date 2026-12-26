@@ -78,5 +78,8 @@ const push = (r, v) => {
   const d = limpiarParaBase(v); const nuevo = fbPush(r, d); const { key } = nuevo;
   return Object.assign(seguir('push', r, d, nuevo), { key });
 };
+// Cambia un valor a partir del que hay en la base, en un solo paso: si dos personas lo hacen a la vez, la segunda parte de
+// lo que dejó la primera. Pide conexión. Devuelve el valor con el que quedó
+const transformar = async (r, fn) => { let v; await runTransaction(r, x => { v = fn(x); return v; }); escrito({ op: 'set', ruta: rutaDe(r), valor: v }); return v; };
 const pushSuelto = (r, v) => fbPush(r, limpiarParaBase(v)); // sin contarlo ni registrarlo (el propio registro de cambios)
-export { pushSuelto, ref, onValue, push, update, remove, get, set, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut };
+export { pushSuelto, transformar, ref, onValue, push, update, remove, get, set, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut };

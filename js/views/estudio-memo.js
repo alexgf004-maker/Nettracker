@@ -1,9 +1,10 @@
 // Documentos del estudio de BT (paso Memo) y sus fotografías: memo CPT I, informe no procedente y memo de cierre. Son
 // borradores editables; el Word se descarga de cada uno. ctx: contextoMemo del estudio.
-import { codigoPropuesto, firmantesMemo, remedicionEstudio } from '../actions/estudio.js';
+import { casosConCodigo, codigoPropuesto } from '../actions/codigos-cpt.js';
+import { firmantesMemo, remedicionEstudio, rutaEstudio } from '../actions/estudio.js';
 import { cajaPrevisto } from './previsto.js';
 import { antesDespues, modeloCierre, revisarCierre, textoFraseCierre, textoTrabajos, trabajosCierre } from '../domain/memo-cierre.js';
-import { ASUNTOS_MEMO, asuntoSugerido, CIERRE_NO_PROCEDENTE, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, fechaLimiteSugerida, incluye, incluyeSimulacion, inspeccionSugerida, modeloMemo, revisarMemo, textoApertura, textoResumen } from '../domain/memo-bt.js';
+import { ASUNTOS_MEMO, asuntoSugerido, CIERRE_NO_PROCEDENTE, CONTENIDO_PUNTO, CONTENIDO_SIMULACION, fechaLimiteSugerida, incluye, incluyeSimulacion, inspeccionSugerida, leerCodigoCPTI, modeloMemo, revisarMemo, textoApertura, textoResumen } from '../domain/memo-bt.js';
 import { ROLES_PUNTO } from '../domain/estudio-bt.js';
 import { ANEXOS_FOTO, FORMAS_FOTOS, formaSeccion, leyendaSeccion, numerarFotos, seccionesFotos, siguienteMarca } from '../domain/fotos-memo.js';
 import { dibujosParaCaso, llevaBdi, llevaPlano } from '../domain/plano-caso.js';
@@ -26,9 +27,14 @@ const descargar = (nombre, onclick, lista = []) => {
   const rojos = lista.filter(a => a.nivel === 'rojo').length;
   return `${boton(`${ic('descargar')} ${nombre}`, onclick)}${rojos ? `<p class="cft-nota mal">${rojos} ${rojos === 1 ? 'observación' : 'observaciones'} en rojo: revísalas antes de enviarlo</p>` : ''}`;
 };
-const codigoDe = (doc, prop, base, poner) => (doc.codigo
-  ? campo('Código', `<input id="${base}-codigo" value="${esc(doc.codigo)}" onchange="${poner}('codigo', this.value)">`)
-  : campo('Correlativo', `<input id="${base}-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="${poner}('numero', this.value)"><small>${esc(prop.codigo)}, se asigna al descargar</small>`));
+// Un código es de varios casos solo cuando es un mismo memo: si ya lo tiene otro, se dice ahí mismo. El año es el de la fecha
+const avisoCodigo = (codigo, fecha, e) => {
+  const l = casosConCodigo(codigo, rutaEstudio(e)); const c = leerCodigoCPTI(codigo); const anio = Number(String(fecha).slice(0, 4));
+  return [l.length && `Ya es del caso ${esc(l.join(' y '))}: úsalo solo si es el mismo memo.`, !c && 'No tiene la forma CPT I-001-2026.', c && c.anio !== anio && `El código es de ${c.anio} y el memo tiene fecha de ${anio}.`].filter(Boolean).map(t => `<small class="mal">${t}</small>`).join('');
+};
+const codigoDe = (doc, prop, base, poner, fecha, e) => (doc.codigo
+  ? campo('Código', `<input id="${base}-codigo" value="${esc(doc.codigo)}" onchange="${poner}('codigo', this.value)">${avisoCodigo(doc.codigo, fecha, e)}`)
+  : campo('Correlativo', `<input id="${base}-numero" inputmode="numeric" value="${esc(prop.n)}" onchange="${poner}('numero', this.value)"><small>${esc(prop.codigo)}, se asigna al descargar</small>${avisoCodigo(prop.codigo, fecha, e)}`));
 const descargado = doc => (doc.codigo ? pil('dis', `${esc(doc.codigo)}${doc.descargado ? `, descargado ${dma(doc.descargado.fecha)}` : ''}`) : '');
 
 // Informe no procedente (formato del informe de MT, pedido del equipo): texto de la inspección, frase de cierre y Word
@@ -54,7 +60,7 @@ export function bloqueMemo(e, ctx) {
     ${campo('Asunto', `<select id="memo-asunto" onchange="setMemo('asunto', this.value)">${Object.entries(ASUNTOS_MEMO).map(([k, l]) => opcion(k, l, asunto)).join('')}</select>`)}
     ${campo('Fecha del memo', `<input id="memo-fecha" type="date" value="${esc(fecha)}" onchange="setMemo('fecha', this.value)">`)}
     ${campo('Límite de los trabajos', `<input id="memo-limite" type="date" value="${esc(memo.fechaLimite || fechaLimiteSugerida(fecha))}" onchange="setMemo('fechaLimite', this.value)">`)}
-    ${codigoDe(memo, prop, 'memo', 'setMemo')}
+    ${codigoDe(memo, prop, 'memo', 'setMemo', fecha, e)}
     ${campo('Alimentador', `<input id="memo-alimentador" value="${esc(memo.alimentador ?? ctx.caso.alimentador)}" placeholder="AL000-23KV" onchange="setMemo('alimentador', this.value)">`)}
     ${campo('Región', `<input id="memo-region" value="${esc(memo.region)}" placeholder="2" onchange="setMemo('region', this.value)">`)}</div>
     <label class="est-marca"><input type="checkbox" ${memo.privada ? 'checked' : ''} onchange="setMemo('privada', this.checked)"><span>La red o el transformador son privados</span></label></div>`;
@@ -114,7 +120,7 @@ export function bloqueCierre(e, ctx) {
     <div class="exped-bot dos">${boton('Traer las recomendaciones del memo CPT I', 'traerRecomendacionesCierre()', true)}${boton('Agregar trabajo', 'agregarTrabajoCierre()', true)}</div>`;
   const datos = `<div class="cft-form">${remedicion}<div class="cft-par est-tres">${campo('Unidad nueva (kVA)', `<input id="cierre-unidad" inputmode="decimal" value="${esc(cierre.unidadNueva)}" onchange="setCierre('unidadNueva', this.value)">`)}
     ${campo('Posición final del TAP', `<input id="cierre-tap" value="${esc(cierre.tapFinal)}" onchange="setCierre('tapFinal', this.value)">`)}
-    ${campo('Fecha del memo', `<input id="cierre-fecha" type="date" value="${esc(fecha)}" onchange="setCierre('fecha', this.value)">`)}${codigoDe(cierre, prop, 'cierre', 'setCierre')}</div></div>`;
+    ${campo('Fecha del memo', `<input id="cierre-fecha" type="date" value="${esc(fecha)}" onchange="setCierre('fecha', this.value)">`)}${codigoDe(cierre, prop, 'cierre', 'setCierre', fecha, e)}</div></div>`;
   const textos = `<div class="cft-form">${campo('Resumen del problema original (un párrafo por línea)', texto('cierre-resumen', 6, cierre.textos?.resumen || m.resumen.join('\n'), "setCierre('textos/resumen', this.value)", 'Resumen del problema original'), volver('resumen'))}
     ${campo('Trabajos ejecutados', texto('cierre-trabajos-texto', 4, cierre.textos?.trabajos || textoTrabajos(cierre).join('\n'), "setCierre('textos/trabajos', this.value)", 'Texto de los trabajos ejecutados'), volver('trabajos'))}
     ${campo('Frase de cierre', texto('cierre-frase', 4, cierre.textos?.frase || textoFraseCierre(rem), "setCierre('textos/frase', this.value)", 'Frase de cierre'), volver('frase'))}

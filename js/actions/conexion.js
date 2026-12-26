@@ -18,6 +18,7 @@ const cambios = n => `${n} ${n === 1 ? 'cambio' : 'cambios'}`;
 let conectado = null; let desde = 0; let guardado = false; let hubo = false;
 // Sin señal de verdad: al abrir y al volver del segundo plano la conexión tarda un momento
 const sinSenal = () => conectado === false && Date.now() - desde > 5000;
+export const sinConexion = () => conectado === false; // para lo que solo se puede hacer con señal (tomar un código)
 const atorados = () => [...porEnviar.values()].filter(x => Date.now() - x.t > 5000).length;
 
 // Franja debajo del encabezado; vacía si todo va bien

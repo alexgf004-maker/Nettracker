@@ -8,7 +8,7 @@ import { leerTension, tipoDeTXT } from '../domain/reclamo.js';
 import { PLACAS_TAP, placaDe } from '../domain/tap.js';
 import { analizarPunto, diagnosticoEstudio, tapEstudio } from '../domain/estudio-bt.js';
 import { digitoInstalacion } from '../domain/analisis-bt.js';
-import { CIERRE_NO_PROCEDENTE, codigoCPTI, FIRMANTES_VACIOS, inspeccionSugerida, modeloMemo, NOTIFICAR, recomendacionesMemo, siguienteCorrelativo } from '../domain/memo-bt.js';
+import { CIERRE_NO_PROCEDENTE, FIRMANTES_VACIOS, inspeccionSugerida, modeloMemo, NOTIFICAR, recomendacionesMemo } from '../domain/memo-bt.js';
 import { modeloCierre, remedicionDeCampana, remedicionDeReclamo, trabajosCierre } from '../domain/memo-cierre.js';
 import { medicionesExpediente, puntosEstudioDeReclamo, todosFT } from '../domain/expedientes.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -16,6 +16,7 @@ import { descargarDocx } from '../docx.js';
 import { generarDocxMemo } from '../docx-memo.js';
 import { defMemo, partesGraficaWord, rotulosPorDia } from '../graficas-word.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
+import { codigoParejo, tomarCodigo } from './codigos-cpt.js';
 import { render } from '../views/render.js';
 import { configCartas } from './documentos.js';
 import { cargarFotosEstudio, imagenFotoWord } from './fotos-memo.js';
@@ -221,18 +222,11 @@ export function contextoMemo(e = state.estudio) {
   };
 }
 export const firmantesMemo = () => FIRMANTES_VACIOS.map((f, i) => ({ ...f, ...(state.configMemoBT?.firmantes?.[i] || {}) }));
-// Código que se asignará al descargar: el escrito a mano o el siguiente del año de la fecha del memo
-export function codigoPropuesto(memo = {}) {
-  const anio = Number(String(memo.fecha || hoyLocal()).slice(0, 4));
-  const n = Number(memo.numero) || siguienteCorrelativo(state.configMemoBT?.ultimos, anio);
-  return { n, anio, codigo: codigoCPTI(n, anio) };
-}
-
 const rutaMemo = () => `${rutaEstudio(state.estudio)}/memo`;
 // Campos del memo: asunto, fecha, fechaLimite, numero, codigo, region, alimentador, privada, extras, textos/apertura…
 export function setMemo(campo, valor) {
   if (!state.estudio) return;
-  const v = typeof valor === 'boolean' ? valor : String(valor ?? '');
+  const v = typeof valor === 'boolean' ? valor : campo === 'codigo' ? codigoParejo(valor) : String(valor ?? '');
   update(ref(db, rutaMemo()), { [campo]: typeof v === 'string' && !v.trim() ? null : v });
 }
 // Recomendación sugerida: marcarla o quitarla, o editar su texto
@@ -254,10 +248,7 @@ export async function descargarMemo() {
   const fecha = memo.fecha || hoyLocal();
   let codigo = memo.codigo;
   if (!codigo) {
-    const p = codigoPropuesto({ ...memo, fecha });
-    codigo = p.codigo;
-    const ultimo = Number(state.configMemoBT?.ultimos?.[p.anio]) || 0;
-    if (p.n > ultimo) await set(ref(db, `config/memoBT/ultimos/${p.anio}`), p.n);
+    codigo = await tomarCodigo({ fecha, numero: memo.numero }, rutaEstudio(e)); if (!codigo) return;
     await update(ref(db, rutaMemo()), { codigo, fecha, numero: null });
   }
   const m = modeloMemo({ ...ctx, est: { ...ctx.est, memo: { ...memo, fecha, codigo } } }, { fecha, codigoCPTI: codigo, firmantes: firmantesMemo() });
@@ -271,7 +262,7 @@ export async function descargarMemo() {
       if (!f.bloque?.png) f.bloque = null;
     }
   }
-  await update(ref(db, rutaMemo()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
+  update(ref(db, rutaMemo()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
   descargarDocx(generarDocxMemo(m, 'innova', { logo: await logoMemo() }), `MEMO_${codigo.replace(/\s+/g, '_')}_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
   showToast(`Memo ${codigo} descargado${puestas ? ` con ${puestas} ${puestas === 1 ? 'gráfica' : 'gráficas'}` : ''}`);
 }
@@ -340,7 +331,7 @@ const rutaCierre = () => `${rutaEstudio(state.estudio)}/cierre`;
 // Campos del cierre: fecha, numero, codigo, tapFinal, unidadNueva, textos/resumen, textos/trabajos, textos/frase…
 export function setCierre(campo, valor) {
   if (!state.estudio) return;
-  const v = String(valor ?? '');
+  const v = campo === 'codigo' ? codigoParejo(valor) : String(valor ?? '');
   update(ref(db, rutaCierre()), { [campo]: v.trim() ? v : null });
 }
 export function agregarTrabajoCierre(texto = '') {
@@ -374,10 +365,7 @@ export async function descargarCierre() {
   const fecha = cierre.fecha || hoyLocal();
   let codigo = cierre.codigo;
   if (!codigo) {
-    const p = codigoPropuesto({ ...cierre, fecha });
-    codigo = p.codigo;
-    const ultimo = Number(state.configMemoBT?.ultimos?.[p.anio]) || 0;
-    if (p.n > ultimo) await set(ref(db, `config/memoBT/ultimos/${p.anio}`), p.n);
+    codigo = await tomarCodigo({ fecha, numero: cierre.numero }, rutaEstudio(e)); if (!codigo) return;
     await update(ref(db, rutaCierre()), { codigo, fecha, numero: null });
   }
   const est = { ...ctx.est, cierre: { ...cierre, fecha, codigo } };
@@ -386,7 +374,7 @@ export async function descargarCierre() {
   // Las gráficas van puestas, como en el memo CPT I: las del estudio y las del antes y después
   const usuario = ctx.puntos.find(x => x.rol === 'usuario' && x.analisis);
   const puestas = graficasMemo(m.anexos, [...ctx.puntos, { pid: 'antes', analisis: usuario?.analisis }, { pid: 'despues', analisis: rem?.analisis }]);
-  await update(ref(db, rutaCierre()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
+  update(ref(db, rutaCierre()), { descargado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } });
   descargarDocx(generarDocxMemo(m, 'innova', { logo: await logoMemo() }), `MEMO_${codigo.replace(/\s+/g, '_')}_CIERRE_${String(ctx.caso.codigo || e.id).replace(/[^\w-]+/g, '_')}.docx`);
   showToast(`Memo de cierre ${codigo} descargado${puestas ? ` con ${puestas} ${puestas === 1 ? 'gráfica' : 'gráficas'}` : ''}`);
 }
