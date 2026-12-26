@@ -76,7 +76,7 @@ function insigniaReclamo(e, hoy) {
   if (r.estado === 'cerrado' && r.ft && !r.ft.ft.solucion?.hitos?.correoDT) return '<span class="rec-bd azul">Falta el correo de cierre</span>'; // normalizado
   if (r.estado === 'cerrado') return '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>';
   const inf = plazoPendiente(e); const sub = limiteSubida(e);
-  if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd rojo">Subir al sistema ${textoPlazo(sub, hoy)}</span>`;
+  if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd rojo"><span>Subida<span class="solo-ancho"> al sistema</span> ${textoPlazo(sub, hoy)}</span></span>`;
   if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.fecha, hoy)]}">${inf.k === 'inspeccion' ? 'Inspección' : 'Informe'} ${textoPlazo(inf.fecha, hoy)}</span>`;
   const a = r.actual;
   if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;

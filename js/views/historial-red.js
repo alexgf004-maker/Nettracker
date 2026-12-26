@@ -45,7 +45,7 @@ export function renderHistorialRed() {
 const cifras = x => [x.ft ? pil('roj', `${x.ft} FT`) : '', x.reclamos ? pil('gris', cuantos(x.reclamos, 'reclamo', 'reclamos')) : '', x.temporales ? pil('man', cuantos(x.temporales, 'arreglo temporal', 'arreglos temporales')) : '', !x.debe && x.fondo ? pil('dis', 'Resuelto') : ''].join('');
 function fila(x, tipo, sel) {
   const sub = tipo === 'ds' ? [x.kva ? `${x.kva} kVA` : '', x.alim ? `alimentador ${x.alim}` : ''].filter(Boolean).join(', ') : x.trafos.length ? cuantos(x.trafos.length, 'transformador con casos', 'transformadores con casos') : 'Casos sin transformador anotado';
-  return `<button type="button" class="eqf-caja hred-f ${sel ? 'sel' : ''}" ${sel ? 'aria-current="true"' : ''} onclick="verEnRed('${tipo}', ${jsArg(x.k)})"><span class="hred-f1"><span><b>${esc(x.k)}</b><small>${esc(sub[0]?.toUpperCase() + sub.slice(1) || 'Sin más datos')}</small></span><span class="hred-n"><b>${x.casos.length}</b><small>${x.casos.length === 1 ? 'caso' : 'casos'}</small></span></span>
+  return `<button type="button" class="eqf-caja hred-f ${sel ? 'sel' : ''}" ${sel ? 'aria-current="true"' : ''} onclick="verEnRed('${tipo}', ${jsArg(x.k)})"><span class="hred-f1"><span><b>${esc(x.k)}</b><small>${esc(sub ? sub[0].toUpperCase() + sub.slice(1) : 'Sin más datos')}</small></span><span class="hred-n"><b>${x.casos.length}</b><small>${x.casos.length === 1 ? 'caso' : 'casos'}</small></span></span>
     <span class="hred-p">${cifras(x)}${tipo === 'al' && x.tapEn ? pil('man', `TAP en ${x.tapEn}`) : ''}</span>${x.debe ? `<span class="hred-debe"><b>Pendiente: ${esc(faltaDe(x))}</b><small>Desde ${mesTexto(x.desde)}</small></span>` : ''}</button>`;
 }
 
