@@ -251,22 +251,66 @@ select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmln
 .pt-verde, .pt-amarillo, .pt-rojo { display: inline-block; width: .7em; height: .7em; border-radius: 50%; vertical-align: 0; }
 .pt-verde { background: var(--green); } .pt-amarillo { background: var(--yellow); } .pt-rojo { background: var(--red); }
 
-/* Entrada: elegir perfil */
-.pantalla-entrada { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 32px 20px; background: var(--bg); }
-.entrada-marca { text-align: center; }
-.entrada-logo { width: 60px; height: 60px; margin: 0 auto 14px; border-radius: 16px; background: var(--primary-dark); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 28px; }
-.entrada-logo.con-logo { width: 76px; height: 76px; border-radius: 18px; overflow: hidden; }
-.entrada-titulo { font-size: 24px; font-weight: 800; letter-spacing: -.5px; color: var(--text); }
-.entrada-sub { font-size: 13px; color: var(--text3); margin-top: 4px; max-width: 300px; }
-.entrada-tarjeta { width: 100%; max-width: 380px; background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; box-shadow: var(--shadow); }
-.entrada-pregunta { font-size: 11px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 1px; padding: 12px 12px 8px; }
-.perfil { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border: none; background: none; border-radius: 12px; cursor: pointer; font-family: var(--font); color: var(--text3); text-align: left; }
-.perfil:hover, .perfil:active { background: var(--bg); }
-.perfil-avatar, .user-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; flex-shrink: 0; }
-.perfil-datos { flex: 1; display: flex; flex-direction: column; }
-.perfil-nombre { font-size: 15px; font-weight: 700; color: var(--text); }
-.perfil-area { font-size: 12px; color: var(--text3); }
-.entrada-secundario { border: 1px solid var(--border); background: var(--white); color: var(--text2); border-radius: 10px; padding: 10px 16px; font-family: var(--font); font-weight: 600; cursor: pointer; }
+/* Entrada ("La línea", elegida por el equipo). En el celular: el nombre, el dibujo en lo que sobre de alto y el panel abajo.
+   En la compu y en el celular acostado: el dibujo a la izquierda y el panel a la derecha */
+body:has(.pantalla-entrada) { background: #fff; max-width: none; }
+.pantalla-entrada { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: #fff; color: #0f1f3d; }
+.entrada-arte { flex: 1 1 0; min-height: 190px; display: flex; flex-direction: column; }
+.entrada-marca { flex: none; display: flex; align-items: center; gap: 11px; padding: 14px 22px; }
+.entrada-logo { flex: none; width: 38px; height: 38px; border-radius: 9px; overflow: hidden; }
+.entrada-nombre { font-size: 17px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
+.entrada-sub { font-size: 13px; font-weight: 500; line-height: 1.35; color: #45546c; }
+.entrada-dibujo { flex: 1; position: relative; overflow: hidden; background: #e6ecf3; }
+.entrada-linea { position: absolute; top: 0; left: 60%; height: 100%; width: auto; aspect-ratio: 1; overflow: visible; }
+.entrada-panel { flex: none; padding: 20px 22px 16px; }
+.entrada-cont { width: 100%; max-width: 480px; margin: 0 auto; }
+.entrada-titulo { font-size: 21px; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; }
+.entrada-texto { font-size: 15px; line-height: 1.5; color: #45546c; margin-top: 8px; }
+.entrada-secundario { width: 100%; min-height: 46px; margin-top: 14px; border: 1.5px solid #b9c4d2; background: #fff; color: #0f1f3d; border-radius: 8px; padding: 10px 16px; font: 600 14.5px var(--font); cursor: pointer; }
+.entrada-secundario:hover { background: #f3f6fa; }
+.perfiles { margin-top: 8px; border-bottom: 1px solid #dde4ed; }
+.perfil { width: 100%; min-height: 57px; display: flex; align-items: center; gap: 13px; padding: 0; border: 0; border-top: 1px solid #dde4ed; background: none; color: inherit; font-family: var(--font); text-align: left; cursor: pointer; }
+.perfil-iniciales { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid #cfd8e4; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; }
+.perfil-nombre { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; }
+.perfil-area { font-size: 13px; font-weight: 500; color: #45546c; }
+.perfil .ic { font-size: 17px; color: #45546c; }
+.perfil:hover .perfil-iniciales, .perfil:focus-visible .perfil-iniciales, .perfil:active .perfil-iniciales { background: #0f1f3d; border-color: #0f1f3d; color: #fff; }
+.user-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--primary-light); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; flex-shrink: 0; }
+/* El PIN: seis casillas y teclado en cuadrícula */
+.pin-quien { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pin-cambiar { flex: none; min-height: 44px; padding: 0 0 0 12px; border: 0; background: none; color: #45546c; font: 600 14px var(--font); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.pin-puntos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 12px; }
+.pin-puntos i { height: 50px; border: 1.5px solid #b9c4d2; border-radius: 7px; display: grid; place-items: center; }
+.pin-puntos i.lleno::after { content: ''; width: 11px; height: 11px; border-radius: 50%; background: #0f1f3d; }
+.pin-puntos i.sigue { border-color: #1d5fc4; box-shadow: 0 0 0 3px rgba(29,95,196,.16); }
+.pin-puntos.mal i { border-color: #c62828; box-shadow: none; }
+.pin-aviso { min-height: 21px; margin: 9px 0 8px; font-size: 14px; line-height: 1.45; }
+.pin-guia { color: #45546c; } .pin-guia b { color: #0f1f3d; }
+.pin-error { color: #c62828; font-weight: 600; }
+.pin-teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: #dde4ed; border: 1px solid #dde4ed; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.pin-teclado span { background: #fff; }
+.pin-tecla { height: 58px; border: 0; background: #fff; color: #0f1f3d; font: 600 23px var(--font); cursor: pointer; } .pin-tecla.borrar { font-size: 14px; color: #45546c; }
+.pin-tecla:hover { background: #f3f6fa; } .pin-tecla:active { background: #dde4ed; } .pin-tecla:disabled { color: #9aa7b8; background: #fff; cursor: default; }
+.pin-ayuda { display: none; margin-top: 12px; font-size: 13px; color: #45546c; }
+@media (max-height: 640px) {
+  .entrada-arte { min-height: 150px; } .entrada-marca { padding: 9px 18px; } .entrada-panel { padding: 12px 18px 10px; } .entrada-titulo { font-size: 18px; }
+  .perfiles { margin-top: 5px; } .perfil { min-height: 48px; } .perfil-iniciales { width: 32px; height: 32px; font-size: 11.5px; }
+  .pin-puntos { margin-top: 4px; } .pin-puntos i { height: 42px; } .pin-aviso { margin: 6px 0; } .pin-tecla { height: 47px; }
+}
+@media (min-width: 900px), (min-width: 700px) and (orientation: landscape) {
+  .pantalla-entrada { flex-direction: row; }
+  .entrada-arte { position: sticky; top: 0; height: 100vh; height: 100dvh; min-height: 0; min-width: 0; }
+  .entrada-marca { position: absolute; z-index: 1; left: clamp(22px, 3.5vw, 60px); top: clamp(18px, 5.4vh, 56px); padding: 0; gap: 13px; }
+  .entrada-panel { width: clamp(384px, 34vw, 600px); padding: 24px clamp(22px, 4vw, 84px); display: flex; align-items: center; }
+}
+@media (max-height: 640px) and (min-width: 700px) { .entrada-panel { padding-top: 12px; padding-bottom: 12px; } }
+@media (max-width: 1100px) and (orientation: landscape) { .entrada-linea { left: 70%; } } /* los hilos no llegan al nombre */
+@media (min-width: 900px) and (min-height: 641px) {
+  .entrada-logo { width: 48px; height: 48px; border-radius: 11px; } .entrada-nombre { font-size: 21px; } .entrada-marca .entrada-sub { font-size: 14.5px; }
+  .entrada-titulo { font-size: 26px; } .perfiles { margin-top: 18px; } .perfil { min-height: 68px; } .perfil-iniciales { width: 40px; height: 40px; font-size: 13.5px; } .perfil-nombre { font-size: 17px; }
+  .pin-puntos { margin-top: 18px; } .pin-puntos i { height: 58px; } .pin-aviso { margin: 12px 0 16px; } .pin-tecla { height: 62px; }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 700px) { .pin-ayuda { display: block; } }
 
 /* Header */
 .conn-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; margin-right: 5px; vertical-align: 1px; }
@@ -985,17 +1029,6 @@ header { background-image: var(--onda), var(--degradado); background-repeat: rep
 
 /* Zoom y gráficas combinadas */
 
-/* Entrada con PIN */
-.perfil-avatar.grande { width: 64px; height: 64px; font-size: 22px; margin: 0 auto 12px; }
-.pin-tarjeta { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.pin-puntos { display: flex; gap: 14px; margin: 6px 0 2px; }
-.pin-puntos i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--primary); }
-.pin-puntos i.lleno { background: var(--primary); }
-.pin-error { min-height: 18px; font-size: 13px; font-weight: 700; color: var(--red); text-align: center; }
-.pin-teclado { display: grid; grid-template-columns: repeat(3, 72px); gap: 10px; }
-.pin-tecla { height: 58px; border-radius: 16px; border: 1px solid var(--border); background: var(--white); font: 700 22px var(--font); color: var(--text); cursor: pointer; }
-.pin-tecla:active { background: var(--primary-light); }
-.pin-tecla:disabled { opacity: .4; }
 .perfil-menu-wrap { position: relative; }
 .perfil-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 120; min-width: 230px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-md); padding: 6px; display: flex; flex-direction: column; }
 .perfil-menu button { border: none; background: none; text-align: left; padding: 10px 12px; border-radius: 8px; font: 600 13px var(--font); color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 8px; }
@@ -1823,7 +1856,7 @@ td.mono > .b-chico { margin-top: 4px; }
 .fs-leyenda label { display: flex; gap: 8px; align-items: center; }
 .fs-leyenda input { flex: 1; }
 
-.espera-autorizacion { padding: 18px; } .espera-autorizacion .entrada-pregunta { padding: 0 0 8px; } .espera-autorizacion p { font-size: 14.5px; line-height: 1.5; margin: 0; } .espera-autorizacion .page-sub { font-size: 13px; } .espera-autorizacion .btn-primary { margin-top: 16px; }
+.espera-autorizacion .btn { min-height: 46px; } .espera-autorizacion p { font-size: 14.5px; line-height: 1.5; margin: 8px 0 0; } .espera-autorizacion .page-sub { font-size: 13px; } .espera-autorizacion .btn-primary { margin-top: 16px; }
 .pasos-admin { margin: 6px 0 10px 18px; padding: 0; text-align: left; font-size: 13.5px; line-height: 1.5; }
 .uid-admin { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 6px 0 10px; flex-wrap: wrap; }
 .uid-admin code { background: var(--bg2, #f1f5f9); padding: 6px 10px; border-radius: 8px; font-size: 13px; word-break: break-all; user-select: all; }
@@ -2035,29 +2068,6 @@ header { background: #0f1f3d; background-image: none; }
     padding: 6px 10px; border-radius: 8px; white-space: nowrap; z-index: 200; box-shadow: 0 6px 16px -6px rgba(0,0,0,.4); pointer-events: none; }
 }
 
-/* ─── Login todo azul marino (rediseño elegido por el equipo) ─── */
-body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
-.pantalla-entrada.oscuro { background: #0f1f3d; color: #fff; justify-content: flex-start; padding-top: 56px; }
-.oscuro .entrada-titulo { color: #fff; }
-.oscuro .entrada-sub { color: #94a3b8; }
-.perfiles-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 12px; width: 100%; max-width: 420px; }
-.oscuro .perfil { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: none; padding: 6px 2px; cursor: pointer; font-family: var(--font); color: #e2e8f0; border-radius: 14px; }
-.oscuro .perfil:hover, .oscuro .perfil:focus-visible { background: rgba(255,255,255,.06); }
-.oscuro .perfil .perfil-avatar { width: 70px; height: 70px; border-radius: 20px; font-size: 21px; font-weight: 800; margin-bottom: 4px; }
-.oscuro .perfil-avatar.mt { background: #dbeafe; color: #1e40af; } .oscuro .perfil-avatar.bt { background: #fef3c7; color: #92400e; }
-.oscuro .perfil-nombre { font-size: 13px; font-weight: 700; text-align: center; line-height: 1.2; }
-.oscuro .perfil-apellido { display: block; font-weight: 600; color: #cbd5e1; font-size: 12px; }
-.oscuro .perfil-area { font-size: 11px; color: #94a3b8; font-weight: 600; }
-.oscuro .perfil-avatar.grande { width: 78px; height: 78px; border-radius: 22px; font-size: 24px; }
-.oscuro .pin-tarjeta { background: none; border: none; box-shadow: none; padding: 0; }
-.oscuro .pin-puntos i { border-color: var(--amarillo); }
-.oscuro .pin-puntos i.lleno { background: var(--amarillo); }
-.oscuro .pin-error { color: #fda4af; }
-.oscuro .pin-teclado { grid-template-columns: repeat(3, 68px); gap: 14px 26px; }
-.oscuro .pin-tecla { width: 68px; height: 68px; border-radius: 50%; border: none; background: rgba(255,255,255,.09); color: #fff; font-size: 24px; }
-.oscuro .pin-tecla:active { background: rgba(251,191,36,.35); }
-.oscuro .entrada-secundario { background: none; border: none; color: #cbd5e1; }
-
 /* Inicio: bienvenida con anillo de pendientes */
 .bienvenida { background: #16294f; color: #fff; border-radius: var(--radius); padding: 16px; display: flex; gap: 16px; align-items: center; box-shadow: 0 10px 24px -14px rgba(15,31,61,.55); }
 .bienv-anillo { position: relative; width: 104px; height: 104px; flex: none; }
@@ -2079,7 +2089,6 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 .bienv-kpi.alerta b { color: #dc2626; } .bienv-kpi.alerta { border-color: #fecaca; }
 .bienv-kpi:hover { border-color: var(--primary); }
 @media (max-width: 520px) { .bienv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.oscuro .perfil .perfil-nombre { color: #fff; }
 .bienv-barra .segmento button { color: var(--text2); }
 
 /* Resultados de la campaña en el celular: botones de arriba en dos columnas sin encimarse y casos FT apilados */
@@ -2174,51 +2183,6 @@ body:has(.pantalla-entrada.oscuro) { background: #0f1f3d; }
 .segmento::-webkit-scrollbar { display: none; }
 @media (max-width: 420px) { .segmento button, .hero .segmento button { padding: 6px 7px; } }
 @media (max-width: 380px) { .segmento button > i[class*="ic-"] { display: none; } }
-
-/* Entrada (rediseño elegido por el equipo, "ilustración"): dibujo de la red con el saludo arriba y una hoja clara con
-   los perfiles en tarjetas que se deslizan de lado */
-body:has(.pantalla-entrada.ilustrada) { background: #f4f6fa; max-width: none; }
-.pantalla-entrada.ilustrada { padding: 0; gap: 0; justify-content: flex-start; align-items: stretch; background: #f4f6fa; }
-.entrada-ilu { position: relative; height: 330px; overflow: hidden; background: linear-gradient(180deg, #0f1f3d, #1a3363); flex: none; }
-.entrada-red { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 440px); height: 100%; }
-.entrada-saludo { position: absolute; left: 22px; right: 22px; bottom: 30px; color: #fff; }
-.entrada-saludo .entrada-logo { margin: 0 0 14px; }
-.entrada-saludo .entrada-titulo { color: #fff; font-size: 28px; font-weight: 800; letter-spacing: -.02em; text-align: left; }
-.entrada-saludo .entrada-sub { color: #b6c4dc; font-size: 13px; text-align: left; margin-top: 4px; max-width: none; }
-.entrada-hoja { flex: 1; background: #f4f6fa; border-radius: 26px 26px 0 0; margin-top: -16px; position: relative; padding: 22px 0 30px; min-width: 0; }
-.entrada-hoja .entrada-pregunta { text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 800; color: var(--text); padding: 0 22px; text-align: left; margin: 0; }
-.entrada-ayuda { font-size: 12px; color: var(--text2); padding: 2px 22px 0; }
-.perfiles-carrusel { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 22px; padding: 16px 22px 12px; scrollbar-width: none; }
-.perfiles-carrusel::-webkit-scrollbar { display: none; }
-.ilustrada .perfil { flex: none; width: 122px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 3px; background: #fff; border: none; border-radius: 18px; padding: 14px 8px; box-shadow: 0 4px 14px rgba(15,31,61,.08); cursor: pointer; font-family: var(--font); color: var(--text); text-align: center; }
-.ilustrada .perfil:hover, .ilustrada .perfil:focus-visible { box-shadow: 0 0 0 2px var(--primary), 0 4px 14px rgba(15,31,61,.08); }
-.ilustrada .perfil-avatar { width: 54px; height: 54px; border-radius: 16px; font-size: 18px; font-weight: 800; display: grid; place-items: center; margin-bottom: 5px; }
-.ilustrada .perfil-avatar.mt { background: #dbeafe; color: #1e40af; } .ilustrada .perfil-avatar.bt { background: #fef3c7; color: #92400e; }
-.ilustrada .perfil-nombre { font-size: 13px; font-weight: 700; line-height: 1.2; }
-.ilustrada .perfil-apellido { display: block; }
-.ilustrada .perfil-area { font-size: 11px; color: var(--text2); font-weight: 600; }
-/* Entrada en la compu (rediseño elegido por el equipo, "pantalla dividida"): a la izquierda el dibujo de la red en
-   grande con el saludo abajo; a la derecha "¿Quién eres?" con los perfiles de tres en tres */
-@media (min-width: 700px) {
-  .pantalla-entrada.ilustrada { width: 100%; max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100vh; }
-  .entrada-ilu { height: auto; min-height: 100vh; }
-  .entrada-red { top: 6vh; bottom: auto; left: 0; transform: none; width: 100%; height: auto; aspect-ratio: 400 / 330; }
-  .entrada-saludo { left: clamp(28px, 4.5vw, 64px); right: 28px; bottom: 72px; }
-  .entrada-saludo .entrada-logo { width: 104px; height: 104px; border-radius: 24px; margin-bottom: 24px; }
-  @media (max-height: 560px) { .entrada-saludo .entrada-logo { width: 76px; height: 76px; border-radius: 18px; } } /* celular acostado: no sube hasta los postes */
-  .entrada-saludo .entrada-titulo { font-size: 44px; }
-  .entrada-saludo .entrada-sub { font-size: 15px; margin-top: 6px; }
-  .entrada-hoja { margin: 0; border-radius: 0; display: flex; flex-direction: column; justify-content: center; padding: 48px clamp(32px, 5vw, 80px); }
-  .entrada-hoja .entrada-pregunta { font-size: 26px; padding: 0; }
-  .entrada-ayuda { display: block; padding: 4px 0 0; font-size: 14px; }
-  .perfiles-carrusel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; overflow: visible; padding: 26px 0 0; max-width: 620px; }
-  .ilustrada .perfil { width: auto; padding: 18px 10px; border: 1px solid #e5eaf2; }
-  .ilustrada .perfil-avatar { width: 60px; height: 60px; border-radius: 18px; font-size: 20px; }
-  .ilustrada .perfil-nombre { font-size: 14.5px; }
-}
-@media (min-width: 1100px) { .perfiles-carrusel { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.entrada-ayuda .solo-compu { display: none; }
-@media (min-width: 700px) { .entrada-ayuda .solo-celular { display: none; } .entrada-ayuda .solo-compu { display: inline; } }
 
 /* Compu con poca altura (laptop, escala de Windows al 125 %): los botones del menú lateral se encogen hasta caber
    todos; si la pantalla es tan baja que ni así caben, el menú se desliza */
@@ -2837,7 +2801,7 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 .modal .segmento { border-color: #cbd6e4; border-radius: 11px; } .modal .segmento button { color: var(--text2); font-size: 12.5px; } .modal .segmento button.active { background: #0f1f3d; color: #fff; } .page-sub { color: var(--text2); } .calc small { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text2); } .zona-archivo { outline: none; border-color: #9db4d6; background: #f7faff; } .zona-archivo-activa { border-color: var(--primary); } .modal .btn { margin: 0 0 9px; } .modal .btn-primary { margin-top: 4px; }
 .modal .zona-archivo { margin-bottom: 12px; } .cft-campo .zona-archivo { margin: 0; }
 /* Rótulos de toda la app: sin mayúsculas ni letras separadas */
-.form-section-title, .entrada-pregunta, .mas-titulo, .perfil-menu-t, .memo-campo label, .recorte-sec, .lev-eti, .lev-acom-titulo, .lev-insp-t, .lev-h-sec, .fs-leyenda-t, .insp-sub, .tabla-est th, .tabla-recorte th { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
+.form-section-title, .mas-titulo, .perfil-menu-t, .memo-campo label, .recorte-sec, .lev-eti, .lev-acom-titulo, .lev-insp-t, .lev-h-sec, .fs-leyenda-t, .insp-sub, .tabla-est th, .tabla-recorte th { font-size: 12.5px; letter-spacing: 0; text-transform: none; }
 .detail-label, .stat-label, .lib-t, .ft-sig-eti, .dib-grupo-t small, .dib-herr-grupo small, .dib-sec h4, .dib-tv-cab, .dib-reemplazo h5, .aviso-remedicion-tit { letter-spacing: 0; text-transform: none; }
 .toast, .ft-card, .ft-caso, .pendiente, .cal-card { border-left: 0; } .pista, .lev-h { border-left: 0; padding: 10px 12px; border-radius: 12px; } .aviso-fotos { border-left-width: 0; }
 .tap-tabla tr.tap-prop td:first-child, .pc-tabla tr > td:first-child { box-shadow: none !important; } .tap-tabla tr.tap-prop td { background: #e8f0fb; } .pc-tabla tr.pc-error > td:first-child { background: #fee2e2; } .pc-tabla tr.pc-aviso > td:first-child { background: #fef3c7; } .pc-tabla tr.pc-ok > td:first-child { background: #ecfdf5; }
@@ -2847,7 +2811,6 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 .dib-app .b, .lev-app .b { min-height: 0; }
 @media (min-width: 1024px) { .bienv-anillo { width: 90px; height: 90px; } .bienv-anillo small { margin-top: 2px; } }
 .pra-ve { padding: 11px 0 !important; margin-top: 11px; border-top: 1px solid #edf1f6; }
-.pin-ayuda { display: none; margin-top: 6px; font-size: 12.5px; color: rgba(255,255,255,.7); } @media (hover: hover) and (pointer: fine) and (min-width: 700px) { .pin-ayuda { display: block; } }
 
 /* Conexión: franja bajo el encabezado, ayuda del "Cargando…" y avisos de lo que no se guardó */
 .conn-dot.sin { background: #ef4444; }
