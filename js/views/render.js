@@ -39,6 +39,7 @@ import { renderResumenMes } from './resumen-mes.js';
 import { renderEscaner } from './escaner.js';
 import { renderPorFirmar } from './por-firmar.js';
 import { renderAgendaDia } from './agenda-dia.js';
+import { renderTelefono, renderVisitas } from './visitas.js';
 import { renderRecibidos } from './archivos-recibidos.js';
 import { renderAsignarFecha } from './asignar-fecha.js';
 import { renderClaseA } from './clase-a.js';
@@ -58,6 +59,8 @@ export const TAB_VIEWS = {
   firmar: renderPorFirmar,
   codigos: renderCodigos,
   agenda: renderAgendaDia,
+  visitas: renderVisitas,
+  telefono: renderTelefono,
   instalaciones: renderInstalaciones,
   inventario: renderInventario,
   validaciones: renderValidaciones,

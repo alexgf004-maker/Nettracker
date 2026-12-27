@@ -9,13 +9,18 @@
 //   público, para saber si pedir el PIN o crearlo). El PIN no se guarda en la base.
 // - Firebase bloquea los intentos repetidos; además la app espera un minuto después de 5 PIN equivocados.
 // - La sesión la recuerda Firebase en el dispositivo hasta "Cambiar de perfil".
+// - Sin señal (js/data/boveda.js): si al abrir Firebase no responde, se entra con lo guardado en el teléfono; si la sesión
+//   ya se había cerrado por inactividad, el mismo PIN lo abre. Mientras no haya cuenta en Firebase (state.sesionLocal) los
+//   cambios esperan; al volver la señal se entra solo con el PIN escrito o, si la app se volvió a abrir, se pide.
 import { ADMIN, isAdmin, USUARIOS } from '../config.js';
 import { marcarActividad, sesionVencida, vigilarInactividad, HORAS_INACTIVIDAD } from './inactividad.js';
-import { auth, createUserWithEmailAndPassword, db, get, onAuthStateChanged, ref, remove, set, signInWithEmailAndPassword, signOut, update } from '../firebase.js';
-import { detenerSync, iniciarSync } from '../data/sync.js';
+import { abrirConPin, abrirConSesion, abrirGuardada, abrirSinRed, bovedaAbierta, borrarBoveda, cerrarBoveda, falloSinRed, tieneBoveda } from '../data/boveda.js';
+import { abrirPuerta, auth, cerrarPuerta, createUserWithEmailAndPassword, db, get, onAuthStateChanged, ref, remove, set, signInWithEmailAndPassword, signOut, update } from '../firebase.js';
+import { detenerSync, guardarYa, iniciarSync, servirGuardado } from '../data/sync.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { today } from '../utils.js';
+import { faltaEnviar, guardarPendientesYa, olvidarPendientes } from './conexion.js';
 import { render } from '../views/render.js';
 
 export const LARGO_PIN = 6; // Firebase pide contraseñas de 6 caracteres como mínimo
@@ -30,8 +35,12 @@ export const correoPerfil = nombre => `${clavePerfil(nombre)}@${DOMINIO_CUENTAS}
 export async function entrarComo(nombre) {
   const user = USUARIOS.find(u => u.nombre === nombre);
   if (!user) return;
+  // Lo que otro perfil dejó sin enviar no puede salir con esta cuenta: queda guardado con su PIN y se empieza de cero
+  if (perfilLocal && perfilLocal !== nombre && faltaEnviar()) { await guardarPendientesYa(); await cerrarBoveda(); location.reload(); return; }
   state.login = { nombre, cargando: true, pin: '', pin2: '', error: '' };
   render();
+  // Lo guardado en este teléfono se abre con su PIN: ya tiene cuenta y no hace falta preguntarlo (ni señal)
+  if (await tieneBoveda(nombre)) { if (state.login?.nombre === nombre) { Object.assign(state.login, { cargando: false, paso: 'pin' }); render(); } return; }
   try {
     const snap = await get(ref(db, 'cuentas/' + clavePerfil(nombre)));
     if (state.login?.nombre !== nombre) return;
@@ -75,25 +84,40 @@ function mensajeError(err) {
   return 'No se pudo entrar: ' + (err?.message || c);
 }
 
+// Entrar en Firebase; si no responde en 6 s y este teléfono tiene lo suyo guardado, se sigue sin señal
+const ESPERA_ENTRAR = 6000; let pinPuesto = ''; let entrandoConPin = false;
+const sinRed = e => e?.tarde || e?.code === 'auth/network-request-failed';
+async function entrarFirebase(l, guardado) {
+  if (guardado && navigator.onLine === false) throw { tarde: true };
+  const p = signInWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin); if (!guardado) return p;
+  p.catch(() => {}); return Promise.race([p, new Promise((_, mal) => { setTimeout(() => mal({ tarde: true }), ESPERA_ENTRAR); })]);
+}
+async function entrarSinSenal(l) {
+  const r = await abrirSinRed(l.nombre, l.pin);
+  if (!r) { if (await falloSinRed(l.nombre)) throw { mensaje: 'Demasiados PIN equivocados: se borró lo guardado en este teléfono. Entra cuando haya señal.' }; throw { code: 'auth/invalid-credential' }; }
+  pinPuesto = l.pin; await entrarLocal(l.nombre, r.uid);
+}
+
 async function confirmarPin() {
   const l = state.login;
   if (l.paso === 'crear') { l.paso = 'confirmar'; l.pin2 = ''; render(); return; }
-  l.cargando = true; render();
+  l.cargando = true; render(); entrandoConPin = true;
   try {
     if (l.paso === 'confirmar') {
       if (l.pin2 !== l.pin) { Object.assign(l, { cargando: false, paso: 'crear', pin: '', pin2: '', error: 'Los PIN no coinciden. Vuelve a crearlo.' }); render(); return; }
       const cred = await createUserWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin);
-      l.uid = cred?.user?.uid || null;
+      l.uid = cred?.user?.uid || null; await abrirConPin(l.nombre, l.uid, l.pin).catch(e => console.warn(e));
       await set(ref(db, 'cuentas/' + clavePerfil(l.nombre)), { creado: today() });
       remove(ref(db, 'pines/' + clavePerfil(l.nombre))).catch(() => {}); // PIN viejo de 4 dígitos (ya no se usa)
       showToast('PIN creado');
     } else {
-      const cred = await signInWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin);
-      l.uid = cred?.user?.uid || null;
+      const guardado = await tieneBoveda(l.nombre); let cred;
+      try { cred = await entrarFirebase(l, guardado); } catch (e) { if (guardado && sinRed(e)) return await entrarSinSenal(l); throw e; }
+      l.uid = cred?.user?.uid || null; await abrirConPin(l.nombre, l.uid, l.pin).catch(e => console.warn(e));
     }
     entrar(l.nombre, l.uid);
   } catch (err) {
-    const msg = mensajeError(err);
+    const msg = err?.mensaje || mensajeError(err);
     if (l.paso === 'confirmar') { Object.assign(l, { cargando: false, paso: 'crear', pin: '', pin2: '', error: msg }); render(); return; }
     l.cargando = false; l.pin = '';
     if (msg === 'PIN incorrecto') {
@@ -102,7 +126,38 @@ async function confirmarPin() {
       else l.error = msg;
     } else l.error = msg;
     render();
-  }
+  } finally { entrandoConPin = false; }
+}
+
+// ── Sin señal ── entra con lo guardado en el teléfono. Los cambios esperan a que Firebase reconozca la cuenta
+let perfilLocal = ''; // quién entró sin señal: suyos son los cambios que esperan
+async function entrarLocal(nombre, uid) {
+  const user = USUARIOS.find(u => u.nombre === nombre); if (!user) return false;
+  cerrarPuerta(); perfilLocal = nombre; state.sesionLocal = true; state.authListo = true; state.login = null; state.uidSesion = uid;
+  if (state.sesionUsuario?.nombre !== nombre) { state.sesionUsuario = { nombre }; state.instTab = user.area === 'CPT BT' ? 'cpt_bt' : 'cpt_mt'; state.alertaDismissed = false; }
+  marcarActividad(); iniciarSync({ soloGuardado: true }); render();
+  return servirGuardado();
+}
+// Al abrir la app, si en 2.5 s no se sabe nada de Firebase (sin señal o muy débil)
+const ESPERA_ABRIR = 2500;
+async function abrirSinEsperar(yaSinCuenta = false) {
+  if (state.datosListos || state.login || (state.sesionUsuario && !state.revisandoCuenta)) return;
+  if (sesionVencida()) return cerrarBoveda();
+  const a = await abrirGuardada(); if (!a || state.datosListos || state.login) return;
+  if (yaSinCuenta && !a.local) return cerrarBoveda(); // Firebase dice que la sesión ya no vale: lo guardado queda con su PIN
+  await entrarLocal(a.perfil, a.uid);
+}
+// Volvió la señal con la sesión abierta solo en el teléfono: con el PIN que se escribió entra solo; si no, se pide
+export async function reconectar() {
+  if (!state.sesionLocal || auth.currentUser || !pinPuesto || !state.sesionUsuario) return;
+  const { nombre } = state.sesionUsuario; const pin = pinPuesto;
+  try { await signInWithEmailAndPassword(auth, correoPerfil(nombre), pin); } catch (e) { if (!sinRed(e)) { pinPuesto = ''; render(); } }
+}
+// Solo si Firebase no tiene la sesión (se cerró por inactividad); si la tiene, entra sola
+export const faltaPin = () => !!state.sesionLocal && !!bovedaAbierta()?.local && !pinPuesto && !auth.currentUser;
+export function pedirPin() {
+  const nombre = state.sesionUsuario?.nombre; if (!nombre) return;
+  detenerSync(); state.sesionUsuario = null; state.sesionLocal = false; state.datosListos = false; state.login = { nombre, paso: 'pin', pin: '', pin2: '', error: '' }; render();
 }
 
 // ¿La cuenta está autorizada? Si no está en autorizados, se intenta anotar (lo permiten las reglas anteriores, durante la
@@ -144,8 +199,13 @@ async function entrar(nombre, uid = null) {
     state.alertaDismissed = false;
   }
   if (uid) state.uidSesion = uid;
-  state.sinAutorizacion = !(await revisarAutorizacion(uid, user.nombre));
+  if (uid && !entrandoConPin) abrirConSesion(user.nombre, uid).catch(e => console.warn(e));
+  state.revisandoCuenta = true;
+  const autorizada = await revisarAutorizacion(uid, user.nombre); state.revisandoCuenta = false;
   if (state.sesionUsuario?.nombre !== user.nombre) return;
+  state.sinAutorizacion = !autorizada; state.sesionLocal = false;
+  if (state.sinAutorizacion) { detenerSync(); borrarBoveda(user.nombre).catch(() => {}); } // ya no puede ver los datos: tampoco los guardados
+  else { perfilLocal = ''; abrirPuerta(); }
   if (!state.sinAutorizacion && isAdmin()) get(ref(db, 'config/respaldo')).then(s => { state.ultimoRespaldo = s.exists() ? s.val() : null; render(); }).catch(() => {}); // recordatorio en Inicio
   if (!state.sinAutorizacion) iniciarSync(); // los datos se leen solo con sesión autorizada (las reglas no dejan antes)
   render();
@@ -157,32 +217,43 @@ export function reintentarAutorizacion() { const u = auth.currentUser; if (state
 export function iniciarAuth() {
   try { localStorage.removeItem('cpt_session'); } catch (e) { /* sesión del sistema anterior */ }
   vigilarInactividad(cerrarPorInactividad);
+  setTimeout(() => abrirSinEsperar().catch(e => console.warn(e)), ESPERA_ABRIR);
+  setTimeout(() => { if (!state.authListo) { state.authListo = true; render(); } }, 2 * ESPERA_ABRIR); // sin respuesta de Firebase: que al menos deje poner el PIN
   onAuthStateChanged(auth, user => {
     state.authListo = true;
     const perfil = user && USUARIOS.find(u => correoPerfil(u.nombre) === user.email);
     if (perfil && !state.sesionUsuario && sesionVencida()) return cerrarPorInactividad();
     if (perfil) { state.uidSesion = user.uid; return entrar(perfil.nombre, user.uid); }
     if (user) signOut(auth); // cuenta que no es de un perfil de la app
-    if (state.sesionUsuario) limpiarSesion();
+    if (state.sesionUsuario && !(state.sesionLocal && bovedaAbierta()?.local)) { limpiarSesion(); cerrarBoveda().catch(() => {}); }
     render();
+    if (!user && !state.sesionUsuario) abrirSinEsperar(true).catch(e => console.warn(e)); // se había entrado sin señal y la app se volvió a abrir
   });
 }
 
-function limpiarSesion() {
+// conPendientes: hay cambios esperando a la cuenta; no se sueltan (después se recarga la página)
+function limpiarSesion(conPendientes = false) {
+  if (!conPendientes) { perfilLocal = ''; abrirPuerta(); }
   detenerSync();
-  state.sesionUsuario = null; state.login = null; state.menuPerfil = false; state.sinAutorizacion = false; state.cuentasAut = null; state.respaldo = null; state.areaFiltro = null;
+  state.sesionUsuario = null; state.sesionLocal = false; pinPuesto = ''; state.login = null; state.menuPerfil = false; state.sinAutorizacion = false; state.cuentasAut = null; state.respaldo = null; state.areaFiltro = null;
   state.tab = 'dashboard'; state.view = 'lista'; state.showMas = false; state.campanaClave = null;
 }
 
 // Sin uso por varias horas: se cierra la sesión y se avisa
-function cerrarPorInactividad() {
-  cerrarSesion();
+async function cerrarPorInactividad() {
+  const falta = bovedaAbierta() && faltaEnviar();
+  if (falta) { await guardarYa(); await guardarPendientesYa(); }
+  limpiarSesion(!!falta); signOut(auth).catch(() => {}); render(); await cerrarBoveda().catch(() => {});
+  if (falta) return location.reload(); // lo que falta enviar ya está guardado: que no salga sin cuenta
   showToast(`La sesión se cerró por no usarse en ${HORAS_INACTIVIDAD} horas. Vuelve a entrar con tu PIN.`);
 }
 
 // Volver a la pantalla de perfiles
 export function cerrarSesion() {
-  limpiarSesion();
+  const b = bovedaAbierta(); const n = b ? faltaEnviar() : 0;
+  if (n && !confirm(`${n === 1 ? 'Falta enviar 1 cambio' : `Faltan enviar ${n} cambios`}. Si cambias de perfil ${n === 1 ? 'se pierde' : 'se pierden'}. ¿Cambiar de todos modos?`)) return;
+  if (b) { olvidarPendientes(); borrarBoveda(b.perfil).catch(() => {}).then(() => { if (n) location.reload(); }); }
+  limpiarSesion(n > 0);
   signOut(auth).catch(() => {});
   render();
 }
