@@ -91,6 +91,7 @@ export const state = {
   casoExterno: null, // formulario de un caso FT que no está en la app
   despachoReclamos: null, // { sel: { [id]: { fecha, usuario, ds } } } despacho de reclamos BT a Campos y Servicios
   nuevoReclamo: null, // { texto, datos } formulario de Nuevo reclamo
+  soloGraficar: false, // Graficar sin señal y sin entrar (actions/solo-graficar.js)
   graficar: null, // pestaña Graficar: análisis rápido de un TXT sin guardar
   levantamientos: {}, // levantamientos/{id}: levantamientos de red en campo
   levId: null, // levantamiento abierto

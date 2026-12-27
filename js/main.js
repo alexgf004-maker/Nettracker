@@ -18,6 +18,7 @@ import { iniciarAtras } from './actions/atras.js';
 import { iniciarConexion } from './actions/conexion.js';
 import { abrirHistorial, buscarHistorial, cerrarHistorial, diaHistorial, iniciarRegistro, restaurarEliminado, verHistorial } from './actions/papelera.js';
 import { vigilarVersion } from './actions/version.js';
+import { iniciarSoloGraficar } from './actions/solo-graficar.js';
 import { iniciarTelefono } from './actions/telefono.js';
 import { iniciarAuth } from './actions/auth.js';
 import { cerrarAyudaInstalar, iniciarInstalacion, instalarApp } from './actions/instalar.js';
@@ -29,6 +30,7 @@ iniciarInstalacion(); // aviso de instalación y service worker
 iniciarAuth(); // con sesión, arranca la sincronización con la base
 initTheme();
 iniciarConexion(); // punto y franja de conexión, cambios por enviar y avisos de lo que no se guardó
+iniciarSoloGraficar();
 iniciarTelefono(); // guarda en el teléfono las mediciones de los casos abiertos
 iniciarRegistro(); // quién cambió qué
 iniciarAtras(); // botón Atrás, Esc y recargar en la misma pantalla
