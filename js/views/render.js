@@ -5,7 +5,7 @@ import { renderDashboard } from './dashboard.js';
 import { renderInstalaciones } from './instalaciones.js';
 import { renderInventario } from './inventario.js';
 import { renderDescargaBloque } from './descargas.js';
-import { renderAyudaInstalar, renderBottomNav, renderHeader } from './layout.js';
+import { renderAyudaInstalar, renderBottomNav, renderHeader, renderHeaderSolo } from './layout.js';
 import { renderRespaldo } from './respaldo.js';
 import { renderCuentasAutorizadas, renderEsperaAutorizacion, renderLogin, renderMantenimiento } from './login.js';
 import { renderMapa } from './mapa.js';
@@ -84,30 +84,35 @@ export function render() {
   const el = document.getElementById('app');
   if (!el) return;
 
-  if (!state.authListo) return; // todavía no se sabe si hay sesión: queda el "Cargando…" inicial
+  // Graficar sin entrar (sin señal en la compu): no depende de la sesión ni de los datos
+  if (state.soloGraficar && !['graficas', 'calculo'].every(puede)) state.soloGraficar = false;
+  const solo = state.soloGraficar; if (solo) state.tab = 'graficar';
+  if (!solo) {
+    if (!state.authListo) return; // todavía no se sabe si hay sesión: queda el "Cargando…" inicial
 
-  if (state.modoMantenimiento && state.sesionUsuario && state.sesionUsuario.nombre !== 'David García') {
-    renderMantenimiento(el);
-    return;
-  }
+    if (state.modoMantenimiento && state.sesionUsuario && state.sesionUsuario.nombre !== 'David García') {
+      renderMantenimiento(el);
+      return;
+    }
 
-  // Cuenta sin autorizar (reglas nuevas): no se leen datos; espera a que el administrador la autorice
-  if (state.sesionUsuario && state.sinAutorizacion) { renderEsperaAutorizacion(el); return; }
+    // Cuenta sin autorizar (reglas nuevas): no se leen datos; espera a que el administrador la autorice
+    if (state.sesionUsuario && state.sinAutorizacion) { renderEsperaAutorizacion(el); return; }
 
-  // Con sesión, hasta que lleguen los datos se queda el "Cargando…" (así el inicio y el aviso se dibujan una sola vez)
-  if (state.sesionUsuario && !state.datosListos) {
-    if (!el.querySelector('.loading')) el.innerHTML = '<div class="loading"><div class="spinner"></div><div class="loading-text">Cargando...</div></div>';
-    return;
-  }
+    // Con sesión, hasta que lleguen los datos se queda el "Cargando…" (así el inicio y el aviso se dibujan una sola vez)
+    if (state.sesionUsuario && !state.datosListos) {
+      if (!el.querySelector('.loading')) el.innerHTML = '<div class="loading"><div class="spinner"></div><div class="loading-text">Cargando...</div></div>';
+      return;
+    }
 
-  // Aviso al abrir la app (una vez por sesión): casos FT abiertos primero y retiros próximos
-  if (state.sesionUsuario && !state.alertaDismissed && !state.showAlertaRetiros) {
-    if (ftParaAviso().length || retirosParaAviso().length) { state.showAlertaRetiros = true; state.alertaDismissed = true; }
-  }
+    // Aviso al abrir la app (una vez por sesión): casos FT abiertos primero y retiros próximos
+    if (state.sesionUsuario && !state.alertaDismissed && !state.showAlertaRetiros) {
+      if (ftParaAviso().length || retirosParaAviso().length) { state.showAlertaRetiros = true; state.alertaDismissed = true; }
+    }
 
-  if (!state.sesionUsuario) {
-    renderLogin(el);
-    return;
+    if (!state.sesionUsuario) {
+      renderLogin(el);
+      return;
+    }
   }
 
   // La pantalla de un caso FT reemplaza a la que la abrió; si se va a otra pestaña, se cierra
@@ -122,7 +127,7 @@ export function render() {
   if (state.estudio && !puede('estudio')) state.estudio = null;
   if (state.analisisReclamo && !puede('graficas') && !puede('calculo')) state.analisisReclamo = null;
 
-  let html = renderHeader();
+  let html = solo ? renderHeaderSolo() : renderHeader();
   if (state.cuentasAut) html += renderCuentasAutorizadas();
   if (state.respaldo) html += renderRespaldo();
   if (state.historial) html += renderHistorial();
@@ -189,7 +194,7 @@ export function render() {
   }
 
   if (state.showAlertaRetiros) html += renderAlertaRetiros();
-  html += renderBottomNav();
+  if (!solo) html += renderBottomNav();
 
   // La animación de entrada solo al cambiar de pantalla: si se redibuja la misma (llegan datos, cada letra de un
   // buscador, marcar algo) no se repite, para que no parpadee

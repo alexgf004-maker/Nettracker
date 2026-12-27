@@ -1,6 +1,7 @@
 // Pantallas de entrada (elegir perfil) y de mantenimiento
 import { ADMIN, USUARIOS } from '../config.js';
 import { state } from '../state.js';
+import { puedeSoloGraficar } from '../actions/solo-graficar.js';
 import { LARGO_PIN } from '../actions/auth.js';
 import { fmtDate, jsArg } from '../utils.js';
 import { LOGO } from './logo.js';
@@ -75,6 +76,7 @@ export function renderLogin(el) {
           <span class="perfil-nombre">${nom} <span class="perfil-apellido">${resto.join(' ')}</span></span><span class="perfil-area">${u.area}</span>
         </button>`; }).join('')}
       </div>
+      ${puedeSoloGraficar() ? '<button type="button" id="solo-graficar" class="entrada-secundario" onclick="soloGraficar()" hidden><i class="ic ic-grafica"></i> Sin señal: graficar un TXT</button>' : ''}
     </div>
   </div>`;
 }

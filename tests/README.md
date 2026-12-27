@@ -33,6 +33,7 @@ GitHub también las corre solo en cada pull request y en cada push a `main` (pes
 | `logo.spec.js` | El logo en la entrada, el encabezado y la hoja de vida; que los íconos guardados sean los del dibujo de hoy |
 | `sin-senal.spec.js` | En el teléfono sin señal: datos cifrados, PIN, lo anotado sale solo, cambio de perfil |
 | `visitas.spec.js` | Para visitar, hoja de visita y Guardado en este teléfono |
+| `graficar-sin-senal.spec.js` | Graficar un TXT sin señal: en el teléfono y, sin entrar, en la compu |
 | `sw.spec.js` | El service worker con un sitio de juguete: abre sin servidor y no mezcla versiones |
 | `fixture.js` | Datos de ejemplo (instalaciones, equipos, validaciones, despachos) |
 | `helpers.js` | `abrirApp()`: abre la app con la Firebase falsa y la fecha fija en 23/09/2026. `abrirCampana()` abre una pestaña de una campaña y `enArchivos()` da una opción de su hoja de Archivos |

@@ -50,6 +50,7 @@ export function cuandoGuardado(t, ahora = new Date()) {
 function pintar() {
   const dot = document.getElementById('conn-dot'); const mal = sinSenal() || (conectado === false && !!state.datosGuardados);
   if (dot) { dot.classList.toggle('sin', mal); dot.title = mal ? 'Sin conexión' : 'Conectado'; }
+  const solo = document.getElementById('solo-graficar'); if (solo) solo.hidden = !(sinSenal() || navigator.onLine === false);
   const el = document.getElementById('franja-conexion'); const html = franjaConexion();
   if (el && el.innerHTML !== html) el.innerHTML = html;
 }

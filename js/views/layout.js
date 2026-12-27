@@ -61,6 +61,13 @@ export function renderHeader() {
   </header><div id="franja-conexion" role="status">${franjaConexion()}</div>${franjaRecibidos()}`;
 }
 
+// Graficar sin entrar: sin menú, buscador ni perfil
+export function renderHeaderSolo() {
+  return `<header class="sin-menu"><div class="header-left"><button class="back-btn" onclick="salirSoloGraficar()" title="Volver"><i class="ic ic-chevron-left"></i></button><div class="logo-mark">${LOGO_CHICO}</div>
+      <div><div class="logo-text">CPT INNOVA</div><div class="logo-sub">Graficar</div></div></div></header>
+    <div id="franja-solo" role="status">${state.sesionUsuario && state.datosListos ? '<div class="franja az"><i class="ic ic-check"></i><span><b>Ya están los datos.</b> La medición sigue abierta al entrar.</span><button type="button" onclick="salirSoloGraficar()">Abrir la app</button></div>' : '<div class="franja gu"><i class="ic ic-info"></i><span>Sin entrar solo se grafica. Los casos se ven cuando haya señal.</span></div>'}</div>`;
+}
+
 function navBtn([tab, label, icono], extra = '') {
   const activo = state.tab === tab;
   return `<button class="nav-btn ${extra} ${activo ? 'active' : ''}" data-tab="${tab}" title="${label}" onclick="switchTab(${jsArg(tab)})">

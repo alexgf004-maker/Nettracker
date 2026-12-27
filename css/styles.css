@@ -2856,7 +2856,7 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 .franja.ro { color: #991b1b; background: #fee2e2; }
 .loading-ayuda { max-width: 320px; padding: 0 20px; text-align: center; font-size: 13.5px; line-height: 1.5; color: var(--text2); }
 .loading-ayuda b { display: block; font-size: 15px; color: var(--text); }
-.loading-ayuda p { margin: 6px 0 14px; }
+.loading-ayuda p { margin: 6px 0 14px; } .loading-ayuda .sec { margin-top: 8px; } #solo-graficar { display: block; margin: 18px auto 0; min-height: 44px; } #solo-graficar[hidden] { display: none; }
 .toast.toast-error { background: #991b1b !important; border-left-color: #fca5a5; }
 .por-enviar h2 { font-size: 17px; margin: 0 0 8px; }
 .por-enviar p { font-size: 13.5px; line-height: 1.5; color: var(--text2); margin: 0 0 10px; }
@@ -3417,3 +3417,4 @@ body:has(.lev-movil, .dib-movil) .toast { top: calc(66px + env(safe-area-inset-t
 @media (max-width: 374px) { .vis-acc { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vis-acc > :first-child { grid-column: 1 / -1; } }
 @media (min-width: 700px) { .vis:not(.vis-hoja) { max-width: 760px; } }
 @media (min-width: 1024px) { .vis-hoja { max-width: 1180px; } .vis-acc { grid-template-columns: repeat(3, 190px); } .vis-cols { grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; align-items: start; } .vis-medicion { grid-column: 2; grid-row: 1 / span 2; } .vis > .vis-enlace { justify-self: start; padding-left: 2px; } }
+@media (min-width: 1024px) { header.sin-menu { margin-left: 0; } body:has(header.sin-menu) .toast { left: 50%; } } /* Graficar sin entrar: no hay menú a la izquierda */
