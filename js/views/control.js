@@ -16,6 +16,9 @@ import { listaFTVista } from './ft.js';
 import { faltanVista, renderFaltan } from './datos-faltan.js';
 import { renderMarcador } from './previsto.js';
 import { renderCosto } from './costo.js';
+import { conPronostico } from '../domain/pronostico.js';
+import { filasTrabajo } from '../domain/equipo-trabajo.js';
+import { loQueMasTarda } from './pronostico.js';
 import { avisosVista, cuentaAvisos, renderAvisos, renderEquipoTrabajo } from './equipo-avisos.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -35,6 +38,7 @@ function cuando({ f, t }, hoy) {
     const q = diasEntre(hoy, c.limite);
     return par(q < 0 ? `Venció el ${dm(c.limite)}` : q === 0 ? 'Vence hoy' : `Vence en ${dias(q)}`, `día ${c.dias} de ${DIAS_SOLUCION_FT}`, `<span class="res-barra"><i style="width:${Math.min(100, c.dias * 100 / DIAS_SOLUCION_FT).toFixed(1)}%"></i></span>`);
   }
+  if (t.k === 'nollega') return par(`Cerraría el ${dm(f.pron.cierre)}`, `${f.pron.sinDato ? 'o después, ' : ''}vence el ${dm(c.limite)}`);
   if (t.k === 'usuario') return par('Por revisar', '');
   if (a) {
     const d = diasEntre(a.fecha, hoy); const que = { retirar: 'tocaba el', ptto: 'pedido el', construccion: 'pedida el' }[t.k] || (d > 0 ? 'venció el' : 'vence el');
@@ -51,7 +55,8 @@ function filaCaso(r, hoy) {
   const memo = c.ft?.estudio?.memo?.codigo || (c.tipo === 'reclamo' ? state.reclamos?.[c.id]?.estudio?.memo?.codigo : '') || c.memo || '';
   // Los pasos marcados ya traen su fecha en el texto ("Memo firmado 17/9"): no se repite
   const detalle = u ? [u.texto.endsWith(` ${dm(u.fecha)}`) ? '' : dm(u.fecha), esc(nombrePila(u.por)), f.sinAvance ? `hace ${dias(diasEntre(u.fecha, hoy))}` : ''].filter(Boolean).join(' · ') : '';
-  const abrir = c.tipo === 'reclamoDT' ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`;
+  if (t.k === 'nollega') t.mas = [`Hay que ganar ${dias(f.pron.tarde)}. ${loQueMasTarda(f.pron)}`];
+  const abrir = t.k === 'nollega' ? `verPronostico(${jsArg(c.clave)}, ${jsArg(c.id)})` : c.tipo === 'reclamoDT' ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`;
   const dia = t.k !== 'dia90' && t.k !== 'plazo' && c.limite && !f.cerrado && !t.tambien.some(x => x.startsWith('día ')) ? `día ${c.dias} de ${DIAS_SOLUCION_FT}` : '';
   return `<button type="button" class="ctl-fila" data-codigo="${esc(c.codigo)}" onclick="${abrir}">
     <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span><small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small><small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${t.tambien.length ? `<small class="mas">También: ${esc(t.tambien.join(', '))}</small>` : ''}</span>
@@ -63,7 +68,7 @@ function filaCaso(r, hoy) {
 
 // Cada grupo se abre y se cierra tocando su título. Los que van en plazo empiezan cerrados, salvo que se esté buscando o
 // que sea lo único que hay (state.controlGrupos guarda lo que se tocó)
-const CARA = { penal: ['penal', 'alerta'], tarde: ['tarde', 'reloj'], pronto: ['pronto', 'reloj'], '': ['', 'check'] };
+const CARA = { penal: ['penal', 'alerta'], riesgo: ['tarde', 'reloj'], tarde: ['tarde', 'reloj'], pronto: ['pronto', 'reloj'], '': ['', 'check'] };
 function grupo(g, hoy, abierto, orden) {
   const [color, icono] = g.k === 'sin' ? ['', 'reloj'] : CARA[g.urgencia]; const l = ordenarControl(g.filas.map(r => r.f), orden).map(f => g.filas.find(r => r.f === f));
   const nota = g.penal ? `<em class="penal">${g.penal} por penalizarse</em>` : g.tarde ? `<em class="tarde">${cuantos(g.tarde, 'atrasado', 'atrasados')}</em>` : g.pronto ? `<em>${g.pronto} por vencer</em>` : '';
@@ -72,7 +77,7 @@ function grupo(g, hoy, abierto, orden) {
 
 export function renderControl() {
   const hoy = hoyLocal();
-  const filas = filasControl([...listaFTVista(hoy), ...reclamosDelControl(hoy)], hoy);
+  const filas = conPronostico(filasControl([...listaFTVista(hoy), ...reclamosDelControl(hoy)], hoy), filasTrabajo(state.campanas, state.reclamos, state.records, hoy), hoy);
   const vista = state.controlVista || 'casos'; const avisos = avisosVista(); const nAvisos = cuentaAvisos(avisos); const faltan = faltanVista();
   const yo = state.sesionUsuario?.nombre || '';
   const f = state.controlFiltro || 'abiertos';

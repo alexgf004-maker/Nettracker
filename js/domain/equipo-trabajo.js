@@ -39,7 +39,7 @@ export function filasTrabajo(campanas, reclamos, registros, hoy) {
   return filasControl([...todosFT(campanas, reclamos, registros, hoy), ...reclamosControl(exp, hoy)], hoy);
 }
 export function cargaEquipo(filas, personas) {
-  const cero = () => ({ total: 0, penal: 0, tarde: 0, pronto: 0, ft: 0, reclamos: 0, sinAvance: 0, casos: [] });
+  const cero = () => ({ total: 0, penal: 0, riesgo: 0, tarde: 0, pronto: 0, ft: 0, reclamos: 0, sinAvance: 0, casos: [] });
   const m = new Map([...personas, ''].map(p => [p, cero()]));
   filas.filter(f => !f.cerrado).forEach(f => {
     const c = m.get(f.responsable) || m.get(''); c.total++; const u = tareaControl(f).urgencia; if (u) c[u]++; if (f.sinAvance) c.sinAvance++;

@@ -30,6 +30,9 @@ export function ordenarControlPor(col) { const o = state.controlOrden || { col: 
 // Al pasar de celular a compu (o al revés) cambian los reportes y el orden
 window.matchMedia?.('(min-width: 1024px)').addEventListener?.('change', () => { if (state.tab === 'control' || state.ftEdit) render(); });
 window.matchMedia?.('(min-width: 1380px)').addEventListener?.('change', () => { if (state.ftEdit) render(); });
+// Pronóstico del día 90 de un caso, con las fechas para llegar
+export function verPronostico(clave, id) { state.pronostico = { clave, id }; render(); }
+export function cerrarPronostico() { state.pronostico = null; render(); }
 export function abrirControlReclamo(id) { state.controlReclamo = id; state.ftNota = ''; render(); }
 export function cerrarControlReclamo() { state.controlReclamo = null; render(); }
 // Pantalla de un caso FT: reemplaza a la que la abrió (tab) y al volver queda donde estaba

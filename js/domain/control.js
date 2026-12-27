@@ -192,10 +192,12 @@ export function filasControl(lista, hoy) {
 }
 
 // ── Por lo que toca hacer (propuesta elegida por el equipo) ── Cada caso va una vez, en lo más urgente que le falta; lo
-// demás se menciona en su fila. urgencia: 'penal' (se puede penalizar: solo los 90 días), 'tarde' (se pasó un plazo
+// demás se menciona en su fila. urgencia: 'penal' (se puede penalizar: solo los 90 días), 'riesgo' (a este ritmo no llega al
+// día 90: f.pron, de pronostico.js), 'tarde' (se pasó un plazo
 // interno), 'pronto' (está por vencer) o '' (en plazo). El semáforo no cambia: lo usan el MCI, los reportes y Equipo
 export const TAREAS_CONTROL = [
   { k: 'dia90', titulo: `Cerrar antes del día ${DIAS_SOLUCION_FT}`, falta: '' },
+  { k: 'nollega', titulo: `No van a llegar al día ${DIAS_SOLUCION_FT}`, sub: 'Según lo que han tardado los demás casos', falta: '' },
   { k: 'subida', titulo: 'Subir la medición al sistema', sub: `A más tardar ${PLAZOS_CONTROL.subidaReclamo} días después del retiro`, falta: 'subir la medición' },
   { k: 'inspeccion', titulo: 'Hacer la inspección', falta: 'hacer la inspección' },
   { k: 'informe', titulo: 'Entregar el informe', falta: 'entregar el informe' },
@@ -208,14 +210,15 @@ export const TAREAS_CONTROL = [
   { k: 'cerrado', titulo: 'Cerrados' },
 ];
 const ORDEN_TAREA = Object.fromEntries(TAREAS_CONTROL.map((t, i) => [t.k, i]));
-const URGENCIAS = ['penal', 'tarde', 'pronto', ''];
-const urgenciaDe = a => (a.k === 'dia90' && a.nivel === 'rojo' ? 'penal' : a.tarde ? 'tarde' : 'pronto');
+const URGENCIAS = ['penal', 'riesgo', 'tarde', 'pronto', ''];
+const urgenciaDe = a => (a.k === 'dia90' && a.nivel === 'rojo' ? 'penal' : a.k === 'nollega' ? 'riesgo' : a.tarde ? 'tarde' : 'pronto');
 
 export function tareaControl(f) {
   if (f.cerrado) return { k: 'cerrado', urgencia: '', aviso: null, tambien: [], mas: [] };
-  if (!f.avisos.length) return { k: f.semaforo === 'gris' ? 'sin' : 'plazo', urgencia: '', aviso: null, tambien: [], mas: [] };
-  const [aviso] = [...f.avisos].sort((a, b) => URGENCIAS.indexOf(urgenciaDe(a)) - URGENCIAS.indexOf(urgenciaDe(b)) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
-  const otros = f.avisos.filter(a => a.k !== aviso.k);
+  const avisos = f.pron?.tarde > 0 ? [...f.avisos, { k: 'nollega', nivel: 'amarillo', fecha: f.x.limite }] : f.avisos;
+  if (!avisos.length) return { k: f.semaforo === 'gris' ? 'sin' : 'plazo', urgencia: '', aviso: null, tambien: [], mas: [] };
+  const [aviso] = [...avisos].sort((a, b) => URGENCIAS.indexOf(urgenciaDe(a)) - URGENCIAS.indexOf(urgenciaDe(b)) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
+  const otros = avisos.filter(a => a.k !== aviso.k && a.k !== 'nollega');
   return { k: aviso.k, urgencia: urgenciaDe(aviso), aviso, tambien: [...new Set(otros.map(a => (a.k === 'dia90' ? `día ${f.x.dias} de ${DIAS_SOLUCION_FT}` : TAREAS_CONTROL[ORDEN_TAREA[a.k]].falta)))],
     mas: [...new Set(f.avisos.filter(a => a.k === aviso.k && a.mas).map(a => a.mas))] };
 }
@@ -226,7 +229,7 @@ export function gruposControl(filas) {
   filas.map(f => ({ f, t: tareaControl(f) })).forEach(r => m.set(r.t.k, [...(m.get(r.t.k) || []), r]));
   const u = r => URGENCIAS.indexOf(r.t.urgencia);
   return [...m].map(([k, l]) => { l.sort((a, b) => u(a) - u(b) || fecha(a).localeCompare(fecha(b))); const n = q => l.filter(r => r.t.urgencia === q).length;
-    return { ...TAREAS_CONTROL[ORDEN_TAREA[k]], filas: l, urgencia: l[0].t.urgencia, penal: n('penal'), tarde: n('tarde'), pronto: n('pronto') };
+    return { ...TAREAS_CONTROL[ORDEN_TAREA[k]], filas: l, urgencia: l[0].t.urgencia, penal: n('penal'), riesgo: n('riesgo'), tarde: n('tarde'), pronto: n('pronto') };
   }).sort((a, b) => URGENCIAS.indexOf(a.urgencia) - URGENCIAS.indexOf(b.urgencia) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
 }
 
