@@ -271,12 +271,12 @@ test.describe('Inicio', () => {
     const datos = JSON.parse(JSON.stringify(fixture)); const inst = (serie, lugar, fin) => ({ serie, caso: 'C-' + serie, lugar, fechaInstalacion: '2026-09-05', fechaRetiro: fin, areaInstalacion: 'CPT MT', fechaRegistro: '2026-09-05' });
     Object.assign(datos.analizadores, { v1: inst('SN-901', 'Hotel Uno', '2026-09-14'), v2: inst('SN-902', 'Hotel Dos', '2026-09-22') });
     app = await abrirApp(page, { datos }); await cerrarAlerta(page);
-    const g = page.locator('.ini-junto[data-tarea="vencido-retiro"]'); const abrir = g.locator('> button');
-    await expect(abrir).toHaveText(/Atrasado\s*Retirar 2 equipos\s*El más atrasado, hace 9 días\s*Ver los 2/); await expect(g.locator('.ini-sub')).toBeHidden();
-    await abrir.click(); await expect(g.locator('.ini-sub .ini-item')).toHaveText([/Hotel Uno\s*SN-901, hace 9 días\s*Retirar/, /Hotel Dos\s*SN-902, ayer\s*Retirar/]);
-    await g.locator('.ini-sub .ini-btn').first().click(); await expect(page.locator('.ret-cab')).toContainText('Hotel Uno'); // la ventana del retiro, sin salir de Inicio
-    await page.getByRole('button', { name: 'Cerrar', exact: true }).click(); await expect(g.locator('.ini-sub')).toBeVisible(); await expect(page.locator('.inicio')).toBeVisible();
-    await abrir.click(); await expect(g.locator('.ini-sub')).toBeHidden();
+    const abrir = page.locator('.ini-tarjeta[data-tarea="vencido-retiro"]'); const lista = page.locator('.ini-lista[data-lista="vencido-retiro"]');
+    await expect(abrir).toHaveText(/Atrasado\s*Retirar 2 equipos\s*El más atrasado, hace 9 días\s*Ver los 2/); await expect(lista).toHaveCount(0);
+    await abrir.click(); await expect(lista.locator('.ini-item')).toHaveText([/Hotel Uno\s*SN-901, hace 9 días\s*Retirar/, /Hotel Dos\s*SN-902, ayer\s*Retirar/]);
+    await lista.locator('.ini-btn').first().click(); await expect(page.locator('.ret-cab')).toContainText('Hotel Uno'); // la ventana del retiro, sin salir de Inicio
+    await page.locator('.ret-cab').getByRole('button', { name: 'Cerrar', exact: true }).click(); await expect(lista).toBeVisible(); await expect(page.locator('.inicio')).toBeVisible();
+    await abrir.click(); await expect(lista).toHaveCount(0);
   });
 
   test('muestra los pendientes del área agrupados por urgencia', async ({ page }) => {

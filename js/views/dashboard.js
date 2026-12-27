@@ -136,14 +136,21 @@ const renglon = (i, solo, hoy) => `<div class="ini-item ${i.clase}" role="button
 // Tarjeta de lo urgente: el plazo arriba, qué hay que hacer y su botón
 const tarjeta = i => `<div class="ini-item ini-tarjeta ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}"><div class="ini-plazo">${i.plazo.replace(/>([a-z])/, (_, c) => `>${c.toUpperCase()}`) || `<span class="tg ${i.grupo === 'vencido' ? 'rojo' : 'ambar'}">${i.grupo === 'vencido' ? 'Atrasado' : 'Para hoy'}</span>`}</div><span class="ini-tx">${i.cuerpo}</span>
   <span class="ini-pie">${icono(i)}${i.hacer ? `<button type="button" class="ini-btn" onclick="event.stopPropagation(); ${i.hacer}">${ETIQUETA_BOTON[i.tipo]}</button>` : '<span class="ini-btn">Abrir</span>'}</span></div>`;
-// Varios de la misma tarea: una sola fila (o tarjeta) que se abre
+// Varios de la misma tarea: una sola fila que se abre ahí mismo o, si es de lo urgente, una tarjeta que abre su lista debajo
+// de todas (dentro de la tarjeta las estiraría a todas a su altura)
+const titulo = (tarea, l) => JUNTOS[tarea]?.(l.length) || `${l.length} pendientes`;
+const abierta = k => !!state.inicioAbierto?.[k];
 function junto(clave, tarea, l, hoy, enTarjeta) {
-  const k = `${clave}-${tarea}`; const abierto = !!state.inicioAbierto?.[k];
-  const texto = `<span class="ini-tx"><b>${JUNTOS[tarea]?.(l.length) || `${l.length} pendientes`}</b><small>${esc(resumenGrupo(clave, tarea, l, hoy))}</small></span>`;
-  return `<div class="ini-junto ${abierto ? 'on' : ''}" data-tarea="${k}"><button type="button" class="ini-item ${enTarjeta ? 'ini-tarjeta' : ''}" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)})">${enTarjeta
-    ? `<span class="ini-plazo"><span class="tg ${clave === 'vencido' ? 'rojo' : 'ambar'}">${clave === 'vencido' ? 'Atrasado' : 'Para hoy'}</span></span>${texto}<span class="ini-pie">${icono(l[0])}<span class="ini-btn">${abierto ? 'Cerrar' : `Ver los ${l.length}`}</span></span>`
-    : `${icono(l[0])}${texto}<i class="ic ic-chevron-down ini-ir"></i>`}</button>
+  const k = `${clave}-${tarea}`; const abierto = abierta(k);
+  const texto = `<span class="ini-tx"><b>${titulo(tarea, l)}</b><small>${esc(resumenGrupo(clave, tarea, l, hoy))}</small></span>`;
+  if (enTarjeta) return `<button type="button" class="ini-item ini-tarjeta ${abierto ? 'on' : ''}" data-tarea="${k}" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)}, true)"><span class="ini-plazo"><span class="tg ${clave === 'vencido' ? 'rojo' : 'ambar'}">${clave === 'vencido' ? 'Atrasado' : 'Para hoy'}</span></span>${texto}<span class="ini-pie">${icono(l[0])}<span class="ini-btn">${abierto ? 'Cerrar' : `Ver los ${l.length}`}</span></span></button>`;
+  return `<div class="ini-junto ${abierto ? 'on' : ''}" data-tarea="${k}"><button type="button" class="ini-item" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)})">${icono(l[0])}${texto}<i class="ic ic-chevron-down ini-ir"></i></button>
     <div class="ini-sub" ${abierto ? '' : 'hidden'}>${l.map(i => renglon(i, false, hoy)).join('')}</div></div>`;
+}
+// La lista de la tarjeta abierta
+function listaUrgente(clave, lista, hoy) {
+  return [...new Set(lista.map(i => i.tarea))].map(tarea => { const l = lista.filter(i => i.tarea === tarea); const k = `${clave}-${tarea}`;
+    return l.length > 1 && abierta(k) ? `<div class="bloque ini-lista" data-lista="${k}"><div class="bloque-head"><div class="grupo-titulo">${titulo(tarea, l)}</div><button type="button" class="b b-g" onclick="abrirGrupoInicio(${jsArg(k)}, true)">Cerrar</button></div>${l.map(i => renglon(i, false, hoy)).join('')}</div>` : ''; }).join('');
 }
 const porTarea = (clave, lista, hoy, enTarjeta) => [...new Set(lista.map(i => i.tarea))].map(tarea => {
   const l = lista.filter(i => i.tarea === tarea); return l.length > 1 ? junto(clave, tarea, l, hoy, enTarjeta) : enTarjeta ? tarjeta(l[0]) : renglon(l[0], true, hoy);
@@ -153,11 +160,11 @@ function renderPrioridades(hoy, items) {
   const de = clave => items.filter(i => i.grupo === clave); const vencidos = de('vencido'); const deHoy = de('hoy');
   const cuenta = [vencidos.length ? `${vencidos.length} ${vencidos.length === 1 ? 'vencida' : 'vencidas'}` : '', deHoy.length ? `${deHoy.length} para hoy` : ''].filter(Boolean).join(', ');
   let html = `<div class="grupo ini-urge"><div class="ini-cab"><div><h2 class="grupo-titulo">${cuenta ? 'Lo que urge' : 'Nada urgente'}</h2><small class="ini-cuenta">${cuenta || 'No hay nada vencido ni para hoy'}</small></div>${areaHero()}</div>
-    ${cuenta ? `<div class="ini-tarjetas">${porTarea('vencido', vencidos, hoy, true)}${porTarea('hoy', deHoy, hoy, true)}</div>` : ''}</div>`;
+    ${cuenta ? `<div class="ini-tarjetas">${porTarea('vencido', vencidos, hoy, true)}${porTarea('hoy', deHoy, hoy, true)}</div>${listaUrgente('vencido', vencidos, hoy)}${listaUrgente('hoy', deHoy, hoy)}` : ''}</div>`;
   if (!items.length) html += '<div class="bloque"><div class="todo-al-dia"><i class="ic ic-check"></i> Todo al día. No hay nada vencido ni por vencer en los próximos 3 días.</div></div>';
-  GRUPOS_INICIO.forEach(([clave, titulo]) => {
+  GRUPOS_INICIO.forEach(([clave, nombre]) => {
     const lista = de(clave); if (!lista.length) return;
-    html += `<div class="bloque grupo ini-grupo ${clave}"><div class="bloque-head"><div class="grupo-titulo">${titulo}</div><span class="cuenta">${lista.length}</span></div>${porTarea(clave, lista, hoy, false)}</div>`;
+    html += `<div class="bloque grupo ini-grupo ${clave}"><div class="bloque-head"><div class="grupo-titulo">${nombre}</div><span class="cuenta">${lista.length}</span></div>${porTarea(clave, lista, hoy, false)}</div>`;
   });
   html += renderDesde(hoy, state.seguimientoDesde);
   return html;

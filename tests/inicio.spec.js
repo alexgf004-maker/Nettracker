@@ -30,3 +30,14 @@ test('inicio: accesos con su número y tarjetas de lo urgente, sin nada cortado 
   await page.locator('.ini-acceso', { hasText: 'Equipos' }).click(); expect(await page.evaluate(async () => (await import('/js/state.js')).state.tab)).toBe('inventario');
   await page.evaluate(() => switchTab('dashboard')); await page.locator('.ini-acceso', { hasText: 'Instalar' }).click(); await expect(page.locator('.inicio')).toHaveCount(0);
 });
+
+test('inicio: abrir una tarjeta con muchos no estira las demás; su lista sale debajo y se abre una a la vez', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); const datos = JSON.parse(JSON.stringify(fixture)); const inst = (n, fin) => { datos.analizadores['x' + n] = { serie: 'SN-9' + n, caso: 'CR1O2026' + (400 + n), lugar: 'Lugar ' + n, fechaInstalacion: '2026-09-01', fechaRetiro: fin, areaInstalacion: 'CPT MT' }; };
+  for (let i = 10; i < 35; i++) inst(i, '2026-09-15'); inst(40, '2026-09-23'); inst(41, '2026-09-23');
+  app = await abrirApp(page, { datos }); await cerrarAlerta(page);
+  const altos = () => page.locator('.ini-tarjetas > *').evaluateAll(l => l.map(e => Math.round(e.getBoundingClientRect().height))); const antes = await altos(); expect(Math.max(...antes)).toBeLessThan(260);
+  const vencidos = page.locator('.ini-tarjeta[data-tarea="vencido-retiro"]'), deHoy = page.locator('.ini-tarjeta[data-tarea="hoy-retiro"]');
+  await vencidos.click(); await expect(page.locator('.ini-lista .ini-item')).toHaveCount(25); expect(await altos()).toEqual(antes); expect(await revisar(page)).toEqual([]);
+  await deHoy.click(); await expect(page.locator('.ini-lista')).toHaveCount(1); await expect(page.locator('.ini-lista .ini-item')).toHaveCount(2); expect(await altos()).toEqual(antes);
+  await page.locator('.ini-lista').getByRole('button', { name: 'Cerrar' }).click(); await expect(page.locator('.ini-lista')).toHaveCount(0);
+});

@@ -24,7 +24,11 @@ window.toggleDarkMode = () => {
   render();
 };
 
-window.abrirGrupoInicio = k => { state.inicioAbierto = { ...state.inicioAbierto, [k]: !state.inicioAbierto?.[k] }; render(); };
+// urgente: las tarjetas de "Lo que urge" se abren de una en una
+window.abrirGrupoInicio = (k, urgente) => {
+  const antes = Object.entries(state.inicioAbierto || {}).filter(([x]) => !urgente || !/^(vencido|hoy)-/.test(x));
+  state.inicioAbierto = { ...Object.fromEntries(antes), [k]: !state.inicioAbierto?.[k] }; render();
+};
 window.dashAction = el => { switchTab(el.dataset.action); };
 window.toggleGlobalSearch = () => { state.showGlobalSearch = !state.showGlobalSearch; state.globalSearch = ''; render(); setTimeout(() => { const el = document.getElementById('gsearch'); if (el) el.focus(); }, 50); };
 
