@@ -5,80 +5,50 @@ import { puedeSoloGraficar } from '../actions/solo-graficar.js';
 import { LARGO_PIN } from '../actions/auth.js';
 import { fmtDate, jsArg } from '../utils.js';
 import { LOGO } from './logo.js';
-
-// Color del cuadro de iniciales según el área
-const colorArea = area => (area === 'CPT BT' ? 'bt' : 'mt');
+import { lineaDistribucion } from './linea.js';
 
 export const iniciales = nombre => String(nombre || '').split(' ').map(w => w[0]).slice(0, 2).join('');
 
-export function renderMantenimiento(el) {
-  el.innerHTML = `<div class="pantalla-entrada">
-    <div class="entrada-marca"><div class="entrada-logo"><i class="ic ic-ajustes"></i></div>
-      <div class="entrada-titulo">En mantenimiento</div>
-      <div class="entrada-sub">David está haciendo actualizaciones. Vuelve en unos minutos.</div>
+// Presentación de todas las pantallas de entrada (diseño "La línea", elegido por el equipo): la línea de distribución con el nombre
+// de la app y, abajo en el celular o a la derecha en la compu, un panel blanco con lo que toca hacer
+const marco = contenido => `<div class="pantalla-entrada">
+    <div class="entrada-arte">
+      <div class="entrada-marca"><div class="entrada-logo">${LOGO}</div><div><div class="entrada-nombre">CPT INNOVA</div><div class="entrada-sub">Calidad del Producto Técnico</div></div></div>
+      <div class="entrada-dibujo">${lineaDistribucion()}</div>
     </div>
-    <button class="entrada-secundario" onclick="cerrarSesion()"><i class="ic ic-chevron-left"></i> Cambiar de perfil</button>
+    <div class="entrada-panel"><div class="entrada-cont">${contenido}</div></div>
   </div>`;
+
+export function renderMantenimiento(el) {
+  el.innerHTML = marco(`<h1 class="entrada-titulo">En mantenimiento</h1>
+    <p class="entrada-texto">David está haciendo actualizaciones. Vuelve en unos minutos.</p>
+    <button class="entrada-secundario" onclick="cerrarSesion()">Cambiar de perfil</button>`);
 }
 
 // PIN del perfil elegido: crearlo (dos veces) la primera vez, o ponerlo para entrar
 function renderPin(el) {
   const l = state.login;
-  const titulo = l.cargando ? 'Un momento…' : l.paso === 'crear' ? 'Crea tu PIN' : l.paso === 'confirmar' ? 'Confirma tu PIN' : 'Pon tu PIN';
-  const sub = l.paso === 'crear' ? `Elige ${LARGO_PIN} números que solo tú sepas. Te los pedirá cada vez que entres en un dispositivo nuevo.` : l.paso === 'confirmar' ? 'Escríbelo otra vez.' : '';
+  const guia = l.cargando ? 'Un momento…' : l.paso === 'crear' ? `<b>Crea tu PIN.</b> Elige ${LARGO_PIN} números que solo tú sepas. Te los pedirá cada vez que entres en un dispositivo nuevo.` : l.paso === 'confirmar' ? '<b>Confirma tu PIN.</b> Escríbelo otra vez.' : `Ingresa tu PIN de ${LARGO_PIN} números`;
   const valor = l.paso === 'confirmar' ? l.pin2 : l.pin;
-  const bloqueado = l.bloqueadoHasta && Date.now() < l.bloqueadoHasta;
-  const tecla = d => `<button class="pin-tecla" onclick="teclaPin(${jsArg(d)})" ${l.cargando || bloqueado ? 'disabled' : ''} ${d === 'borrar' ? 'aria-label="Borrar"' : ''}>${d === 'borrar' ? '<i class="ic ic-chevron-left"></i>' : d}</button>`;
+  const quieto = l.cargando || (l.bloqueadoHasta && Date.now() < l.bloqueadoHasta);
+  const tecla = d => `<button class="pin-tecla${d === 'borrar' ? ' borrar' : ''}" onclick="teclaPin(${jsArg(d)})" ${quieto ? 'disabled' : ''}>${d === 'borrar' ? 'Borrar' : d}</button>`;
   const u = USUARIOS.find(x => x.nombre === l.nombre);
-  el.innerHTML = `<div class="pantalla-entrada oscuro">
-    <div class="entrada-marca"><div class="perfil-avatar grande ${colorArea(u?.area)}">${iniciales(l.nombre)}</div>
-      <div class="entrada-titulo">${l.nombre}</div><div class="entrada-sub">${titulo}${sub ? '<br>' + sub : ''}</div></div>
-    <div class="pin-tarjeta">
-      <div class="pin-puntos">${Array.from({ length: LARGO_PIN }, (_, i) => `<i class="${i < valor.length ? 'lleno' : ''}"></i>`).join('')}</div>
-      <div class="pin-error" role="alert">${l.error || ''}</div>
-      <div class="pin-teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'borrar'].map(d => (d ? tecla(d) : '<span></span>')).join('')}</div>
-      <small class="pin-ayuda">También puedes escribirlo con el teclado</small>
-    </div>
-    <button class="entrada-secundario" onclick="volverAPerfiles()"><i class="ic ic-chevron-left"></i> Otro perfil</button>
-  </div>`;
+  el.innerHTML = marco(`<div class="pin-quien"><div><h1 class="entrada-titulo">${l.nombre}</h1><div class="entrada-sub">${u?.area || ''}</div></div>
+      <button class="pin-cambiar" onclick="volverAPerfiles()">Cambiar</button></div>
+    <div class="pin-puntos${l.error ? ' mal' : ''}" role="img" aria-label="${valor.length} de ${LARGO_PIN} números">${Array.from({ length: LARGO_PIN }, (_, i) => `<i class="${i < valor.length ? 'lleno' : i === valor.length && !quieto ? 'sigue' : ''}"></i>`).join('')}</div>
+    <div class="pin-aviso">${l.error ? '' : `<div class="pin-guia">${guia}</div>`}<div class="pin-error" role="alert">${l.error || ''}</div></div>
+    <div class="pin-teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'borrar'].map(d => (d ? tecla(d) : '<span></span>')).join('')}</div>
+    <div class="pin-ayuda">También puedes escribirlo con el teclado</div>`);
 }
 
-// Dibujo de arriba de la entrada: postes y líneas de la red sobre azul marino, con sol de día y luna de noche (decorativo).
-// Pegado a la izquierda: en los celulares angostos el primer poste queda siempre a la derecha del logo
-function ilustracionRed(noche) {
-  const poste = (x, y, s) => `<g transform="translate(${x},${y}) scale(${s})" stroke="#3b5b94" stroke-width="3" fill="none"><path d="M0 0v120M-22 12h44M-16 30h32"/><circle cx="-22" cy="12" r="3" fill="#fbbf24" stroke="none"/><circle cx="22" cy="12" r="3" fill="#fbbf24" stroke="none"/></g>`;
-  const astro = noche
-    ? '<circle cx="330" cy="40" r="18" fill="#fde68a"/><circle cx="339" cy="34" r="16" fill="#13254a"/>'
-    : '<circle cx="330" cy="40" r="18" fill="#fbbf24" opacity=".9"/>';
-  return `<svg class="entrada-red" viewBox="0 0 400 330" preserveAspectRatio="xMinYMid slice" aria-hidden="true">
-    <path d="M-10 92 Q 60 120 120 104 T 250 96 T 410 110" stroke="#2c4a80" stroke-width="2" fill="none"/>
-    <path d="M-10 70 Q 60 98 120 82 T 250 74 T 410 88" stroke="#2c4a80" stroke-width="2" fill="none"/>
-    ${poste(120, 70, 1)}${poste(250, 62, 1.1)}${poste(364, 80, 0.9)}${astro}</svg>`;
-}
-
-// Elegir perfil (rediseño elegido por el equipo, "ilustración"): arriba el dibujo de la red con el saludo según la hora;
-// abajo una hoja clara con los perfiles en tarjetas que se deslizan de lado. En la compu, pantalla dividida: el dibujo a
-// la izquierda y los perfiles de tres en tres a la derecha
+// Elegir perfil: la lista completa, sin deslizar
 export function renderLogin(el) {
   if (state.login) return renderPin(el);
-  const h = new Date().getHours();
-  const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
-  el.innerHTML = `<div class="pantalla-entrada ilustrada">
-    <div class="entrada-ilu">${ilustracionRed(h >= 19 || h < 5)}
-      <div class="entrada-saludo"><div class="entrada-logo con-logo">${LOGO}</div><div class="entrada-titulo">${saludo}</div><div class="entrada-sub">CPT INNOVA · Calidad del Producto Técnico</div></div>
-    </div>
-    <div class="entrada-hoja">
-      <div class="entrada-pregunta">¿Quién eres?</div>
-      <div class="entrada-ayuda"><span class="solo-celular">Desliza para ver a todos</span><span class="solo-compu">Elige tu nombre para entrar.</span></div>
-      <div class="perfiles-carrusel">
-        ${USUARIOS.map(u => { const [nom, ...resto] = u.nombre.split(' '); return `<button class="perfil" onclick="entrarComo(${jsArg(u.nombre)})">
-          <span class="perfil-avatar ${colorArea(u.area)}">${iniciales(u.nombre)}</span>
-          <span class="perfil-nombre">${nom} <span class="perfil-apellido">${resto.join(' ')}</span></span><span class="perfil-area">${u.area}</span>
-        </button>`; }).join('')}
-      </div>
-      ${puedeSoloGraficar() ? '<button type="button" id="solo-graficar" class="entrada-secundario" onclick="soloGraficar()" hidden><i class="ic ic-grafica"></i> Sin señal: graficar un TXT</button>' : ''}
-    </div>
-  </div>`;
+  el.innerHTML = marco(`<h1 class="entrada-titulo">Selecciona tu perfil</h1>
+    <div class="perfiles">${USUARIOS.map(u => `<button class="perfil" onclick="entrarComo(${jsArg(u.nombre)})">
+      <span class="perfil-iniciales" aria-hidden="true">${iniciales(u.nombre)}</span><span class="perfil-nombre">${u.nombre}</span><span class="perfil-area">${u.area}</span><i class="ic ic-chevron-right" aria-hidden="true"></i>
+    </button>`).join('')}</div>
+    ${puedeSoloGraficar() ? '<button type="button" id="solo-graficar" class="entrada-secundario" onclick="soloGraficar()" hidden><i class="ic ic-grafica"></i> Sin señal: graficar un TXT</button>' : ''}`);
 }
 
 // Cuenta que todavía no está autorizada (con las reglas nuevas): no ve datos hasta que el administrador la autorice
@@ -93,11 +63,10 @@ function esperaAdmin(uid) {
 
 export function renderEsperaAutorizacion(el) {
   const nombre = state.sesionUsuario?.nombre || '';
-  el.innerHTML = `<div class="pantalla-entrada"><div class="entrada-marca"><div class="entrada-logo con-logo">${LOGO}</div><div class="entrada-titulo">CPT INNOVA</div></div>
-    <div class="entrada-tarjeta espera-autorizacion"><div class="entrada-pregunta">Cuenta por autorizar</div>
+  el.innerHTML = marco(`<div class="espera-autorizacion"><h1 class="entrada-titulo">Cuenta por autorizar</h1>
       ${nombre === ADMIN ? esperaAdmin(state.uidSesion) : `<p>La cuenta de <b>${nombre}</b> se creó, pero todavía no está autorizada para ver los datos. Ya le llegó la solicitud al administrador: la autoriza en la app (menú del perfil → Cuentas autorizadas).</p>`}
       <button class="btn btn-primary" onclick="reintentarAutorizacion()">Ya me autorizaron: entrar</button>
-      <button class="btn btn-secondary" style="margin-top:8px" onclick="cerrarSesion()">Cambiar de perfil</button></div></div>`;
+      <button class="btn btn-secondary" style="margin-top:8px" onclick="cerrarSesion()">Cambiar de perfil</button></div>`);
 }
 
 // Cuentas autorizadas (administrador): quiénes pueden ver los datos, solicitudes de cuentas nuevas y las reglas

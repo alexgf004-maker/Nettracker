@@ -69,7 +69,7 @@ test('sin señal, guardar un reclamo nuevo no se queda esperando', async ({ page
 
 test('sesión cerrada por inactividad: el PIN abre lo guardado sin señal; lo anotado espera a la cuenta y entra sola al volver', async ({ page }) => {
   await entrarYGuardar(page); await reabrir(page, { antes: hace9h });
-  await expect(page.locator('#app')).toContainText('¿Quién eres?', { timeout: 10_000 });
+  await expect(page.locator('#app')).toContainText('Selecciona tu perfil', { timeout: 10_000 });
   await page.evaluate(() => { window.__WRITES__.length = 0; });
   await page.getByText('David García').first().click(); await marcar(page, '111111'); await expect(page.locator('.pin-error')).toContainText('PIN incorrecto');
   await marcar(page, PIN); await expect(page.locator('#app')).toContainText('Hola, David', { timeout: 10_000 }); await cerrarAlerta(page);
@@ -117,6 +117,6 @@ test('otro perfil en el mismo teléfono no envía lo que dejó el primero', asyn
   await page.evaluate(() => { openRetiroModal('r2'); setRetiroEstado(true); setRetiroDescarga(true); doRetiro(); });
   await page.evaluate(async () => { const { state } = await import('/js/state.js'); pedirPin(); const { USUARIOS } = await import('/js/config.js'); volverAPerfiles(); window.__otro = USUARIOS.find(u => u.nombre !== 'David García').nombre; });
   const otro = await page.evaluate(() => window.__otro); await Promise.all([page.waitForEvent('load'), page.evaluate(n => { entrarComo(n); }, otro)]);
-  await expect(page.locator('#app')).toContainText('¿Quién eres?', { timeout: 10_000 }); expect(await app.escrituras()).toEqual([]);
+  await expect(page.locator('#app')).toContainText('Selecciona tu perfil', { timeout: 10_000 }); expect(await app.escrituras()).toEqual([]);
   await page.getByText('David García').first().click(); await marcar(page, PIN); await expect(franja(page)).toContainText('Faltan enviar 2 cambios', { timeout: 12_000 });
 });

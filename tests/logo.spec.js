@@ -9,24 +9,12 @@ test.afterEach(() => { if (app) expect(app.errores, 'errores de JavaScript en la
 // El dibujo que sale de js/views/logo.js con cada versión, tal como lo deja el navegador
 const dibujo = (page, cual, opciones) => page.evaluate(async ([c, o]) => { const d = document.createElement('div'); d.innerHTML = (await import('/js/views/logo.js')).logo(c, o); return d.innerHTML; }, [cual, opciones]);
 
-test('logo: completo en la entrada, sin tocar el dibujo de la red ni el saludo', async ({ page }) => {
-  app = await abrirApp(page, { usuario: null });
-  const entrada = page.locator('.entrada-saludo .entrada-logo');
-  expect(await entrada.innerHTML()).toBe(await dibujo(page, 'completo'));
-  // Llena su cuadro y deja aire con los postes del dibujo de la red y con el saludo, en celulares y en la compu
-  for (const [ancho, alto, lado] of [[320, 568, 76], [360, 640, 76], [390, 844, 76], [430, 932, 76], [600, 960, 76], [844, 390, 76], [1280, 720, 104], [1366, 600, 104], [1920, 1080, 104]]) {
-    await page.setViewportSize({ width: ancho, height: alto });
-    const m = await page.evaluate(() => {
-      const c = e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, x2: r.right, y2: r.bottom, w: r.width, h: r.height }; };
-      const caja = document.querySelector('.entrada-saludo .entrada-logo');
-      return { caja: c(caja), svg: c(caja.firstElementChild), titulo: c(document.querySelector('.entrada-saludo .entrada-titulo')), postes: [...document.querySelectorAll('.entrada-red > g')].map(c), arriba: document.querySelector('.entrada-ilu').getBoundingClientRect().top };
-    });
-    const donde = `${ancho}x${alto}`;
-    expect([m.caja.w, m.caja.h, m.svg.w, m.svg.h], donde).toEqual([lado, lado, lado, lado]);
-    expect(m.caja.y, donde).toBeGreaterThan(m.arriba);
-    expect(m.titulo.y - m.caja.y2, donde).toBeGreaterThanOrEqual(12);
-    for (const p of m.postes) { const eje = (p.x + p.x2) / 2; expect(eje - m.caja.x2 >= 10 || m.caja.x - eje >= 10 || m.caja.y - p.y2 >= 6, `un poste toca el logo en ${donde}: ${JSON.stringify([p, m.caja])}`).toBe(true); }
-  }
+test('logo: completo en la entrada y en la pantalla del PIN', async ({ page }) => {
+  app = await abrirApp(page, { usuario: null, cuentas: { 'David García': '482917' } });
+  const completo = await dibujo(page, 'completo');
+  expect(await page.locator('.entrada-logo').innerHTML()).toBe(completo);
+  await page.locator('.perfil').first().click(); await expect(page.locator('.pin-teclado')).toBeVisible();
+  expect(await page.locator('.entrada-logo').innerHTML()).toBe(completo);
 });
 
 test('logo: cuadro amarillo entero con la onda azul marino, alterada al entrar y pareja al salir', async ({ page }) => {

@@ -44,7 +44,7 @@ test.describe('Perfiles', () => {
     // Último uso hace 9 horas en este dispositivo (la fecha de prueba es el 23/09/2026 12:00)
     await page.addInitScript(() => { if (window === window.top) localStorage.setItem('cpt_actividad', String(new Date('2026-09-23T03:00:00').getTime())); });
     app = await abrirApp(page);
-    await expect(app$(page)).toContainText('¿Quién eres?');
+    await expect(app$(page)).toContainText('Selecciona tu perfil');
     await expect(page.locator('#toast')).toContainText('se cerró por no usarse en 8 horas');
   });
 
@@ -57,7 +57,7 @@ test.describe('Perfiles', () => {
 
   test('la primera vez cada quien crea su PIN de 6 dígitos (dos veces): queda una cuenta de Firebase y entra', async ({ page }) => {
     app = await abrirApp(page, { usuario: null });
-    await expect(app$(page)).toContainText('¿Quién eres?');
+    await expect(app$(page)).toContainText('Selecciona tu perfil');
     await page.getByText('David García').first().click();
     await expect(app$(page)).toContainText('Crea tu PIN');
     await expect(page.locator('.pin-puntos i')).toHaveCount(6);
@@ -194,7 +194,7 @@ test.describe('Perfiles', () => {
     await page.getByText('Samuel Villalobos').click(); await expect(page.locator('.pin-ayuda')).toBeVisible();
     await page.keyboard.type('43x'); await expect(llenos).toHaveCount(2); // las letras no cuentan
     await page.keyboard.press('Backspace'); await expect(llenos).toHaveCount(1);
-    await page.keyboard.press('Escape'); await expect(app$(page)).toContainText('¿Quién eres?');
+    await page.keyboard.press('Escape'); await expect(app$(page)).toContainText('Selecciona tu perfil');
     await page.getByText('Samuel Villalobos').click(); await expect(llenos).toHaveCount(0);
     await page.keyboard.type('111111'); await expect(page.locator('.pin-error')).toContainText('PIN incorrecto');
     await page.keyboard.type('4321'); await page.keyboard.press('Numpad0'); await page.keyboard.press('Numpad0');
@@ -205,7 +205,7 @@ test.describe('Perfiles', () => {
   test('con cuenta: un PIN equivocado no deja entrar y el correcto sí', async ({ page }) => {
     app = await abrirApp(page, { usuario: null, cuentas: { 'Samuel Villalobos': '432100' } });
     await page.getByText('Samuel Villalobos').click();
-    await expect(app$(page)).toContainText('Pon tu PIN');
+    await expect(app$(page)).toContainText('Ingresa tu PIN de 6 números');
     await marcar(page, '111111');
     await expect(page.locator('.pin-error')).toContainText('PIN incorrecto');
     await expect(app$(page)).not.toContainText('Hola, Samuel');
@@ -215,7 +215,7 @@ test.describe('Perfiles', () => {
 
   test('sin sesión no se lee nada de la base', async ({ page }) => {
     app = await abrirApp(page, { usuario: null });
-    await expect(app$(page)).toContainText('¿Quién eres?');
+    await expect(app$(page)).toContainText('Selecciona tu perfil');
     expect(await page.evaluate(() => window.__LECTURAS__)).toEqual([]);
   });
 
@@ -227,10 +227,10 @@ test.describe('Perfiles', () => {
     expect((await app.escrituras()).at(-1)).toEqual(['remove', 'cuentas/samuel-villalobos']);
     await page.locator('.user-chip').click();
     await page.getByRole('button', { name: 'Cambiar de perfil' }).click();
-    await expect(app$(page)).toContainText('¿Quién eres?');
+    await expect(app$(page)).toContainText('Selecciona tu perfil');
     await expect(app$(page)).not.toContainText('Vicente Ramos');
     await page.reload();
-    await expect(app$(page)).toContainText('¿Quién eres?'); // la sesión ya no se recuerda
+    await expect(app$(page)).toContainText('Selecciona tu perfil'); // la sesión ya no se recuerda
   });
 });
 
