@@ -88,7 +88,7 @@ export async function subirFotos(sid, files) {
       const fecha = f.lastModified ? fechaLocal(new Date(f.lastModified)) : hoyISO();
       const r = push(ref(db, `${rutaDatos(e)}/items`), { seccion: sid, orden: base++, pie: '', fecha, w: c.w, h: c.h });
       e.fotosSrc[r.key] = c.src;
-      await set(ref(db, `${rutaFotos(e)}/${r.key}`), { src: c.src });
+      set(ref(db, `${rutaFotos(e)}/${r.key}`), { src: c.src }).catch(err => showToast(`${f.name}: ${err.message}`, { error: true })); // sin esperar: sin señal no contesta y las demás no entraban
       n++;
     } catch (err) { showToast(`${f.name}: ${err.message}`); }
   }

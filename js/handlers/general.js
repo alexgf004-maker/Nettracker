@@ -2,7 +2,7 @@
 import { cerrarExpediente } from '../actions/expedientes.js';
 import { dejarAnalisis } from '../actions/analisis-reclamo.js';
 import { abrirRespaldo, cerrarRespaldo, descargarRespaldo } from '../actions/respaldo.js';
-import { abrirCuentasAutorizadas, autorizarCuenta, borrarPin, cerrarCuentasAutorizadas, cerrarSesion, copiarReglas, entrarComo, quitarAutorizacion, rechazarSolicitud, reintentarAutorizacion, teclaPin, toggleMenuPerfil, volverAPerfiles } from '../actions/auth.js';
+import { pedirPin, abrirCuentasAutorizadas, autorizarCuenta, borrarPin, cerrarCuentasAutorizadas, cerrarSesion, copiarReglas, entrarComo, quitarAutorizacion, rechazarSolicitud, reintentarAutorizacion, teclaPin, toggleMenuPerfil, volverAPerfiles } from '../actions/auth.js';
 import { verArea, desmarcarCampanaEntregada, desmarcarInformeEntregado, desmarcarRequerimientoEntregado, marcarCampanaEntregada, marcarInformeEntregado, marcarRequerimientoEntregado, setEntregaLimite } from '../actions/trabajo.js';
 import { areaElegida, userArea, userInstTab } from '../config.js';
 import { mantenimientoRef, seguimientoDesdeRef, set } from '../firebase.js';
@@ -137,6 +137,9 @@ document.addEventListener('click', e => document.querySelectorAll(MENUS).forEach
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll(MENUS).forEach(d => { d.open = false; }); });
 
 window.goBack = () => {
+  if (state.tab === 'visitas' && state.visita && !state.estudio && !state.analisisReclamo) return window.cerrarVisita();
+  if (state.tab === 'telefono') return window.switchTab('dashboard');
+  if (state.volverVisita && state.tab === 'reclamos' && state.expedienteId === state.volverVisita.id && !state.estudio && !state.analisisReclamo) { const v = state.volverVisita; window.switchTab('visitas'); return window.abrirVisita(v.clave, v.id); }
   if (state.tab === 'firmar' && state.revMemo && !state.ftEdit && !state.estudio) return cerrarRevisarMemo();
   if (state.estudio) return window.cerrarEstudio();
   if (state.tab === 'practica' && state.practica?.leccion) return window.cerrarLeccion();
@@ -158,6 +161,7 @@ window.switchTab = t => {
   state.tab = t; state.view = 'lista'; state.editId = null; state.editEqId = null; state.ftEdit = null; state.analisisReclamo = null; state.estudio = null;
   state.showMas = false; state.showCrear = false; state.invRegistrar = false; state.campanaClave = null; state.expedienteId = null; state.volverA = null; state.casosFiltro = 'todos'; state.casosTipo = 'todos'; state.casosBusqueda = ''; state.campArchivos = '';
   if (t === 'firmar') state.revMemo = null;
+  state.visita = null; state.volverVisita = null;
   if (t === 'red') state.hred = null;
   if (t === 'agenda') state.agendaDia = '';
   if (t === 'instalaciones') { state.instDia = ''; state.instTerminadas = 0; }
@@ -194,4 +198,4 @@ window.setRecBuscar = v => { state.recBuscar = v; render(); };
 window.abrirCampanaTrabajo = clave => { state.campanaVista = 'precampana'; state.multFiltro = 'todos'; state.resultadosFiltro = 'todos'; state.resultadosTipo = 'CR'; state.casosFiltro = 'todos'; state.casosTipo = 'todos'; state.medFiltro = 'todos'; state.casosBusqueda = ''; state.campArchivos = ''; state.fechaCampos = ''; state.fechaAvisos = ''; state.tab = 'campanas'; state.view = 'lista'; state.campanaClave = clave; state.showMas = false; render(); };
 Object.assign(window, { marcarCampanaEntregada, desmarcarCampanaEntregada, marcarInformeEntregado, desmarcarInformeEntregado, setEntregaLimite, marcarRequerimientoEntregado, desmarcarRequerimientoEntregado });
 window.cerrarSesion = cerrarSesion;
-Object.assign(window, { abrirRespaldo, cerrarRespaldo, descargarRespaldo, teclaPin, volverAPerfiles, toggleMenuPerfil, borrarPin, abrirCuentasAutorizadas, cerrarCuentasAutorizadas, autorizarCuenta, rechazarSolicitud, quitarAutorizacion, copiarReglas, reintentarAutorizacion });
+Object.assign(window, { abrirRespaldo, cerrarRespaldo, descargarRespaldo, teclaPin, volverAPerfiles, pedirPin, toggleMenuPerfil, borrarPin, abrirCuentasAutorizadas, cerrarCuentasAutorizadas, autorizarCuenta, rechazarSolicitud, quitarAutorizacion, copiarReglas, reintentarAutorizacion });

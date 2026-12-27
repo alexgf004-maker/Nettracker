@@ -28,9 +28,9 @@ export function elegirLevantamientoCaso(id) { guardar(id ? { id } : { quitado: t
 export function puntoRedCaso(campo, id) { const x = redDelCaso(); if (x?.l) guardar({ ...(datosEstudio().levantamiento || {}), id: x.id, quitado: null, [campo]: id || null }); }
 
 // Ir al levantamiento del caso, o a uno nuevo con su código. vano: para abrir ese tramo en la lista; trafo: sus bajadas
-export function levantarRedCaso(id = '', vano = '', trafo = '') {
-  const e = state.estudio; if (!e) return;
-  const c = claveCaso(e); const levCaso = { tipo: e.tipo, clave: e.clave, id: e.id, codigo: c.codigo, trafoCaso: e.trafoCaso || '', tab: e.tab };
+export function levantarRedCaso(id = '', vano = '', trafo = '', e = state.estudio) {
+  if (!e) return;
+  const c = claveCaso(e); const levCaso = { tipo: e.tipo, clave: e.clave, id: e.id, codigo: c.codigo, trafoCaso: e.trafoCaso || '', tab: e.tab, visita: !!e.visita };
   if (!id) {
     id = push(ref(db, 'levantamientos'), { nombre: `Red ${c.codigo || c.nc || c.id}`, referencia: c.codigo || c.nc || c.id, creado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } }).key;
     update(ref(db, rutaEstudio(e)), { levantamiento: { id } });
@@ -38,7 +38,12 @@ export function levantarRedCaso(id = '', vano = '', trafo = '') {
   window.switchTab('levantamiento'); window.abrirLevantamiento(id); state.levCaso = levCaso;
   if (trafo) { window.verPuntoLev(trafo); if (window.innerWidth <= 900) window.abrirPickerLev('bajadas'); } else if (vano) { window.setHojaLev('vanos'); if (state.lev.vanoAbierto !== vano) window.abrirVanoLev(vano); } else render();
 }
-export function volverAlEstudio(c) { window.switchTab(c.tab); window.abrirEstudio(c.tipo, c.clave, c.id, { codigo: c.codigo, trafoCaso: c.trafoCaso, ir: 'comparar' }); }
+// Desde la hoja de visita: el del caso si ya tiene, o uno nuevo; al cerrarlo se vuelve a la hoja
+export function levantarRedVisita(v) {
+  const e = { tipo: v.tipo, clave: v.clave, id: v.id, codigo: v.codigo, trafoCaso: v.de.ct || v.de.corte || '', tab: 'visitas', visita: true };
+  levantarRedCaso(redDelCaso(e)?.id || '', '', '', e);
+}
+export function volverAlEstudio(c) { if (c.visita) { window.switchTab('visitas'); return window.abrirVisita(c.clave, c.id); } window.switchTab(c.tab); window.abrirEstudio(c.tipo, c.clave, c.id, { codigo: c.codigo, trafoCaso: c.trafoCaso, ir: 'comparar' }); }
 
 // Casos de BT abiertos, para ponerlos como referencia del levantamiento (así queda enlazado solo)
 export function casosParaLevantar() {

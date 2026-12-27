@@ -167,6 +167,13 @@ export const state = {
   revMemo: null, // revisar un memo: { de, archivo, cargando, error, r }
   agendaDia: '', // día de la agenda en campo ('' = hoy)
   controlGrupos: {}, // Control de casos: los grupos que se abrieron o cerraron a mano ({ clave: true | false })
+  datosGuardados: null, // { t }: se está viendo lo guardado en el teléfono (js/data/sync.js) mientras llega lo de la base
+  guardadoT: null, // cuándo se guardó en el teléfono por última vez
+  errorGuardar: '', // por qué no se pudo guardar en el teléfono
+  sesionLocal: false, // se entró con lo guardado; Firebase todavía no reconoce la cuenta
+  visita: null, // hoja de visita abierta: { clave, id, cargando, medicion, error } (actions/visitas.js)
+  volverVisita: null, // { clave, id }: al volver del expediente o del levantamiento se regresa a su hoja
+  telefono: null, // lo guardado para salir: { app, conPin, total, faltan, corriendo } (actions/telefono.js)
   controlVista: 'casos', // Control de casos: casos | costo (lo que cuesta esperar) | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)
   costoAnotar: false, // en Costo, la lista para anotar la compensación diaria de los que no la tienen
   codigos: null, // libro de códigos CPT: año, pestaña, casos marcados y ventana abierta (actions/libro-codigos.js)

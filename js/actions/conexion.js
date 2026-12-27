@@ -1,7 +1,10 @@
 // Conexión con la base: punto del encabezado, franja cuando no hay señal, cambios que faltan por enviar y aviso cuando
 // algo no se guarda. Los cambios sin enviar se guardan en el dispositivo; si la app se cierra antes de que salgan, al
-// volver a entrar pregunta si se envían.
-import { agregar, alCambiarEnvios, db, onValue, porEnviar, ref, remove, set, update } from '../firebase.js';
+// volver a entrar pregunta si se envían. En el teléfono (js/data/boveda.js) quedan cifrados y se envían solos, salvo los de
+// hace más de tres días: esos se preguntan.
+import { bovedaAbierta, guardados, guardar, leer, PENDIENTES, quitar } from '../data/boveda.js';
+import { faltaPin, reconectar } from './auth.js';
+import { agregar, alCambiarEnvios, alPreguntarRed, db, onValue, porEnviar, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { alRedibujar, render } from '../views/render.js';
@@ -19,12 +22,16 @@ let conectado = null; let desde = 0; let guardado = false; let hubo = false;
 // Sin señal de verdad: al abrir y al volver del segundo plano la conexión tarda un momento
 const sinSenal = () => conectado === false && Date.now() - desde > 5000;
 export const sinConexion = () => conectado === false; // para lo que solo se puede hacer con señal (tomar un código)
+export const hayConexion = () => conectado !== false && navigator.onLine !== false;
+export const faltaEnviar = () => porEnviar.size;
 const atorados = () => [...porEnviar.values()].filter(x => Date.now() - x.t > 5000).length;
 
 // Franja debajo del encabezado; vacía si todo va bien
 export function franjaConexion() {
   const f = (clase, texto) => `<div class="franja ${clase}"><i class="ic ic-alerta"></i><span>${texto}</span></div>`;
-  const n = porEnviar.size;
+  const n = porEnviar.size; const g = state.datosGuardados;
+  if (state.sesionUsuario && faltaPin() && hayConexion()) return `<div class="franja az"><i class="ic ic-candado"></i><span><b>Volvió la señal.</b> Pon tu PIN para ${n ? `enviar ${cambios(n)} y ` : ''}traer lo nuevo.</span><button type="button" onclick="pedirPin()">Poner PIN</button></div>`;
+  if (g) return `<div class="franja gu"><i class="ic ic-reloj"></i><span>${sinSenal() || !hayConexion() ? '<b>Sin señal.</b>' : '<b>Señal débil.</b>'} Ves lo guardado ${cuandoGuardado(g.t)} ${n ? `${n === 1 ? 'Falta enviar 1 cambio; sale solo' : `Faltan enviar ${n} cambios; salen solos`} al volver la señal.` : 'Lo que anotes se envía solo al volver la señal.'}</span></div>`;
   if (sinSenal()) return f('am', n ? `<b>Sin conexión.</b> ${n === 1 ? 'Falta enviar 1 cambio; sale solo' : `Faltan enviar ${n} cambios; salen solos`} al volver la señal.` : '<b>Sin conexión.</b> Ves lo último que llegó; lo que guardes se envía al volver la señal.');
   if (atorados()) return f('am', `Enviando ${cambios(n)}…`);
   const no = (state.datosNegados || []).filter(r => PRINCIPALES.includes(r));
@@ -34,15 +41,32 @@ export function franjaConexion() {
   return '';
 }
 
+// "hoy a las 6:52 a. m." | "ayer a las…" | "el 21/9 a las…"
+export function cuandoGuardado(t, ahora = new Date()) {
+  const d = new Date(t); const dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); const q = Math.round((dia(ahora) - dia(d)) / 86400000);
+  return `${q === 0 ? 'hoy' : q === 1 ? 'ayer' : `el ${d.getDate()}/${d.getMonth() + 1}`} a la${d.getHours() % 12 === 1 ? '' : 's'} ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'a. m.' : 'p. m.'}`;
+}
+
 function pintar() {
-  const dot = document.getElementById('conn-dot'); const mal = sinSenal();
+  const dot = document.getElementById('conn-dot'); const mal = sinSenal() || (conectado === false && !!state.datosGuardados);
   if (dot) { dot.classList.toggle('sin', mal); dot.title = mal ? 'Sin conexión' : 'Conectado'; }
   const el = document.getElementById('franja-conexion'); const html = franjaConexion();
   if (el && el.innerHTML !== html) el.innerHTML = html;
 }
 
 // ── Cambios sin enviar, guardados en el dispositivo ──
+// En el teléfono va uno por uno (las fotos pesan) y solo los que siguen sin salir a los 400 ms
+const MIOS = new Set(); let relojPend = null; let turno = Promise.resolve();
+const clavePend = n => `${PENDIENTES}${MIA.slice(PREFIJO.length)}/${String(n).padStart(6, '0')}`;
+const guardarEnTelefono = () => { turno = turno.then(async () => {
+  for (const n of [...MIOS]) if (!porEnviar.has(n)) { await quitar(clavePend(n)); MIOS.delete(n); }
+  for (const [n, x] of [...porEnviar]) if (!MIOS.has(n) && await guardar(clavePend(n), x)) MIOS.add(n);
+}).catch(e => { console.warn(e); if (!avisoEspacio) { avisoEspacio = true; showToast('No se pudo guardar en el teléfono lo que falta enviar. No cierres la app hasta que vuelva la señal.', { error: true }); } }); return turno; };
+let avisoEspacio = false;
+export const olvidarPendientes = () => { porEnviar.clear(); MIOS.clear(); };
+export const guardarPendientesYa = () => { clearTimeout(relojPend); return guardarEnTelefono(); };
 function guardarPendientes() {
+  if (bovedaAbierta()) { clearTimeout(relojPend); relojPend = setTimeout(guardarEnTelefono, document.visibilityState === 'hidden' ? 0 : 400); return; }
   try {
     if (porEnviar.size) { localStorage.setItem(MIA, JSON.stringify([...porEnviar.values()].map(x => ({ ...x, uid: state.uidSesion || null })))); guardado = true; }
     else if (guardado) { localStorage.removeItem(MIA); guardado = false; }
@@ -50,9 +74,22 @@ function guardarPendientes() {
 }
 
 // Los que dejó una sesión anterior de esta misma cuenta (no los de otra pestaña que sigue abierta)
+const DIAS_SOLOS = 3; // más viejos: alguien pudo cambiar lo mismo después, se pregunta
+const HACER = { set, push: set, update, remove: r => remove(r), agregar };
+async function anterioresTelefono(abiertas) {
+  const claves = (await guardados(PENDIENTES)).filter(k => { const id = PREFIJO + k.split('/')[1]; return id !== MIA && !abiertas.has(id); });
+  const datos = (await Promise.all(claves.map(leer))).map(g => g?.valor).filter(Boolean).sort((a, b) => a.t - b.t);
+  return datos.length ? { claves, datos, telefono: true } : null;
+}
+// Se vuelven a mandar: se ven de una vez y, sin señal, esperan otra vez
+async function mandarSolos({ claves, datos }) {
+  hubo = true; datos.forEach(x => { HACER[x.op](ref(db, x.ruta), x.valor).catch(avisarFalla); const p = [...porEnviar.values()].at(-1); if (p) p.t = x.t; }); // con su hora de antes: a los tres días se pregunta
+  await guardarEnTelefono(); for (const k of claves) await quitar(k);
+}
 async function anteriores() {
   const abiertas = new Set();
   try { (await navigator.locks.query()).held.forEach(l => abiertas.add(l.name)); } catch (e) { /* navegador sin candados */ }
+  if (bovedaAbierta()) { const a = await anterioresTelefono(abiertas); if (a) return a; }
   const claves = []; const datos = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -63,7 +100,7 @@ async function anteriores() {
   } catch (e) { return null; }
   return datos.length ? { claves, datos: datos.sort((a, b) => a.t - b.t) } : null;
 }
-const olvidar = claves => claves.forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* nada */ } });
+const olvidar = claves => claves.forEach(k => { if (k.startsWith(PENDIENTES)) quitar(k).catch(() => {}); else try { localStorage.removeItem(k); } catch (e) { /* nada */ } });
 
 export function renderPorEnviar() {
   const { datos } = state.porEnviarAntes; const n = datos.length; const d = new Date(datos.at(-1).t); const dos = x => String(x).padStart(2, '0');
@@ -75,8 +112,8 @@ export function renderPorEnviar() {
 }
 export async function enviarAnteriores() {
   const { claves, datos } = state.porEnviarAntes; state.porEnviarAntes = null; render();
-  const hacer = { set, push: set, update, remove: r => remove(r), agregar };
-  const r = await Promise.allSettled(datos.map(x => hacer[x.op](ref(db, x.ruta), x.valor)));
+  if (state.sesionLocal || !hayConexion()) { await mandarSolos({ claves, datos }); return; }
+  const r = await Promise.allSettled(datos.map(x => HACER[x.op](ref(db, x.ruta), x.valor)));
   olvidar(claves);
   const mal = r.filter(x => x.status === 'rejected').length;
   showToast(mal ? `No se pudieron enviar ${cambios(mal)}. Revisa si falta algo y vuelve a escribirlo.` : 'Cambios enviados', { error: !!mal });
@@ -102,12 +139,15 @@ export function iniciarConexion() {
   onValue(ref(db, '.info/connected'), snap => {
     const ahora = snap.val() === true; if (ahora === conectado) return;
     conectado = ahora; if (!ahora) { desde = Date.now(); if (porEnviar.size) guardarPendientes(); }
+    if (ahora) reconectar();
     pintar();
   });
+  alPreguntarRed(ya => (ya ? conectado !== false : !sinSenal()) && navigator.onLine !== false);
+  addEventListener('online', () => { reconectar(); pintar(); }); addEventListener('offline', pintar);
   alCambiarEnvios(() => {
     if (sinSenal() && porEnviar.size) hubo = true;
     if (!porEnviar.size && hubo) { hubo = false; showToast('Cambios enviados'); }
-    if (conectado === false || !porEnviar.size) guardarPendientes();
+    if (conectado === false || !porEnviar.size || bovedaAbierta()) guardarPendientes();
     pintar();
   });
   addEventListener('cpt-franja', pintar);
@@ -121,6 +161,7 @@ export function iniciarConexion() {
   alRedibujar(async () => {
     if (!state.datosListos || !state.uidSesion || revisado === state.uidSesion) return;
     revisado = state.uidSesion; const a = await anteriores();
+    if (a?.telefono && Date.now() - a.datos[0].t < DIAS_SOLOS * 86400000) return mandarSolos(a);
     if (a) { state.porEnviarAntes = a; render(); }
   });
 }

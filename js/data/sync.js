@@ -1,6 +1,8 @@
 // Sincronización en tiempo real con Firebase
-import { campanasRef, reclamosRef, configCartasRef, levantamientosRef, seguimientoDesdeRef, equiposRef, historialAccesoriosRef, historialCargasRef, installsRef, mantenimientoRef, onValue as onValueFb, rutaDe, validacionesRef, db, ref } from '../firebase.js';
+import { alCambiarLocal, campanasRef, copiaDe, reclamosRef, configCartasRef, levantamientosRef, seguimientoDesdeRef, equiposRef, historialAccesoriosRef, historialCargasRef, installsRef, mantenimientoRef, onValue as onValueFb, rutaDe, validacionesRef, db, ref } from '../firebase.js';
+import { aplicarCambio, cambioPara } from '../domain/cambio-local.js';
 import { conWP } from '../domain/red.js';
+import { bovedaAbierta, bovedaLista, guardar, hayBoveda, leer } from './boveda.js';
 import { state } from '../state.js';
 import { render as renderAhora } from '../views/render.js';
 
@@ -25,9 +27,42 @@ function render() {
 // lo que llegó y la franja de arriba dice qué falta; si no llegó nada, sigue el "Cargando…" (antes salía todo en cero).
 let activos = null;
 let esperaDatos = null;
-export function detenerSync() { (activos || []).forEach(off => off()); activos = null; clearTimeout(esperaDatos); }
-export function iniciarSync() {
-  if (activos) return;
+// ── Lo guardado en el teléfono (js/data/boveda.js) ── Cada nodo que llega se guarda cifrado; si al abrir no llegan los
+// datos en 2.5 s (sin señal o muy débil), se muestra lo guardado. Conforme llega lo de verdad, lo reemplaza
+const ESPERA_GUARDADO = 2500; const GUARDAR_CADA = 4000;
+let nodos = new Map(); let porUnir = null; let esperaGuardado = null; let relojGuardar = null; const porGuardar = new Map();
+export async function guardarYa() {
+  clearTimeout(relojGuardar); relojGuardar = null; if (!porGuardar.size) return;
+  await bovedaLista(); if (!bovedaAbierta()) return; const l = [...porGuardar]; porGuardar.clear();
+  try {
+    for (const [ruta, val] of l) await guardar(ruta, val()); state.errorGuardar = '';
+    // la hora es la de lo último que llegó completo de la base
+    if (nodos.size && [...nodos.values()].every(n => n.llego)) { state.guardadoT = Date.now(); await guardar('_t', state.guardadoT); if (['telefono', 'visitas'].includes(state.tab)) render(); }
+  } catch (e) { console.warn(e); state.errorGuardar = e?.name === 'QuotaExceededError' ? 'El teléfono no tiene espacio.' : 'No se pudo guardar en el teléfono.'; }
+}
+function anotarNodo(ruta, val) { if (!hayBoveda()) return; porGuardar.set(ruta, val); relojGuardar ??= setTimeout(guardarYa, GUARDAR_CADA); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarYa(); });
+// Muestra lo guardado de los nodos que no han llegado. true si había algo
+export async function servirGuardado() {
+  await bovedaLista(); const a = bovedaAbierta(); if (!a || !activos || a.perfil !== state.sesionUsuario?.nombre) return false;
+  const t = await leer('_t'); if (!t) return false; let hubo = false;
+  for (const [ruta, n] of nodos) {
+    if (n.llego || n.local) continue; const g = await leer(ruta); if (n.llego || !g) continue;
+    n.local = true; n.valor = g.valor; n.cb(copiaDe(n.valor)); hubo = true;
+  }
+  if (!hubo || [...nodos.values()].every(n => n.llego)) return hubo;
+  state.datosGuardados = { t: t.valor }; state.datosFaltan = null; state.guardadoT = t.valor; clearTimeout(esperaDatos); state.datosListos = true; render(); return true;
+}
+// Lo que se anota mientras se ve lo guardado: la base no lo devuelve hasta que haya señal, así que se aplica aquí
+alCambiarLocal(cambio => nodos.forEach((n, ruta) => {
+  if (!n.local || n.llego) return; const c = cambioPara(ruta, cambio); if (!c) return;
+  n.valor = aplicarCambio(n.valor, c) ?? null; n.cb(copiaDe(n.valor)); const v = n.valor; anotarNodo(ruta, () => v);
+}));
+export function detenerSync() { (activos || []).forEach(off => off()); activos = null; clearTimeout(esperaDatos); clearTimeout(esperaGuardado); clearTimeout(relojGuardar); relojGuardar = null; porGuardar.clear(); nodos = new Map(); porUnir = null; state.datosGuardados = null; }
+// soloGuardado: se entró sin señal y todavía no hay cuenta en Firebase; al reconocerla se llama otra vez y se conecta
+export function iniciarSync({ soloGuardado = false } = {}) {
+  if (activos) { if (!soloGuardado && porUnir) { const l = porUnir; porUnir = null; l.forEach(f => f()); } return; }
+  if (soloGuardado) porUnir = [];
   activos = [];
   state.datosListos = false;
   let esperados = 0; let registrados = false; const llegaron = new Set();
@@ -35,15 +70,18 @@ export function iniciarSync() {
   const listos = () => { if (state.datosListos) return; state.datosListos = true; clearTimeout(esperaDatos); render(); };
   let vencio = false;
   const revisar = () => {
-    if (registrados && llegaron.size === esperados) { state.datosFaltan = null; if (state.datosListos) render(); else listos(); return; }
-    if (!vencio || !llegaron.size) return;
+    if (registrados && llegaron.size === esperados) { clearTimeout(esperaGuardado); state.datosGuardados = null; state.datosFaltan = null; if (state.datosListos) render(); else listos(); return; }
+    if (!vencio || !llegaron.size || state.datosGuardados) return;
     state.datosFaltan = rutas.filter((_, n) => !llegaron.has(n)); if (state.datosListos) render(); else listos();
   };
   esperaDatos = setTimeout(() => { vencio = true; revisar(); }, 8000);
+  esperaGuardado = setTimeout(() => { if (!state.datosListos) servirGuardado().catch(e => console.warn(e)); }, ESPERA_GUARDADO);
   const onValue = (r, cb) => {
     const n = esperados++; rutas.push(rutaDe(r));
     const llego = () => { if (!llegaron.has(n)) { llegaron.add(n); revisar(); } };
-    activos.push(onValueFb(r, snap => { cb(snap); llego(); }, e => { console.warn(e); state.datosNegados = [...(state.datosNegados || []), rutas[n]]; llego(); }));
+    const ruta = rutas[n]; const nodo = { cb, llego: false, local: false, valor: null }; nodos.set(ruta, nodo);
+    const unir = () => activos.push(onValueFb(r, snap => { nodo.llego = true; nodo.valor = null; cb(snap); anotarNodo(ruta, () => snap.val()); llego(); }, e => { console.warn(e); nodo.llego = true; state.datosNegados = [...(state.datosNegados || []), rutas[n]]; llego(); }));
+    if (porUnir) porUnir.push(unir); else unir();
   };
   onValue(installsRef, snap => {
     state.records = [];

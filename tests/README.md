@@ -31,6 +31,9 @@ GitHub también las corre solo en cada pull request y en cada push a `main` (pes
 | `codigos.spec.js` | Libro de códigos CPT I: tandas, un memo para varios casos, anulados, memos sin caso y traerlos de un Excel |
 | `archivos.spec.js` | Archivos que se sueltan en cualquier pantalla: qué es cada uno y a dónde va |
 | `logo.spec.js` | El logo en la entrada, el encabezado y la hoja de vida; que los íconos guardados sean los del dibujo de hoy |
+| `sin-senal.spec.js` | En el teléfono sin señal: datos cifrados, PIN, lo anotado sale solo, cambio de perfil |
+| `visitas.spec.js` | Para visitar, hoja de visita y Guardado en este teléfono |
+| `sw.spec.js` | El service worker con un sitio de juguete: abre sin servidor y no mezcla versiones |
 | `fixture.js` | Datos de ejemplo (instalaciones, equipos, validaciones, despachos) |
 | `helpers.js` | `abrirApp()`: abre la app con la Firebase falsa y la fecha fija en 23/09/2026. `abrirCampana()` abre una pestaña de una campaña y `enArchivos()` da una opción de su hoja de Archivos |
 | `mock/` | Reemplazo de Firebase que guarda todo en memoria y registra cada escritura |

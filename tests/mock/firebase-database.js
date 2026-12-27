@@ -12,12 +12,14 @@ export function getDatabase() { return {}; }
 export function ref(db, path) { return { path: path || '' }; }
 // __PENDIENTES__: lecturas iniciales que faltan por entregar (las pruebas esperan a que llegue a 0)
 window.__PENDIENTES__ = 0;
-// Conexión: window.__CONECTAR__(false) simula quedarse sin señal
+// Conexión: window.__CONECTAR__(false) simula quedarse sin señal. window.__SIN_RED__ = true al abrir: la app se abre sin
+// señal; no llega nada (y leer falla) hasta __CONECTAR__(true)
+const porOir = [];
 let red = window.__SIN_RED__ !== true; const oyentesRed = []; let esperando = [];
-window.__CONECTAR__ = v => { red = v; oyentesRed.forEach(f => f(snap('connected', v))); if (v) { esperando.forEach(f => f()); esperando = []; } };
+window.__HAY_RED__ = red; window.__CONECTAR__ = v => { red = v; window.__HAY_RED__ = v; if (v) porOir.splice(0).forEach(f => f()); oyentesRed.forEach(f => f(snap('connected', v))); if (v) { esperando.forEach(f => f()); esperando = []; } };
 const enviar = v => (red ? Promise.resolve(v) : new Promise(ok => { esperando.push(() => ok(v)); }));
 export function onValue(r, cb, mal) { if (r.path === '.info/connected') { oyentesRed.push(cb); setTimeout(() => cb(snap('connected', red)), 0); return () => {}; }
-  if (window.__SIN_RED__) { window.__LECTURAS__.push(r.path); return () => {}; }
+  if (window.__SIN_RED__ && !red) { window.__LECTURAS__.push(r.path); let vivo = true; porOir.push(() => { if (vivo) onValue(r, cb, mal); }); return () => { vivo = false; }; }
   window.__LECTURAS__.push(r.path); listeners.push({ path: r.path, cb }); window.__PENDIENTES__++; setTimeout(() => { cb(snap(parts(r.path).at(-1), getAt(r.path))); window.__PENDIENTES__--; }, 0); return () => {}; }
 // Como la base real: rechaza valores undefined (en cualquier nivel) y no guarda nada de esa escritura
 function revisar(v, ruta) {
@@ -41,4 +43,4 @@ export function runTransaction(r, fn) {
   if (ult && ult[0] === 'update' && ult[1] === padre) ult[2] = { ...ult[2], [campo]: v }; else window.__WRITES__.push(['update', padre, { [campo]: v }]);
   fire(); return enviar({ committed: true });
 }
-export function get(r) { if (denegado(r.path)) return sinPermiso(); if (!r.path.startsWith('cuentas/')) window.__LECTURAS__.push(r.path); return Promise.resolve(snap(parts(r.path).at(-1), getAt(r.path))); }
+export function get(r) { if (window.__SIN_RED__ && !red) return Promise.reject(new Error('Client is offline.')); if (denegado(r.path)) return sinPermiso(); if (!r.path.startsWith('cuentas/')) window.__LECTURAS__.push(r.path); return Promise.resolve(snap(parts(r.path).at(-1), getAt(r.path))); }

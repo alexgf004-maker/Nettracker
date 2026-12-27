@@ -7,6 +7,7 @@ import { iniciales } from './login.js';
 import { LOGO_CHICO } from './logo.js';
 import { mostrarInstalar } from '../actions/instalar.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
+import { hayBoveda as guardaEnTelefono } from '../data/boveda.js';
 import { vePractica } from '../actions/practica.js';
 import { jsArg } from '../utils.js';
 
@@ -14,19 +15,19 @@ import { jsArg } from '../utils.js';
 export const SECCIONES = [
   { titulo: null, items: [['dashboard', 'Inicio', 'home']] },
   { titulo: 'Casos', items: [['campanas', 'Campañas', 'campanas'], ['reclamos', 'Reclamos', 'reclamos'], ['requerimientos', 'Requerimientos', 'requerimientos'], ['ft', 'Seguimiento FT', 'ft'], ['control', 'Control de casos', 'escudo'], ['red', 'Historial de la red', 'capas'], ['firmar', 'Por firmar', 'archivo-editar'], ['codigos', 'Códigos CPT', 'etiqueta']] },
-  { titulo: 'Campo', items: [['agenda', 'Agenda del día', 'ruta'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['carga', 'Despachos', 'despachos'], ['inventario', 'Equipos', 'equipos'], ['levantamiento', 'Levantamiento', 'map-pin'], ['mapa', 'Mapa', 'mapa']] },
+  { titulo: 'Campo', items: [['agenda', 'Agenda del día', 'ruta'], ['visitas', 'Para visitar', 'clipboard'], ['instalaciones', 'Instalaciones', 'instalaciones'], ['carga', 'Despachos', 'despachos'], ['inventario', 'Equipos', 'equipos'], ['levantamiento', 'Levantamiento', 'map-pin'], ['mapa', 'Mapa', 'mapa']] },
   { titulo: 'Análisis', items: [['graficar', 'Graficar', 'grafica'], ['dibujar', 'Dibujar', 'editar'], ['validaciones', 'Validación de TAP', 'validacion'], ['practica', 'Práctica', 'casco']] },
 ];
 // En celular solo caben estas; el resto va en "Más"
 export const PRINCIPALES = ['dashboard', 'campanas', 'reclamos'];
 
 // Práctica solo la ve quien el encargado elija
-const visibles = items => items.filter(([t]) => t !== 'practica' || vePractica());
+const visibles = items => items.filter(([t]) => (t === 'practica' ? vePractica() : t !== 'visitas' || guardaEnTelefono())); // Para visitar: en la compu, desde Agenda del día
 const todasLasPestanas = () => SECCIONES.flatMap(s => s.items);
 
 export function renderHeader() {
-  const showBack = state.estudio || (state.tab === 'red' && state.hred?.pila.length > (ladoALado() && !state.hred?.desde ? 1 : 0)) || (state.tab === 'firmar' && state.revMemo) || (state.tab === 'practica' && state.practica?.leccion) || state.analisisReclamo || state.ftEdit || state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
-  const titulo = todasLasPestanas().find(([t]) => t === state.tab)?.[1] || '';
+  const showBack = state.estudio || state.tab === 'telefono' || (state.tab === 'visitas' && state.visita) || (state.tab === 'red' && state.hred?.pila.length > (ladoALado() && !state.hred?.desde ? 1 : 0)) || (state.tab === 'firmar' && state.revMemo) || (state.tab === 'practica' && state.practica?.leccion) || state.analisisReclamo || state.ftEdit || state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
+  const titulo = todasLasPestanas().find(([t]) => t === state.tab)?.[1] || (state.tab === 'telefono' ? 'Guardado en este teléfono' : '');
   const nombre = state.sesionUsuario?.nombre || '';
 
   return `<header>
@@ -48,6 +49,7 @@ export function renderHeader() {
       </button>
       ${state.menuPerfil ? `<div class="perfil-menu-fondo" onclick="toggleMenuPerfil()"></div><div class="perfil-menu">
         ${mostrarInstalar() ? '<button onclick="instalarApp()"><i class="ic ic-descargar"></i> Instalar app</button>' : ''}
+        ${guardaEnTelefono() ? '<button onclick="abrirTelefono()"><i class="ic ic-guardar"></i> Guardado en este teléfono</button>' : ''}
         <button onclick="cerrarSesion()"><i class="ic ic-chevron-left"></i> Cambiar de perfil</button>
         ${isAdmin() ? '<button onclick="abrirCuentasAutorizadas()"><i class="ic ic-check"></i> Cuentas autorizadas</button>' : ''}
         ${isAdmin() ? '<button onclick="abrirRespaldo()"><i class="ic ic-descargar"></i> Respaldo de datos</button>' : ''}
