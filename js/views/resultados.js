@@ -9,7 +9,7 @@ import { registrosTXT, voltajeBajo } from '../domain/recorte.js';
 import { digitoInstalacion, INSTALACIONES_BT } from '../domain/analisis-bt.js';
 import { nivelDeAlimentador, UMBRAL_FT } from '../domain/analisis.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
-import { barraCampana, celdaCaso, coincideCaso, contadores, dia, diaSem, enLinea, tablaCampana, tiposDeCaso } from './campana-piezas.js';
+import { barraCampana, celdaCaso, coincideCaso, dia, diaSem, enLinea, tablaCampana, tiposDeCaso } from './campana-piezas.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -28,15 +28,20 @@ export function filasResultados(c) {
 }
 
 const esFT = r => r.medicion === 'valida' && r.tolerancia === 'fuera';
-const FILTRO_RES = {
-  todos: () => true,
-  valida: f => f.resultado.medicion === 'valida',
-  ft: f => esFT(f.resultado),
-  dentro: f => f.resultado.medicion === 'valida' && !esFT(f.resultado),
-  fallida: f => f.resultado.medicion === 'fallida',
-  revisar: f => f.resultado.medicion === 'revisar',
-  pendiente: f => !f.resultado.medicion && f.situacion.clave !== 'sin_medir',
-};
+// En qué va cada caso: [clave, nombre de uno, de varios, ícono]. El orden es el de la barra de arriba
+const GRUPOS = [['dentro', 'Dentro', 'Dentro', 'check'], ['ft', 'FT', 'FT', 'alerta'], ['fallida', 'Fallida', 'Fallidas', 'equis'], ['revisar', 'Por revisar', 'Por revisar', 'alerta'], ['analizar', 'Por analizar', 'Por analizar', 'grafica'],
+  ['campo', 'En campo', 'En campo', 'antena'], ['instalar', 'Por instalar', 'Por instalar', 'calendario'], ['sin_medir', 'No se mide', 'No se miden', 'menos']];
+function grupoDe({ caso, resultado: r, situacion: s, inst }) {
+  if (r.medicion === 'valida') return caso.tipo === 'CR' && esFT(r) ? 'ft' : 'dentro'; // las DA y DF cuentan como válidas aunque salgan FT: solo se informan
+  if (r.medicion) return r.medicion === 'no_medida' ? 'sin_medir' : r.medicion;
+  if (s.clave === 'en_campo') return inst.fechaInstalacion > hoyLocal() ? 'instalar' : 'campo';
+  return { sin_medir: 'sin_medir', sin_instalar: 'instalar' }[s.clave] || 'analizar';
+}
+const TRAZO = { check: 'M5 12.5l4.5 4.5L19 7.5', equis: 'M7 7l10 10M17 7L7 17', alerta: 'M12 5.5v8M12 18.2v.2', menos: 'M6.5 12h11' };
+function circulo(f) {
+  const g = GRUPOS.find(([k]) => k === grupoDe(f)); const t = f.caso.tipo !== 'CR' && g[0] === 'dentro' ? 'Válida' : g[1];
+  return `<span class="res-ic ${g[0]}" role="img" aria-label="${t}" title="${t}">${TRAZO[g[3]] ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TRAZO[g[3]]}"/></svg>` : `<i class="ic ic-${g[3]}"></i>`}</span>`;
+}
 
 // La etiqueta de cada caso: cómo salió o, si todavía no tiene resultado, en qué va
 const pil = (tono, texto, titulo = '') => `<span class="pil ${tono}" ${titulo ? `title="${titulo}"` : ''}>${texto}</span>`;
@@ -48,6 +53,28 @@ function pilResultado({ resultado: r, situacion: s, inst }) {
   if (r.medicion) return pil({ fallida: 'pre e-no', revisar: 'man e-ojo', no_medida: 'gris' }[r.medicion], MEDICION[r.medicion]);
   if (s.clave === 'en_campo' && inst.fechaInstalacion > hoyLocal()) return pil('gris', 'Programada');
   return pil(...PIL_SITUACION[s.clave]);
+}
+
+// Lo de la derecha: el FebNoPer con su distancia al límite; en campo, cuánto falta para el retiro; si no, la etiqueta
+const dias = (a, b) => Math.round((new Date(`${b}T12:00`) - new Date(`${a}T12:00`)) / 864e5);
+function avance(f, hoy) {
+  const { resultado: r, situacion: s, inst } = f; const n = parseFloat(String(r.febNoPer).replace(',', '.')); const g = grupoDe(f);
+  if (r.medicion === 'valida' && !esFT(r) && n >= 0) return `<span class="res-av">${pilResultado(f)}<span class="res-esc"><i style="left:${Math.min(100, n / UMBRAL_FT).toFixed(1)}%"></i></span><small>de ${UMBRAL_FT * 100} %</small></span>`;
+  if (r.medicion || s.clave !== 'en_campo') return `<span class="res-av">${pilResultado(f)}</span>`;
+  if (g === 'instalar') return `<span class="res-av">${pilResultado(f)}<small>se instala ${diaSem(inst.fechaInstalacion)}</small></span>`;
+  if (!inst.fechaRetiro || !inst.fechaInstalacion) return `<span class="res-av">${pilResultado(f)}<small>sin día de retiro</small></span>`;
+  const total = Math.max(1, dias(inst.fechaInstalacion, inst.fechaRetiro)); const van = dias(inst.fechaInstalacion, hoy); const faltan = dias(hoy, inst.fechaRetiro);
+  const cuando = faltan === 0 ? 'hoy' : faltan === 1 ? 'mañana' : diaSem(inst.fechaRetiro);
+  return `<span class="res-av">${pil('cam', `Retiro ${cuando}`)}<span class="res-barra"><i style="width:${Math.min(100, van / total * 100).toFixed(1)}%"></i></span>${faltan < 0 ? `<small class="tarde">atrasado ${cuantos(-faltan, 'día', 'días')}</small>` : `<small>${van ? `día ${van} de ${total}` : 'instalado hoy'}</small>`}</span>`;
+}
+
+// Resumen de arriba: cuántos hay de cada uno en una sola barra; los números filtran la lista. El total solo
+// sale en la compu: en el celular ya lo dice la pestaña del tipo y así la lista queda más arriba
+function resumen(filas, tipo, sel, nota) {
+  const n = {}; filas.forEach(f => { const g = grupoDe(f); n[g] = (n[g] || 0) + 1; }); const hay = GRUPOS.filter(([k]) => n[k]); const nombre = ([k, uno, varios]) => (k === 'dentro' && tipo !== 'CR' ? (n[k] === 1 ? 'Válida' : 'Válidas') : n[k] === 1 ? uno : varios);
+  return `<section class="res-resumen"><p class="res-total en-pc"><b>${filas.length}</b> ${filas.length === 1 ? 'caso' : 'casos'} ${tipo}</p>
+    <div class="res-tira" aria-hidden="true">${hay.map(([k]) => `<i class="${k} ${sel === 'todos' || sel === k ? '' : 'baja'}" style="flex-grow:${n[k]}"></i>`).join('')}</div>
+    <div class="res-cont" role="group" aria-label="Filtrar la lista">${hay.map(g => `<button class="${g[0] === sel ? 'sel' : ''}" aria-pressed="${g[0] === sel}" onclick="setResultadosFiltro(${jsArg(g[0] === sel ? 'todos' : g[0])})"><i class="${g[0]}"></i><b>${n[g[0]]}</b> <span>${nombre(g)}</span></button>`).join('')}</div>${sel === 'todos' ? (nota ? `<p class="camp-nota">${nota}</p>` : '') : `<p class="camp-nota res-viendo"><span>Viendo ${n[sel]} de ${filas.length} casos</span><button class="eqf-link" onclick="setResultadosFiltro('todos')">Ver todos</button></p>`}</section>`;
 }
 
 // Resultado anotado a mano (sin TXT): quién y cuándo, y el fallo de la descarga si lo hubo (así no queda "Fallida" sin más)
@@ -74,28 +101,25 @@ export function renderResultados(c) {
   // La lista va por tipo de caso (CR, DA o DF) para no mezclarlos; las DA/DF del mes de MT y BT tienen su pestaña
   const tipos = ['CR', 'DA', 'DF'].filter(t => filas.some(f => f.caso.tipo === t));
   const tipo = tipos.includes(state.resultadosTipo) ? state.resultadosTipo : tipos[0];
-  const delTipo = filas.filter(f => f.caso.tipo === tipo); const nt = resumenResultados(delTipo);
-  const filtro = FILTRO_RES[state.resultadosFiltro] ? state.resultadosFiltro : 'todos';
+  const delTipo = filas.filter(f => f.caso.tipo === tipo);
+  const filtro = delTipo.some(f => grupoDe(f) === state.resultadosFiltro) ? state.resultadosFiltro : 'todos';
   const obligatorios = obligatoriosDe(g, c.area); const corte = obligatorios ? corteSubida(filas, obligatorios) : null;
   const deFT = new Map(casosFT({ [c.clave]: g }, state.records, hoy).map(x => [x.id, x]));
 
-  const cont = [['todos', delTipo.length, 'Todos'], ...(tipo === 'CR' ? [['ft', nt.ft, 'FT', 'ro'], ['dentro', nt.valida - nt.ft, 'Dentro']] : [['valida', nt.valida, 'Válidas']]),
-    ['fallida', nt.fallida, nt.fallida === 1 ? 'Fallida' : 'Fallidas'], ...(nt.revisar || filtro === 'revisar' ? [['revisar', nt.revisar, 'Por revisar', 'am']] : []), ['pendiente', nt.pendiente, nt.pendiente === 1 ? 'Pendiente' : 'Pendientes']];
-  // Hasta cuál se sube (o cuántas faltan), las válidas de más y las que no se medirán
+  // Hasta cuál se sube (o cuántas faltan) y las válidas de más
   const demas = Math.max(0, n.crValidas - obligatorios);
-  const nota = [tipo === 'CR' && corte ? (corte.codigo ? `Se sube al sistema hasta <b>${esc(corte.codigo)}</b>` : textoFaltanCR(margenCR(filas, obligatorios))) : '', tipo === 'CR' && obligatorios && demas ? `${demas === 1 ? '1 válida' : `${demas} válidas`} de más` : '',
-    nt.sinMedir ? `${nt.sinMedir} no se ${nt.sinMedir === 1 ? 'medirá' : 'medirán'}` : ''].filter(Boolean).join(' · ');
+  const nota = [tipo === 'CR' && corte ? (corte.codigo ? `Se sube al sistema hasta <b>${esc(corte.codigo)}</b>` : textoFaltanCR(margenCR(filas, obligatorios))) : '', tipo === 'CR' && obligatorios && demas ? `${demas === 1 ? '1 válida' : `${demas} válidas`} de más` : ''].filter(Boolean).join(' · ');
   const ayuda = '<summary><i class="ic ic-ayuda"></i> ¿Cómo se calculan los resultados?</summary>' + (flujoBT(c.area)
     ? `<p>Sube los TXT de ECAMEC (el nombre del archivo es el código del caso): se validan y se calcula el FebNoPer como en la macro de BT, sobre 120 V con ±7 % urbano y ±8 % rural, usando el tipo de instalación y la urbanidad del control de puntos. Más de ${UMBRAL_FT * 100} % es fuera de tolerancia. Las advertencias quedan "por revisar" (fases que no coinciden con el tipo de instalación, columnas o un dato que falta): corrige el dato del caso y recalcula. También se puede anotar el resultado a mano tocando el caso.</p>`
     : `<p>Sube los TXT de ECAMEC (el nombre del archivo es el código del caso): se validan y se calcula el FebNoPer como en la macro. Más de ${UMBRAL_FT * 100} % es fuera de tolerancia. Las advertencias quedan "por revisar": corrige el dato del caso (suele ser el nivel de tensión) y recalcula. También se puede anotar el resultado a mano tocando el caso.</p>`);
   // En la compu, analizar y recalcular también quedan a mano en la barra (en el celular están en Archivos)
   const accion = `<span class="camp-acc">${hayTXTEnMemoria(c.clave) || recalculablesBT(c.clave).length ? `<button class="camp-b" title="Con los datos actuales, sin volver a subir los TXT" onclick="recalcularTXT(${jsArg(c.clave)})"><i class="ic ic-repetir"></i> Recalcular</button>` : ''}<button class="camp-b p" onclick="this.closest('.camp-barra').querySelector('[data-recibe=medicion]').click()"><i class="ic ic-subir"></i> Analizar TXT</button></span>`;
-  const html = barraCampana(c, { accion, ayuda, filtros: tiposDeCaso(tipos, contarTipos(c.casos), Object.fromEntries(tipos.map(t => [t, filas.filter(f => f.caso.tipo === t && esFT(f.resultado)).length])), tipo, 'setResultadosTipo') + contadores(cont, filtro, 'setResultadosFiltro') }) + (nota ? `<p class="camp-nota">${nota}</p>` : '');
+  const html = barraCampana(c, { accion, ayuda, filtros: tiposDeCaso(tipos, contarTipos(c.casos), Object.fromEntries(tipos.map(t => [t, filas.filter(f => f.caso.tipo === t && esFT(f.resultado)).length])), tipo, 'setResultadosTipo') }) + resumen(delTipo, tipo, filtro, nota);
 
   // Después del corte, los CR ya no se suben al sistema
   let pasoCorte = false; const despuesDelCorte = new Set();
   filas.forEach(f => { if (pasoCorte && f.caso.tipo === 'CR') despuesDelCorte.add(f.caso.id); if (corte?.codigo && (f.caso.codigo || f.caso.codigoEnte) === corte.codigo) pasoCorte = true; });
-  const visibles = delTipo.filter(f => FILTRO_RES[filtro](f) && coincideCaso(f.caso, f.inst?.serie));
+  const visibles = delTipo.filter(f => (filtro === 'todos' || grupoDe(f) === filtro) && coincideCaso(f.caso, f.inst?.serie));
   const fila = f => {
     const { caso, inst, situacion, resultado: r } = f; const ft = esFT(r); const esCorte = corte?.codigo && (caso.codigo || caso.codigoEnte) === corte.codigo; const noSube = despuesDelCorte.has(caso.id);
     const equipo = inst?.serie || caso.programa?.equipo || ''; const fecha = caso.programa?.fecha; const bien = r.medicion === 'valida' && !ft;
@@ -107,9 +131,9 @@ export function renderResultados(c) {
       r.falloDescarga ? [`<b class="txt-ambar">Al descargar: ${esc(r.falloDescarga)}</b>`] : '', r.medicion && !r.analisis ? [manual(caso.resultado, r), bien] : '', !r.medicion && situacion.clave === 'sin_medir' ? [esc(situacion.texto)] : '',
     ].filter(Boolean);
     const notas = [ft ? esc(caso.direccion || caso.direccionEnte) : '', esCorte ? '<span class="camp-corte"><i class="ic ic-bandera"></i> Hasta aquí se sube</span>' : '', noSube ? 'No se sube' : ''];
-    return `<tr class="${noSube ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(c.clave)}, ${jsArg(caso.id)})">${celdaCaso(caso, enLinea([equipo, fecha ? `Fecha ${fecha}` : 'Sin fecha']), notas)}
+    return `<tr class="${noSube ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(c.clave)}, ${jsArg(caso.id)})">${celdaCaso(caso, enLinea([equipo, fecha ? `Fecha ${fecha}` : 'Sin fecha']), notas, ft ? '' : circulo(f))}
       <td class="en-pc">${esc(fecha) || '—'}</td><td class="en-pc">${esc(equipo) || '—'}</td><td class="en-pc">${diaSem(inst?.fechaInstalacion) || '—'}</td><td class="en-pc">${diaSem(inst?.fechaRetiroReal) || '—'}</td>
-      <td class="der">${pilResultado(f)}${caso.resultado?.graficas ? `<button class="b-graf en-pc" title="Ver gráficas de voltaje y corriente" onclick="event.stopPropagation(); verGraficas(${jsArg(c.clave)}, ${jsArg(caso.id)})"><i class="ic ic-grafica"></i></button>` : ''}</td>
+      <td class="der">${ft ? pilResultado(f) : avance(f, hoy)}${caso.resultado?.graficas ? `<button class="b-graf en-pc" title="Ver gráficas de voltaje y corriente" onclick="event.stopPropagation(); verGraficas(${jsArg(c.clave)}, ${jsArg(caso.id)})"><i class="ic ic-grafica"></i></button>` : ''}</td>
       <td class="abajo ${detalle.some(([, soloPC]) => !soloPC) ? '' : 'en-pc'}">${detalle.map(([t, soloPC]) => `<small class="${soloPC ? 'en-pc' : ''}">${t}</small>`).join('')}</td></tr>`;
   };
   // En el bloque, el que vence antes va primero; al final, los ya normalizados y los que no llevan seguimiento
