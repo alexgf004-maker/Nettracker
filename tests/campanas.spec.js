@@ -35,7 +35,7 @@ const mes = () => {
 };
 const abrir = async (page, ancho = 390, alto = 844, opciones = {}) => { await page.setViewportSize({ width: ancho, height: alto }); app = await abrirApp(page, { datos: mes(), ...opciones }); await cerrarAlerta(page); await app.ejecutar(() => setAreaFiltro('todas')); };
 const fila = (page, codigo) => page.locator('.camp-t tbody tr', { hasText: codigo });
-const contador = (page, texto) => page.locator('.camp-cont').getByRole('button', { name: texto });
+const contador = (page, texto) => page.locator('.camp-cont, .res-cont').getByRole('button', { name: texto });
 
 test('Archivos está en todas las pestañas con todo lo que entra a la app y lo que sale, en MT y en BT', async ({ page }) => {
   await abrir(page); const foto = fotos(page); const hoja = page.getByRole('dialog', { name: 'Archivos de la campaña' });
@@ -70,17 +70,17 @@ test('el buscador es el mismo en todas las pestañas: busca sin tildes, en todas
 });
 
 test('los contadores filtran la lista y tocar el puesto la deja completa', async ({ page }) => {
-  await abrir(page); const filas = page.locator('.camp-t tbody tr'); const cuentas = () => page.locator('.camp-cont button').allTextContents();
+  await abrir(page); const filas = page.locator('.camp-t tbody tr'); const cuentas = () => page.locator('.camp-cont button, .res-cont button').allTextContents(); const todos = page.getByRole('button', { name: 'Ver todos' });
   await abrirCampana(page, MT, 'casos'); expect(await cuentas()).toEqual(['12 Todos', '10 CR', '1 DA', '1 DF', '1 Faltan datos']);
   await contador(page, 'Faltan datos').click(); await expect(filas).toHaveCount(1); await expect(filas).toContainText('Faltan 2 datos'); await expect(contador(page, 'Faltan datos')).toHaveAttribute('aria-pressed', 'true'); await contador(page, 'Faltan datos').click(); await expect(filas).toHaveCount(12);
   await abrirCampana(page, MT, 'multiplicadores'); expect(await cuentas()).toEqual(['12 Todos', '10 Listos para medir', '2 Por resolver', '0 No se medirán']); await expect(page.locator('.camp-nota')).toHaveText('8 de 6 CR obligatorios listos para medir');
   await contador(page, 'Por resolver').click(); await expect(filas).toHaveCount(2); await expect(page.locator('.camp-nota')).toHaveText('1 Pendiente de validar · 1 Acceso denegado');
   // Resultados: los FT primero con lo que sigue; en el celular, de los que salieron bien solo se ve la etiqueta
-  await abrirCampana(page, MT, 'resultados'); expect(await cuentas()).toEqual(['10 Todos', '1 FT', '1 Dentro', '1 Fallida', '6 Pendientes']); const ft = page.locator('.camp-fts tr:not(.quieta)'); await expect(filas.first()).toHaveText('1 caso fuera de tolerancia1 sin avisar'); await expect(ft).toHaveCount(1); await expect(ft).toContainText('CR1O2026202'); await expect(ft.locator('.camp-feb')).toHaveText('10.45 %');
-  await expect(ft).toContainText('Falta avisar a DELSUR'); await expect(ft).toContainText('Día 20 de 90, hasta el 02/12/2026'); await expect(page.locator('.camp-nota')).toHaveText('Faltan 4 CR válidas y quedan 6 por medir o analizar: pueden fallar hasta 2 · 1 no se medirá');
+  await abrirCampana(page, MT, 'resultados'); expect(await cuentas()).toEqual(['1 Dentro', '1 FT', '1 Fallida', '1 Por analizar', '1 En campo', '4 Por instalar', '1 No se mide']); const ft = page.locator('.camp-fts tr:not(.quieta)'); await expect(filas.first()).toHaveText('1 caso fuera de tolerancia1 sin avisar'); await expect(ft).toHaveCount(1); await expect(ft).toContainText('CR1O2026202'); await expect(ft.locator('.camp-feb')).toHaveText('10.45 %');
+  await expect(ft).toContainText('Falta avisar a DELSUR'); await expect(ft).toContainText('Día 20 de 90, hasta el 02/12/2026'); await expect(page.locator('.camp-nota')).toHaveText('Faltan 4 CR válidas y quedan 6 por medir o analizar: pueden fallar hasta 2'); await expect(todos).toHaveCount(0);
   await contador(page, /^\d+ Dentro/).click(); await expect(filas).toHaveCount(1); await expect(filas.locator('.pil')).toHaveText('3.12 %'); await expect(filas.locator('.abajo')).toBeHidden(); await contador(page, /^\d+ Fallida/).click(); await expect(filas).toContainText('Archivo vacío');
   await filas.click(); await expect(page.locator('.modal-titulo')).toHaveText('CR1O2026203'); await page.keyboard.press('Escape');
-  await contador(page, /Todos/).click(); await ft.getByRole('button', { name: 'Ver en Seguimiento FT' }).click(); await expect(page.locator('.cft')).toContainText('CR1O2026202'); await app.ejecutar(() => cerrarFT());
+  await todos.click(); await ft.getByRole('button', { name: 'Ver en Seguimiento FT' }).click(); await expect(page.locator('.cft')).toContainText('CR1O2026202'); await app.ejecutar(() => cerrarFT());
   await abrirCampana(page, MT, 'mediciones'); expect(await cuentas()).toEqual(['6 Todas', '1 En campo', '1 Por descargar', '4 Retiradas']); await contador(page, 'Por descargar').click(); await expect(filas).toHaveCount(1); await expect(filas).toContainText('SN-0305');
 });
 
@@ -94,11 +94,37 @@ test('Resultados: los FT van aparte en su bloque rojo, con cuántos son y cuánt
   const pestana = page.locator('.paso-tab small', { hasText: 'FT' }); await expect(pestana).toHaveText('4 FT'); expect(await color(pestana, 'color')).toBe('rgb(220, 38, 38)'); expect(await color(titulo, 'backgroundColor')).toBe('rgb(254, 226, 226)'); expect(await color(page.locator('.camp-feb').first(), 'color')).toBe('rgb(220, 38, 38)'); expect(await color(page.locator('.camp-fts'), 'borderTopColor')).toBe('rgb(252, 165, 165)');
   await page.setViewportSize({ width: 1366, height: 860 }); expect(await color(page.locator('.camp-fts tr').nth(1), 'backgroundColor')).toBe('rgb(255, 247, 247)'); await foto('ft-pc'); await page.setViewportSize({ width: 390, height: 844 });
   // Con filtro o búsqueda, el título cuenta los que se ven; sin FT no hay bloque y sin nada más no queda una tarjeta vacía
-  await contador(page, /FT/).click(); await expect(ft).toHaveCount(4); await expect(page.locator('.camp-t tbody')).toHaveCount(1); await contador(page, /Dentro/).click(); await expect(titulo).toHaveCount(0); await expect(page.locator('.camp-t .vacia')).toHaveText('No hay casos con ese filtro');
-  await contador(page, /Todos/).click(); await page.getByLabel('Buscar un caso').fill('SN-0302'); await expect(titulo).toHaveText('1 caso fuera de tolerancia1 sin avisar'); await expect(demas).toHaveCount(0); await page.getByLabel('Buscar un caso').fill('');
+  await contador(page, /FT/).click(); await expect(ft).toHaveCount(4); await expect(page.locator('.camp-t tbody')).toHaveCount(1); await expect(contador(page, /Dentro/)).toHaveCount(0); await contador(page, /En campo/).click(); await expect(titulo).toHaveCount(0); await expect(demas).toHaveText(['CR1O2026204']);
+  await page.getByRole('button', { name: 'Ver todos' }).click(); await page.getByLabel('Buscar un caso').fill('SN-0302'); await expect(titulo).toHaveText('1 caso fuera de tolerancia1 sin avisar'); await expect(demas).toHaveCount(0); await page.getByLabel('Buscar un caso').fill('');
   // Las DA y DF solo se informan; en BT no se avisa a DELSUR. En Fechas el FT también va en rojo
   await page.locator('.camp-tipos').getByRole('button', { name: /^DA/ }).click(); await expect(titulo).toHaveText('1 DA fuera de toleranciaSolo informativo'); await abrirCampana(page, BT, 'resultados'); await expect(titulo).toHaveText('1 caso fuera de tolerancia');
   await abrirCampana(page, MT, 'fechas'); await page.locator('.fecha-tab', { hasText: 'Fecha 1' }).click(); await expect(page.locator('.camp-toca .txt-rojo')).toHaveText('4 FT');
+});
+
+test('Resultados: cada caso con su avance, la barra reparte todos los casos y el color solo sale donde hay algo que ver', async ({ page }) => {
+  const datos = mes(); const g = datos.campanas[MT]; const a = datos.analizadores;
+  g.casos.CR1O2026203.resultado = { medicion: 'revisar', nota: 'Fases que no coinciden' }; // hoy es 23/9
+  Object.assign(a, { p1: inst('SN-0401', 'CR1O2026206', '2026-09-14', '2026-09-21'), p2: inst('SN-0402', 'CR1O2026207', '2026-09-23', '2026-09-30'), p3: inst('SN-0403', 'CR1O2026208', '2026-09-25', '2026-10-02') });
+  await abrir(page, 390, 844, { datos }); const foto = fotos(page); await abrirCampana(page, MT, 'resultados'); const der = c => fila(page, c).locator('.res-av'); const color = (l, k = 'color') => l.evaluate((e, p) => getComputedStyle(e)[p], k); const ancho = async l => parseFloat(await l.evaluate(e => e.style.width || e.style.left));
+  // A la derecha: el FebNoPer sobre el límite de 5 %, y en campo el retiro con los días que lleva
+  await expect(der('CR1O2026201')).toHaveText('3.12 %de 5 %'); expect(await ancho(der('CR1O2026201').locator('.res-esc i'))).toBeCloseTo(62.4, 1);
+  await expect(der('CR1O2026204')).toHaveText('Retiro mañanadía 7 de 8'); expect(await ancho(der('CR1O2026204').locator('.res-barra i'))).toBeCloseTo(87.5, 1);
+  await expect(der('CR1O2026206')).toHaveText('Retiro lun 21/9atrasado 2 días'); expect(await ancho(der('CR1O2026206').locator('.res-barra i'))).toBe(100);
+  await expect(der('CR1O2026207')).toHaveText('Retiro mié 30/9instalado hoy'); await expect(der('CR1O2026208')).toHaveText('Programadase instala vie 25/9'); await expect(der('CR1O2026203')).toHaveText('Por revisar'); await expect(der('CR1O2026205')).toHaveText('Por descargar');
+  // El círculo dice el estado también a quien no lo ve; los FT van en su bloque, sin círculo
+  for (const [c, t] of [['CR1O2026201', 'Dentro'], ['CR1O2026203', 'Por revisar'], ['CR1O2026204', 'En campo'], ['CR1O2026205', 'Por analizar'], ['CR1O2026208', 'Por instalar'], ['CR1O2026210', 'No se mide']]) await expect(fila(page, c).getByRole('img', { name: t }), c).toHaveCount(1);
+  await expect(page.locator('.camp-fts .res-ic')).toHaveCount(0);
+  // La barra suma todos los casos
+  const partes = await page.locator('.res-tira i').evaluateAll(l => l.map(e => [e.className.trim(), Number(e.style.flexGrow)])); expect(partes).toEqual([['dentro', 1], ['ft', 1], ['revisar', 1], ['analizar', 1], ['campo', 3], ['instalar', 2], ['sin_medir', 1]]);
+  // Poco color: texto oscuro; ámbar solo en lo que hay que revisar o va atrasado
+  const oscuro = await color(der('CR1O2026201').locator('.pil')); for (const c of ['CR1O2026204', 'CR1O2026205', 'CR1O2026206']) expect(await color(der(c).locator('.pil')), c).toBe(oscuro);
+  expect(await color(der('CR1O2026203').locator('.pil'))).toBe('rgb(169, 77, 8)'); expect(await color(der('CR1O2026206').locator('small'))).toBe('rgb(169, 77, 8)'); await foto('res-estados');
+  await contador(page, /En campo/).click(); await expect(page.locator('.camp-t tbody tr')).toHaveCount(3); await expect(page.locator('.res-tira .baja')).toHaveCount(6); await expect(page.locator('.res-viendo')).toContainText('Viendo 3 de 10 casos'); await contador(page, /En campo/).click(); await expect(page.locator('.res-tira .baja')).toHaveCount(0);
+  // Las DA no hablan de dentro: válidas
+  await page.locator('.camp-tipos').getByRole('button', { name: /^DA/ }).click(); await expect(page.locator('.res-cont')).toHaveText('1 Por analizar');
+  // Nada cortado ni encimado, en celulares angostos y en la compu
+  for (const w of [320, 360, 768, 1024, 1366, 1920]) { await page.setViewportSize({ width: w, height: 860 }); await page.locator('.camp-tipos').getByRole('button', { name: /^CR/ }).click();
+    await expect(page.locator('.res-total')).toBeVisible({ visible: w >= 1024 }); const mal = await page.evaluate(() => [...document.querySelectorAll('.res-cont button, .res-cont span, .res-av, .res-av *')].filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)); expect(mal, `${w}`).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${w}`).toBeLessThanOrEqual(0); }
 });
 
 test('Fechas: cada una dice en qué va, lo que toca es el único botón azul y lo demás queda en ⋯', async ({ page }) => {
@@ -143,8 +169,9 @@ for (const [quien, anchos] of [['celular', [320, 390, 768]], ['compu', [1024, 13
 
 test('la lista primero: el primer caso queda arriba y el buscador con Archivos sigue a la vista al bajar', async ({ page }) => {
   await abrir(page); const y = async () => Math.round((await page.locator('.camp-t tbody tr').first().boundingBox()).y); const alto = {};
-  for (const [quien, width, height] of [['cel', 390, 844], ['pc', 1366, 768]]) { await page.setViewportSize({ width, height }); for (const v of ['casos', 'resultados', 'fechas']) { await abrirCampana(page, BT, v); alto[`${quien} ${v}`] = await y(); } }
-  expect(alto['cel casos']).toBeLessThan(400); expect(alto['cel resultados']).toBeLessThan(490); expect(alto['cel fechas']).toBeLessThan(620); expect(alto['pc casos']).toBeLessThan(340); expect(alto['pc resultados']).toBeLessThan(420); expect(alto['pc fechas']).toBeLessThan(560);
+  for (const [quien, width, height] of [['cel', 390, 844], ['pc', 1366, 768]]) { await page.setViewportSize({ width, height }); for (const v of ['casos', 'resultados', 'fechas']) { await abrirCampana(page, BT, v); alto[`${quien} ${v}`] = await y(); } await abrirCampana(page, MT, 'resultados'); alto[`${quien} todos`] = await y(); }
+  if (process.env.FOTOS) console.log(JSON.stringify(alto));
+  expect(alto['cel casos']).toBeLessThan(400); expect(alto['cel resultados']).toBeLessThan(500); expect(alto['cel todos']).toBeLessThan(590); expect(alto['pc todos']).toBeLessThan(450); expect(alto['cel fechas']).toBeLessThan(620); expect(alto['pc casos']).toBeLessThan(340); expect(alto['pc resultados']).toBeLessThan(450); expect(alto['pc fechas']).toBeLessThan(560);
   for (const [width, height] of [[390, 500], [1366, 420]]) { await page.setViewportSize({ width, height }); await abrirCampana(page, MT, 'casos'); await page.evaluate(() => scrollTo(0, 400)); await expect(page.getByLabel('Buscar un caso')).toBeInViewport(); await expect(page.locator('.camp-arch [data-abre]')).toBeInViewport(); }
 });
 
@@ -165,7 +192,6 @@ test('las etiquetas de estado son ícono y texto en color, sin rectángulo', asy
   const VISTAS = { inicio: () => switchTab('dashboard'), campanas: () => switchTab('campanas'), reclamos: () => switchTab('reclamos'), ft: () => switchTab('ft'), control: () => switchTab('control'), equipos: () => switchTab('inventario') };
   const plano = l => { for (const e of l) expect(e, e.t).toMatchObject({ fondo: 'rgba(0, 0, 0, 0)', borde: '0px' }); return l.length; }; const TODAS = '.pil, .tg, .tag, .badge, .rec-bd, .ftc-estado, .ftc-feb, .cc-area, .eq-area, .rec-area-chip, .cuenta, .ctl-dias, .paso-tab small'; let n = 0;
   for (const v of ['casos', 'multiplicadores', 'fechas', 'resultados', 'mediciones']) { await abrirCampana(page, MT, v); n += plano(await de(TODAS)); }
-  await abrirCampana(page, MT, 'resultados'); const res = await de('.camp-t .pil'); const con = t => res.find(e => e.t.startsWith(t));
-  expect(con('3.12 %')).toMatchObject({ color: 'rgb(20, 118, 57)', icono: 'url(' }); await page.evaluate(() => goBack());
+  const med = await de('.camp-t .pil'); expect(med.find(e => e.t.startsWith('En campo') || e.t.startsWith('Retiro'))).toMatchObject({ color: 'rgb(29, 78, 216)', icono: 'url(' }); await page.evaluate(() => goBack());
   for (const f of Object.values(VISTAS)) { await page.evaluate(f); n += plano(await de(TODAS)); } expect(n).toBeGreaterThan(20);
 });

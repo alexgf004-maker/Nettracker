@@ -2791,7 +2791,7 @@ test.describe('Precampaña', () => {
     // Descargar no da resultado: eso solo sale del análisis de los TXT (o anotado a mano)
     await app.ejecutar(() => setCampanaVista('resultados'));
     const fila = codigo => page.locator('.camp-t tr', { hasText: codigo });
-    await expect(fila('CR1O2026201').locator('.pil')).toHaveText('En campo'); // descargado, pero sigue instalado
+    await expect(fila('CR1O2026201').getByRole('img', { name: 'En campo' })).toHaveCount(1); // descargado, pero sigue instalado
     await expect(fila('CR1O2026202').locator('.pil')).toHaveText('Por analizar');
     await expect(fila('CR1O2026202')).toContainText('Al descargar: No midio (archivo vacio)');
     await expect(page.locator('.camp-van')).toContainText('0 de 38 obligatorias');
@@ -2859,7 +2859,7 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.camp-t tbody').first()).toHaveClass('camp-fts'); // va primero, en el bloque rojo
     await expect(page.locator('.camp-fts')).toContainText('1 caso fuera de tolerancia'); await expect(page.locator('.camp-fts').locator('tr', { hasText: 'CR1O2026202' }).locator('.camp-feb')).toHaveText('7.5 %');
     await expect(fila('CR1O2026202')).toContainText('Falta avisar a DELSUR');
-    await expect(page.locator('.camp-cont button', { hasText: 'FT' })).toHaveText('1 FT');
+    await expect(page.locator('.res-cont button', { hasText: 'FT' })).toHaveText('1 FT');
     await expect(page.locator('.paso-tab', { hasText: 'Resultados' })).toContainText('1 FT');
 
     const descarga = page.waitForEvent('download');

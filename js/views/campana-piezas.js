@@ -27,7 +27,7 @@ export const tiposDeCaso = (tipos, n, ft, sel, fn) => (tipos.length > 1 ? `<div 
 // Lo de arriba de cada pestaña: el buscador con Archivos (queda fijo al bajar por la lista) y los contadores. En la compu
 // van en una sola línea si caben. izq: lo que va en lugar del buscador; accion: botones de la compu después de Archivos
 export function barraCampana(c, { izq = '', filtros = '', accion = '', ayuda = '' } = {}) {
-  const q = state.casosBusqueda || ''; const larga = filtros.includes('camp-tipos') ? 'larga' : accion ? 'media' : '';
+  const q = state.casosBusqueda || ''; const larga = accion && filtros.includes('camp-cont') ? 'media' : '';
   const buscar = `<label class="camp-busca"><i class="ic ic-buscar"></i><input id="camp-buscar" aria-label="Buscar un caso" placeholder="Código, NC o nombre" autocomplete="off" value="${esc(q)}" oninput="setCasosBusqueda(this.value)">${q ? '<button type="button" class="camp-borrar" aria-label="Borrar la búsqueda" onclick="setCasosBusqueda(\'\')">✕</button>' : ''}</label>`;
   return `<div class="camp-top ${larga}"><div class="camp-barra">${izq || buscar}${archivos(c, ayuda)}${accion}</div>${filtros ? `<div class="camp-filtros">${filtros}</div>` : ''}</div>`;
 }
@@ -81,6 +81,7 @@ export function tablaCampana(cab, filas, fts = { filas: [] }) {
   return `<div class="camp-lista ${hay ? 'con-ft' : ''}"><div class="tabla-scroll"><table class="camp-t ${cab.length > 8 ? 'ancha' : ''}"><thead><tr>${cab.map(t => `<th class="${t === 'Dirección' ? 'dir' : ''}">${t}</th>`).join('')}</tr></thead>
     ${hay ? `<tbody class="camp-fts"><tr class="quieta camp-fts-t"><th colspan="${cab.length}" scope="rowgroup"><div>${fts.titulo}</div></th></tr>${fts.filas.join('')}</tbody>` : ''}${filas.length || !hay ? `<tbody>${filas.join('') || nada()}</tbody>` : ''}</table></div></div>`;
 }
-// Primera celda: código, nombre y (en el celular) la línea de datos; notas: líneas que salen siempre
-export const celdaCaso = (x, datos, notas = []) => `<td class="cod"><b>${esc(x.codigo || x.codigoEnte)}</b><span class="nom">${esc(x.nombre)}</span>${datos ? `<small class="en-cel">${datos}</small>` : ''}${notas.filter(Boolean).map(t => `<small class="nota">${t}</small>`).join('')}</td>`;
+// Primera celda: código, nombre y (en el celular) la línea de datos; notas: líneas que salen siempre; icono: el círculo
+// con el estado, a la izquierda (Resultados)
+export const celdaCaso = (x, datos, notas = [], icono = '') => `<td class="cod ${icono ? 'con-ic' : ''}">${icono}<b>${esc(x.codigo || x.codigoEnte)}</b><span class="nom">${esc(x.nombre)}</span>${datos ? `<small class="en-cel">${datos}</small>` : ''}${notas.filter(Boolean).map(t => `<small class="nota">${t}</small>`).join('')}</td>`;
 export const enLinea = partes => partes.filter(Boolean).map(esc).join(' · ');

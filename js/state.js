@@ -45,7 +45,7 @@ export const state = {
   casoEdit: null, // { clave, id }
   campanaVista: 'precampana', // precampana | casos | multiplicadores | fechas | resultados | perturbaciones | mediciones
   multFiltro: 'todos', // todos | listos | por_resolver | no_se_miden
-  resultadosFiltro: 'todos', // todos | valida | ft | dentro | fallida | revisar | pendiente
+  resultadosFiltro: 'todos', // todos | dentro | ft | fallida | revisar | analizar | campo | instalar | sin_medir
   medFiltro: 'todos', // todos | programada | en_campo | descarga_pendiente | retirada
   multEdit: null, // { clave, id }
   multForm: {},
