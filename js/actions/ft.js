@@ -22,11 +22,12 @@ const ruta = (clave, id) => (clave === 'reclamo' ? `reclamos/${id}/ft` : `campan
 const ftActual = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id]?.ft : state.campanas?.[clave]?.casos?.[id]?.ft);
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
-export function setControlFiltro(f) { state.controlVista = 'casos'; state.controlFiltro = f; state.controlBuscar = ''; render(); }
+export function setControlFiltro(f) { state.controlVista = 'casos'; state.controlFiltro = f; state.controlBuscar = ''; state.controlGrupos = {}; render(); }
+export function verGrupoControl(k, abrir) { state.controlGrupos = { ...state.controlGrupos, [k]: abrir }; render(); }
 export function setControlBuscar(v) { state.controlBuscar = v; render(); }
-// Tabla de la compu: tocar el título de una columna ordena por ella; otra vez, al revés
+// En la compu: tocar el título de una columna ordena por ella los casos de cada grupo; otra vez, al revés
 export function ordenarControlPor(col) { const o = state.controlOrden || { col: 'plazo', dir: 1 }; state.controlOrden = { col, dir: o.col === col ? -o.dir : 1 }; render(); }
-// Al pasar de celular a compu (o al revés) cambia entre lista y tabla
+// Al pasar de celular a compu (o al revés) cambian los reportes y el orden
 window.matchMedia?.('(min-width: 1024px)').addEventListener?.('change', () => { if (state.tab === 'control' || state.ftEdit) render(); });
 window.matchMedia?.('(min-width: 1380px)').addEventListener?.('change', () => { if (state.ftEdit) render(); });
 export function abrirControlReclamo(id) { state.controlReclamo = id; state.ftNota = ''; render(); }

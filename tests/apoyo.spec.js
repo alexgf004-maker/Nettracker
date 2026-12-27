@@ -77,7 +77,7 @@ test('resumen del mes: lo redacta la app con la fecha de corte, se corrige y se 
   const analizadores = { i1: inst('i1', 'RE182026901', '2026-08-04', '2026-08-12'), i2: inst('i2', 'RE182026902', '2026-08-20', '2026-08-28') };
   await page.addInitScript(() => { window.copiado = []; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copiado.push(t); } } }); });
   await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: { ...fixture, campanas, reclamos, analizadores } }); await cerrarAlerta(page); await verControl(page, 'casos');
-  await page.locator('.ctl-reportes summary').click(); await foto('reportes-menu', page);
+  await page.locator('.ctl-cab .ctl-reportes summary').click(); await foto('reportes-menu', page);
   // El menú cabe en el celular y nada lo tapa
   for (const width of [340, 390]) { await page.setViewportSize({ width, height: 844 }); expect(await page.evaluate(() => [...document.querySelectorAll('.ctl-reportes-menu .hero-btn')].map(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4)); }))).toEqual([true, true, true]); } await page.getByRole('button', { name: /Resumen del mes/ }).click(); const v = page.getByRole('dialog', { name: 'Resumen del mes' });
   // Abre en el último mes terminado, con todo al 31 de agosto

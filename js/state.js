@@ -166,6 +166,7 @@ export const state = {
   recibidos: null, // archivos soltados en cualquier pantalla que esperan abrirse (actions/archivos-recibidos.js)
   revMemo: null, // revisar un memo: { de, archivo, cargando, error, r }
   agendaDia: '', // día de la agenda en campo ('' = hoy)
+  controlGrupos: {}, // Control de casos: los grupos que se abrieron o cerraron a mano ({ clave: true | false })
   controlVista: 'casos', // Control de casos: casos | costo (lo que cuesta esperar) | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)
   costoAnotar: false, // en Costo, la lista para anotar la compensación diaria de los que no la tienen
   codigos: null, // libro de códigos CPT: año, pestaña, casos marcados y ventana abierta (actions/libro-codigos.js)

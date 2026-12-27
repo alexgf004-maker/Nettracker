@@ -1,6 +1,6 @@
 // Organización del trabajo (ideas de la revisión general): lo que espera firma, carga de cada quien, tiempos por etapa,
 // agenda del día en campo y avisos de casos. Todo sale de lo que ya se registra. Funciones puras.
-import { esperaFirma, filasControl, HITOS_SOLUCION, pasoSuperado, reclamosControl } from './control.js';
+import { esperaFirma, filasControl, HITOS_SOLUCION, pasoSuperado, reclamosControl, tareaControl } from './control.js';
 import { inspeccionReclamo, listaExpedientes, todosFT } from './expedientes.js';
 import { claveAlim } from './historial-red.js';
 import { posicionTap } from './previsto.js';
@@ -39,10 +39,10 @@ export function filasTrabajo(campanas, reclamos, registros, hoy) {
   return filasControl([...todosFT(campanas, reclamos, registros, hoy), ...reclamosControl(exp, hoy)], hoy);
 }
 export function cargaEquipo(filas, personas) {
-  const cero = () => ({ total: 0, rojo: 0, amarillo: 0, verde: 0, ft: 0, reclamos: 0, sinAvance: 0, casos: [] });
+  const cero = () => ({ total: 0, penal: 0, tarde: 0, pronto: 0, ft: 0, reclamos: 0, sinAvance: 0, casos: [] });
   const m = new Map([...personas, ''].map(p => [p, cero()]));
   filas.filter(f => !f.cerrado).forEach(f => {
-    const c = m.get(f.responsable) || m.get(''); c.total++; if (c[f.semaforo] !== undefined) c[f.semaforo]++; if (f.sinAvance) c.sinAvance++;
+    const c = m.get(f.responsable) || m.get(''); c.total++; const u = tareaControl(f).urgencia; if (u) c[u]++; if (f.sinAvance) c.sinAvance++;
     if (f.x.tipo === 'reclamoDT') c.reclamos++; else c.ft++; c.casos.push(f);
   });
   return [...m].map(([nombre, c]) => ({ nombre, ...c }));
