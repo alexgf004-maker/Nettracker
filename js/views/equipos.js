@@ -6,7 +6,7 @@ import { AREAS_DUENAS, AREAS_MOVIMIENTO, CAMPOS, coincideBusqueda, esClaseA, est
 import { equipoEnCampo } from '../domain/liberacion.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg, tonoArea } from '../utils.js';
 import { COLOR_ESTADO, dm, etiquetaRetiro, ICONO_ESTADO, renderFichaEquipo } from './ficha-equipo.js';
 import { botonFirmas } from './firma.js';
 
@@ -20,11 +20,11 @@ function filaEquipo({ eq, est }, hoy) {
   const der = [];
   if (est.clave === 'campo') { const [c, t] = etiquetaRetiro(equipoEnCampo(eq, est, hoy)); der.push(`<span class="pil ${c}">${t}</span>`); }
   if (est.clave === 'prestado' && eq.prestadoFecha) der.push(`<small>desde ${dm(eq.prestadoFecha)}</small>`);
-  if (est.conDetalles) der.push('<span class="pil man">Con detalles</span>');
+  if (est.conDetalles) der.push('<span class="pil man e-ojo">Con detalles</span>');
   if (pend) der.push('<span class="pil man">Descarga pend.</span>');
   return `<button class="eq-item ${state.view === 'equipo_detalle' && state.editEqId === eq.id ? 'sel' : ''}" onclick="openEqDetalle(${jsArg(eq.id)})">
     <span class="eq-ico ${COLOR_ESTADO[est.clave]}"><i class="ic ic-${ICONO_ESTADO[est.clave]}"></i></span>
-    <span class="eq-item-main"><span class="eq-item-top"><b>${esc(eq.serie)}</b>${eq.area ? `<span class="eq-area">${esc(eq.area.replace('CPT ', ''))}</span>` : '<span class="eq-area falta">Sin área</span>'}${esClaseA(eq) ? '<span class="eq-area ca">Clase A</span>' : ''}${eq.vineta ? `<span class="eq-vineta">${esc(eq.vineta)}</span>` : ''}</span>
+    <span class="eq-item-main"><span class="eq-item-top"><b>${esc(eq.serie)}</b>${eq.area ? `<span class="eq-area ${tonoArea(eq.area)}">${esc(eq.area.replace('CPT ', ''))}</span>` : '<span class="eq-area falta">Sin área</span>'}${esClaseA(eq) ? '<span class="eq-area ca">Clase A</span>' : ''}${eq.vineta ? `<span class="eq-vineta">${esc(eq.vineta)}</span>` : ''}</span>
       <span class="eq-item-sub">${esc(sub)}</span></span>
     ${der.length ? `<span class="eq-item-tags">${der.join('')}</span>` : ''}</button>`;
 }
@@ -101,7 +101,7 @@ function renderMemosEquipos() {
   return '<div class="memo-guardados">' + state.memosEquipos.map(m => {
     const n = (m.equipos || []).length;
     return `<div class="memo-item"><div class="memo-item-main">
-        <div class="memo-item-top"><span class="tg ${m.tipo === 'prestamo' ? 'azul' : 'verde'}">${m.tipo === 'prestamo' ? 'Préstamo' : 'Devolución'}</span><b>${esc(m.de)} → ${esc(m.a)}</b></div>
+        <div class="memo-item-top"><span class="tg e-sin ${m.tipo === 'prestamo' ? 'azul' : 'verde'}">${m.tipo === 'prestamo' ? 'Préstamo' : 'Devolución'}</span><b>${esc(m.de)} → ${esc(m.a)}</b></div>
         <div class="memo-item-sub">${fmtDate(m.fecha)}${m.hora ? ' · ' + esc(m.hora) : ''} · ${n} ${n === 1 ? 'equipo' : 'equipos'} · ${esc(m.registradoPor || '')}</div>
         <div class="memo-item-series">${(m.equipos || []).map(e => esc(e.serie)).join(', ')}</div>
         ${m.nota ? `<div class="memo-item-nota">${esc(m.nota)}</div>` : ''}
@@ -145,7 +145,7 @@ export function renderMemoNuevo() {
       const inst = state.records.find(r => r.equipoId === eq.id && !r.retirado);
       return `<button class="memo-eq ${sel ? 'sel' : ''}" onclick="toggleEquipoMemo(${jsArg(eq.id)})"><span class="memo-check">${sel ? '<i class="ic ic-check"></i>' : ''}</span>
         <span class="memo-eq-main"><b>${esc(eq.serie)}</b>${eq.vineta ? ` · ${esc(eq.vineta)}` : ''}<small>${esc(eq.modelo || '')}${eq.area !== m.de && esPrestamo ? ` · de ${esc(eq.area)} (${esc(eq.sede || '')})` : ''}${!esPrestamo && eq.prestadoFecha ? ' · prestado desde ' + fmtDate(eq.prestadoFecha) : ''}</small></span>
-        ${inst ? `<span class="tg ambar">En campo · #${esc(inst.caso || '?')}</span>` : ''}${(eq.condicion || 'bueno') === 'detalles' ? '<span class="tg ambar">Con detalles</span>' : ''}</button>`;
+        ${inst ? `<span class="tg ambar">En campo · #${esc(inst.caso || '?')}</span>` : ''}${(eq.condicion || 'bueno') === 'detalles' ? '<span class="tg ambar e-ojo">Con detalles</span>' : ''}</button>`;
     }).join('') + '</div>';
     html += '</div>';
   }

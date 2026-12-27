@@ -114,7 +114,7 @@ export function renderCuentasAutorizadas() {
     html += `<div class="section-title">Solicitudes (${sol.length})</div><div class="filas">` + sol.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}</div><div class="fila-sub">Pidió entrar el ${e(dia(x.fecha))} · cuenta ${e(uid.slice(0, 8))}…</div></div>
       <button class="btn-accion" onclick="autorizarCuenta(${jsArg(uid)})">Autorizar</button><button class="btn-accion" onclick="rechazarSolicitud(${jsArg(uid)})">Rechazar</button></div>`).join('') + '</div>';
   }
-  html += `<div class="section-title">Autorizadas (${aut.length})</div><div class="filas">` + (aut.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}${x.admin ? ' <span class="tg azul">Administrador</span>' : ''}</div><div class="fila-sub">Desde el ${e(dia(x.fecha))}${x.por ? ` · por ${e(x.por)}` : ''}</div></div>
+  html += `<div class="section-title">Autorizadas (${aut.length})</div><div class="filas">` + (aut.map(([uid, x]) => `<div class="fila" data-uid="${e(uid)}"><div class="fila-main"><div class="fila-titulo">${e(x.perfil)}${x.admin ? ' <span class="tg azul e-sin">Administrador</span>' : ''}</div><div class="fila-sub">Desde el ${e(dia(x.fecha))}${x.por ? ` · por ${e(x.por)}` : ''}</div></div>
     ${x.admin || uid === state.uidSesion ? '' : `<button class="btn-accion" onclick="quitarAutorizacion(${jsArg(uid)})">Quitar</button>`}</div>`).join('') || '<div class="page-sub">Ninguna todavía.</div>') + '</div>';
   const con = new Set(aut.map(([, x]) => x.perfil));
   const faltan = USUARIOS.filter(u => !con.has(u.nombre)).map(u => u.nombre);

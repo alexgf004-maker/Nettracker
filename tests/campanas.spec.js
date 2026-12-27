@@ -91,7 +91,7 @@ test('Resultados: los FT van aparte en su bloque rojo, con cuántos son y cuánt
   // El vencido primero y el ya normalizado al final; el normalizado y los avisados no cuentan como "sin avisar"
   await expect(titulo).toHaveText('4 casos fuera de tolerancia2 sin avisar'); await expect(ft).toHaveText(['CR1O2026205', 'CR1O2026202', 'CR1O2026203', 'CR1O2026201']); await expect(demas).toHaveCount(6); await expect(page.locator('.camp-fts')).toContainText('Plazo vencido el 08/09/2026'); await foto('ft-cel');
   // Se nota: título, borde y porcentaje en rojo, y el número de la pestaña en rojo sólido. En la compu, la fila también
-  const pestana = page.locator('.paso-tab small', { hasText: 'FT' }); await expect(pestana).toHaveText('4 FT'); expect(await color(pestana, 'backgroundColor')).toBe('rgb(220, 38, 38)'); expect(await color(titulo, 'backgroundColor')).toBe('rgb(254, 226, 226)'); expect(await color(page.locator('.camp-feb').first(), 'color')).toBe('rgb(220, 38, 38)'); expect(await color(page.locator('.camp-fts'), 'borderTopColor')).toBe('rgb(252, 165, 165)');
+  const pestana = page.locator('.paso-tab small', { hasText: 'FT' }); await expect(pestana).toHaveText('4 FT'); expect(await color(pestana, 'color')).toBe('rgb(220, 38, 38)'); expect(await color(titulo, 'backgroundColor')).toBe('rgb(254, 226, 226)'); expect(await color(page.locator('.camp-feb').first(), 'color')).toBe('rgb(220, 38, 38)'); expect(await color(page.locator('.camp-fts'), 'borderTopColor')).toBe('rgb(252, 165, 165)');
   await page.setViewportSize({ width: 1366, height: 860 }); expect(await color(page.locator('.camp-fts tr').nth(1), 'backgroundColor')).toBe('rgb(255, 247, 247)'); await foto('ft-pc'); await page.setViewportSize({ width: 390, height: 844 });
   // Con filtro o búsqueda, el título cuenta los que se ven; sin FT no hay bloque y sin nada más no queda una tarjeta vacía
   await contador(page, /FT/).click(); await expect(ft).toHaveCount(4); await expect(page.locator('.camp-t tbody')).toHaveCount(1); await contador(page, /Dentro/).click(); await expect(titulo).toHaveCount(0); await expect(page.locator('.camp-t .vacia')).toHaveText('No hay casos con ese filtro');
@@ -158,4 +158,14 @@ test('en la compu: las columnas de cada pestaña, las gráficas desde la fila y 
   const elige = page.waitForEvent('filechooser'); await page.getByRole('button', { name: 'Analizar TXT' }).click(); expect((await elige).isMultiple()).toBe(true);
   // Archivos sale debajo de su botón y no tapa la barra
   const boton = page.locator('.camp-arch [data-abre]'); await boton.click(); const hoja = await page.getByRole('dialog', { name: 'Archivos de la campaña' }).boundingBox(); const b = await boton.boundingBox(); expect(hoja.y).toBeGreaterThanOrEqual(b.y + b.height); expect(hoja.x + hoja.width).toBeLessThanOrEqual(1366); expect(hoja.y + hoja.height).toBeLessThanOrEqual(860); await foto('archivos-pc');
+});
+
+test('las etiquetas de estado son ícono y texto en color, sin rectángulo', async ({ page }) => {
+  await abrir(page); const de = sel => page.evaluate(q => [...document.querySelectorAll(q)].filter(e => e.getClientRects().length).map(e => { const c = getComputedStyle(e); const i = getComputedStyle(e, '::before'); return { t: e.textContent.trim(), fondo: c.backgroundColor, borde: c.borderTopWidth, color: c.color, icono: i.content === 'none' ? '' : i.maskImage.slice(0, 4) }; }), sel);
+  const VISTAS = { inicio: () => switchTab('dashboard'), campanas: () => switchTab('campanas'), reclamos: () => switchTab('reclamos'), ft: () => switchTab('ft'), control: () => switchTab('control'), equipos: () => switchTab('inventario') };
+  const plano = l => { for (const e of l) expect(e, e.t).toMatchObject({ fondo: 'rgba(0, 0, 0, 0)', borde: '0px' }); return l.length; }; const TODAS = '.pil, .tg, .tag, .badge, .rec-bd, .ftc-estado, .ftc-feb, .cc-area, .eq-area, .rec-area-chip, .cuenta, .ctl-dias, .paso-tab small'; let n = 0;
+  for (const v of ['casos', 'multiplicadores', 'fechas', 'resultados', 'mediciones']) { await abrirCampana(page, MT, v); n += plano(await de(TODAS)); }
+  await abrirCampana(page, MT, 'resultados'); const res = await de('.camp-t .pil'); const con = t => res.find(e => e.t.startsWith(t));
+  expect(con('3.12 %')).toMatchObject({ color: 'rgb(20, 118, 57)', icono: 'url(' }); await page.evaluate(() => goBack());
+  for (const f of Object.values(VISTAS)) { await page.evaluate(f); n += plano(await de(TODAS)); } expect(n).toBeGreaterThan(20);
 });

@@ -10,7 +10,7 @@ import { avisosDelCaso, MARGEN_LIMITE } from './equipo-avisos.js';
 import { barraCampana, celdaCaso, coincideCaso, contadores, enLinea, tablaCampana } from './campana-piezas.js';
 
 const esc = s => escapeHtml(s ?? '');
-const falta = '<span class="pil man">Falta</span>';
+const falta = '<span class="pil man e-ojo">Falta</span>';
 const celda = v => (v === undefined || v === null || v === '' ? falta : esc(v));
 // Lo que le falta al caso, corto para la lista del celular
 const textoFalta = l => (l.length > 1 ? `Faltan ${l.length} datos` : l[0] === 'Coordenadas' ? 'Faltan coordenadas' : `Falta ${l[0] === 'CT/DS' ? l[0] : l[0].toLowerCase()}`);
@@ -32,10 +32,10 @@ export function renderCasosCampana(c) {
     const m = marcas.get(x.id); const sin = faltantes(x); const fecha = x.programa?.fecha;
     const notas = [x.codigo && x.codigoEnte && x.codigo !== x.codigoEnte ? `Ente: ${esc(x.codigoEnte)}` : '', x.crRelacionado ? `Usuario de ${esc(x.crRelacionado)}` : '', x.ncControl ? `<span class="txt-ambar" title="El control de puntos trae este código con otro NC">En el control de puntos: ${esc(x.ncControl)}</span>` : ''];
     return `<tr onclick="abrirCaso(${jsArg(c.clave)}, ${jsArg(x.id)})">${celdaCaso(x, enLinea([x.ct, x.medidor, x.alimentador]), notas)}
-      ${marcados ? `<td class="abajo marcas ${m ? '' : 'en-pc'}">${(m || []).map(y => `<span class="pil ${y.nivel === 'rojo' ? 'roj' : 'man'}" title="${esc(y.detalle)}">${esc(y.texto)}</span>`).join('')}</td>` : ''}
+      ${marcados ? `<td class="abajo marcas ${m ? '' : 'en-pc'}">${(m || []).map(y => `<span class="pil ${y.nivel === 'rojo' ? 'roj' : 'man e-ojo'}" title="${esc(y.detalle)}">${esc(y.texto)}</span>`).join('')}</td>` : ''}
       <td class="en-pc num">${esc(x.nc)}</td><td class="en-pc dir">${esc(x.direccion || x.direccionEnte)}${sin.includes('Coordenadas') ? '<small class="nota txt-ambar">Faltan las coordenadas</small>' : ''}</td>
       <td class="en-pc">${celda(x.ct)}</td><td class="en-pc">${celda(x.medidor)}</td><td class="en-pc">${celda(x.alimentador)}</td><td class="en-pc">${celda(x.urbanidad)}</td>
-      <td class="der">${sin.length ? `<span class="pil man en-cel">${textoFalta(sin)}</span>` : fecha ? `<span class="en-cel">Fecha ${esc(fecha)}</span>` : ''}<span class="en-pc">${esc(fecha) || '—'}</span></td></tr>`;
+      <td class="der">${sin.length ? `<span class="pil man e-ojo en-cel">${textoFalta(sin)}</span>` : fecha ? `<span class="en-cel">Fecha ${esc(fecha)}</span>` : ''}<span class="en-pc">${esc(fecha) || '—'}</span></td></tr>`;
   }));
 }
 
@@ -63,7 +63,7 @@ export function renderImportListados() {
         const existe = state.campanas?.[c.clave]?.casos;
         html += `<div class="fila"><div class="fila-main"><div class="fila-titulo">${MESES[c.mes - 1]} ${c.anio} · ${c.area}</div>
           <div class="fila-sub">${['CR', 'DA', 'DF'].filter(t => n[t]).map(t => `${n[t]} ${t}`).join(' · ')}</div>
-          ${existe ? '<div class="fila-plazo"><span class="tag tag-amarillo">Ya existe</span> Se actualizan los datos del ente sin tocar lo que ya completaron o corrigieron</div>' : ''}</div></div>`;
+          ${existe ? '<div class="fila-plazo"><span class="tag tag-amarillo e-ojo">Ya existe</span> Se actualizan los datos del ente sin tocar lo que ya completaron o corrigieron</div>' : ''}</div></div>`;
       });
       html += '</div>';
     }

@@ -123,7 +123,7 @@ function tablaFechas(c, lista, FECHAS, bt, buscando = false) {
     const datos = enLinea([buscando && (p.fecha ? `Fecha ${p.fecha}` : 'Sin fecha'), ...(bt ? [x.ct, x.medidor, x.alimentador] : [m.configuracion, k.ecamec || 'Sin multiplicador', k.ti && `TI ${k.ti}`])]);
     return `<tr class="quieta">${celdaCaso(x, datos, [estado && `<span class="en-cel">${estado}</span>`])}
       ${bt ? `<td class="en-pc dir">${esc(x.direccion || x.direccionEnte)}</td><td class="en-pc">${esc(x.ct) || '—'}</td><td class="en-pc">${esc(x.medidor) || '—'}</td>`
-        : `<td class="en-pc">${esc(m.configuracion) || '—'}${estado ? `<small class="nota">${estado}</small>` : ''}</td><td class="en-pc">${k.ecamec ? esc(k.ecamec) : '<span class="pil man">Sin multiplicador</span>'}</td><td class="en-pc">${esc(k.ti) || '—'}</td><td class="en-pc">${esc(m.testblock) || '—'}</td>`}
+        : `<td class="en-pc">${esc(m.configuracion) || '—'}${estado ? `<small class="nota">${estado}</small>` : ''}</td><td class="en-pc">${k.ecamec ? esc(k.ecamec) : '<span class="pil man e-ojo">Sin multiplicador</span>'}</td><td class="en-pc">${esc(k.ti) || '—'}</td><td class="en-pc">${esc(m.testblock) || '—'}</td>`}
       <td class="${p.fecha ? 'der' : 'en-pc'}"><button class="camp-eleg ${p.equipo ? 'con' : ''}" aria-label="Equipo de ${esc(x.codigo || x.codigoEnte)}" onclick="abrirEquipoFecha(${jsArg(c.clave)}, ${jsArg(x.id)})">${esc(p.equipo) || 'Elegir'} <i class="ic ic-chevron-right"></i></button></td>
       <td class="${p.fecha ? 'en-pc' : 'der'}">${elegirFecha(c, x, FECHAS)}</td></tr>`;
   }));

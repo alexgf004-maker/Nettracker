@@ -48,10 +48,10 @@ function datosFila(x) {
 function filaMovil(x) {
   const d = datosFila(x);
   return `<button class="ctl-fila" data-codigo="${esc(d.c.codigo)}" onclick="${d.abrir}">
-    <span class="ctl-l1"><i class="ctl-sem" style="background:${d.color}" title="${GRUPO[x.semaforo] || ''}"></i><b class="mono">${esc(d.c.codigo)}</b><span class="ctl-dias ${d.dt ? 'dt' : ''}" style="${d.dt ? 'color' : 'background'}:${d.tinta}">${esc(d.dias)}</span>${x.sinAvance ? '<span class="tg rojo">sin avance</span>' : ''}</span>
+    <span class="ctl-l1"><i class="ctl-sem" style="background:${d.color}" title="${GRUPO[x.semaforo] || ''}"></i><b class="mono">${esc(d.c.codigo)}</b><span class="ctl-dias ${d.dt ? 'dt' : ''}" style="color:${d.tinta}">${esc(d.dias)}</span>${x.sinAvance ? '<span class="tg rojo">sin avance</span>' : ''}</span>
     ${d.resp}
     <span class="ctl-caso">${esc(TIPO(d.c))}${d.memo ? ` · ${esc(d.memo)}` : ''} · ${esc(d.c.caso?.nombre || '')}</span>
-    <span class="ctl-l3"><span class="ctl-estado tg">${esc(x.estado)}</span><span class="ctl-plazo ${d.nivel}" title="${esc(d.plazo)}">${esc(d.plazo)}</span></span>
+    <span class="ctl-l3"><span class="ctl-estado tg e-reloj">${esc(x.estado)}</span><span class="ctl-plazo ${d.nivel}" title="${esc(d.plazo)}">${esc(d.plazo)}</span></span>
     <span class="ctl-avance">${d.avance}</span></button>`;
 }
 
@@ -64,7 +64,7 @@ function filaTabla(x) {
     <td class="ctl-cliente" title="${esc(d.c.caso?.nombre || '')}">${esc(d.c.caso?.nombre || '')}</td>
     <td class="ctl-dias" style="color:${d.tinta}"><b>${esc(d.dias)}</b>${d.dt ? '' : `<i class="ctl-bar"><i style="width:${d.pct}%;background:${d.color}"></i></i>`}</td>
     <td class="ctl-plazo ${d.nivel}" title="${esc(d.plazo)}"><div>${esc(d.plazo)}</div></td>
-    <td><span class="ctl-estado tg">${esc(x.estado)}</span></td>
+    <td><span class="ctl-estado tg e-reloj">${esc(x.estado)}</span></td>
     <td class="ctl-avance" title="${esc(x.ultimo?.texto || '')}"><div>${d.avance}${x.sinAvance && x.ultimo ? ' <span class="tg rojo">sin avance</span>' : ''}</div></td>
     <td>${d.resp}</td></tr>`;
 }

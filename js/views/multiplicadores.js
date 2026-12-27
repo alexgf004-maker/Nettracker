@@ -39,7 +39,7 @@ export function renderMultiplicadores(c) {
       const m = x.mult || {}; const k = calcularMultiplicador(m, redDeCaso(x)); const td = v => `<td class="en-pc">${esc(v) || '—'}</td>`;
       return `<tr onclick="abrirMultiplicador(${jsArg(c.clave)}, ${jsArg(x.id)})">${celdaCaso(x, enLinea([m.configuracion, m.tap && `TAP\u00a0${m.tap}`, k.ecamec, k.ti && `TI\u00a0${k.ti}`, m.xMedidor && `X\u00a0${m.xMedidor}`]) || esc(x.alimentador))}
         ${td(x.alimentador)}${td(m.configuracion)}${td(m.tap)}${td(k.ecamec)}${td(k.dranetz === null ? '' : redondear(k.dranetz))}${td(k.ti)}${td(m.xMedidor)}${td(m.testblock)}
-        <td class="der">${m.estado ? `<span class="pil ${PIL_GRUPO[grupoDeEstado(m.estado)]}">${esc(m.estado)}</span>` : '<span class="pil man">Sin estado</span>'}</td></tr>`;
+        <td class="der">${m.estado ? `<span class="pil ${PIL_GRUPO[grupoDeEstado(m.estado)]}">${esc(m.estado)}</span>` : '<span class="pil man e-ojo">Sin estado</span>'}</td></tr>`;
     }));
 }
 

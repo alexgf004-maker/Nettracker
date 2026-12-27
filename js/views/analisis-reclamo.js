@@ -318,7 +318,7 @@ function tarjetaPrimario(c, x) {
   const pr = c.primario; if (!pr || pr.falta || !pr.P) return ''; const { P, r, nomP } = pr; const cols = columnasPrimario(pr, x.fases);
   const V = Object.fromEntries(cols.map(k => { const g = P.U[k]; const e = x.lec.estados; return [k, { max: validas(g.max || g.v, e).max, prom: validas(g.v, e).prom, min: validas(g.min || g.v, e).min }]; }));
   const banda = nomP ? bandaDe(nomP, pr.tolP) : null; const celda = v => [fmt(v), banda && v !== null && (v > banda.sup || v < banda.inf) ? 'mal' : ''];
-  const fila = (l, y) => `<div class="an-dato"><span>${l}</span><span class="pil ${y.validos === 0 ? 'man' : esFT(y) ? 'roj' : 'dis'}">${nombreEstado(y)} ${fmt(y.febNoPer * 100, 2)} %</span></div>`;
+  const fila = (l, y) => `<div class="an-dato"><span>${l}</span><span class="pil ${y.validos === 0 ? 'man e-ojo' : esFT(y) ? 'roj' : 'dis'}">${nombreEstado(y)} ${fmt(y.febNoPer * 100, 2)} %</span></div>`;
   return tarjeta('En el primario', `<span>${c.cuentaPrimario ? 'Es el que cuenta' : 'Referencia'}</span>`, `${r ? fila(`Evaluado a ${fmt(nomP)} V, ±${Math.round(pr.tolP * 100)} %`, r) + (c.t.resumen ? fila(`Medición${c.cuentaPrimario ? ' (referencia)' : ''}`, c.t.resumen) : '') + `<div class="an-dato"><span>Fuera de tolerancia</span><b>${fmt(r.ft)} de ${fmt(r.validos)} válidos</b></div>` : aviso('Escribe la tensión nominal del primario para calcular el FebNoPer.')}
     ${tabla(cabFases('Primario (V)', cols, 'U'), [['Máxima', cols.map(k => celda(V[k].max))], ['Promedio', cols.map(k => celda(V[k].prom))], ['Mínima', cols.map(k => celda(V[k].min))]], 'tabla-primario')}
     ${r && !c.cuentaPrimario ? '<p class="md-nota">Para que cuente el primario, marca "La medición se valida en el primario" en Datos.</p>' : ''}`, 'primario-analisis');
@@ -501,7 +501,7 @@ function pagina(a, { titulo, sub, avisos = '', guardar, extra = '' }) {
   const c = calculoReclamo(a); const hay = !!(a.tension || a.armonicos); const x = c.d ? datosDe(a, c) : null;
   const per = c.d || (c.arm?.n ? c.arm : null);
   const periodo = per ? `${hora(per.inicio)} al ${hora(per.fin)}, ${fmt(per.n)} registros${c.d ? ` cada ${x.lec.paso} min` : ''}` : '';
-  const cab = `<div class="cft-tit an-tit"><h1>${titulo}${a.parcial ? ' <span class="pil man">Parcial</span>' : ''}</h1><p>${[sub, periodo ? `<span class="${c.d ? 'graf-periodo' : ''}">${esc(periodo)}</span>` : ''].filter(Boolean).join(', ')}</p></div>`;
+  const cab = `<div class="cft-tit an-tit"><h1>${titulo}${a.parcial ? ' <span class="pil man e-ojo">Parcial</span>' : ''}</h1><p>${[sub, periodo ? `<span class="${c.d ? 'graf-periodo' : ''}">${esc(periodo)}</span>` : ''].filter(Boolean).join(', ')}</p></div>`;
   const error = a.error ? aviso(`No se pudieron cargar los archivos guardados: ${esc(a.error)}`) : '';
   if (a.cargando) return `<div class="content an graf-modal">${cab}<div class="graf-vacio">Cargando los archivos guardados…</div></div>`;
   if (!hay) return `<div class="content an graf-modal ${ladoALado() ? 'an-vacio' : ''} ${guardar ? '' : 'graf-pagina'}">${cab}${error}${avisos}${vistaDatos(a, c)}</div>`;

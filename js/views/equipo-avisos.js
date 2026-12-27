@@ -30,7 +30,7 @@ export function avisosVista(area = areaVista()) {
 }
 export const cuentaAvisos = a => a.repetidos.length + a.transformadores.length + a.cerca.length;
 const abrir = c => (c.clave === 'reclamo' ? `irAReclamo(${jsArg(c.id)})` : `irACaso(${jsArg(c.clave)}, ${jsArg(c.id)})`);
-const linea = c => `<button type="button" class="avs-c" onclick="${abrir(c)}"><span><b>${esc(c.codigo)}</b><small>${esc([c.nombre, mesTexto(c.mes)].filter(Boolean).join(', '))}</small></span>${c.feb === null ? `<span class="pil gris">${c.ft ? 'FT' : 'Sin resultado'}</span>` : `<span class="pil ${c.ft ? 'roj' : c.feb >= 5 - MARGEN_LIMITE ? 'man' : 'dis'}">${pct(c.feb)}</span>`}</button>`;
+const linea = c => `<button type="button" class="avs-c" onclick="${abrir(c)}"><span><b>${esc(c.codigo)}</b><small>${esc([c.nombre, mesTexto(c.mes)].filter(Boolean).join(', '))}</small></span>${c.feb === null ? `<span class="pil gris">${c.ft ? 'FT' : 'Sin resultado'}</span>` : `<span class="pil ${c.ft ? 'roj' : c.feb >= 5 - MARGEN_LIMITE ? 'man e-ojo' : 'dis'}">${pct(c.feb)}</span>`}</button>`;
 export function renderAvisos(a) {
   const grupo = (clase, icono, titulo, sub, casos, mas = '') => `<details class="avs"><summary><span class="ini-tipo ${clase}">${ic(icono)}</span><span class="avs-t"><b>${esc(titulo)}</b><small>${esc(sub)}</small></span>${ic('chevron-down')}</summary>${casos.map(linea).join('')}${mas}</details>`;
   const meses = l => { const m = [...new Set(l.map(c => mesTexto(c.mes)).filter(Boolean))]; return m.length > 1 ? `${m.slice(0, -1).join(', ')} y ${m.at(-1)}` : m[0] || ''; };

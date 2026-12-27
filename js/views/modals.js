@@ -22,7 +22,7 @@ const pie = (guardar, texto, cancelar) => `<button class="inst-prim" onclick="${
 export function renderImportModal() {
   const cuenta = st => state.importData.filter(r => r.status === st).length;
   const nuevos = cuenta('ok');
-  const PIL = { ok: ['dis', 'Nuevo'], duplicado: ['man', 'Duplicado'], error: ['roj', 'Error'] };
+  const PIL = { ok: ['dis', 'Nuevo'], duplicado: ['man e-ojo', 'Duplicado'], error: ['roj', 'Error'] };
   return hoja('Importar inventario', 'closeImportModal()', `
     <div class="tiles hoja-tiles"><div class="tile t-verde"><span class="v">${nuevos}</span><span class="l">Nuevos</span></div><div class="tile t-ambar"><span class="v">${cuenta('duplicado')}</span><span class="l">Duplicados</span></div><div class="tile t-gris"><span class="v">${cuenta('error')}</span><span class="l">Con error</span></div></div>
     <div class="hoja-lista">${state.importData.map(r => `<div class="hoja-fila"><span><b>${esc(r.serie)}</b><small>${esc([r.modelo, r.vineta && `viñeta ${r.vineta}`, r.sede].filter(Boolean).join(' · '))}</small>${r.problema ? `<small class="txt-rojo">${esc(r.problema)}</small>` : ''}</span><span class="pil ${(PIL[r.status] || PIL.error)[0]}">${(PIL[r.status] || PIL.error)[1]}</span></div>`).join('')}</div>
@@ -52,7 +52,7 @@ export function renderSelectorModal() {
   const libre = eq => ['disponible', 'prestado'].includes(eqSt(eq)) && !['fuera', 'mantenimiento'].includes(eq.condicion || 'bueno');
   return hoja('Elegir equipo', 'closeSelector()', `
     <div class="ctl-buscar"><i class="ic ic-buscar"></i><input id="sel-search" autocomplete="off" placeholder="Serie, viñeta o modelo" value="${esc(state.selectorSearch)}" oninput="setSelectorSearch(this.value)"><button type="button" class="esc-abrir" onclick="abrirEscaner('elegir')" title="Escanear la viñeta" aria-label="Escanear la viñeta"><i class="ic ic-escanear"></i></button></div>
-    <div class="hoja-lista">${lista.map(eq => `<button type="button" class="hoja-fila" ${libre(eq) ? `onclick="pickEquipo(${jsArg(eq.id)})"` : 'disabled'}><span><b>${esc(eq.serie)}</b><small>${esc([eq.vineta ? `Viñeta ${eq.vineta}` : '', eq.modelo, esClaseA(eq) ? 'clase A' : ''].filter(Boolean).join(', '))}</small>${noMidePerturbacion(eq, state.form.caso) ? '<small class="txt-ambar">No es clase A: no mide DA ni DF</small>' : ''}</span><span class="pil ${libre(eq) ? 'cam' : 'gris'}">${libre(eq) ? 'Elegir' : 'En uso'}</span></button>`).join('')
+    <div class="hoja-lista">${lista.map(eq => `<button type="button" class="hoja-fila" ${libre(eq) ? `onclick="pickEquipo(${jsArg(eq.id)})"` : 'disabled'}><span><b>${esc(eq.serie)}</b><small>${esc([eq.vineta ? `Viñeta ${eq.vineta}` : '', eq.modelo, esClaseA(eq) ? 'clase A' : ''].filter(Boolean).join(', '))}</small>${noMidePerturbacion(eq, state.form.caso) ? '<small class="txt-ambar">No es clase A: no mide DA ni DF</small>' : ''}</span><span class="pil ${libre(eq) ? 'cam e-sin' : 'gris'}">${libre(eq) ? 'Elegir' : 'En uso'}</span></button>`).join('')
       || `<p class="cft-nota">${state.equipos.length ? `Ningún equipo coincide con "${esc(state.selectorSearch)}"` : 'No hay equipos en el inventario'}</p>`}</div>`);
 }
 

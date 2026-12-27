@@ -165,7 +165,7 @@ function panelVanos(l, vanos) {
     const a = l.puntos?.[v.a]; const b = l.puntos?.[v.b]; const m = metrosDeVano(l, v);
     const gps = a && b ? metrosDeVano(l, { ...v, metros: null }).metros : null;
     return `<div class="lev-vano lev-vano-pc"><div class="lev-vano-nombre">${muestra(v.tramo)}<b>${esc(a?.nombre || '?')} – ${esc(b?.nombre || '?')}</b>
-        <span class="tg ${m.origen === 'medido' ? 'verde' : 'gris'}">${fmtMetros(m.metros)} ${m.origen === 'medido' ? 'medido' : 'GPS'}</span>${textoAcometidas(v.acom) ? `<span class="tg azul">${esc(textoAcometidas(v.acom))}</span>` : ''}
+        <span class="tg ${m.origen === 'medido' ? 'verde' : 'gris'}">${fmtMetros(m.metros)} ${m.origen === 'medido' ? 'medido' : 'GPS'}</span>${textoAcometidas(v.acom) ? `<span class="tg azul e-sin">${esc(textoAcometidas(v.acom))}</span>` : ''}
         <button class="lev-vano-quitar" aria-label="Quitar vano" title="Quitar vano" onclick="borrarVanoLev(${jsArg(v.id)})">✕</button></div>
       <div class="lev-vano-grid">
         <label><span>Metros medidos</span><input id="lev-v-${v.id}" inputmode="decimal" value="${v.metros ?? ''}" placeholder="${gps !== null ? `GPS ${gps.toFixed(1)}` : 'm'}" onchange="datoVanoLev(${jsArg(v.id)}, 'metros', this.value)" aria-label="Metros medidos"></label>

@@ -117,7 +117,7 @@ function siguiente(c) {
 function porRegistrar({ x, a, ui, linea }) {
   const n = linea.sinRegistrar.length; if (!n) return '';
   const listas = linea.sinRegistrar.filter(p => ui.fechas?.[p.k]).length;
-  return `<div class="eqf-caja cft-sin"><button type="button" class="cft-sin-t" aria-expanded="${!!ui.registrar}" onclick="abrirSinRegistrarFT()"><span><b>Pasos sin registrar</b><small>${x.remedicionInstalada ? 'Ya se está remidiendo' : 'El caso ya va más adelante'}, pero ${n === 1 ? 'este paso no tiene' : 'estos pasos no tienen'} fecha</small></span><span class="pil man">${n}</span>${ic(ui.registrar ? 'chevron-down' : 'chevron-right')}</button>
+  return `<div class="eqf-caja cft-sin"><button type="button" class="cft-sin-t" aria-expanded="${!!ui.registrar}" onclick="abrirSinRegistrarFT()"><span><b>Pasos sin registrar</b><small>${x.remedicionInstalada ? 'Ya se está remidiendo' : 'El caso ya va más adelante'}, pero ${n === 1 ? 'este paso no tiene' : 'estos pasos no tienen'} fecha</small></span><span class="pil man e-ojo">${n}</span>${ic(ui.registrar ? 'chevron-down' : 'chevron-right')}</button>
     ${ui.registrar ? `<div class="cft-sin-l">${linea.sinRegistrar.map(p => `<label><span>${esc(p.titulo)}</span><input type="date" id="cft-sin-${p.k}" max="${hoyLocal()}" value="${esc(ui.fechas?.[p.k] || '')}" onchange="setFechaSinRegistrarFT(${jsArg(p.k)}, this.value)"></label>`).join('')}</div>
     <button type="button" class="inst-prim" ${listas ? '' : 'disabled'} onclick="guardarSinRegistrarFT(${a})">${listas ? `Guardar ${listas} ${listas === 1 ? 'fecha' : 'fechas'}` : 'Pon cuándo se hicieron'}</button>` : ''}</div>`;
 }

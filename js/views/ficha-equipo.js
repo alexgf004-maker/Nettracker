@@ -110,7 +110,7 @@ export function renderFichaEquipo(eq) {
   const est = estadoEquipo(eq, state.records);
   const pend = state.records.some(r => r.equipoId === eq.id && r.retirado && r.descargaPendiente);
   return `<aside class="eqf" data-equipo="${esc(eq.id)}"><div class="eqf-cab"><h2>${esc(eq.serie)}</h2>
-      <span class="eqf-tags"><span class="pil ${COLOR_ESTADO[est.clave]}">${est.clave === 'prestado' ? 'Prestado' : esc(est.label)}</span>${est.conDetalles ? '<span class="pil man">Con detalles</span>' : ''}${pend ? '<span class="pil man">Descarga pendiente</span>' : ''}</span>
+      <span class="eqf-tags"><span class="pil ${COLOR_ESTADO[est.clave]}">${est.clave === 'prestado' ? 'Prestado' : esc(est.label)}</span>${est.conDetalles ? '<span class="pil man e-ojo">Con detalles</span>' : ''}${pend ? '<span class="pil man">Descarga pendiente</span>' : ''}</span>
       <button class="eqf-cerrar" onclick="volverEquipos()" title="Cerrar la ficha" aria-label="Cerrar la ficha"><i class="ic ic-x"></i></button></div>
     ${dondeEsta(eq, est, hoyLocal())}${acciones(eq, est)}${datos(eq)}${historial(eq)}
     ${isAdmin() ? `<button class="eqf-eliminar" onclick="delEquipo(${jsArg(eq.id)})">Eliminar del inventario</button>` : ''}</aside>`;

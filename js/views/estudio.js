@@ -261,7 +261,7 @@ function propuestas({ ctx }) {
     return `<div class="memo-rec ${on ? 'on' : ''}"><input type="checkbox" aria-label="Incluir recomendación" ${on ? 'checked' : ''} onchange="marcarRecMemo(${jsArg(r.clave)}, this.checked)">
       ${edita ? `<textarea id="rec-${esc(r.clave)}" class="memo-rec-tx" rows="3" aria-label="Texto de la recomendación" onchange="textoRecMemo(${jsArg(r.clave)}, this.value)">${esc(texto)}</textarea>` : `<span class="memo-rec-tx">${esc(texto)}</span>`}${link(edita ? 'Listo' : 'Editar', alternar(k, edita), edita ? 'Terminar de editar' : 'Editar recomendación')}</div>`;
   };
-  return caja('Qué se propone', pil(n ? 'cam' : 'gris', cuantos(n, 'elegida', 'elegidas')), `<div class="memo-recs">${sug.map(fila).join('') || '<p class="cft-nota">Con el estudio completo (TAP, carga, desbalance) se sugieren recomendaciones.</p>'}</div>
+  return caja('Qué se propone', pil(n ? 'cam e-sin' : 'gris', cuantos(n, 'elegida', 'elegidas')), `<div class="memo-recs">${sug.map(fila).join('') || '<p class="cft-nota">Con el estudio completo (TAP, carga, desbalance) se sugieren recomendaciones.</p>'}</div>
     ${campo('Otras recomendaciones y trabajos de red (una por línea)', `<textarea id="memo-extras" rows="3" onchange="setMemo('extras', this.value)" placeholder="Trasladar al área de mantenimiento de redes…">${esc(memo.extras || '')}</textarea>`)}
     <p class="cft-nota">Pasan solas al memo. "${NOTIFICAR}" va siempre al final.</p>`, 'est-prop');
 }
