@@ -28,7 +28,7 @@ test('riesgo antes de medir: la marca en el listado, ver solo los marcados y por
   // Resuelto de fondo: al mismo usuario se le recuerda en amarillo y a los vecinos ya no se les marca
   await expect(fila('USUARIO NUEVE').locator('.pil.man')).toHaveText(['1 vez FT']); await expect(fila('USUARIO ONCE').locator('.pil')).toHaveCount(0); await expect(fila('USUARIO CINCO').locator('.pil')).toHaveCount(0);
   await foto('riesgo-cel'); for (const width of [340, 390]) { await page.setViewportSize({ width, height: 844 }); expect(await seSalen(page), `a ${width}`).toEqual([]); }
-  const marcados = page.locator('.camp-cont').getByRole('button', { name: /antecedentes/ }); await expect(marcados).toHaveText('5 Con antecedentes'); await marcados.click(); await expect(page.locator('.camp-t tbody tr')).toHaveCount(5); await marcados.click(); await expect(page.locator('.camp-t tbody tr')).toHaveCount(8);
+  const marcados = page.locator('.res-cont').getByRole('button', { name: /Antecedentes/ }); await expect(marcados).toHaveText('5 Antecedentes'); await marcados.click(); await expect(page.locator('.camp-t tbody tr')).toHaveCount(5); await marcados.click(); await expect(page.locator('.camp-t tbody tr')).toHaveCount(8);
   // Al tocar el caso se lee por qué, con el enlace a los de antes
   await fila('USUARIO UNO').click(); const v = page.locator('.modal'); await expect(v).toContainText('Este usuario ya tuvo otros 3 casos'); await expect(v).toContainText('El DS900107 ya tenía pendiente: Recalibrar la red. Red en #4.'); await foto('riesgo-caso', v); await v.locator('.modal-cerrar').click();
   await page.setViewportSize({ width: 1360, height: 860 }); await expect(page.locator('.camp-t th', { hasText: 'Antecedentes' })).toBeVisible(); await foto('riesgo-pc');

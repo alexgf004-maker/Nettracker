@@ -49,6 +49,7 @@ window.quitarLogo = () => { state.configCartasForm.logo = ''; render(); };
 window.quitarPortada = () => { state.configCartasForm.portada = ''; render(); };
 
 window.setCasosFiltro = f => { state.casosFiltro = f; render(); };
+window.setCasosTipo = t => { state.casosTipo = t; state.casosFiltro = 'todos'; render(); };
 window.setCasosBusqueda = v => { state.casosBusqueda = v; render(); };
 // Los campos de texto no redibujan para no perder el foco
 window.setCasoField = (k, v) => { state.casoForm[k] = v; };
@@ -58,6 +59,7 @@ window.setCasoSistema = s => { state.casoForm.codigo = codigoConSistema(state.ca
 Object.assign(window, { ajustarCodigosSistema, crearValidacionTap, cambiarMultiplicador, abrirMultiplicador, cerrarMultiplicador, guardarMultiplicador, usarHistorico, exportarMultiplicadores, exportarListadoAMedir, exportarPorValidar, importarMultiplicadores, procesarMultiplicadores, guardarImportMultiplicadores, cerrarImportMultiplicadores });
 window.setCampanaVista = v => { state.campanaVista = v; state.campArchivos = ''; render(); };
 window.setMedFiltro = f => { state.medFiltro = f; render(); };
+window.verAvisosFecha = (clave, n) => { const k = `${clave}/${n}`; state.fechaAvisos = state.fechaAvisos === k ? '' : k; render(); };
 window.cambiarDiasFecha = (clave, n) => { const k = `${clave}/${n}`; state.fechaCampos = state.fechaCampos === k ? '' : k; render(); };
 
 // Archivos de la campaña: la hoja con lo que entra a la app y lo que sale (views/campana-piezas.js)

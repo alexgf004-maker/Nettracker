@@ -2158,7 +2158,7 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('casos'); });
     const fila = page.locator('.camp-t tr', { hasText: 'CR1O2026201' });
     await expect(fila).toContainText('Faltan las coordenadas');
-    await expect(page.locator('.camp-cont button', { hasText: 'Faltan datos' })).toHaveText('3 Faltan datos');
+    await expect(page.locator('.res-cont button', { hasText: 'Faltan datos' })).toHaveText('3 Faltan datos');
 
     const control = excel('Puntos_Control_TOTAL.xlsx', [
       ['CONF', 'Punto de Control', 'NC', 'Tipo de punto de control', 'Nivel de Tensión', 'Fecha de Colocación', 'Fecha de Retiro', 'Tipo de Instalacion', 'Tipo de Medicion', 'comprobacion bdth', 'TARIFA', 'URBANIDAD', 'CENTROMTBT', 'POTENCIA INSTALADA', 'AL', 'NOMBRE', 'DIRECCION', 'ENERGIA', 'TENSION', 'MEDIDOR', 'FASES', 'PERIODO', 'X', 'PERIODO', 'NC'],
@@ -2229,9 +2229,9 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { excel: true, datos: conCampana() });
     await cerrarAlerta(page);
     await app.ejecutar(() => { abrirCampanaTrabajo('2026-10_CPT-MT'); setCampanaVista('casos'); });
-    await app.ejecutar(() => setCasosFiltro('DA'));
+    await app.ejecutar(() => setCasosTipo('DA'));
     await expect(page.locator('.camp-t tbody tr')).toHaveCount(1);
-    await app.ejecutar(() => { setCasosFiltro('todos'); setCasosBusqueda('usuario 111'); });
+    await app.ejecutar(() => { setCasosTipo('todos'); setCasosBusqueda('usuario 111'); });
     await expect(page.locator('.camp-t tbody tr')).toHaveCount(1);
     const descarga = page.waitForEvent('download');
     await (await enArchivos(page, 'Listado de casos')).click();

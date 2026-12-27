@@ -12,7 +12,7 @@ import { avancePrecampana, renderCasosCampana, renderPrecampana } from './casos.
 import { contarTipos, faltantes } from '../domain/listados.js';
 import { grupoDeEstado, resumenMultiplicadores } from '../domain/multiplicadores.js';
 import { aSubirDe, instalacionDeCaso, obligatoriosDe, resumenResultados, subidaPerturbaciones } from '../domain/resultados.js';
-import { barraCampana, celdaCaso, coincide, contadores, dia, diaSem, enLinea, tablaCampana } from './campana-piezas.js';
+import { avanceCampo, barraCampana, celdaCaso, circulo, coincide, dia, diaSem, enLinea, resumenCampana, tablaCampana } from './campana-piezas.js';
 import { renderFechas } from './fechas.js';
 import { esPerturbacion } from '../domain/ft.js';
 import { renderMultiplicadores } from './multiplicadores.js';
@@ -163,20 +163,25 @@ function cabezaCampana(c, a, hoy) {
     <details class="ctl-reportes camp-mas"><summary title="Más de esta campaña" aria-label="Más de esta campaña">⋯</summary><div class="ctl-reportes-menu"><p>${detalle.join('<br>')}</p>${accion}</div></details></section>`;
 }
 
-const ETAPA_PIL = { programada: 'gris', en_campo: 'cam', descarga_pendiente: 'man', retirada: 'dis' };
+// Las etapas en el orden de la barra: [clave, nombre de una, de varias, color, ícono]
+const ETAPA = [['en_campo', 'En campo', 'En campo', 'campo', 'antena'], ['programada', 'Programada', 'Programadas', 'instalar', 'calendario'], ['descarga_pendiente', 'Por descargar', 'Por descargar', 'revisar', 'descargar'], ['retirada', 'Retirada', 'Retiradas', 'dentro', 'check']];
 // Pestaña Mediciones: las instalaciones registradas en la app con códigos de la campaña
 function renderMediciones(c, hoy) {
-  const r = c.resumen; const filtro = r[state.medFiltro] ? state.medFiltro : 'todos';
-  const filas = [...c.registros].sort((x, y) => (x.caso || '').localeCompare(y.caso || ''))
-    .filter(x => (filtro === 'todos' || etapaInstalacion(x, hoy) === filtro) && coincide(x.caso, x.idUsuario, x.lugar, x.serie, x.direccion));
-  const cont = [['todos', c.registros.length, 'Todas'], ['programada', r.programada, 'Programadas'], ['en_campo', r.en_campo, 'En campo'], ['descarga_pendiente', r.descarga_pendiente, 'Por descargar', 'am'], ['retirada', r.retirada, 'Retiradas']];
-  let html = barraCampana(c, { filtros: c.registros.length ? contadores(cont.filter(([k, n]) => k === 'todos' || n), filtro, 'setMedFiltro') : '' });
-  if (!c.registros.length) return html + vacio('instalaciones', 'Todavía no hay instalaciones registradas con códigos de esta campaña.');
-  const fin = x => (x.retirado ? x.fechaRetiroReal || x.fechaRetiro : x.fechaRetiro) || '';
-  html += tablaCampana(['Caso', 'Equipo', 'Instalado', 'Retiro', 'Etapa'], filas.map(x => { const e = etapaInstalacion(x, hoy); return `<tr onclick="goToInstall(${jsArg(x.id)})">
-    ${celdaCaso({ codigo: x.caso || 'Sin caso', nombre: x.lugar }, enLinea([x.serie, x.fechaInstalacion && `${x.fechaInstalacion > hoy ? 'desde el' : 'instalado'} ${dia(x.fechaInstalacion)}`, fin(x) && `retiro ${dia(fin(x))}`]))}
-    <td class="en-pc">${esc(x.serie) || '—'}</td><td class="en-pc">${diaSem(x.fechaInstalacion) || '—'}</td><td class="en-pc">${diaSem(fin(x)) || '—'}</td><td class="der"><span class="pil ${ETAPA_PIL[e]}">${ETAPAS[e]}</span></td></tr>`; }));
-  return html;
+  const r = c.resumen; const filtro = r[state.medFiltro] ? state.medFiltro : 'todos'; const deCodigo = new Map(c.casos.map(x => [x.codigo || x.codigoEnte, x])); const total = c.registros.length;
+  if (!total) return barraCampana(c) + vacio('instalaciones', 'Todavía no hay instalaciones registradas con códigos de esta campaña.');
+  // Primero lo que está en campo, por día de retiro (los atrasados arriba); lo demás, por código
+  const orden = x => { const e = etapaInstalacion(x, hoy); return `${ETAPA.findIndex(([k]) => k === e)}${e === 'en_campo' ? x.fechaRetiro || '9' : ''}${x.caso || ''}`; };
+  const filas = [...c.registros].sort((x, y) => orden(x).localeCompare(orden(y)))
+    .filter(x => (filtro === 'todos' || etapaInstalacion(x, hoy) === filtro) && coincide(x.caso, x.idUsuario, x.lugar, x.serie, x.direccion, deCodigo.get(x.caso)?.nombre));
+  const fin = x => (x.retirado ? x.fechaRetiroReal || x.fechaRetiro : x.fechaRetiro) || ''; const av = (t, sub, tono = 'gris') => `<span class="res-av"><span class="pil ${tono}">${t}</span>${sub ? `<small>${sub}</small>` : ''}</span>`;
+  // A la derecha: en campo, cuánto falta para el retiro; retirada, los días que estuvo midiendo
+  const avance = (x, e) => { const desde = x.fechaInstalacion; const hasta = fin(x);
+    if (e === 'en_campo') return avanceCampo(desde, hasta, hoy); if (e === 'programada') return av('Programada', `se instala ${diaSem(desde)}`);
+    if (e === 'descarga_pendiente') return av('Por descargar', hasta && `retirado el ${dia(hasta)}`, 'man e-ojo'); return desde && hasta ? av(cuantos(diasEntre(desde, hasta), 'día', 'días'), `del ${dia(desde)} al ${dia(hasta)}`, 'dis') : av('Retirada', hasta && `el ${dia(hasta)}`, 'dis'); };
+  return barraCampana(c) + resumenCampana({ grupos: ETAPA.map(([k, uno, varias, color]) => [k, r[k], r[k] === 1 ? uno : varias, color]), sel: filtro, fn: 'setMedFiltro', total, que: total === 1 ? 'medición' : 'mediciones' })
+    + tablaCampana(['Caso', 'Equipo', 'Dirección', 'Instalado', 'Retiro', 'Etapa'], filas.map(x => { const [e, nombre, , color, icono] = ETAPA.find(([k]) => k === etapaInstalacion(x, hoy)); const suyo = deCodigo.get(x.caso); return `<tr onclick="goToInstall(${jsArg(x.id)})">
+    ${celdaCaso({ codigo: x.caso || 'Sin caso', nombre: suyo?.nombre || x.lugar }, enLinea([x.serie, suyo?.programa?.fecha && `Fecha ${suyo.programa.fecha}`]), [], circulo(color, icono, nombre))}
+    <td class="en-pc">${esc(x.serie) || '—'}</td><td class="en-pc dir">${esc(x.lugar) || '—'}</td><td class="en-pc">${diaSem(x.fechaInstalacion) || '—'}</td><td class="en-pc">${diaSem(fin(x)) || '—'}</td><td class="der">${avance(x, e)}</td></tr>`; }));
 }
 
 function renderCampanaDetalle(c, hoy) {
