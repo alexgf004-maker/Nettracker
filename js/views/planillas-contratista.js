@@ -7,7 +7,7 @@ import { revisionPlanillas } from '../actions/planillas-contratista.js';
 
 const esc = s => escapeHtml(s ?? '');
 const n = v => (v === null || v === undefined || v === '' ? '—' : Number(v).toLocaleString('es-SV', { maximumFractionDigits: 3 }));
-const ETIQUETA = { ok: ['verde', 'Lista'], aviso: ['ambar', 'Revisar'], error: ['rojo', 'Corregir'] };
+const ETIQUETA = { ok: ['verde', 'Lista'], aviso: ['ambar e-ojo', 'Revisar'], error: ['rojo', 'Corregir'] };
 
 export function renderPlanillasContratista() {
   const { clave } = state.planillasContr;
@@ -22,7 +22,7 @@ export function renderPlanillasContratista() {
   const cuenta = k => rev.lista.filter(x => x.estado === k).length;
   const porRecortar = rev.lista.filter(x => x.recorte && x.enMemoria).length;
   const enMemoria = rev.lista.filter(x => x.enMemoria).length;
-  html += `<div class="pc-resumen"><span class="tg verde">${cuantos(cuenta('ok'), 'lista', 'listas')}</span><span class="tg ambar">${cuenta('aviso')} por revisar</span><span class="tg rojo">${cuenta('error')} por corregir</span>
+  html += `<div class="pc-resumen"><span class="tg verde">${cuantos(cuenta('ok'), 'lista', 'listas')}</span><span class="tg ambar e-ojo">${cuenta('aviso')} por revisar</span><span class="tg rojo">${cuenta('error')} por corregir</span>
     <span class="page-sub">${esc(rev.archivo || '')}${rev.subido ? ` · subido el ${fmtDate(rev.subido.fecha)} por ${esc(rev.subido.por)}` : ''}</span></div>`;
   html += `<div class="barra-acciones pc-acciones">
     <button class="b b-p" onclick="copiarTablaPlanillas(${jsArg(clave)})"><i class="ic ic-clipboard"></i> Copiar tabla para DELSUR</button>

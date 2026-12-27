@@ -24,7 +24,7 @@ GitHub también las corre solo en cada pull request y en cada push a `main` (pes
 | Archivo | Qué es |
 |---|---|
 | `app.spec.js` | Las pruebas, agrupadas por área |
-| `campanas.spec.js` | Las pestañas de una campaña: Archivos, buscador, contadores, el bloque rojo de los FT y Fechas; que a seis anchos no haya nada encimado ni cortado |
+| `campanas.spec.js` | Las pestañas de una campaña: Archivos, buscador, contadores, el bloque rojo de los FT y Fechas; que a seis anchos no haya nada encimado ni cortado, y que las etiquetas de estado de toda la app no lleven fondo ni borde |
 | `equipos.spec.js` | Clase A, equipos de una Fecha y los que más fallan |
 | `apoyo.spec.js`, `escaner.spec.js` | Avisos y resúmenes; escanear la viñeta de un equipo |
 | `red.spec.js` | Solicitud de un alimentador en Word |

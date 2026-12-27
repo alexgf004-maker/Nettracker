@@ -5,7 +5,7 @@ import { renderExpediente } from './expediente.js';
 import { equiposLibres } from './fechas.js';
 import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { escapeHtml, fmtDate, jsArg, tonoArea } from '../utils.js';
 import { areaHero } from './componentes.js';
 import { areaVista, textoPlazo } from './trabajo.js';
 
@@ -72,9 +72,9 @@ const coincideTexto = (texto, q) => q.normalize('NFD').replace(/[\u0300-\u036f]/
 // Estado del reclamo en la esquina de la tarjeta
 function insigniaReclamo(e, hoy) {
   const r = e.resumen;
-  if (r.estado === 'ft') return '<span class="rec-bd ft"><i class="ic ic-sirena"></i> Fuera de tolerancia</span>';
+  if (r.estado === 'ft') return '<span class="rec-bd ft">Fuera de tolerancia</span>';
   if (r.estado === 'cerrado' && r.ft && !r.ft.ft.solucion?.hitos?.correoDT) return '<span class="rec-bd azul">Falta el correo de cierre</span>'; // normalizado
-  if (r.estado === 'cerrado') return '<span class="rec-bd ok"><i class="ic ic-check"></i> Cerrado</span>';
+  if (r.estado === 'cerrado') return '<span class="rec-bd ok">Cerrado</span>';
   const inf = plazoPendiente(e); const sub = limiteSubida(e);
   if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd rojo"><span>Subida<span class="solo-ancho"> al sistema</span> ${textoPlazo(sub, hoy)}</span></span>`;
   if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.fecha, hoy)]}">${inf.k === 'inspeccion' ? 'Inspección' : 'Informe'} ${textoPlazo(inf.fecha, hoy)}</span>`;
@@ -115,7 +115,7 @@ function tarjetaReclamo(e, hoy) {
     barra = `<div class="rec-plazo"><span>${van > total ? `${van - total} ${van - total === 1 ? 'día' : 'días'} de atraso` : `Día ${van} de ${total}`}</span><div class="rec-barra"><i class="${{ vencido: 'rj', hoy: 'rj', proximo: 'am', ok: 'az' }[u] || 'az'}" style="width:${Math.min(100, Math.round(van * 100 / total))}%"></i></div></div>`;
   }
   return `<div class="exp-card rec-card ${r.estado}" onclick="abrirExpediente(${jsArg(e.id)})">
-    <div class="rec-l1"><b class="mono">${esc(r.actual?.codigo || e.codigo)}</b><span class="rec-area-chip">${esc((e.area || '').replace('CPT ', ''))}</span>${insigniaReclamo(e, hoy)}</div>
+    <div class="rec-l1"><b class="mono">${esc(r.actual?.codigo || e.codigo)}</b><span class="rec-area-chip ${tonoArea(e.area)}">${esc((e.area || '').replace('CPT ', ''))}</span>${insigniaReclamo(e, hoy)}</div>
     <div class="rec-nom">${esc(e.nombre) || 'Sin nombre'}</div>
     ${linea}
     ${barra}

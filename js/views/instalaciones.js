@@ -4,7 +4,7 @@ import { descargable } from '../actions/descargas.js';
 import { agendaRetiros, areaDe, delArea } from '../domain/agenda.js';
 import { diasEntre, hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { calcSt, escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { calcSt, escapeHtml, fmtDate, jsArg, tonoArea } from '../utils.js';
 import { renderDetalleInstalacion } from './detalle-instalacion.js';
 import { avisoClaseAHTML } from './clase-a.js';
 import { avisoRemedicionHTML } from './ft.js';
@@ -48,7 +48,7 @@ function cuadroDia(f, hoy, color = '') {
 function quienInstalo(r) {
   const campos = areaDe(r) === 'Campos y Servicios';
   if (state.instTab === 'campos' || (state.instTab !== 'todas' && !campos)) return '';
-  return `<span class="eq-area" title="Instaló ${texto(areaDe(r))}">${campos ? 'C y S' : texto(areaDe(r).replace('CPT ', ''))}</span>`;
+  return `<span class="eq-area ${tonoArea(areaDe(r))}" title="Instaló ${texto(areaDe(r))}">${campos ? 'C y S' : texto(areaDe(r).replace('CPT ', ''))}</span>`;
 }
 
 function fila(r, k, hoy) {

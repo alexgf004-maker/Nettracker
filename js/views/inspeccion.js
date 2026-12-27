@@ -31,7 +31,7 @@ export function vistaInspeccion(e) {
   const resumen = Object.fromEntries(seccionesInspeccion(insp, e).map(x => [x.k, x]));
   const seccion = (k, cuerpo, r = resumen[k]) => {
     const abierta = !!state.inspAbiertas[k]; const falta = r.faltan?.length || 0;
-    const estado = r.estado || (r.vacia ? ['gris', 'Vacío'] : falta ? ['man', `Falta${falta === 1 ? '' : 'n'} ${falta}`] : ['dis', 'Listo']);
+    const estado = r.estado || (r.vacia ? ['gris', 'Vacío'] : falta ? ['man e-ojo', `Falta${falta === 1 ? '' : 'n'} ${falta}`] : ['dis', 'Listo']);
     return `<section class="insp-sec ${abierta ? 'on' : ''}" data-sec="${k}"><button type="button" class="insp-sec-t" aria-expanded="${abierta}" onclick="verSeccionInspeccion('${k}')"><span><b>${r.titulo}</b><small>${esc(r.detalle)}</small></span><span class="pil ${estado[0]}">${estado[1]}</span><i class="ic ic-chevron-${abierta ? 'down' : 'right'}"></i></button>
       ${abierta ? `<div class="insp-sec-c">${falta && !r.vacia ? `<p class="cft-nota">Falta: ${esc(r.faltan.join(', '))}</p>` : ''}${cuerpo}</div>` : ''}</section>`;
   };

@@ -4,7 +4,7 @@ import { fallosEquipos, textoCausas } from '../domain/fallos-equipos.js';
 import { estadoEquipo } from '../domain/inventario.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { cuantos, escapeHtml, fmtDate, jsArg, tonoArea } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 const mediciones = n => cuantos(n, 'medición', 'mediciones');
@@ -24,7 +24,7 @@ function tarjeta(f, hoy) {
     <div class="fal-acc">${enCampo ? '' : `<button class="b b-p" onclick="openRevisionModal(${id})">Enviar a revisión</button>`}<button class="b b-g" onclick="openEqDetalle(${id})">Ver ficha</button></div></article>`;
 }
 
-const fila = (f, sub, der) => `<button class="eq-item ${state.view === 'equipo_detalle' && state.editEqId === f.eq.id ? 'sel' : ''}" onclick="openEqDetalle(${jsArg(f.eq.id)})"><span class="eq-item-main"><span class="eq-item-top"><b>${esc(f.eq.serie)}</b>${f.eq.area ? `<span class="eq-area">${esc(f.eq.area.replace('CPT ', ''))}</span>` : ''}</span><span class="eq-item-sub">${esc(sub)}</span></span>${der ? `<span class="eq-item-tags">${der}</span>` : ''}</button>`;
+const fila = (f, sub, der) => `<button class="eq-item ${state.view === 'equipo_detalle' && state.editEqId === f.eq.id ? 'sel' : ''}" onclick="openEqDetalle(${jsArg(f.eq.id)})"><span class="eq-item-main"><span class="eq-item-top"><b>${esc(f.eq.serie)}</b>${f.eq.area ? `<span class="eq-area ${tonoArea(f.eq.area)}">${esc(f.eq.area.replace('CPT ', ''))}</span>` : ''}</span><span class="eq-item-sub">${esc(sub)}</span></span>${der ? `<span class="eq-item-tags">${der}</span>` : ''}</button>`;
 const grupo = (titulo, n, filas) => (filas.length ? `<section class="eq-grupo"><div class="eq-grupo-t">${titulo} <span>${n}</span></div><div class="eq-lista">${filas.join('')}</div></section>` : '');
 
 export function renderFallos() {

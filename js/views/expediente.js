@@ -124,8 +124,8 @@ const avisos = ({ r }) => (r.avisos.length ? `<div class="cft-av amarillo exped-
 // Flicker y armónicos, como etiquetas
 function otros(res) {
   if (!res) return ''; const a = res.armonicos; const t = [];
-  if (res.flicker) t.push(pil(cumple(res.flicker) ? 'dis' : 'man', `Flicker ${cumple(res.flicker) ? 'cumple' : 'no cumple'}`));
-  if (a) ['tension', 'corriente'].forEach(k => t.push(pil(cumple(a[k]) ? 'dis' : 'man', `Armónicos de ${k === 'tension' ? 'tensión' : 'corriente'}${cumple(a[k]) ? ' cumplen' : ' no cumplen'}`)));
+  if (res.flicker) t.push(pil(cumple(res.flicker) ? 'dis' : 'man e-ojo', `Flicker ${cumple(res.flicker) ? 'cumple' : 'no cumple'}`));
+  if (a) ['tension', 'corriente'].forEach(k => t.push(pil(cumple(a[k]) ? 'dis' : 'man e-ojo', `Armónicos de ${k === 'tension' ? 'tensión' : 'corriente'}${cumple(a[k]) ? ' cumplen' : ' no cumplen'}`)));
   return t.length ? `<div class="exped-pil">${t.join('')}</div>` : '';
 }
 // Análisis parcial (con una descarga mientras el equipo sigue en campo): solo informativo
@@ -137,7 +137,7 @@ function parcial(i) {
 // ── Pasos de una medición ──
 function medicion(c, n) {
   const { m, titulo, pasos } = c.mediciones[n]; const total = pasos.length;
-  const cs = instaladaPorContratista(m.inst) ? pil('cam', 'Campos y Servicios') : '';
+  const cs = instaladaPorContratista(m.inst) ? pil('cam e-sin', 'Campos y Servicios') : '';
   return `<section class="eqf-caja cft-vida exp-medicion" data-n="${m.n}"><div class="eqf-t"><span>${titulo}${c.mediciones.length > 1 ? `<small>${esc(m.codigo)}</small>` : ''}</span><span class="exped-pil">${cs}${pil(PIL_ETAPA[m.etapa], ETAPAS_MEDICION[m.etapa])}</span></div>
     ${pasos.map((p, i) => paso(c, m, p, i === total - 1)).join('')}</section>`;
 }
@@ -155,7 +155,7 @@ function paso(c, m, p, ultimo) {
     if (res) lado = abrir('Análisis', '', 'Ver análisis');
     else if (aqui !== 'analizado' && (i.retirado || cs)) lado = abrir('Analizar', cs ? ', { parcial: false }' : '', cs ? 'Analizar TXT del usuario' : 'Analizar TXT');
     const mn = p.minimos;
-    mas = (mn ? `<div class="exped-pil">${pil(minimoBajo(mn) ? 'man' : 'dis', `Mínima ${voltios(mn.min)}, límite ${voltios(mn.limite)}`)}</div>` : '') + otros(res) + (i.retirado && res ? '' : parcial(i));
+    mas = (mn ? `<div class="exped-pil">${pil(minimoBajo(mn) ? 'man e-ojo' : 'dis', `Mínima ${voltios(mn.min)}, límite ${voltios(mn.limite)}`)}</div>` : '') + otros(res) + (i.retirado && res ? '' : parcial(i));
     if (i.analisisParcial ? i.retirado || aqui !== 'retirado' : m.etapa === 'en_campo' && !cs && aqui !== 'retirado') mas += abrir(i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)', ', { parcial: true }');
   }
   // Mandar trabajos aunque los mínimos no se hayan podido leer
@@ -221,7 +221,7 @@ function vistaDatos(e) {
   return `${caja('Datos del reclamo', '<span>Se guarda solo</span>', `<div class="cft-form">${campo('nombre', 'Nombre del usuario')}<div class="cft-par exped-campos">${campo('nc', 'NC (ID de usuario)')}${campo('medidor', 'Medidor')}${campo('wo', 'Orden de trabajo (WO)')}${campo('ct', 'CT')}${campo('corte', 'Centro MT/BT o corte')}${campo('alimentador', 'Alimentador')}${campo('recibido', 'Recibido', 'type="date"')}
       <label class="cft-campo"><span>Área</span><select id="exp-area" ${guardar('area')}>${['CPT MT', 'CPT BT'].map(a => `<option ${e.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label></div>
       ${campo('direccion', 'Dirección')}${campo('motivo', 'Motivo')}${campo('zona', 'Zona')}</div>`)}
-    ${caja('Ubicación', ubicado(e) ? pil('dis', 'Ubicado') : pil('man', 'Sin coordenadas'), `<div class="cft-form"><div class="cft-par">${campo('lat', 'Latitud', 'inputmode="decimal"')}${campo('lng', 'Longitud', 'inputmode="decimal"')}</div>
+    ${caja('Ubicación', ubicado(e) ? pil('dis', 'Ubicado') : pil('man e-ojo', 'Sin coordenadas'), `<div class="cft-form"><div class="cft-par">${campo('lat', 'Latitud', 'inputmode="decimal"')}${campo('lng', 'Longitud', 'inputmode="decimal"')}</div>
       <div class="exped-bot ${ubicado(e) ? 'dos' : ''}">${boton('Buscar por NC', `completarCoordenadasReclamo(${id})`, true, 'Buscar ubicación por NC')}${ubicado(e) ? `<a class="inst-prim sec" href="${mapa(e)}" target="_blank" rel="noopener">Cómo llegar</a>` : ''}</div></div>`)}
     ${e.creado ? `<p class="cft-nota exped-creado">Creado el ${fmtDate(e.creado.fecha)}${e.creado.por ? ` por ${esc(e.creado.por)}` : ''}</p>` : ''}
     <button type="button" class="eqf-eliminar" onclick="eliminarExpediente(${id})">Eliminar expediente</button>`;

@@ -139,7 +139,7 @@ export function menusDib(d) {
   };
 }
 export function estadoProyecto(d) {
-  const [color, texto] = d.proyecto ? (d.sinGuardar ? ['ambar', 'Cambios sin guardar'] : ['verde', 'Guardado']) : ['gris', 'Borrador'];
+  const [color, texto] = d.proyecto ? (d.sinGuardar ? ['ambar e-ojo', 'Cambios sin guardar'] : ['verde', 'Guardado']) : ['gris', 'Borrador'];
   return { nombre: d.proyecto?.nombre || d.lamina?.subtitulo || d.lamina?.titulo || 'Dibujo nuevo', color, texto };
 }
 // ── Barra superior: el dibujo y su estado, Archivo, deshacer, imagen de fondo, medidas, lámina y exportar ──
@@ -171,7 +171,7 @@ function barraEstado(d, pista = '') {
   const cuenta = (f, uno, varios) => { const n = d.elementos.filter(f).length; return n ? `${n} ${n === 1 ? uno : varios}` : ''; };
   const resumen = [cuenta(e => e.tipo === 'simbolo' && ['poste', 'poste_nuevo'].includes(e.simbolo), 'poste', 'postes'), cuenta(e => e.tipo === 'polilinea', 'tramo', 'tramos'), cuenta(e => e.tipo === 'simbolo' && e.simbolo === 'usuario', 'usuario', 'usuarios')].filter(Boolean).join(' · ');
   return `<div class="dib-estado">
-    <button class="dib-est-item" onclick="setHerramientaDib('calibrar')" title="${d.escala ? 'Recalibrar la escala' : 'Calibrar la escala'}">${d.escala ? `Escala <b>1 m = ${(1 / d.escala).toFixed(1)} px</b>` : '<span class="tg ambar">Sin escala</span> Calibrar'}</button>
+    <button class="dib-est-item" onclick="setHerramientaDib('calibrar')" title="${d.escala ? 'Recalibrar la escala' : 'Calibrar la escala'}">${d.escala ? `Escala <b>1 m = ${(1 / d.escala).toFixed(1)} px</b>` : '<span class="tg ambar e-ojo">Sin escala</span> Calibrar'}</button>
     ${d.lamina?.anclarMedidas ? '<span class="dib-est-pill">Medidas ancladas</span>' : ''}
     ${resumen ? `<span class="dib-est-item dib-est-resumen">${resumen}</span>` : ''}
     ${pista ? `<span class="dib-est-pista" title="${esc(pista)}">${esc(pista)}</span>` : ''}
@@ -500,7 +500,7 @@ function seccionPropuesta(sel, d) {
 // Plano para el memo: trabajos (armados solos y corregibles) y descarga
 function seccionPlanoMemo(d) {
   const l = d.lamina || {}; const lista = trabajos(d); const ocultos = trabajosOcultos(d);
-  const pastilla = k => `<span class="dib-prop-acc" style="background:${ACCIONES[k].fondo};color:${ACCIONES[k].tinta}">${ACCIONES[k].nombre}</span>`;
+  const pastilla = k => `<span class="dib-prop-acc" style="color:${ACCIONES[k].tinta}">${ACCIONES[k].nombre}</span>`;
   const filas = lista.map(t => t.extra !== undefined
     ? `<div class="dib-prop-trab"><b>${t.n}</b><div><select aria-label="Acción del trabajo ${t.n}" onchange="setTrabajoExtraDib(${t.extra}, 'accion', this.value)">${Object.entries(ACCIONES).map(([k, a]) => `<option value="${k}" ${t.accion === k ? 'selected' : ''}>${a.nombre}</option>`).join('')}</select>
         <input value="${esc(t.texto)}" aria-label="Trabajo ${t.n}" oninput="setTrabajoExtraDib(${t.extra}, 'texto', this.value)"><input class="dib-prop-cant" value="${esc(t.cantidad)}" placeholder="Cant." aria-label="Cantidad del trabajo ${t.n}" oninput="setTrabajoExtraDib(${t.extra}, 'cantidad', this.value)"></div>
@@ -524,7 +524,7 @@ function panelLamina(d) {
   const campo = (k, label, ph = '') => `<div class="field"><label>${label}</label><input id="dib-lam-${k}" value="${esc(l[k] || '')}" placeholder="${esc(ph)}" oninput="setLaminaDib(${jsArg(k)}, this.value)"></div>`;
   const check = (k, label) => `<label class="insp-check"><input type="checkbox" id="dib-lam-${k}" ${l[k] !== false ? 'checked' : ''} onchange="setLaminaDib(${jsArg(k)}, this.checked)"><span>${label}</span></label>`;
   const extra = (k, label) => `<label class="insp-check"><input type="checkbox" id="dib-lam-${k}" ${l[k] === true ? 'checked' : ''} onchange="setLaminaDib(${jsArg(k)}, this.checked)"><span>${label}</span></label>`;
-  let html = avisosPlano(d) + seccion('Escala', `<div class="dib-acciones-el"><span class="tg ${d.escala ? 'verde' : 'ambar'}">${d.escala ? `1 m = ${(1 / d.escala).toFixed(1)} px` : 'Sin escala'}</span>
+  let html = avisosPlano(d) + seccion('Escala', `<div class="dib-acciones-el"><span class="tg ${d.escala ? 'verde' : 'ambar e-ojo'}">${d.escala ? `1 m = ${(1 / d.escala).toFixed(1)} px` : 'Sin escala'}</span>
     <button class="b b-g" onclick="setHerramientaDib('calibrar')">${d.escala ? 'Recalibrar' : 'Calibrar'}</button>${d.escala ? '<button class="b b-l" onclick="quitarEscalaDib()">Quitar escala</button>' : ''}</div>
     <div class="page-sub">Sin escala también puedes escribir los metros de cada vano al seleccionar el tramo.</div>
     <label class="insp-check anclar-medidas"><input type="checkbox" id="dib-anclar" ${l.anclarMedidas ? 'checked' : ''} onchange="anclarMedidasDib(this.checked)"><span><b>Anclar medidas</b>: los metros de cada vano se quedan como están y puedes mover los postes para acomodar la red sin que cambien. Los tramos nuevos se anclan al terminarlos.</span></label>`);

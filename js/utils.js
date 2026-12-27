@@ -20,6 +20,8 @@ export function horaActual() { const d = new Date(); return `${String(d.getHours
 export const fechaLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export function today() { return fechaLocal(new Date()); }
 // "1 caso", "3 casos"
+// Color con que se escribe el área: MT en azul, BT en ámbar y las demás en gris
+export const tonoArea = area => ({ 'CPT MT': 'mt', 'CPT BT': 'bt' }[area] || '');
 export const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 export function fmtDate(d) { if (!d) return '—'; const [y,m,dd] = d.split('-'); return `${dd}/${m}/${y}`; }
 export function daysUntil(d) { if (!d || typeof d !== 'string') return 999; const [y,m,dd] = d.split('-').map(Number); if (!y||!m||!dd) return 999; const r = new Date(y, m-1, dd); const n = new Date(); n.setHours(0,0,0,0); r.setHours(0,0,0,0); return Math.round((r-n)/86400000); }

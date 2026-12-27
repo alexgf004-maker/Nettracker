@@ -44,8 +44,8 @@ const PIL_SITUACION = { sin_instalar: ['gris', 'Por instalar'], sin_medir: ['gri
 function pilResultado({ resultado: r, situacion: s, inst }) {
   const feb = r.febNoPer === '' ? '' : `${esc(r.febNoPer)} %`;
   if (esFT(r)) return `<b class="camp-feb" title="Fuera de tolerancia">${feb || 'FT'}</b>`;
-  if (r.medicion === 'valida') return pil('dis', feb || (r.tolerancia === 'dentro' ? 'Dentro' : 'Válida'), r.tolerancia === 'dentro' ? 'Dentro de tolerancia' : 'Medición válida');
-  if (r.medicion) return pil({ fallida: 'pre', revisar: 'man', no_medida: 'gris' }[r.medicion], MEDICION[r.medicion]);
+  if (r.medicion === 'valida') return pil(feb ? 'dis feb' : 'dis', feb || (r.tolerancia === 'dentro' ? 'Dentro' : 'Válida'), r.tolerancia === 'dentro' ? 'Dentro de tolerancia' : 'Medición válida');
+  if (r.medicion) return pil({ fallida: 'pre e-no', revisar: 'man e-ojo', no_medida: 'gris' }[r.medicion], MEDICION[r.medicion]);
   if (s.clave === 'en_campo' && inst.fechaInstalacion > hoyLocal()) return pil('gris', 'Programada');
   return pil(...PIL_SITUACION[s.clave]);
 }
@@ -128,7 +128,7 @@ export function filasPerturbacionesMes(c) {
 }
 
 const AREA_CORTA = a => String(a || '').replace('CPT ', '');
-const PIL_SUBIDA = { sube: ['dis', 'Se sube'], pendiente: ['cam', 'Pendiente'], no_entra: ['pre', 'No entra'], no_sube: ['gris', 'No se sube'] };
+const PIL_SUBIDA = { sube: ['dis', 'Se sube'], pendiente: ['cam', 'Pendiente'], no_entra: ['pre e-no', 'No entra'], no_sube: ['gris', 'No se sube'] };
 
 // Pestaña "DA y DF": las perturbaciones del mes de MT y BT juntas y cuáles se suben
 export function renderPerturbaciones(c) {
@@ -143,7 +143,7 @@ export function renderPerturbaciones(c) {
       const cod = f.caso.codigo || f.caso.codigoEnte; const est = s.estado[cod]; const equipo = f.inst?.serie || f.caso.programa?.equipo || '';
       const nota = cod === s.corte ? '<span class="camp-corte"><i class="ic ic-bandera"></i> Hasta aquí se sube</span>' : !s.corte && cod === s.proyectado ? '<b class="txt-ambar">Hasta aquí si las pendientes salen válidas</b>' : '';
       return `<tr class="${est === 'no_sube' ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(f.clave)}, ${jsArg(f.caso.id)})">${celdaCaso({ ...f.caso, codigo: `${orden}. ${cod}` }, enLinea([AREA_CORTA(f.area), equipo, f.resultado.medicion ? MEDICION[f.resultado.medicion] : f.situacion.texto]), [nota])}
-        <td class="en-pc">${esc(AREA_CORTA(f.area))}</td><td class="en-pc">${esc(equipo) || '—'}</td><td class="en-pc">${f.resultado.medicion ? pil({ valida: 'dis', fallida: 'pre', revisar: 'man', no_medida: 'gris' }[f.resultado.medicion], MEDICION[f.resultado.medicion]) : esc(f.situacion.texto)}</td>
+        <td class="en-pc">${esc(AREA_CORTA(f.area))}</td><td class="en-pc">${esc(equipo) || '—'}</td><td class="en-pc">${f.resultado.medicion ? pil({ valida: 'dis', fallida: 'pre e-no', revisar: 'man e-ojo', no_medida: 'gris' }[f.resultado.medicion], MEDICION[f.resultado.medicion]) : esc(f.situacion.texto)}</td>
         <td class="der">${PIL_SUBIDA[est] ? pil(...PIL_SUBIDA[est]) : ''}</td></tr>`;
     })) + '</section>';
   }).join('');
@@ -185,7 +185,7 @@ export function renderResultadoModal() {
 }
 
 // Vista previa del análisis de los TXT
-const CLASE_ESTADO = { VALIDA: 'tag-verde', FALLIDA: 'tag-rojo', ADVERTENCIA: 'tag-amarillo' };
+const CLASE_ESTADO = { VALIDA: 'tag-verde', FALLIDA: 'tag-rojo e-no', ADVERTENCIA: 'tag-amarillo e-ojo' };
 const fnp = v => (typeof v === 'number' ? `${(v * 100).toFixed(2)} %` : esc(v));
 
 export function renderAnalisisModal() {
@@ -195,7 +195,7 @@ export function renderAnalisisModal() {
   const ft = imp.filas.filter(f => f.resultado.tolerancia === 'fuera').length;
   let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha">';
   html += `<div class="modal-head"><div class="modal-titulo">Análisis de ${imp.filas.length} ${imp.filas.length === 1 ? 'medición' : 'mediciones'}</div><button class="modal-cerrar" onclick="cerrarAnalisis()" title="Cerrar">✕</button></div>`;
-  html += `<div class="chips-linea"><span class="tag tag-verde">${cuantos(n.VALIDA, 'válida', 'válidas')}</span><span class="tag tag-rojo">${cuantos(n.FALLIDA, 'fallida', 'fallidas')}</span><span class="tag tag-amarillo">${n.ADVERTENCIA} por revisar</span>${ft ? `<span class="tag tag-rojo">${ft} fuera de tolerancia</span>` : ''}</div>`;
+  html += `<div class="chips-linea"><span class="tag tag-verde">${cuantos(n.VALIDA, 'válida', 'válidas')}</span><span class="tag tag-rojo e-no">${cuantos(n.FALLIDA, 'fallida', 'fallidas')}</span><span class="tag tag-amarillo e-ojo">${n.ADVERTENCIA} por revisar</span>${ft ? `<span class="tag tag-rojo">${ft} fuera de tolerancia</span>` : ''}</div>`;
   if (imp.sinCaso.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>Sin caso con ese código (no se guardan): ${imp.sinCaso.map(esc).join(', ')}</div></div>`;
   const manuales = imp.filas.filter(f => f.manual);
   if (manuales.length) html += `<div class="aviso aviso-azul avisos-lista"><i class="ic ic-info"></i><div>Reemplaza el resultado anotado a mano en: ${manuales.map(f => esc(f.codigo)).join(', ')}</div></div>`;
