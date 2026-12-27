@@ -26,7 +26,7 @@ window.toggleDarkMode = () => {
 
 // urgente: las tarjetas de "Lo que urge" se abren de una en una
 window.abrirGrupoInicio = (k, urgente) => {
-  const antes = Object.entries(state.inicioAbierto || {}).filter(([x]) => !urgente || !/^(vencido|hoy)-/.test(x));
+  const antes = Object.entries(state.inicioAbierto || {}).filter(([x]) => !urgente || !/^(penal|vencido|hoy)-/.test(x));
   state.inicioAbierto = { ...Object.fromEntries(antes), [k]: !state.inicioAbierto?.[k] }; render();
 };
 window.dashAction = el => { switchTab(el.dataset.action); };

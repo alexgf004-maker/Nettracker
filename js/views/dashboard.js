@@ -4,6 +4,8 @@ import { calcularPendientes } from '../domain/pendientes.js';
 import { agruparCampanas, areaDeInstalacion, DIAS_AVISO, diasEntre, hoyLocal, registrosDeTipo, urgencia } from '../domain/trabajo.js';
 import { informesPorEntregar, listaExpedientes, todosFT } from '../domain/expedientes.js';
 import { DIAS_SOLUCION_FT, faltaAviso } from '../domain/ft.js';
+import { tareaControl } from '../domain/control.js';
+import { filasTrabajo } from '../domain/equipo-trabajo.js';
 import { resumenCaso } from '../domain/linea-caso.js';
 import { cuando } from '../domain/recorrido.js';
 import { state } from '../state.js';
@@ -14,7 +16,7 @@ import { listaPorFirmar } from './por-firmar.js';
 import { lineaDistribucion } from './linea.js';
 
 const esc = s => escapeHtml(s ?? '');
-const ICONO_PENDIENTE = { ft: 'ft', retiro: 'ruta', descarga: 'descargar', informe: 'reclamos', reclamo: 'reclamos', requerimiento: 'requerimientos', campana: 'campanas', fecha: 'calendario-dias', margen: 'alerta', firma: 'archivo-editar' };
+const ICONO_PENDIENTE = { ft: 'ft', retiro: 'ruta', descarga: 'descargar', informe: 'reclamos', reclamo: 'reclamos', subida: 'subir', requerimiento: 'requerimientos', campana: 'campanas', fecha: 'calendario-dias', margen: 'alerta', firma: 'archivo-editar' };
 
 export function renderDashboard() {
   const hoy = hoyLocal();
@@ -61,8 +63,19 @@ export function renderDashboard() {
 export function pendientesInicio(hoy = hoyLocal(), area = areaVista()) {
   const pend = calcularPendientes({ registros: state.records, campanasGuardadas: state.campanas || {}, reclamos: state.reclamos || {}, hoy, area, desde: state.seguimientoDesde });
   const ft = todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !x.cerrado && (!area || x.area === area));
-  const informes = informesPorEntregar(state.reclamos, state.records, hoy).filter(x => (!area || x.area === area) && (!state.seguimientoDesde || x.retiro >= state.seguimientoDesde));
-  return itemsInicio(hoy, ft, informes, pend.filter(p => p.clase !== 'ft' && p.clase !== 'informe'));
+  const informes = informesPorEntregar(state.reclamos, state.records, hoy).filter(x => (!area || x.area === area) && cuentaDesde(x.retiro));
+  const filas = filasTrabajo(state.campanas, state.reclamos, state.records, hoy).filter(f => !f.cerrado && (!area || f.x.area === area));
+  return itemsInicio(hoy, ft, informes, pend.filter(p => p.clase !== 'ft' && p.clase !== 'informe'), filas);
+}
+const cuentaDesde = fecha => !state.seguimientoDesde || (!!fecha && fecha >= state.seguimientoDesde);
+
+// Lo mismo que dice Control de casos, con sus plazos (plazosControl), para que las dos pantallas no digan cosas distintas.
+// Del caso FT: si se puede penalizar o qué plazo se pasó. La inspección del reclamo va aparte, con los informes; y lo que se
+// retiró antes de "Contar desde" no se arrastra
+const DESDE_RETIRO = ['subida', 'inspeccion'];
+function atrasoFT(f) {
+  if (!f) return { urgencia: '' };
+  return tareaControl({ ...f, avisos: f.avisos.filter(a => !DESDE_RETIRO.includes(a.k) || (!(a.k === 'inspeccion' && f.x.tipo === 'reclamo') && cuentaDesde(f.x.retiro))) });
 }
 
 // Bienvenida ("Accesos", elegida por el equipo): el saludo sobre la línea de distribución, bajita, y los accesos a cada
@@ -77,21 +90,28 @@ function bienvenida(fecha, nombre, accesos) {
 // los próximos días y lo que está por hacer. Va uno por tipo de tarea; si son varios se abre para ver cada uno y hacerlo ahí mismo.
 // Cada elemento: { grupo, fecha, clase, tipo, tarea, corto, cuerpo, plazo, onclick, hacer }
 const ETIQUETA_BOTON = { retiro: 'Retirar', descarga: 'Descargar' };
+// Lo que urge, por consecuencia: lo que se penaliza (grupo 'penal'), lo que se le debe a DELSUR y al final lo interno
+const URGE = ['penal', 'vencido', 'hoy'];
+const RANGO = { ft: 1, subida: 1, inspeccion: 1, informe: 1, campana: 1, requerimiento: 1 };
 const GRUPOS_INICIO = [['proximo', 'Próximos días'], ['sin_fecha', 'Por hacer']];
 
-function itemsInicio(hoy, ft, informes, pend) {
-  const items = [];
+function itemsInicio(hoy, ft, informes, pend, filas) {
+  const items = []; const enControl = new Map(filas.map(f => [`${f.x.tipo}|${f.x.clave}|${f.x.id}`, f]));
   // Casos FT: un renglón por caso con lo mismo que dice su pantalla en "Sigue ahora" y la etapa en que va
   ft.forEach(x => {
     const { sigue: sig, etapas } = resumenCaso(x, hoy); const va = etapas.find(e => e.actual)?.titulo || '';
     const urgente = faltaAviso(x) || sig?.urgente || x.vencido;
     const u = x.limite ? urgencia(x.limite, hoy) : 'ok';
-    const grupo = x.vencido ? 'vencido' : urgente || u === 'hoy' ? 'hoy' : u === 'proximo' ? 'proximo' : 'sin_fecha';
-    items.push({ grupo, fecha: x.limite || hoy, clase: `ft-caso ${urgente ? 'urgente' : ''}`, tipo: 'ft', tarea: 'ft', corto: x.codigo, dia: x.limite ? x.dias : null,
+    const c = atrasoFT(enControl.get(`${x.tipo}|${x.clave}|${x.id}`)); const penal = x.vencido || c.urgencia === 'penal'; const tarde = !penal && c.urgencia === 'tarde' ? c.aviso : null;
+    const tambien = tarde?.k === 'subida' && sig?.falta !== 'Subir el caso al sistema' ? 'también falta subir la medición al sistema' : '';
+    const grupo = penal ? 'penal' : tarde ? 'vencido' : urgente || u === 'hoy' ? 'hoy' : u === 'proximo' ? 'proximo' : 'sin_fecha';
+    items.push({ grupo, fecha: tarde?.fecha || x.limite || hoy, clase: `ft-caso ${urgente ? 'urgente' : ''}`, tipo: 'ft', tarea: penal ? 'dia90' : tarde?.k === 'subida' ? 'subida' : 'ft', vencido: x.vencido, corto: x.codigo, dia: x.limite ? x.dias : null,
+      ...(tarde?.k === 'subida' ? { lugar: `${esc(x.caso.nombre || x.codigo)} <span class="tg rojo">Reclamo FT</span>`, ademas: tambien ? sig.falta : '' } : {}),
       onclick: `switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})`,
-      cuerpo: `<span class="ft-sig"><b>${esc(sig ? sig.falta : 'Revisar el caso')}</b><small>${esc(x.codigo)}${x.caso.nombre ? ' · ' + esc(x.caso.nombre) : ''}${sig?.ayuda ? ' · ' + esc(sig.ayuda) : ''}</small></span>
+      cuerpo: `<span class="ft-sig"><b>${esc(sig ? sig.falta : 'Revisar el caso')}</b><small>${esc(x.codigo)}${x.caso.nombre ? ' · ' + esc(x.caso.nombre) : ''}${sig?.ayuda ? ' · ' + esc(sig.ayuda) : ''}${tambien ? ' · ' + tambien : ''}</small></span>
         <span class="ft-pasos" title="Etapa: ${esc(va)}">${etapas.map(e => `<i class="${e.ok ? 'ok' : e.actual ? 'act' : ''}" title="${esc(e.titulo)}"></i>`).join('')}<span>${esc(va)}</span></span>`,
-      plazo: x.limite ? `<span class="tg ${x.vencido ? 'rojo' : u === 'ok' ? 'azul' : 'ambar'}">${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`}</span>` : '' });
+      plazo: tarde ? `<span class="tg rojo" title="${esc(tarde.texto)}">${DESDE_RETIRO.includes(tarde.k) ? textoPlazo(tarde.fecha, hoy) : `sin respuesta hace ${diasEntre(tarde.fecha, hoy)} días`}</span>`
+        : x.limite ? `<span class="tg ${penal ? 'rojo' : u === 'ok' ? 'azul' : 'ambar'}">${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`}</span>` : '' });
   });
   // Reclamos con la medición retirada: la inspección y luego el informe, cada uno con su plazo
   informes.forEach(x => {
@@ -99,6 +119,19 @@ function itemsInicio(hoy, ft, informes, pend) {
     items.push({ grupo, fecha: x.limite || hoy, clase: 'inf-caso', tipo: 'informe', tarea: x.k === 'inspeccion' ? 'inspeccion' : 'informe', corto: x.codigo, onclick: `switchTab('reclamos'); abrirExpediente(${jsArg(x.id)})`,
       cuerpo: `<b>${x.k === 'inspeccion' ? 'Hacer la inspección' : 'Entregar informe'} ${esc(x.codigo)}${x.ft ? ' <span class="tg rojo">Reclamo FT</span>' : ''}</b><small>${esc(x.nombre)}${x.nombre ? ' · ' : ''}retirado el ${fmtDate(x.retiro)}</small>`,
       plazo: `<span class="tg ${x.vencido || x.quedan === 0 ? 'rojo' : x.quedan <= 2 ? 'ambar' : 'azul'}" title="${esc(x.texto)}">${esc(String(x.texto).split(' · ')[0])}</span>` });
+  });
+  // Reclamos que no salieron FT: la medición sin subir al sistema (en los FT es uno de sus pasos: arriba)
+  filas.filter(f => f.x.tipo === 'reclamoDT').forEach(({ x, avisos }) => {
+    const s = avisos.find(a => a.k === 'subida'); const q = avisos.find(a => a.k === 'retirar');
+    if (s && cuentaDesde(x.retiro)) items.push({ grupo: urgencia(s.fecha, hoy), fecha: s.fecha, clase: 'pendiente', tipo: 'subida', tarea: 'subida', corto: x.codigo, lugar: esc(x.caso.nombre || x.codigo), onclick: `abrirControlReclamo(${jsArg(x.id)})`,
+      cuerpo: `<b>Subir la medición ${esc(x.codigo)} al sistema</b><small>${x.caso.nombre ? `${esc(x.caso.nombre)} · ` : ''}retirado el ${fmtDate(x.retiro)}</small>`,
+      plazo: `<span class="tg ${s.tarde ? 'rojo' : 'ambar'}" title="${esc(s.texto)}">${textoPlazo(s.fecha, hoy)}</span>` });
+    // El retiro de un reclamo toca el 8.º día aunque la fecha escrita sea otra o no tenga
+    if (q && x.inst && cuentaDesde(q.fecha)) {
+      const p = pend.find(o => o.clase === 'retiro' && o.id === x.inst.id);
+      if (!p) pend.push({ clase: 'retiro', id: x.inst.id, urgencia: 'vencido', fecha: q.fecha, titulo: `Retirar ${x.inst.serie || 'equipo'}`, detalle: [`Caso ${x.codigo}`, x.inst.lugar].filter(Boolean).join(' · ') });
+      else if (p.fecha > q.fecha) Object.assign(p, { urgencia: 'vencido', fecha: q.fecha });
+    }
   });
   // Los demás pendientes
   pend.forEach(p => {
@@ -112,29 +145,34 @@ function itemsInicio(hoy, ft, informes, pend) {
   const memos = isAdmin() ? listaPorFirmar(areaVista(), hoy).filter(x => x.clase === 'memo') : []; const f = memos[0]?.limite;
   if (memos.length) items.push({ grupo: f && urgencia(f, hoy) === 'vencido' ? 'vencido' : f && urgencia(f, hoy) === 'hoy' ? 'hoy' : 'sin_fecha', fecha: f || hoy, clase: 'pendiente', tipo: 'firma', tarea: 'firma', corto: '', onclick: "switchTab('firmar')", plazo: '',
     cuerpo: `<b>${memos.length === 1 ? 'Firmar 1 memo' : `Firmar ${memos.length} memos`}</b><small>${esc(memos.slice(0, 3).map(x => x.titulo).join(', '))}${memos.length > 3 ? ` y ${memos.length - 3} más` : ''}</small>` });
-  return items.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  const rango = i => (URGE.includes(i.grupo) ? RANGO[i.tarea] || 2 : 0);
+  return items.sort((a, b) => rango(a) - rango(b) || String(a.fecha).localeCompare(String(b.fecha)));
 }
 
 // Varios del mismo tipo: cómo se dicen juntos
-const JUNTOS = { retiro: n => `Retirar ${n} equipos`, descarga: n => `Descargar ${n} mediciones`, inspeccion: n => `Hacer ${n} inspecciones`, informe: n => `Entregar ${n} informes`, ft: n => `Seguir ${n} casos FT`,
+const JUNTOS = { retiro: n => `Retirar ${n} equipos`, descarga: n => `Descargar ${n} mediciones`, inspeccion: n => `Hacer ${n} inspecciones`, informe: n => `Entregar ${n} informes`, ft: n => `Seguir ${n} casos FT`, dia90: n => `Cerrar ${n} casos FT`, subida: n => `Subir ${n} mediciones al sistema`,
   campana: n => `Cargar ${n} campañas`, fecha: n => `Preparar ${n} Fechas`, margen: n => `${n} campañas sin CR suficientes`, requerimiento: n => `Entregar ${n} requerimientos`, reclamo: n => `Ubicar e instalar ${n} reclamos` };
 const corto = p => String(p.titulo || '').replace(/^(Retirar|Descargar medición de|Entregar requerimiento|Ubicar e instalar el reclamo|Preparar la|Ya no alcanzan las CR de) /, '').replace(/^Cargar la campaña (.*) en el sistema.*$/, '$1');
-const femenino = new Set(['descarga', 'inspeccion', 'campana', 'fecha']);
+const femenino = new Set(['descarga', 'inspeccion', 'campana', 'fecha', 'subida']);
 function resumenGrupo(clave, tarea, lista, hoy) {
   const dias = lista.map(i => i.dia).filter(d => typeof d === 'number');
-  if (tarea === 'ft' && dias.length) return `El más avanzado, día ${Math.max(...dias)} de ${DIAS_SOLUCION_FT}`;
+  const pasados = lista.filter(i => i.vencido).length;
+  if (tarea === 'dia90' && pasados) return `${pasados === 1 ? '1 ya pasó' : `${pasados} ya pasaron`} el día ${DIAS_SOLUCION_FT}`;
+  if ((tarea === 'dia90' || (tarea === 'ft' && clave !== 'vencido')) && dias.length) return `El más avanzado, día ${Math.max(...dias)} de ${DIAS_SOLUCION_FT}`;
   const f = lista[0].fecha;
   if (clave !== 'sin_fecha' && f && f !== '9999') { const a = femenino.has(tarea) ? 'a' : 'o'; return `${clave === 'vencido' ? `${a === 'a' ? 'La' : 'El'} más atrasad${a}` : `${a === 'a' ? 'La primera' : 'El primero'}`}, ${cuando(String(f).slice(0, 10), hoy)}`; }
   const l = lista.map(i => i.corto).filter(Boolean); return l.length > 3 ? `${l.slice(0, 2).join(', ')} y ${l.length - 2} más` : l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0] || '';
 }
-const icono = i => `<span class="ini-tipo ${i.tipo}"><i class="ic ic-${ICONO_PENDIENTE[i.tipo] || 'reloj'}"></i></span>`;
+const icono = ({ tipo }) => `<span class="ini-tipo ${tipo}"><i class="ic ic-${ICONO_PENDIENTE[tipo] || 'reloj'}"></i></span>`;
+const iconoJunto = (tarea, l) => icono(tarea === 'subida' ? { tipo: tarea } : l[0]);
 // Dentro de un grupo ya se sabe qué hay que hacer: el lugar va primero y luego el equipo y desde cuándo
-const cuerpoSub = (i, hoy) => (i.lugar ? `<b>${i.lugar}</b><small>${esc(i.corto)}${i.grupo !== 'sin_fecha' && i.fecha !== '9999' ? `, ${cuando(i.fecha, hoy)}` : ''}</small>` : i.cuerpo);
+const cuerpoSub = (i, hoy) => (i.lugar ? `<b>${i.lugar}</b><small>${esc(i.corto)}${i.grupo !== 'sin_fecha' && i.fecha !== '9999' ? `, ${cuando(i.fecha, hoy)}` : ''}${i.ademas ? `. Además: ${esc(i.ademas)}` : ''}</small>` : i.cuerpo);
 const renglon = (i, solo, hoy) => `<div class="ini-item ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}">${solo ? icono(i) : ''}<span class="ini-tx">${solo ? i.cuerpo : cuerpoSub(i, hoy)}</span>${!solo && i.lugar ? '' : i.plazo}${i.hacer
   ? `<button type="button" class="ini-btn" onclick="event.stopPropagation(); ${i.hacer}">${ETIQUETA_BOTON[i.tipo]}</button>` : `<i class="ic ic-chevron-right ini-ir"></i>`}</div>`;
 
+const etiquetaGrupo = g => `<span class="tg ${g === 'hoy' ? 'ambar' : 'rojo'}">${{ penal: 'Por penalizarse', vencido: 'Atrasado', hoy: 'Para hoy' }[g]}</span>`;
 // Tarjeta de lo urgente: el plazo arriba, qué hay que hacer y su botón
-const tarjeta = i => `<div class="ini-item ini-tarjeta ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}"><div class="ini-plazo">${i.plazo.replace(/>([a-z])/, (_, c) => `>${c.toUpperCase()}`) || `<span class="tg ${i.grupo === 'vencido' ? 'rojo' : 'ambar'}">${i.grupo === 'vencido' ? 'Atrasado' : 'Para hoy'}</span>`}</div><span class="ini-tx">${i.cuerpo}</span>
+const tarjeta = i => `<div class="ini-item ini-tarjeta ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}"><div class="ini-plazo">${i.plazo.replace(/>([a-z])/, (_, c) => `>${c.toUpperCase()}`) || `${etiquetaGrupo(i.grupo)}`}</div><span class="ini-tx">${i.cuerpo}</span>
   <span class="ini-pie">${icono(i)}${i.hacer ? `<button type="button" class="ini-btn" onclick="event.stopPropagation(); ${i.hacer}">${ETIQUETA_BOTON[i.tipo]}</button>` : '<span class="ini-btn">Abrir</span>'}</span></div>`;
 // Varios de la misma tarea: una sola fila que se abre ahí mismo o, si es de lo urgente, una tarjeta que abre su lista debajo
 // de todas (dentro de la tarjeta las estiraría a todas a su altura)
@@ -143,8 +181,8 @@ const abierta = k => !!state.inicioAbierto?.[k];
 function junto(clave, tarea, l, hoy, enTarjeta) {
   const k = `${clave}-${tarea}`; const abierto = abierta(k);
   const texto = `<span class="ini-tx"><b>${titulo(tarea, l)}</b><small>${esc(resumenGrupo(clave, tarea, l, hoy))}</small></span>`;
-  if (enTarjeta) return `<button type="button" class="ini-item ini-tarjeta ${abierto ? 'on' : ''}" data-tarea="${k}" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)}, true)"><span class="ini-plazo"><span class="tg ${clave === 'vencido' ? 'rojo' : 'ambar'}">${clave === 'vencido' ? 'Atrasado' : 'Para hoy'}</span></span>${texto}<span class="ini-pie">${icono(l[0])}<span class="ini-btn">${abierto ? 'Cerrar' : `Ver los ${l.length}`}</span></span></button>`;
-  return `<div class="ini-junto ${abierto ? 'on' : ''}" data-tarea="${k}"><button type="button" class="ini-item" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)})">${icono(l[0])}${texto}<i class="ic ic-chevron-down ini-ir"></i></button>
+  if (enTarjeta) return `<button type="button" class="ini-item ini-tarjeta ${abierto ? 'on' : ''}" data-tarea="${k}" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)}, true)"><span class="ini-plazo">${etiquetaGrupo(clave)}</span>${texto}<span class="ini-pie">${iconoJunto(tarea, l)}<span class="ini-btn">${abierto ? 'Cerrar' : `Ver los ${l.length}`}</span></span></button>`;
+  return `<div class="ini-junto ${abierto ? 'on' : ''}" data-tarea="${k}"><button type="button" class="ini-item" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)})">${iconoJunto(tarea, l)}${texto}<i class="ic ic-chevron-down ini-ir"></i></button>
     <div class="ini-sub" ${abierto ? '' : 'hidden'}>${l.map(i => renglon(i, false, hoy)).join('')}</div></div>`;
 }
 // La lista de la tarjeta abierta
@@ -157,10 +195,10 @@ const porTarea = (clave, lista, hoy, enTarjeta) => [...new Set(lista.map(i => i.
 }).join('');
 
 function renderPrioridades(hoy, items) {
-  const de = clave => items.filter(i => i.grupo === clave); const vencidos = de('vencido'); const deHoy = de('hoy');
-  const cuenta = [vencidos.length ? `${vencidos.length} ${vencidos.length === 1 ? 'vencida' : 'vencidas'}` : '', deHoy.length ? `${deHoy.length} para hoy` : ''].filter(Boolean).join(', ');
+  const de = clave => items.filter(i => i.grupo === clave); const penal = de('penal'); const vencidos = de('vencido'); const deHoy = de('hoy');
+  const cuenta = [penal.length ? `${penal.length} por penalizarse` : '', vencidos.length ? `${vencidos.length} ${vencidos.length === 1 ? 'vencida' : 'vencidas'}` : '', deHoy.length ? `${deHoy.length} para hoy` : ''].filter(Boolean).join(', ');
   let html = `<div class="grupo ini-urge"><div class="ini-cab"><div><h2 class="grupo-titulo">${cuenta ? 'Lo que urge' : 'Nada urgente'}</h2><small class="ini-cuenta">${cuenta || 'No hay nada vencido ni para hoy'}</small></div>${areaHero()}</div>
-    ${cuenta ? `<div class="ini-tarjetas">${porTarea('vencido', vencidos, hoy, true)}${porTarea('hoy', deHoy, hoy, true)}</div>${listaUrgente('vencido', vencidos, hoy)}${listaUrgente('hoy', deHoy, hoy)}` : ''}</div>`;
+    ${cuenta ? `<div class="ini-tarjetas">${URGE.map(g => porTarea(g, de(g), hoy, true)).join('')}</div>${URGE.map(g => listaUrgente(g, de(g), hoy)).join('')}` : ''}</div>`;
   if (!items.length) html += '<div class="bloque"><div class="todo-al-dia"><i class="ic ic-check"></i> Todo al día. No hay nada vencido ni por vencer en los próximos 3 días.</div></div>';
   GRUPOS_INICIO.forEach(([clave, nombre]) => {
     const lista = de(clave); if (!lista.length) return;

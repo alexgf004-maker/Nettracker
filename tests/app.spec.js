@@ -308,11 +308,11 @@ test.describe('Inicio', () => {
   test('contar pendientes solo desde una fecha deja fuera lo viejo', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
-    await expect(page.locator('.pendiente')).toHaveCount(3);
+    await expect(page.locator('.pendiente')).toHaveCount(4); await expect(page.locator('.pendiente', { hasText: 'Subir la medición RE192026456 al sistema' })).toBeVisible();
     await expect(page.locator('.inf-caso')).toHaveCount(1);
     await page.getByRole('button', { name: 'Contar solo desde hoy' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'config/seguimientoDesde', '2026-09-23']);
-    // Quedan solo los que vencen desde hoy: la campaña de agosto, la descarga y el informe eran de antes
+    // Quedan solo los que vencen desde hoy: la campaña de agosto, la descarga, la subida y el informe eran de antes
     await expect(page.locator('.pendiente')).toHaveCount(1);
     await expect(page.locator('.inf-caso')).toHaveCount(0);
     await expect(page.locator('.pendiente')).toContainText('Retirar SN-101');
@@ -320,7 +320,7 @@ test.describe('Inicio', () => {
     await page.getByRole('button', { name: 'Cambiar' }).click();
     await page.getByRole('button', { name: 'Contar todo' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'config/seguimientoDesde', null]);
-    await expect(page.locator('.pendiente')).toHaveCount(3);
+    await expect(page.locator('.pendiente')).toHaveCount(4); await expect(page.locator('.pendiente', { hasText: 'Subir la medición RE192026456 al sistema' })).toBeVisible();
   });
 
   test('un pendiente lleva a lo que hay que hacer', async ({ page }) => {
