@@ -38,10 +38,12 @@ export const state = {
   // Precampaña
   showImportListados: false,
   importListados: null, // { archivos, campanas, avisos } antes de guardar
-  casosFiltro: 'todos', // todos | CR | DA | DF | faltantes | marcados
+  casosFiltro: 'todos', // todos | completos | faltantes | sin_fecha | marcados
+  casosTipo: 'todos', // todos | CR | DA | DF
   casosBusqueda: '', // lo que se busca dentro de la campaña (vale para todas sus pestañas)
   campArchivos: '', // clave de la campaña con la hoja de Archivos abierta
   fechaCampos: '', // clave/n de la Fecha con sus días abiertos ("Cambiar")
+  fechaAvisos: '', // clave/n de la Fecha con lo que hay por revisar abierto
   casoEdit: null, // { clave, id }
   campanaVista: 'precampana', // precampana | casos | multiplicadores | fechas | resultados | perturbaciones | mediciones
   multFiltro: 'todos', // todos | listos | por_resolver | no_se_miden

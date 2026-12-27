@@ -4,11 +4,11 @@ import { choquesFecha, equiposParaFecha } from '../domain/equipos-fecha.js';
 import { fallanSeguido, notaFalla } from '../domain/fallos-equipos.js';
 import { esPerturbacion } from '../domain/ft.js';
 import { esClaseA } from '../domain/inventario.js';
-import { flujoBT, hoyLocal, MESES, nombreCampana } from '../domain/trabajo.js';
+import { diasEntre, flujoBT, hoyLocal, MESES, nombreCampana } from '../domain/trabajo.js';
 import { ordenarCasos } from '../domain/listados.js';
 import { redDeCaso, calcularMultiplicador, grupoDeEstado } from '../domain/multiplicadores.js';
 import { hayClaseA, pedirClaseA } from './clase-a.js';
-import { barraCampana, buscado, celdaCaso, coincideCaso, dia, diaSem, enLinea, tablaCampana } from './campana-piezas.js';
+import { barraCampana, buscado, celdaCaso, circulo, coincideCaso, dia, diaSem, enLinea, tablaCampana, tira } from './campana-piezas.js';
 import { avisoCodigosSistema } from './multiplicadores.js';
 import { state } from '../state.js';
 import { descargable } from '../actions/descargas.js';
@@ -55,6 +55,23 @@ function resumenMedida(lista) {
     .filter(([n]) => n).map(([n, t, tono]) => (tono ? `<b class="${tono}">${n} ${t}</b>` : `${n} ${t}`)).join(', ');
 }
 
+// Días de medición que lleva una Fecha en campo: { van, total }
+function diasDeFecha(f, hoy) {
+  if (!f.instalacion || !f.retiro) return null; const total = Math.max(1, diasEntre(f.instalacion, f.retiro)); return { van: Math.max(0, Math.min(total, diasEntre(f.instalacion, hoy))), total };
+}
+// La línea de avance del mosaico, [porcentaje, color]: los que ya tienen equipo, los días en campo o completa si ya se midió
+function avanceFecha(lista, e, f, hoy) {
+  if (!lista.length) return [0, '']; if (e.faltan) return [(lista.length - e.sin) / lista.length * 100, '']; const d = e.en_campo && diasDeFecha(f, hoy);
+  return d ? [d.van / d.total * 100, ''] : [100, e.en_campo || e.descarga ? '' : e.quedan || e.programada ? 'cl' : 'ma'];
+}
+// La barra de la Fecha elegida: por instalar, cuántos tienen equipo; en campo, los días que van; ya medida, cómo salieron
+function barraFecha(lista, e, f, hoy) {
+  const con = lista.length - e.sin; if (e.faltan || e.quedan) return `${tira([['con', con, 'campo'], ['sin', e.sin, 'instalar']])}<p>${e.sin ? `<b>${con}</b> con equipo, ${e.sin === 1 ? 'falta' : 'faltan'} <b>${e.sin}</b>` : `${con === 1 ? 'El caso ya tiene' : `Los <b>${con}</b> ya tienen`} equipo`}</p>`;
+  const d = e.en_campo && diasDeFecha(f, hoy); if (d) return tira([['van', d.van, 'campo'], ['quedan', d.total - d.van, 'instalar']]);
+  if (e.en_campo || e.programada) return ''; const es = m => lista.filter(x => x.resultado?.medicion === m); const ft = es('valida').filter(x => x.resultado.tolerancia === 'fuera').length; const n = [['dentro', es('valida').length - ft], ['ft', ft], ['fallida', es('fallida').length], ['revisar', es('revisar').length]];
+  return tira([...n.map(([k, v]) => [k, v, k]), ['analizar', lista.length - n.reduce((t, [, v]) => t + v, 0), 'analizar']]);
+}
+
 // Pestaña Fechas: arriba las Fechas con lo que les falta, la elegida con lo que toca en un solo botón (lo demás en ⋯) y
 // sus casos. Al buscar salen los casos de todas las Fechas
 export function renderFechas(c) {
@@ -70,8 +87,8 @@ export function renderFechas(c) {
   state.fechaTab ??= {};
   if (!state.fechaTab[c.clave] || (state.fechaTab[c.clave] === 'sin' && !sinFecha.length)) state.fechaTab[c.clave] = FECHAS.find(n => estados[n].faltan) || FECHAS.find(n => delTab(n).length) || (sinFecha.length ? 'sin' : FECHAS[0]);
   const tab = state.fechaTab[c.clave];
-  const mosaico = (n, titulo, linea, corto, tono) => `<button class="fecha-tab ${tab === n ? 'activo' : ''}" role="tab" aria-selected="${tab === n}" onclick="setFechaTab(${jsArg(c.clave)}, ${jsArg(n)})">${titulo}<small>${linea}</small><small class="${tono}">${corto}</small></button>`;
-  const mosaicos = `<div class="fecha-tabs" role="tablist" aria-label="Fechas">${FECHAS.map(n => mosaico(n, `Fecha ${n}`, dia(g.fechas?.[n]?.instalacion) || 'Sin día', estados[n].corto, estados[n].tono)).join('')}${sinFecha.length ? mosaico('sin', 'Sin fecha', cuantos(sinFecha.length, 'caso', 'casos'), porProgramar ? (bt ? 'Por poner' : cuantos(porProgramar, 'listo', 'listos')) : 'No se miden', porProgramar ? 'am' : '') : ''}</div>`;
+  const mosaico = (n, titulo, linea, corto, tono, [pc, color] = [0, '']) => `<button class="fecha-tab ${tab === n ? 'activo' : ''}" role="tab" aria-selected="${tab === n}" onclick="setFechaTab(${jsArg(c.clave)}, ${jsArg(n)})">${titulo}<small>${linea}</small><span class="res-barra ${color}" aria-hidden="true"><i style="width:${pc.toFixed(1)}%"></i></span><small class="${tono}">${corto}</small></button>`;
+  const mosaicos = `<div class="fecha-tabs" role="tablist" aria-label="Fechas">${FECHAS.map(n => mosaico(n, `Fecha ${n}`, dia(g.fechas?.[n]?.instalacion) || 'Sin día', estados[n].corto, estados[n].tono, avanceFecha(delTab(n), estados[n], g.fechas?.[n] || {}, hoy))).join('')}${sinFecha.length ? mosaico('sin', 'Sin fecha', cuantos(sinFecha.length, 'caso', 'casos'), porProgramar ? (bt ? 'Por poner' : cuantos(porProgramar, 'listo', 'listos')) : 'No se miden', porProgramar ? 'am' : '') : ''}</div>`;
   const lista = delTab(tab);
   if (tab === 'sin') return html + mosaicos + `<section class="camp-fecha"><div class="camp-fecha-t"><div><h2>Sin fecha, ${cuantos(lista.length, 'caso', 'casos')}</h2><p>Elige la Fecha de cada uno en la lista o trae la programación desde Archivos.${porProgramar && porProgramar < lista.length ? ` ${porProgramar === 1 ? 'Solo 1 está listo' : `Solo ${porProgramar} están listos`} para medir.` : ''}</p></div></div></section>` + tablaFechas(c, lista, FECHAS, bt);
   return html + mosaicos + tarjetaFecha(c, tab, lista, estados[tab], g.fechas?.[tab] || {}, bt, hoy)
@@ -96,9 +113,10 @@ function tarjetaFecha(c, n, lista, e, f, bt, hoy) {
     porDescargar && toca !== 'descargas' ? op('descargar', `Registrar descargas (${porDescargar})`, `abrirDescargaFecha(${k})`) : '',
     bt ? op('correo', `${f.cartas ? 'Cartas de nuevo' : 'Cartas'}${f.cartas ? `<small>Generadas el ${fmtDate(f.cartas.fecha)}${f.cartas.por ? `, ${esc(f.cartas.por)}` : ''}</small>` : ''}`, `abrirDocumentos(${jsArg(c.clave)}, 'cartas', ${jsArg(n)})`) : ''].join('');
   const campo = (id, texto, valor, tipo = 'date') => `<label class="${id === 'accesorios' ? 'ancho' : ''}">${texto}<input ${tipo ? `type="${tipo}"` : ''} aria-label="${texto} de la Fecha ${n}" value="${esc(valor)}" onchange="setDatoFecha(${k}, '${id}', this.value)"></label>`;
-  let html = `<section class="camp-fecha"><div class="camp-fecha-t"><div><h2>Fecha ${n}, ${cuantos(lista.length, 'caso', 'casos')}</h2><p>${sinDias ? (f.instalacion ? `Se instala el ${diaSem(f.instalacion)}, falta el día de retiro` : 'Pon los días de instalación y de retiro') : `Del ${diaSem(f.instalacion)} al ${diaSem(f.retiro)}`}${bt && e.quedan && !f.cartas ? '<span class="txt-ambar">, sin cartas</span>' : ''}</p></div>${sinDias ? '' : `<button class="eqf-link" aria-expanded="${abierta}" onclick="cambiarDiasFecha(${k})">${abierta ? 'Listo' : 'Cambiar'}</button>`}</div>`;
+  let html = `<section class="camp-fecha"><div class="camp-fecha-t"><div><h2>Fecha ${n}, ${cuantos(lista.length, 'caso', 'casos')}</h2><p>${sinDias ? (f.instalacion ? `Se instala el ${diaSem(f.instalacion)}, falta el día de retiro` : 'Pon los días de instalación y de retiro') : `Del ${diaSem(f.instalacion)} al ${diaSem(f.retiro)}${e.en_campo && f.instalacion < hoy && f.retiro >= hoy ? `, día ${diasEntre(f.instalacion, hoy)} de ${diasEntre(f.instalacion, f.retiro)}` : ''}`}${bt && e.quedan && !f.cartas ? '<span class="txt-ambar">, sin cartas</span>' : ''}</p></div>${sinDias ? '' : `<button class="eqf-link" aria-expanded="${abierta}" onclick="cambiarDiasFecha(${k})">${abierta ? 'Listo' : 'Cambiar'}</button>`}</div>`;
   if (abierta) html += `<div class="camp-campos">${campo('instalacion', 'Instalación', f.instalacion)}${campo('retiro', 'Retiro', f.retiro)}${campo('accesorios', 'Accesorios', f.accesorios || ACCESORIOS_DEFECTO, '')}</div>`;
   if (!lista.length) return `${html}<p class="camp-nota">Esta Fecha no tiene casos. Asígnalos desde “Sin fecha” o trae la programación desde Archivos.</p></section>`;
+  const barra = barraFecha(lista, e, f, hoy); if (barra) html += `<div class="camp-equipos">${barra}</div>`;
   html += `<div class="camp-toca">${toca ? `<button class="camp-b p" onclick="${BOTON[toca][1]}">${BOTON[toca][0]}</button>` : `<p>${enCurso}</p>`}<details class="menu-sale camp-menu"><summary class="camp-b cu" aria-label="Más de la Fecha ${n}" title="Más de esta Fecha">⋯</summary><div class="camp-menu-l">${mas}</div></details></div>`;
 
   // Lo que hay que revisar antes de despachar (los que faltan de equipo ya los dice el botón y el mosaico)
@@ -108,8 +126,10 @@ function tarjetaFecha(c, n, lista, e, f, bt, hoy) {
   const deClaseA = lista.filter(x => esPerturbacion(x) && !instalacionDeCaso(x, state.records)); const faltanA = deClaseA.filter(x => !x.programa?.equipo).length;
   const hayA = faltanA && hayClaseA() ? equiposParaFecha({ ...datosFecha(c.clave, n), soloA: true }) : null;
   if (hayA && hayA.propios < faltanA) avisos.push(textoPocos(hayA, faltanA, c.area, ' clase A', ' para las DA y DF'));
-  if (avisos.length) html += `<div class="aviso aviso-amarillo camp-avisos"><i class="ic ic-alerta"></i><ul>${avisos.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
-  if (deClaseA.length && state.equipos.length && !hayClaseA()) html += pedirClaseA();
+  const items = avisos.map(esc); if (deClaseA.length && state.equipos.length && !hayClaseA()) items.push(pedirClaseA());
+  // Uno solo se lee de una vez; si son varios quedan en una línea que se abre al tocarla
+  const varios = items.length > 1; const abiertos = !varios || state.fechaAvisos === `${c.clave}/${n}`;
+  if (items.length) html += `<div class="camp-avisos ${varios ? 'varios' : ''}">${varios ? `<button aria-expanded="${abiertos}" onclick="verAvisosFecha(${k})"><i class="ic ic-alerta"></i><span><b>${items.length} cosas por revisar</b>${e.quedan ? ' antes de despachar' : ''}</span><i class="ic ic-chevron-${abiertos ? 'down' : 'right'}"></i></button>` : '<i class="ic ic-alerta"></i>'}<ul ${abiertos ? '' : 'hidden'}>${items.map(t => `<li>${t}</li>`).join('')}</ul></div>`;
   return html + '</section>';
 }
 
@@ -121,7 +141,7 @@ function tablaFechas(c, lista, FECHAS, bt, buscando = false) {
     const m = x.mult || {}; const k = calcularMultiplicador(m, redDeCaso(x)); const p = x.programa || {}; const grupo = grupoDeEstado(m.estado);
     const estado = !bt && grupo !== 'listos' ? `<span class="pil ${PIL_GRUPO[grupo]}">${esc(m.estado) || 'Sin estado'}</span>` : '';
     const datos = enLinea([buscando && (p.fecha ? `Fecha ${p.fecha}` : 'Sin fecha'), ...(bt ? [x.ct, x.medidor, x.alimentador] : [m.configuracion, k.ecamec || 'Sin multiplicador', k.ti && `TI ${k.ti}`])]);
-    return `<tr class="quieta">${celdaCaso(x, datos, [estado && `<span class="en-cel">${estado}</span>`])}
+    return `<tr class="quieta">${celdaCaso(x, datos, [estado && `<span class="en-cel">${estado}</span>`], p.equipo ? circulo('campo', 'check', 'Con equipo') : p.fecha ? circulo('vacio', 'mas', 'Sin equipo') : circulo('instalar', 'calendario', 'Sin fecha'))}
       ${bt ? `<td class="en-pc dir">${esc(x.direccion || x.direccionEnte)}</td><td class="en-pc">${esc(x.ct) || '—'}</td><td class="en-pc">${esc(x.medidor) || '—'}</td>`
         : `<td class="en-pc">${esc(m.configuracion) || '—'}${estado ? `<small class="nota">${estado}</small>` : ''}</td><td class="en-pc">${k.ecamec ? esc(k.ecamec) : '<span class="pil man e-ojo">Sin multiplicador</span>'}</td><td class="en-pc">${esc(k.ti) || '—'}</td><td class="en-pc">${esc(m.testblock) || '—'}</td>`}
       <td class="${p.fecha ? 'der' : 'en-pc'}"><button class="camp-eleg ${p.equipo ? 'con' : ''}" aria-label="Equipo de ${esc(x.codigo || x.codigoEnte)}" onclick="abrirEquipoFecha(${jsArg(c.clave)}, ${jsArg(x.id)})">${esc(p.equipo) || 'Elegir'} <i class="ic ic-chevron-right"></i></button></td>

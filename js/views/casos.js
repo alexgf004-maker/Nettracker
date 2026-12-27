@@ -7,7 +7,7 @@ import { casosRed } from '../actions/historial-red.js';
 import { state } from '../state.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { avisosDelCaso, MARGEN_LIMITE } from './equipo-avisos.js';
-import { barraCampana, celdaCaso, coincideCaso, contadores, enLinea, tablaCampana } from './campana-piezas.js';
+import { barraCampana, celdaCaso, circulo, coincideCaso, diaSem, enLinea, resumenCampana, tablaCampana, tiposDeCaso } from './campana-piezas.js';
 
 const esc = s => escapeHtml(s ?? '');
 const falta = '<span class="pil man e-ojo">Falta</span>';
@@ -15,27 +15,31 @@ const celda = v => (v === undefined || v === null || v === '' ? falta : esc(v));
 // Lo que le falta al caso, corto para la lista del celular
 const textoFalta = l => (l.length > 1 ? `Faltan ${l.length} datos` : l[0] === 'Coordenadas' ? 'Faltan coordenadas' : `Falta ${l[0] === 'CT/DS' ? l[0] : l[0].toLowerCase()}`);
 
-// Pestaña Casos: los datos de cada caso, lo que falta contado arriba (filtra al tocarlo) y sus antecedentes
+// Pestaña Casos: los datos de cada caso, el resumen de arriba (filtra al tocarlo) y sus antecedentes
 export function renderCasosCampana(c) {
-  const casos = ordenarCasos(c.casos); const n = contarTipos(c.casos); const tipos = ['CR', 'DA', 'DF'].filter(t => n[t]);
+  const casos = ordenarCasos(c.casos); const n = { ...contarTipos(c.casos), todos: c.casos.length }; const tipos = ['CR', 'DA', 'DF'].filter(t => n[t]);
   // Riesgo antes de medir: los que ya tienen antecedentes (el usuario, su transformador o el primario de su alimentador)
   const marcas = marcasRiesgo(c.clave, casosRed(), state.notasRed || {}, MARGEN_LIMITE); const marcados = casos.filter(x => marcas.has(x.id)).length;
-  const FILTROS = { faltantes: x => faltantes(x).length, ...(marcados ? { marcados: x => marcas.has(x.id) } : {}), ...Object.fromEntries(tipos.map(t => [t, x => x.tipo === t])) };
-  const filtro = FILTROS[state.casosFiltro] ? state.casosFiltro : 'todos';
-  const visibles = casos.filter(x => (FILTROS[filtro]?.(x) ?? true) && coincideCaso(x));
-  const cont = [['todos', casos.length, 'Todos'], ...(tipos.length > 1 ? tipos.map(t => [t, n[t], t]) : []), ['faltantes', casos.filter(x => faltantes(x).length).length, 'Faltan datos', 'am'], ...(marcados ? [['marcados', marcados, tipos.length > 1 ? 'Antecedentes' : 'Con antecedentes']] : [])];
+  const tipo = tipos.includes(state.casosTipo) ? state.casosTipo : 'todos'; const delTipo = casos.filter(x => tipo === 'todos' || x.tipo === tipo); const g = state.campanas?.[c.clave] || {};
+  const FILTROS = { completos: x => !faltantes(x).length && x.programa?.fecha, faltantes: x => faltantes(x).length, sin_fecha: x => !x.programa?.fecha, marcados: x => marcas.has(x.id) };
+  const n1 = f => delTipo.filter(FILTROS[f]).length; const filtro = FILTROS[state.casosFiltro] && n1(state.casosFiltro) ? state.casosFiltro : 'todos';
+  const visibles = delTipo.filter(x => (FILTROS[filtro]?.(x) ?? true) && coincideCaso(x));
+  // Al que le faltan datos y no tiene Fecha cuenta en los dos números; en la barra va con los que faltan datos
+  const grupos = [['completos', n1('completos'), n1('completos') === 1 ? 'Completo' : 'Completos', 'dentro'], ['faltantes', n1('faltantes'), 'Faltan datos', 'revisar'],
+    ['sin_fecha', n1('sin_fecha'), 'Sin fecha', 'instalar', delTipo.filter(x => FILTROS.sin_fecha(x) && !faltantes(x).length).length], ['marcados', n1('marcados'), 'Antecedentes', 'marca', 0]];
   const importado = state.campanas?.[c.clave]?.importado;
   const ayuda = `<summary><i class="ic ic-ayuda"></i> ¿De dónde salen los datos?</summary><p>El control de puntos completa CT/DS, medidor, alimentador y urbanidad (se busca por código y, si no está, por NC). Las coordenadas salen de la base cargada en la app. Lo que corrijas a mano en un caso no se vuelve a cambiar.${importado ? ` Listados importados el ${fmtDate(importado.fecha)} por ${esc(importado.por)}.` : ''}</p>`;
 
   const cab = ['Caso', ...(marcados ? ['Antecedentes'] : []), 'NC', 'Dirección', 'CT/DS', 'Medidor', 'Alimentador', 'Urbanidad', 'Fecha'];
-  return barraCampana(c, { ayuda, filtros: contadores(cont, filtro, 'setCasosFiltro') }) + tablaCampana(cab, visibles.map(x => {
+  return barraCampana(c, { ayuda, filtros: tipos.length > 1 ? tiposDeCaso(['todos', ...tipos], n, {}, tipo, 'setCasosTipo') : '' })
+    + (casos.length ? resumenCampana({ grupos, sel: filtro, fn: 'setCasosFiltro', total: delTipo.length, que: `${delTipo.length === 1 ? 'caso' : 'casos'}${tipo === 'todos' ? '' : ` ${tipo}`}` }) : '') + tablaCampana(cab, visibles.map(x => {
     const m = marcas.get(x.id); const sin = faltantes(x); const fecha = x.programa?.fecha;
     const notas = [x.codigo && x.codigoEnte && x.codigo !== x.codigoEnte ? `Ente: ${esc(x.codigoEnte)}` : '', x.crRelacionado ? `Usuario de ${esc(x.crRelacionado)}` : '', x.ncControl ? `<span class="txt-ambar" title="El control de puntos trae este código con otro NC">En el control de puntos: ${esc(x.ncControl)}</span>` : ''];
-    return `<tr onclick="abrirCaso(${jsArg(c.clave)}, ${jsArg(x.id)})">${celdaCaso(x, enLinea([x.ct, x.medidor, x.alimentador]), notas)}
+    return `<tr onclick="abrirCaso(${jsArg(c.clave)}, ${jsArg(x.id)})">${celdaCaso(x, enLinea([x.ct, x.medidor, x.alimentador]), notas, sin.length ? circulo('revisar', 'alerta', 'Faltan datos') : fecha ? circulo('dentro', 'check', 'Datos completos') : circulo('instalar', 'calendario', 'Sin fecha'))}
       ${marcados ? `<td class="abajo marcas ${m ? '' : 'en-pc'}">${(m || []).map(y => `<span class="pil ${y.nivel === 'rojo' ? 'roj' : 'man e-ojo'}" title="${esc(y.detalle)}">${esc(y.texto)}</span>`).join('')}</td>` : ''}
       <td class="en-pc num">${esc(x.nc)}</td><td class="en-pc dir">${esc(x.direccion || x.direccionEnte)}${sin.includes('Coordenadas') ? '<small class="nota txt-ambar">Faltan las coordenadas</small>' : ''}</td>
       <td class="en-pc">${celda(x.ct)}</td><td class="en-pc">${celda(x.medidor)}</td><td class="en-pc">${celda(x.alimentador)}</td><td class="en-pc">${celda(x.urbanidad)}</td>
-      <td class="der">${sin.length ? `<span class="pil man e-ojo en-cel">${textoFalta(sin)}</span>` : fecha ? `<span class="en-cel">Fecha ${esc(fecha)}</span>` : ''}<span class="en-pc">${esc(fecha) || '—'}</span></td></tr>`;
+      <td class="der"><span class="res-av en-cel">${sin.length ? `<span class="pil man e-ojo larga">${textoFalta(sin)}</span>` : ''}${fecha ? `${sin.length ? `<small>Fecha ${esc(fecha)}</small>` : `<b>Fecha ${esc(fecha)}</b><small>${diaSem(g.fechas?.[fecha]?.instalacion) || 'sin día'}</small>`}` : '<small>Sin fecha</small>'}</span><span class="en-pc">${esc(fecha) || '—'}</span></td></tr>`;
   }));
 }
 

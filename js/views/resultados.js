@@ -9,7 +9,7 @@ import { registrosTXT, voltajeBajo } from '../domain/recorte.js';
 import { digitoInstalacion, INSTALACIONES_BT } from '../domain/analisis-bt.js';
 import { nivelDeAlimentador, UMBRAL_FT } from '../domain/analisis.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
-import { barraCampana, celdaCaso, coincideCaso, dia, diaSem, enLinea, tablaCampana, tiposDeCaso } from './campana-piezas.js';
+import { avanceCampo, barraCampana, celdaCaso, circulo, coincideCaso, dia, diaSem, enLinea, resumenCampana, tablaCampana, tiposDeCaso } from './campana-piezas.js';
 
 const esc = s => escapeHtml(s ?? '');
 
@@ -37,10 +37,8 @@ function grupoDe({ caso, resultado: r, situacion: s, inst }) {
   if (s.clave === 'en_campo') return inst.fechaInstalacion > hoyLocal() ? 'instalar' : 'campo';
   return { sin_medir: 'sin_medir', sin_instalar: 'instalar' }[s.clave] || 'analizar';
 }
-const TRAZO = { check: 'M5 12.5l4.5 4.5L19 7.5', equis: 'M7 7l10 10M17 7L7 17', alerta: 'M12 5.5v8M12 18.2v.2', menos: 'M6.5 12h11' };
-function circulo(f) {
-  const g = GRUPOS.find(([k]) => k === grupoDe(f)); const t = f.caso.tipo !== 'CR' && g[0] === 'dentro' ? 'Válida' : g[1];
-  return `<span class="res-ic ${g[0]}" role="img" aria-label="${t}" title="${t}">${TRAZO[g[3]] ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TRAZO[g[3]]}"/></svg>` : `<i class="ic ic-${g[3]}"></i>`}</span>`;
+function circuloDe(f) {
+  const g = GRUPOS.find(([k]) => k === grupoDe(f)); return circulo(g[0], g[3], f.caso.tipo !== 'CR' && g[0] === 'dentro' ? 'Válida' : g[1]);
 }
 
 // La etiqueta de cada caso: cómo salió o, si todavía no tiene resultado, en qué va
@@ -56,25 +54,18 @@ function pilResultado({ resultado: r, situacion: s, inst }) {
 }
 
 // Lo de la derecha: el FebNoPer con su distancia al límite; en campo, cuánto falta para el retiro; si no, la etiqueta
-const dias = (a, b) => Math.round((new Date(`${b}T12:00`) - new Date(`${a}T12:00`)) / 864e5);
 function avance(f, hoy) {
   const { resultado: r, situacion: s, inst } = f; const n = parseFloat(String(r.febNoPer).replace(',', '.')); const g = grupoDe(f);
   if (r.medicion === 'valida' && !esFT(r) && n >= 0) return `<span class="res-av">${pilResultado(f)}<span class="res-esc"><i style="left:${Math.min(100, n / UMBRAL_FT).toFixed(1)}%"></i></span><small>de ${UMBRAL_FT * 100} %</small></span>`;
   if (r.medicion || s.clave !== 'en_campo') return `<span class="res-av">${pilResultado(f)}</span>`;
   if (g === 'instalar') return `<span class="res-av">${pilResultado(f)}<small>se instala ${diaSem(inst.fechaInstalacion)}</small></span>`;
-  if (!inst.fechaRetiro || !inst.fechaInstalacion) return `<span class="res-av">${pilResultado(f)}<small>sin día de retiro</small></span>`;
-  const total = Math.max(1, dias(inst.fechaInstalacion, inst.fechaRetiro)); const van = dias(inst.fechaInstalacion, hoy); const faltan = dias(hoy, inst.fechaRetiro);
-  const cuando = faltan === 0 ? 'hoy' : faltan === 1 ? 'mañana' : diaSem(inst.fechaRetiro);
-  return `<span class="res-av">${pil('cam', `Retiro ${cuando}`)}<span class="res-barra"><i style="width:${Math.min(100, van / total * 100).toFixed(1)}%"></i></span>${faltan < 0 ? `<small class="tarde">atrasado ${cuantos(-faltan, 'día', 'días')}</small>` : `<small>${van ? `día ${van} de ${total}` : 'instalado hoy'}</small>`}</span>`;
+  return avanceCampo(inst.fechaInstalacion, inst.fechaRetiro, hoy);
 }
 
-// Resumen de arriba: cuántos hay de cada uno en una sola barra; los números filtran la lista. El total solo
-// sale en la compu: en el celular ya lo dice la pestaña del tipo y así la lista queda más arriba
+// Resumen de arriba: cuántos hay de cada uno
 function resumen(filas, tipo, sel, nota) {
-  const n = {}; filas.forEach(f => { const g = grupoDe(f); n[g] = (n[g] || 0) + 1; }); const hay = GRUPOS.filter(([k]) => n[k]); const nombre = ([k, uno, varios]) => (k === 'dentro' && tipo !== 'CR' ? (n[k] === 1 ? 'Válida' : 'Válidas') : n[k] === 1 ? uno : varios);
-  return `<section class="res-resumen"><p class="res-total en-pc"><b>${filas.length}</b> ${filas.length === 1 ? 'caso' : 'casos'} ${tipo}</p>
-    <div class="res-tira" aria-hidden="true">${hay.map(([k]) => `<i class="${k} ${sel === 'todos' || sel === k ? '' : 'baja'}" style="flex-grow:${n[k]}"></i>`).join('')}</div>
-    <div class="res-cont" role="group" aria-label="Filtrar la lista">${hay.map(g => `<button class="${g[0] === sel ? 'sel' : ''}" aria-pressed="${g[0] === sel}" onclick="setResultadosFiltro(${jsArg(g[0] === sel ? 'todos' : g[0])})"><i class="${g[0]}"></i><b>${n[g[0]]}</b> <span>${nombre(g)}</span></button>`).join('')}</div>${sel === 'todos' ? (nota ? `<p class="camp-nota">${nota}</p>` : '') : `<p class="camp-nota res-viendo"><span>Viendo ${n[sel]} de ${filas.length} casos</span><button class="eqf-link" onclick="setResultadosFiltro('todos')">Ver todos</button></p>`}</section>`;
+  const n = {}; filas.forEach(f => { const g = grupoDe(f); n[g] = (n[g] || 0) + 1; }); const nombre = ([k, uno, varios]) => (k === 'dentro' && tipo !== 'CR' ? (n[k] === 1 ? 'Válida' : 'Válidas') : n[k] === 1 ? uno : varios);
+  return resumenCampana({ grupos: GRUPOS.map(g => [g[0], n[g[0]] || 0, nombre(g), g[0]]), sel, fn: 'setResultadosFiltro', total: filas.length, que: `${filas.length === 1 ? 'caso' : 'casos'} ${tipo}`, nota });
 }
 
 // Resultado anotado a mano (sin TXT): quién y cuándo, y el fallo de la descarga si lo hubo (así no queda "Fallida" sin más)
@@ -131,7 +122,7 @@ export function renderResultados(c) {
       r.falloDescarga ? [`<b class="txt-ambar">Al descargar: ${esc(r.falloDescarga)}</b>`] : '', r.medicion && !r.analisis ? [manual(caso.resultado, r), bien] : '', !r.medicion && situacion.clave === 'sin_medir' ? [esc(situacion.texto)] : '',
     ].filter(Boolean);
     const notas = [ft ? esc(caso.direccion || caso.direccionEnte) : '', esCorte ? '<span class="camp-corte"><i class="ic ic-bandera"></i> Hasta aquí se sube</span>' : '', noSube ? 'No se sube' : ''];
-    return `<tr class="${noSube ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(c.clave)}, ${jsArg(caso.id)})">${celdaCaso(caso, enLinea([equipo, fecha ? `Fecha ${fecha}` : 'Sin fecha']), notas, ft ? '' : circulo(f))}
+    return `<tr class="${noSube ? 'fila-no-sube' : ''}" onclick="abrirResultado(${jsArg(c.clave)}, ${jsArg(caso.id)})">${celdaCaso(caso, enLinea([equipo, fecha ? `Fecha ${fecha}` : 'Sin fecha']), notas, ft ? '' : circuloDe(f))}
       <td class="en-pc">${esc(fecha) || '—'}</td><td class="en-pc">${esc(equipo) || '—'}</td><td class="en-pc">${diaSem(inst?.fechaInstalacion) || '—'}</td><td class="en-pc">${diaSem(inst?.fechaRetiroReal) || '—'}</td>
       <td class="der">${ft ? pilResultado(f) : avance(f, hoy)}${caso.resultado?.graficas ? `<button class="b-graf en-pc" title="Ver gráficas de voltaje y corriente" onclick="event.stopPropagation(); verGraficas(${jsArg(c.clave)}, ${jsArg(caso.id)})"><i class="ic ic-grafica"></i></button>` : ''}</td>
       <td class="abajo ${detalle.some(([, soloPC]) => !soloPC) ? '' : 'en-pc'}">${detalle.map(([t, soloPC]) => `<small class="${soloPC ? 'en-pc' : ''}">${t}</small>`).join('')}</td></tr>`;
