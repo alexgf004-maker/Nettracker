@@ -3428,15 +3428,15 @@ test.describe('Precampaña', () => {
     await expect(filas).toHaveCount(2);
     // El vencido primero, con la compensación por los días pasados; sin pasos: estado Inspección
     await expect(filas.nth(0)).toHaveAttribute('data-codigo', 'CR1O2026202');
-    await expect(filas.nth(0)).toContainText('95/90');
-    await expect(filas.nth(0)).toContainText('Vencido hace 5 días: compensación de $1,319.55 (95 días a $13.89)');
+    await expect(filas.nth(0).locator('.ctl-cuando')).toHaveText('Venció el 18/9día 95 de 90');
+    await expect(filas.nth(0)).toContainText('Compensación de $1,319.55'); await expect(page.locator('[data-grupo="dia90"] .ctl-grupo-t')).toContainText('1 por penalizarse');
     await expect(filas.nth(0).locator('.ctl-estado')).toHaveText('Inspección');
-    // El otro: día 75 (amarillo), en Gestión de ejecución, su último avance es la nota y Construcción sin fecha
-    await expect(filas.nth(1)).toContainText('75/90');
+    // El otro: Construcción sin fecha hace 18 días y además va en el día 75; en Gestión de ejecución, su último avance es la nota
+    await expect(page.locator('[data-grupo="construccion"] .ctl-fila')).toHaveCount(1); await expect(filas.nth(1).locator('.ctl-cuando')).toHaveText('Hace 18 díaspedida el 5/9'); await expect(filas.nth(1)).toContainText('También: día 75 de 90');
     await expect(filas.nth(1).locator('.ctl-estado')).toHaveText('Gestión de ejecución');
     await expect(filas.nth(1).locator('.ctl-avance')).toContainText('Construcción pidió reprogramar');
-    await expect(filas.nth(1).locator('.ctl-resp')).toHaveText('SV');
-    await expect(page.locator('.hero-kpi').nth(0)).toContainText('2'); // el CR vencido y el reclamo de los datos de prueba (con plazos vencidos desde su retiro)
+    await expect(filas.nth(1).locator('.ctl-resp')).toHaveText('Samuel');
+    await expect(page.locator('.ctl-grupo em.penal')).toHaveCount(1); // el reclamo de los datos de prueba solo tiene plazos internos vencidos: atrasado, no por penalizarse
     // La ficha: avisos y la solución; confirmar la ejecución después del día 82 lo marca en rojo
     await filas.nth(1).click();
     const modal = page.locator('.cft');
@@ -3497,19 +3497,18 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.empty-text')).toContainText('Ningún caso coincide');
     await page.locator('.ctl-limpiar').click();
     await expect(page.locator('.ctl-filtros')).toBeVisible();
-    // Celular: agrupados por color
-    await expect(page.locator('.ctl-grupo').first()).toContainText('En rojo');
-    // Compu: tabla con columnas; tocar "Días" ordena de menos a más y otra vez al revés
+    // Juntos por lo que toca hacer, primero lo que se puede penalizar
+    await expect(page.locator('.ctl-grupo').first()).toContainText('Cerrar antes del día 90');
+    // Compu: con columnas; tocar un título ordena los casos de cada grupo y otra vez al revés
     await page.setViewportSize({ width: 1400, height: 900 });
-    const tabla = page.locator('table.ctl-tabla');
-    await expect(tabla).toBeVisible();
-    await expect(tabla.locator('thead th')).toHaveText(['', 'Caso', 'Tipo', 'Cliente', 'Días', 'Próximo plazo ▾', 'Estado', 'Último avance', 'Resp.']);
-    const cods = () => tabla.locator('tr.ctl-fila[data-codigo^="CR"]').evaluateAll(t => t.map(x => x.dataset.codigo));
-    await tabla.locator('th', { hasText: 'Días' }).click();
+    const tabla = page.locator('[data-grupo="dia90"]'); const col = page.locator('.ctl-cols button');
+    await expect(col).toHaveText(['Caso', 'Estado', 'Plazo ▾', 'Último avance', 'Responsable']);
+    const cods = () => tabla.locator('.ctl-fila[data-codigo^="CR"]').evaluateAll(t => t.map(x => x.dataset.codigo));
+    await col.first().click();
     expect(await cods()).toEqual(['CR1O2026201', 'CR1O2026202']);
-    await tabla.locator('th', { hasText: 'Días' }).click();
+    await col.first().click();
     expect(await cods()).toEqual(['CR1O2026202', 'CR1O2026201']);
-    await tabla.locator('tr.ctl-fila[data-codigo="CR1O2026201"]').click();
+    await tabla.locator('.ctl-fila[data-codigo="CR1O2026201"]').click();
     await expect(page.locator('.cft')).toBeVisible();
   });
 
@@ -3526,8 +3525,8 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => setAreaFiltro('todas'));
     const fila = page.locator('.ctl-fila[data-codigo="RE192026771"]');
     await expect(fila.locator('.ctl-estado')).toHaveText('Inspección'); // sin marcar la visita, eso es lo que toca
-    await expect(fila).toContainText('Retirado el 15/9');
-    await expect(fila).toContainText('Subir la medición al sistema: venció el 20/9 (5 días desde el retiro)');
+    await expect(page.locator('[data-grupo="subida"]')).toContainText('A más tardar 5 días después del retiro'); await expect(page.locator('[data-grupo="subida"] .ctl-fila[data-codigo="RE192026771"] .ctl-cuando')).toHaveText('Hace 3 díasvenció el 20/9'); await expect(fila).toContainText('También: hacer la inspección');
+    await expect(page.locator('.ctl-fila[data-codigo="RE192026772"]')).toHaveCount(0); await page.locator('[data-grupo="plazo"] .ctl-grupo-t').click(); // los que van en plazo empiezan cerrados
     await expect(page.locator('.ctl-fila[data-codigo="RE192026772"] .ctl-estado')).toHaveText('Midiendo');
     await fila.click();
     const modal = page.locator('.modal');
@@ -3543,12 +3542,47 @@ test.describe('Precampaña', () => {
     await expect(fila.locator('.ctl-avance')).toContainText('Inspección coordinada para mañana');
   });
 
+  test('control de casos por lo que toca hacer: cada caso una vez en lo más urgente, rojo solo si se puede penalizar, y los filtros', async ({ page }) => {
+    // Regla: qué toca hacer en cada caso (el semáforo del MCI y los reportes no cambia)
+    app = await abrirApp(page); await cerrarAlerta(page);
+    const r = await page.evaluate(async () => {
+      const c = await import('/js/domain/control.js'); const { sumarDias, diasEntre } = await import('/js/domain/trabajo.js'); const hoy = '2026-09-23'; const f = d => ({ fecha: sumarDias(hoy, -d) });
+      const ft = (codigo, dia, solucion = {}, mas = {}) => { const inicio = sumarDias(hoy, -dia); const limite = sumarDias(inicio, 90); return { tipo: 'campana', codigo, inicio, limite, dias: dia, vencido: hoy > limite, retiro: null, ft: { solucion }, ...mas }; };
+      const re = (codigo, mas) => ({ tipo: 'reclamoDT', codigo, inst: {}, etapa: 'retirada', ft: {}, inicio: '2026-09-01', ...mas });
+      const hecho = { hitos: { inspeccion: f(9), ejecutado: f(9) } }; const lista = [
+        ft('PLAZO', 20), ft('CERCA', 75, hecho), ft('VENCIDO', 95, hecho), ft('SIETE', 83, hecho), ft('TARDE82', 60, { hitos: { ejecConfirmada: { ...f(1), programada: sumarDias(hoy, 25) } } }),
+        ft('PTTO', 30, { trabajo: 'mayor', hitos: { memoAprobado: f(12), pttoSolicitado: f(8) } }), ft('FECHA', 74, { hitos: { memoAprobado: f(12), ejecSolicitada: f(10) } }), ft('RESUELTO', 95, { hitos: { correoDT: f(1) } }),
+        ft('SUBIR90', 88, {}, { tipo: 'reclamo', retiro: sumarDias(hoy, -20) }), re('SUBIR', { retiro: sumarDias(hoy, -12) }), re('HASTA', { retiro: sumarDias(hoy, -4) }), re('RETIRAR', { etapa: 'en_campo', retiroSugerido: sumarDias(hoy, -1) }), re('LIMITE', { etapa: 'en_campo', avisosUsuario: ['Flicker'] }), { ...ft('NADA', 0), inicio: null, limite: null, dias: null }];
+      const filas = c.filasControl(lista, hoy); const g = c.gruposControl(filas);
+      return { grupos: g.map(x => [x.k, x.penal, x.tarde, x.pronto, x.filas.map(y => y.f.x.codigo).join(' ')]), total: g.reduce((n, x) => n + x.filas.length, 0), tambien: Object.fromEntries(filas.map(x => [x.x.codigo, c.tareaControl(x).tambien.join(', ')]).filter(x => x[1])), mas: c.tareaControl(filas.find(x => x.x.codigo === 'TARDE82')).mas, rojos: filas.filter(x => x.semaforo === 'rojo').length };
+    });
+    expect(r.grupos).toEqual([['dia90', 4, 0, 1, 'VENCIDO SUBIR90 SIETE TARDE82 CERCA'], ['subida', 0, 1, 1, 'SUBIR HASTA'], ['retirar', 0, 1, 0, 'RETIRAR'], ['ptto', 0, 1, 0, 'PTTO'], ['construccion', 0, 1, 0, 'FECHA'], ['usuario', 0, 0, 1, 'LIMITE'], ['plazo', 0, 0, 0, 'PLAZO'], ['sin', 0, 0, 0, 'NADA'], ['cerrado', 0, 0, 0, 'RESUELTO']]);
+    expect(r.total).toBe(14); expect(r.rojos).toBe(5); expect(r.mas).toEqual(['Se ejecuta el 18/10, después del día 82']); expect(r.tambien).toEqual({ SUBIR90: 'subir la medición, hacer la inspección', SUBIR: 'hacer la inspección', FECHA: 'día 74 de 90' });
+    // Pantalla: los grupos se abren y se cierran, los filtros cuentan lo que muestran y nada queda cortado
+    const caso = (codigo, inicio, ft = {}) => ({ codigo, codigoEnte: codigo, tipo: 'CR', nc: codigo.slice(-3), nombre: `USUARIO DE NOMBRE BASTANTE LARGO ${codigo.slice(-3)}`, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 8 }, externo: { inicio, fecha: inicio, por: 'David García' }, ft });
+    const casos = { CR182026301: caso('CR182026301', '2026-06-20'), CR182026302: caso('CR182026302', '2026-07-20', { solucion: { responsable: 'Bryan Francia', hitos: { inspeccion: { fecha: '2026-09-22', por: 'Bryan Francia' } } } }), CR182026303: caso('CR182026303', '2026-08-20', { solucion: { responsable: 'David García' } }) };
+    await page.context().clearCookies(); app = await abrirApp(page, { datos: { ...fixture, reclamos: {}, analizadores: {}, campanas: { '2026-08_CPT-MT': { anio: 2026, mes: 8, area: 'CPT MT', casos } } } }); await cerrarAlerta(page); await nav(page, 'Control de casos'); await app.ejecutar(() => setAreaFiltro('todas'));
+    const filas = page.locator('.ctl-fila'); await expect(page.locator('.ctl-grupo-t')).toContainText(['Cerrar antes del día 90', 'En plazo']); await expect(filas).toHaveCount(1);
+    await page.locator('[data-grupo="plazo"] .ctl-grupo-t').click(); await expect(filas).toHaveCount(3); await page.locator('[data-grupo="dia90"] .ctl-grupo-t').click(); await expect(filas).toHaveCount(2);
+    await expect(page.locator('.ctl-filtros button')).toHaveText(['Todos 3', 'Míos 1', 'Sin asignar 1']); await page.locator('.ctl-filtros button', { hasText: 'Míos' }).click(); await expect(filas).toHaveCount(1); await expect(filas).toContainText('CR182026303');
+    await page.locator('.ctl-mas summary').click(); await page.locator('.ctl-mas').getByRole('button', { name: /Bryan Francia/ }).click(); await expect(filas).toHaveCount(1); await expect(filas).toContainText('CR182026302'); await expect(page.locator('.ctl-viendo')).toContainText('Bryan Francia: 1 caso');
+    await page.getByRole('button', { name: 'Ver todos' }).click(); await expect(page.locator('.ctl-viendo')).toHaveCount(0); await page.locator('[data-grupo="plazo"] .ctl-grupo-t').click();
+    // Los menús Reportes y Filtros quedan encima de todo lo demás, en el celular y en la compu
+    for (const width of [320, 390, 1024, 1366]) for (const menu of ['.ctl-cab .ctl-reportes', '.ctl-mas']) {
+      await page.setViewportSize({ width, height: 900 }); await page.locator(`${menu} summary`).click();
+      expect(await page.locator(`${menu} .ctl-reportes-menu > *`).evaluateAll(l => l.filter(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || !b.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4)); }).map(b => b.textContent.trim())), `${menu} a ${width}`).toEqual([]);
+      await page.locator(`${menu} summary`).click();
+    }
+    for (const width of [320, 390, 768, 1024, 1366, 1920]) { await page.setViewportSize({ width, height: 900 }); await expect.poll(() => page.evaluate(() => [document.documentElement.scrollWidth > innerWidth ? 'ancho' : '', ...[...document.querySelectorAll('.ctl-grupos *, .ctl-barra *')].filter(e => e.getClientRects().length && e.clientWidth && e.scrollWidth > e.clientWidth + 1 && !e.matches('input')).map(e => e.textContent.trim())].filter(Boolean)), `a ${width}`).toEqual([]); }
+  });
+
   test('Control: el último avance dice la fecha del paso una sola vez', async ({ page }) => {
     const casoFT = (codigo, ft) => ({ codigo, codigoEnte: codigo, tipo: 'CR', nc: codigo.slice(-3), nombre: `USUARIO ${codigo.slice(-3)}`, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 8 }, externo: { inicio: '2026-08-20', fecha: '2026-08-20', por: 'David García' }, ft });
     const casos = { CR182026301: casoFT('CR182026301', { solucion: { hitos: { inspeccion: { fecha: '2026-09-17', por: 'Bryan Francia' } } } }), CR182026302: casoFT('CR182026302', { notas: [{ fecha: '2026-09-18', por: 'David García', texto: 'Se habló con construcción' }] }) };
     await page.setViewportSize({ width: 1280, height: 900 }); app = await abrirApp(page, { datos: { ...fixture, campanas: { '2026-08_CPT-MT': { anio: 2026, mes: 8, area: 'CPT MT', casos } } } }); await cerrarAlerta(page); await nav(page, 'Control de casos');
     const avance = codigo => page.locator(`.ctl-fila[data-codigo="${codigo}"] .ctl-avance`);
-    await expect(avance('CR182026301')).toHaveText('Inspección realizada 17/9 · Bryan'); await expect(avance('CR182026302')).toHaveText('Se habló con construcción · 18/9 · David');
+    await page.locator('[data-grupo="plazo"] .ctl-grupo-t').click();
+    await expect(avance('CR182026301')).toHaveText('Inspección realizada 17/9 Bryan'); await expect(avance('CR182026302')).toHaveText('Se habló con construcción 18/9 · David');
   });
 
   test('MCI: desde el MCI anterior, los casos de la app con su estado, fechas y avances nuevos; los demás igual y sin el 46363', async ({ page }) => {

@@ -122,16 +122,17 @@ export function limiteCarga(retiro) {
   return `${sa}-${String(sm).padStart(2, '0')}-${String(PLAZOS_CONTROL.diaCarga).padStart(2, '0')}`;
 }
 
-// Plazos y avisos del caso: [{ nivel: 'rojo'|'amarillo', texto }] y el semáforo
+// Plazos y avisos del caso: [{ nivel: 'rojo'|'amarillo', texto, k, fecha }] y el semáforo. k: qué es (TAREAS_CONTROL);
+// fecha: el día límite, o desde cuándo se espera; tarde: ya se pasó; mas: lo que se agrega en la lista
 export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const h = hitosDe(x); const sol = x.ft?.solucion || {};
-  const avisos = []; const rojo = texto => avisos.push({ nivel: 'rojo', texto }); const amarillo = texto => avisos.push({ nivel: 'amarillo', texto });
+  const avisos = []; const rojo = (k, texto, mas) => avisos.push({ nivel: 'rojo', texto, k, tarde: true, ...mas }); const amarillo = (k, texto, mas) => avisos.push({ nivel: 'amarillo', texto, k, tarde: false, ...mas });
   // Desde el retiro de la medición del reclamo: subirla al sistema (5 días) e inspeccionar (9 días); FT o no
   const desdeRetiro = (k, dias, texto) => {
     if (!x.retiro || h[k] || (k === 'subida' && x.ft?.sistema) || (x.tipo === 'reclamo' && k === 'inspeccion' && pasoSuperado(x, k))) return; // sin registrar no es vencida
     const d = diasEntre(x.retiro, hoy); const lim = sumarDias(x.retiro, dias);
-    if (d > dias) rojo(`${texto}: venció el ${dm(lim)} (${dias} días desde el retiro)`);
-    else if (dias - d <= 1) amarillo(`${texto} a más tardar el ${dm(lim)}`);
+    if (d > dias) rojo(k, `${texto}: venció el ${dm(lim)} (${dias} días desde el retiro)`, { fecha: lim });
+    else if (dias - d <= 1) amarillo(k, `${texto} a más tardar el ${dm(lim)}`, { fecha: lim });
   };
   const esReclamo = x.tipo === 'reclamo' || x.tipo === 'reclamoDT';
   if (x.tipo === 'reclamoDT') {
@@ -141,10 +142,10 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
       desdeRetiro('inspeccion', P.inspeccionReclamo, 'Inspección');
       if (x.plazoInforme?.k === 'informe') { // antes de eso corre el de la inspección
         const lim = x.plazoInforme.fecha; const q = diasEntre(hoy, lim);
-        if (q < 0) rojo(`Informe vencido el ${dm(lim)} (${x.informeDesde})`); else if (q <= 2) amarillo(`Informe a entregar a más tardar el ${dm(lim)}`);
+        if (q < 0) rojo('informe', `Informe vencido el ${dm(lim)} (${x.informeDesde})`, { fecha: lim }); else if (q <= 2) amarillo('informe', `Informe a entregar a más tardar el ${dm(lim)}`, { fecha: lim });
       }
-      if (x.retiroSugerido && !x.retiro && x.etapa === 'en_campo' && hoy > x.retiroSugerido) amarillo(`Retirar los equipos: tocaba el ${dm(x.retiroSugerido)}`);
-      if (x.avisosUsuario?.length) amarillo(`${x.avisosUsuario.join(', ')} fuera de límite: revisar si hace falta alguna acción`);
+      if (x.retiroSugerido && !x.retiro && x.etapa === 'en_campo' && hoy > x.retiroSugerido) amarillo('retirar', `Retirar los equipos: tocaba el ${dm(x.retiroSugerido)}`, { fecha: x.retiroSugerido, tarde: true });
+      if (x.avisosUsuario?.length) amarillo('usuario', `${x.avisosUsuario.join(', ')} fuera de límite: revisar si hace falta alguna acción`, { mas: x.avisosUsuario.join(', ') });
     }
     const ult = [bitacoraControl(x)[0]?.fecha, x.retiro, x.inst?.fechaInstalacion, x.recibido].filter(Boolean).sort().pop() || null;
     const sinAvance = !fin && ult ? diasEntre(ult, hoy) >= P.sinAvanceDias : false;
@@ -156,23 +157,23 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const comp = compensacionFT(x);
   if (!cerrado && x.inicio) {
     const quedan = diasEntre(hoy, x.limite);
-    if (x.vencido) rojo(`Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de ${dolares(comp.total)} (${comp.dias} días a ${dolares(comp.diaria)})` : ''}`);
-    else if (quedan <= P.rojoQuedan) rojo(`Vence el ${dm(x.limite)}: quedan ${quedan} ${quedan === 1 ? 'día' : 'días'}`);
-    else if (x.dias >= P.avisoDia) amarillo(`Día ${x.dias} de ${DIAS_SOLUCION_FT}: vence el ${dm(x.limite)}`);
+    if (x.vencido) rojo('dia90', `Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de ${dolares(comp.total)} (${comp.dias} días a ${dolares(comp.diaria)})` : ''}`, { fecha: x.limite, mas: comp ? `Compensación de ${dolares(comp.total)}` : '' });
+    else if (quedan <= P.rojoQuedan) rojo('dia90', `Vence el ${dm(x.limite)}: quedan ${quedan} ${quedan === 1 ? 'día' : 'días'}`, { fecha: x.limite });
+    else if (x.dias >= P.avisoDia) amarillo('dia90', `Día ${x.dias} de ${DIAS_SOLUCION_FT}: vence el ${dm(x.limite)}`, { fecha: x.limite });
     if (!h.ejecutado && !x.remedicionInstalada && limiteEjec) {
-      if (hoy > limiteEjec) rojo(`Pasó el día ${P.diaEjecucion} sin ejecutar el trabajo: ya no cabe la remedición antes del día ${DIAS_SOLUCION_FT}`);
-      else if (h.ejecConfirmada?.programada && h.ejecConfirmada.programada > limiteEjec) rojo(`La ejecución está programada el ${dm(h.ejecConfirmada.programada)}, después del día ${P.diaEjecucion} (${dm(limiteEjec)})`);
+      if (hoy > limiteEjec) rojo('dia90', `Pasó el día ${P.diaEjecucion} sin ejecutar el trabajo: ya no cabe la remedición antes del día ${DIAS_SOLUCION_FT}`, { fecha: x.limite });
+      else if (h.ejecConfirmada?.programada && h.ejecConfirmada.programada > limiteEjec) rojo('dia90', `La ejecución está programada el ${dm(h.ejecConfirmada.programada)}, después del día ${P.diaEjecucion} (${dm(limiteEjec)})`, { fecha: x.limite, mas: `Se ejecuta el ${dm(h.ejecConfirmada.programada)}, después del día ${P.diaEjecucion}` });
     }
     if (sol.trabajo === 'mayor' && h.pttoSolicitado && !h.pttoRecibido) {
       const d = diasEntre(h.pttoSolicitado.fecha, hoy);
-      if (d > P.pttoDias) amarillo(`Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`);
+      if (d > P.pttoDias) amarillo('ptto', `Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`, { fecha: h.pttoSolicitado.fecha, tarde: true });
     }
     if (h.ejecSolicitada && !h.ejecConfirmada && !h.ejecutado) {
       const d = diasEntre(h.ejecSolicitada.fecha, hoy);
-      if (d >= P.confirmarDias) amarillo(`Construcción sin fecha confirmada hace ${d} días`);
+      if (d >= P.confirmarDias) amarillo('construccion', `Construcción sin fecha confirmada hace ${d} días`, { fecha: h.ejecSolicitada.fecha, tarde: true });
     }
     const lc = x.tipo !== 'reclamo' ? limiteCarga(x.retiro) : null;
-    if (lc && !h.inspeccion && !pasoSuperado(x, 'inspeccion') && hoy <= lc && diasEntre(hoy, lc) <= 7) amarillo(`Inspección pendiente antes de la carga al sistema de DELSUR (${dm(lc)})`);
+    if (lc && !h.inspeccion && !pasoSuperado(x, 'inspeccion') && hoy <= lc && diasEntre(hoy, lc) <= 7) amarillo('inspeccion', `Inspección pendiente antes de la carga al sistema de DELSUR (${dm(lc)})`, { fecha: lc });
   }
   // Sin movimiento: ningún paso, nota ni remedición en los últimos días
   const ult = [bitacoraControl(x)[0]?.fecha, x.remedicionInstalada?.fecha, x.inicio].filter(Boolean).sort().pop() || null;
@@ -190,11 +191,43 @@ export function filasControl(lista, hoy) {
   }).sort((a, b) => ORDEN_SEMAFORO[a.semaforo] - ORDEN_SEMAFORO[b.semaforo] || (a.x.limite || '9').localeCompare(b.x.limite || '9'));
 }
 
-// Conteos de arriba
-export function resumenControl(filas) {
-  const abiertas = filas.filter(f => !f.cerrado);
-  return { rojo: abiertas.filter(f => f.semaforo === 'rojo').length, amarillo: abiertas.filter(f => f.semaforo === 'amarillo').length,
-    verde: abiertas.filter(f => f.semaforo === 'verde').length, sinAvance: abiertas.filter(f => f.sinAvance).length, abiertas: abiertas.length };
+// ── Por lo que toca hacer (propuesta elegida por el equipo) ── Cada caso va una vez, en lo más urgente que le falta; lo
+// demás se menciona en su fila. urgencia: 'penal' (se puede penalizar: solo los 90 días), 'tarde' (se pasó un plazo
+// interno), 'pronto' (está por vencer) o '' (en plazo). El semáforo no cambia: lo usan el MCI, los reportes y Equipo
+export const TAREAS_CONTROL = [
+  { k: 'dia90', titulo: `Cerrar antes del día ${DIAS_SOLUCION_FT}`, falta: '' },
+  { k: 'subida', titulo: 'Subir la medición al sistema', sub: `A más tardar ${PLAZOS_CONTROL.subidaReclamo} días después del retiro`, falta: 'subir la medición' },
+  { k: 'inspeccion', titulo: 'Hacer la inspección', falta: 'hacer la inspección' },
+  { k: 'informe', titulo: 'Entregar el informe', falta: 'entregar el informe' },
+  { k: 'retirar', titulo: 'Retirar los equipos', falta: 'retirar los equipos' },
+  { k: 'ptto', titulo: 'Presupuesto sin respuesta', sub: `No debería tardar más de ${PLAZOS_CONTROL.pttoDias} días`, falta: 'el presupuesto' },
+  { k: 'construccion', titulo: 'Construcción sin fecha confirmada', falta: 'la fecha de Construcción' },
+  { k: 'usuario', titulo: 'Fuera de límite, por revisar', sub: 'Ver si hace falta alguna acción', falta: 'revisar lo que salió fuera de límite' },
+  { k: 'plazo', titulo: 'En plazo' },
+  { k: 'sin', titulo: 'Sin fecha de inicio' },
+  { k: 'cerrado', titulo: 'Cerrados' },
+];
+const ORDEN_TAREA = Object.fromEntries(TAREAS_CONTROL.map((t, i) => [t.k, i]));
+const URGENCIAS = ['penal', 'tarde', 'pronto', ''];
+const urgenciaDe = a => (a.k === 'dia90' && a.nivel === 'rojo' ? 'penal' : a.tarde ? 'tarde' : 'pronto');
+
+export function tareaControl(f) {
+  if (f.cerrado) return { k: 'cerrado', urgencia: '', aviso: null, tambien: [], mas: [] };
+  if (!f.avisos.length) return { k: f.semaforo === 'gris' ? 'sin' : 'plazo', urgencia: '', aviso: null, tambien: [], mas: [] };
+  const [aviso] = [...f.avisos].sort((a, b) => URGENCIAS.indexOf(urgenciaDe(a)) - URGENCIAS.indexOf(urgenciaDe(b)) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
+  const otros = f.avisos.filter(a => a.k !== aviso.k);
+  return { k: aviso.k, urgencia: urgenciaDe(aviso), aviso, tambien: [...new Set(otros.map(a => (a.k === 'dia90' ? `día ${f.x.dias} de ${DIAS_SOLUCION_FT}` : TAREAS_CONTROL[ORDEN_TAREA[a.k]].falta)))],
+    mas: [...new Set(f.avisos.filter(a => a.k === aviso.k && a.mas).map(a => a.mas))] };
+}
+
+// Los grupos de la lista, con lo más urgente primero, y adentro lo que lleva más tiempo atrasado. filas: las de filasControl
+export function gruposControl(filas) {
+  const m = new Map(); const fecha = r => r.t.aviso?.fecha || r.f.x.limite || r.f.x.retiroSugerido || '9';
+  filas.map(f => ({ f, t: tareaControl(f) })).forEach(r => m.set(r.t.k, [...(m.get(r.t.k) || []), r]));
+  const u = r => URGENCIAS.indexOf(r.t.urgencia);
+  return [...m].map(([k, l]) => { l.sort((a, b) => u(a) - u(b) || fecha(a).localeCompare(fecha(b))); const n = q => l.filter(r => r.t.urgencia === q).length;
+    return { ...TAREAS_CONTROL[ORDEN_TAREA[k]], filas: l, urgencia: l[0].t.urgencia, penal: n('penal'), tarde: n('tarde'), pronto: n('pronto') };
+  }).sort((a, b) => URGENCIAS.indexOf(a.urgencia) - URGENCIAS.indexOf(b.urgencia) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
 }
 
 // Reclamos que no salieron FT (los FT ya están en Seguimiento FT), con la forma de las filas del control. Los que ya
@@ -240,10 +273,9 @@ export function coincideBusqueda(texto, buscado) {
   return palabras.every(p => texto.includes(p));
 }
 
-// Orden de la tabla (compu): por columna; 'plazo' es el orden normal (lo más urgente primero)
+// Orden de las filas de cada grupo (compu): por columna; 'plazo' es el orden normal (lo más urgente primero)
 const VALOR_ORDEN = {
-  caso: f => f.x.codigo || '', tipo: f => f.x.tipo || '', cliente: f => normBusqueda(f.x.caso?.nombre), dias: f => f.x.dias ?? -1,
-  estado: f => f.estado || '', avance: f => f.ultimo?.fecha || '', resp: f => f.responsable || '~',
+  caso: f => f.x.codigo || '', estado: f => f.estado || '', avance: f => f.ultimo?.fecha || '', resp: f => f.responsable || '~',
 };
 export function ordenarControl(filas, { col = 'plazo', dir = 1 } = {}) {
   const v = VALOR_ORDEN[col]; if (!v) return dir === 1 ? filas : [...filas].reverse();
