@@ -5,13 +5,13 @@ const fs = require('fs'); const path = require('path');
 const { chromium } = require('@playwright/test');
 const dir = path.join(__dirname, '../icons');
 const ESQUINAS = 116;
-// archivo, lado en px (los SVG no llevan) y versión: la pestaña y la barra de tareas usan los dibujos simples; Android
-// recorta el suyo en círculo (las letras van dentro del 80 % del centro) y el iPhone le redondea las esquinas
+// archivo, lado en px (los SVG no llevan) y versión: la pestaña y la barra de tareas usan la línea más gruesa; Android
+// recorta el suyo en círculo (la onda va dentro del 80 % del centro) y el iPhone le redondea las esquinas
 const SALIDAS = [
-  ['onda.svg', 0, 'completo', { esquinas: ESQUINAS }], ['onda-pestana.svg', 0, 'minimo', { esquinas: ESQUINAS }],
-  ['onda-32.png', 32, 'minimo', { esquinas: ESQUINAS }], ['onda-48.png', 48, 'chico', { esquinas: ESQUINAS }], ['onda-96.png', 96, 'chico', { esquinas: ESQUINAS }],
-  ['onda-192.png', 192, 'completo', { esquinas: ESQUINAS }], ['onda-512.png', 512, 'completo', { esquinas: ESQUINAS }],
-  ['onda-android-512.png', 512, 'completo', { escala: .84 }], ['onda-iphone-180.png', 180, 'completo', {}],
+  ['senal.svg', 0, 'completo', { esquinas: ESQUINAS }], ['senal-pestana.svg', 0, 'minimo', { esquinas: ESQUINAS }],
+  ['senal-32.png', 32, 'minimo', { esquinas: ESQUINAS }], ['senal-48.png', 48, 'chico', { esquinas: ESQUINAS }], ['senal-96.png', 96, 'chico', { esquinas: ESQUINAS }],
+  ['senal-192.png', 192, 'completo', { esquinas: ESQUINAS }], ['senal-512.png', 512, 'completo', { esquinas: ESQUINAS }],
+  ['senal-android-512.png', 512, 'completo', { escala: .84 }], ['senal-iphone-180.png', 180, 'completo', {}],
 ];
 (async () => {
   const { logo } = await import('../js/views/logo.js');
