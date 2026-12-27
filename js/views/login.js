@@ -13,7 +13,7 @@ export const iniciales = nombre => String(nombre || '').split(' ').map(w => w[0]
 // de la app y, abajo en el celular o a la derecha en la compu, un panel blanco con lo que toca hacer
 const marco = contenido => `<div class="pantalla-entrada">
     <div class="entrada-arte">
-      <div class="entrada-marca"><div class="entrada-logo">${LOGO}</div><div><div class="entrada-nombre">CPT INNOVA</div><div class="entrada-sub">Calidad del Producto Técnico</div></div></div>
+      <div class="entrada-marca"><div class="entrada-logo">${LOGO}</div><div class="entrada-nombre"><b>CPT</b> <span>INNOVA</span></div><div class="entrada-lema">Calidad del Producto Técnico</div></div>
       <div class="entrada-dibujo">${lineaDistribucion()}</div>
     </div>
     <div class="entrada-panel"><div class="entrada-cont">${contenido}</div></div>

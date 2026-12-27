@@ -6,7 +6,7 @@ const { abrirApp, cerrarAlerta, fixture } = require('./helpers');
 let app;
 test.afterEach(() => { if (app) expect(app.errores).toEqual([]); app = null; });
 const fotos = page => async (n, loc = page) => { if (process.env.FOTOS) { await page.waitForTimeout(350); await loc.screenshot({ path: `${process.env.FOTOS}/${n}.png`, ...(loc === page ? { fullPage: true } : {}) }); } };
-const seSalen = page => page.evaluate(() => [...document.querySelectorAll('#app *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.tabla-scroll, .pasos-tabs, .inv-vistas, .memo-chips'); }).map(e => e.className).slice(0, 5));
+const seSalen = page => page.evaluate(() => [...document.querySelectorAll('#app *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.tabla-scroll, .pasos-tabs, .inv-vistas, .memo-chips, .ini-tarjetas, .ini-paisaje'); }).map(e => e.className).slice(0, 5));
 
 const caso = (codigo, nombre, nc, ct, feb = null, extra = {}) => ({ codigo, nombre, nc, ct, direccion: 'COLONIA INVENTADA, SAN SALVADOR', medidor: `9${nc}`, alimentador: 'AL901-23000', urbanidad: 'U', lat: 13.7, lng: -89.2, tipo: 'CR',
   ...(feb === null ? {} : { resultado: { medicion: 'valida', tolerancia: feb > 5 ? 'fuera' : 'dentro', febNoPer: feb } }), ...extra });
@@ -142,7 +142,7 @@ test('Inicio: la Fecha que se instala pronto y no está lista, y la campaña a l
   await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.areaFiltro = 'todas'; switchTab('dashboard'); });
   // La que no se mide no cuenta; la Fecha que todavía está lejos (05/10) no sale
   const item = t => page.locator('.ini-prioridades .ini-item', { hasText: t }); const grupo = t => page.locator('.ini-prioridades .bloque', { hasText: t });
-  await expect(item('Preparar la Fecha 1 de Octubre 2026').first()).toContainText('CPT BT · 1 sin enviar a Despachos'); await expect(item('Preparar la Fecha 1 de Octubre 2026').first()).toContainText('se instala hoy'); await expect(item('Preparar 2 Fechas')).toContainText('La primera, mañana');
+  await expect(item('Preparar la Fecha 1 de Octubre 2026').first()).toContainText('CPT BT · 1 sin enviar a Despachos'); await expect(item('Preparar la Fecha 1 de Octubre 2026').first()).toContainText('Se instala hoy'); await expect(item('Preparar 2 Fechas')).toContainText('La primera, mañana');
   await item('Preparar 2 Fechas').click(); await expect(item('CPT BT · 1 sin enviar a Despachos, sin cartas')).toBeVisible(); await expect(item('CPT MT · 1 sin equipo, 2 sin enviar a Despachos')).toBeVisible();
   // Traía 7 CR para 5 obligatorias: con 2 fallidas, 1 que no se midió y 1 con el acceso denegado quedan 2 por medir y faltan 4
   await expect(item('Ya no alcanzan las CR de Octubre 2026')).toContainText('CPT MT · faltan 4 válidas y quedan 2 por medir o analizar'); await foto('inicio-fechas-cr'); expect(await seSalen(page)).toEqual([]);
@@ -161,7 +161,7 @@ test('Inicio: la Fecha que se instala pronto y no está lista, y la campaña a l
 test('ícono de la app instalada: el número es lo atrasado y lo de hoy que dice Inicio, y cambia con los datos', async ({ page }) => {
   await page.addInitScript(() => { window.__insignia = []; navigator.setAppBadge = async n => { window.__insignia.push(n); }; navigator.clearAppBadge = async () => { window.__insignia.push(0); }; });
   app = await abrirApp(page, { datos: fixture }); await cerrarAlerta(page); await app.ejecutar(() => switchTab('dashboard'));
-  const deInicio = () => page.evaluate(() => [...document.querySelectorAll('.bienv-leyenda span')].filter(s => /vencid|para hoy/.test(s.textContent)).reduce((n, s) => n + parseInt(s.textContent, 10), 0)); const ultimo = () => page.evaluate(() => window.__insignia.at(-1));
+  const deInicio = () => page.evaluate(() => (document.querySelector('.ini-cuenta').textContent.match(/\d+/g) || []).reduce((n, x) => n + Number(x), 0)); const ultimo = () => page.evaluate(() => window.__insignia.at(-1));
   const n = await deInicio(); expect(n).toBeGreaterThan(0); expect(await ultimo()).toBe(n);
   // Sin nada atrasado ni para hoy se quita el número; volver a dibujar sin cambios no lo cuenta otra vez
   const veces = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const { render } = await import('/js/views/render.js'); state.records = []; render(); const k = window.__insignia.length; render(); render(); return [k, window.__insignia.length]; });

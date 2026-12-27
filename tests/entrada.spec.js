@@ -16,10 +16,12 @@ const revisar = page => page.evaluate(() => {
   hijos.forEach((e, i) => { const s = hijos[i + 1]; if (s && c(s).top < c(e).bottom - .5) mal.push(`encimado: ${e.className} con ${s.className}`); });
   for (const e of document.querySelectorAll('.perfil-nombre, .perfil-area, .entrada-titulo, .entrada-sub, .pin-tecla')) if (e.scrollWidth > e.clientWidth + 1 || (e.matches('.perfil-nombre, .perfil-area') && c(e).height > 30)) mal.push(`cortado o partido: ${e.textContent}`);
   for (const e of document.querySelectorAll('.entrada-panel button')) if (c(e).height && c(e).height < 44) mal.push(`botón bajo: ${e.textContent.trim()} ${c(e).height}`);
-  // El dibujo se ve, llena su espacio y sus hilos no pasan por el nombre de la app
-  const d = c(document.querySelector('.entrada-dibujo')), m = c(document.querySelector('.entrada-marca')); if (d.height < 80 || d.width < 250) mal.push(`dibujo muy chico: ${d.width}x${d.height}`);
-  const lado = d.top < m.bottom - 1; // en la compu el nombre va sobre el cielo del dibujo
-  if (lado) for (const p of document.querySelectorAll('.entrada-linea path[stroke], .entrada-linea rect')) { const r = c(p); if (r.width < 900 && r.left < m.right + 6 && r.right > m.left && r.top < m.bottom + 6 && r.bottom > m.top) { mal.push('el dibujo toca el nombre'); break; } }
+  // El dibujo llega hasta arriba, llena su espacio y ninguno de sus trazos pasa por el logo ni por las letras del nombre
+  const d = c(document.querySelector('.entrada-dibujo')), m = c(document.querySelector('.entrada-marca')), arte = c(document.querySelector('.entrada-arte')); if (d.top > 0 || d.height < 150 || d.width < 250) mal.push(`dibujo: ${d.top} ${d.width}x${d.height}`);
+  if (m.bottom > arte.bottom - 4) mal.push('el nombre no cabe en el dibujo');
+  const letras = [...document.querySelectorAll('.entrada-logo, .entrada-nombre b, .entrada-nombre span, .entrada-lema')].flatMap(e => { const r = document.createRange(); r.selectNodeContents(e); return e.matches('.entrada-logo') ? [c(e)] : [...r.getClientRects()]; });
+  const toca = (x, y) => letras.some(r => x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4);
+  for (const p of document.querySelectorAll('.entrada-linea path[stroke]')) { const k = p.getScreenCTM(), l = p.getTotalLength(); for (let i = 0; i <= 40; i++) { const q = p.getPointAtLength(l * i / 40); if (toca(q.x * k.a + k.e, q.y * k.d + k.f)) { mal.push('el dibujo toca el nombre'); return mal; } } }
   return mal;
 });
 
