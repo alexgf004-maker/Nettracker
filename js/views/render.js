@@ -33,6 +33,7 @@ import { renderValidaciones } from './validaciones.js';
 import { renderDibujar } from './dibujo.js';
 import { renderLevantamientos } from './levantamiento.js';
 import { renderControl, renderControlReclamo } from './control.js';
+import { renderPronostico } from './pronostico.js';
 import { renderArreglo, renderHistorialRed, renderNotaRed } from './historial-red.js';
 import { renderSolicitudAlim } from './solicitud-alim.js';
 import { renderResumenMes } from './resumen-mes.js';
@@ -160,6 +161,7 @@ export function render() {
   if (state.analisisTXT) html += renderAnalisisModal();
   if (state.recorteTXT) html += renderRecorteModal(); // encima de la vista previa del análisis
   if (state.controlReclamo) html += renderControlReclamo();
+  if (state.pronostico) html += renderPronostico();
   if (state.arregloRed) html += renderArreglo();
   if (state.notaRed) html += renderNotaRed();
   if (state.solicitudAlim) html += renderSolicitudAlim();

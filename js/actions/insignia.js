@@ -12,7 +12,7 @@ export function ponerInsignia() {
   const ahora = [state.sesionUsuario?.nombre, areaVista(), hoyLocal(), state.records, state.campanas, state.reclamos, state.seguimientoDesde];
   if (ahora.length === antes.length && ahora.every((v, i) => v === antes[i])) return;
   antes = ahora;
-  const n = state.sesionUsuario ? pendientesInicio().filter(i => ['penal', 'vencido', 'hoy'].includes(i.grupo)).length : 0;
+  const n = state.sesionUsuario ? pendientesInicio().filter(i => ['penal', 'riesgo', 'vencido', 'hoy'].includes(i.grupo)).length : 0;
   (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 alRedibujar(ponerInsignia);
