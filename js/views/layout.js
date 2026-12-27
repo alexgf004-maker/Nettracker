@@ -32,13 +32,10 @@ export function renderHeader() {
   return `<header>
     <div class="header-left">
       ${showBack ? `<button class="back-btn" onclick="goBack()" title="Volver"><i class="ic ic-chevron-left"></i></button>` : ''}
-      <div class="logo-wrap">
-        <div id="conn-dot" class="conn-dot"></div>
-        <div class="logo-mark">${LOGO_CHICO}</div>
-      </div>
+      <div class="logo-mark">${LOGO_CHICO}</div>
       <div>
         <div class="logo-text">CPT INNOVA</div>
-        <div class="logo-sub">${titulo || 'Calidad del Producto Técnico'}</div>
+        <div class="logo-sub"><i id="conn-dot" class="conn-dot"></i>${titulo || 'Calidad del Producto Técnico'}</div>
       </div>
     </div>
     <div class="header-right">
