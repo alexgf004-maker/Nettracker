@@ -2918,7 +2918,7 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 button.ini-btn { background: var(--white); font-family: var(--font); cursor: pointer; padding: 7px 11px; border-width: 1px; border-color: #c7d5ee; }
 @media (max-width: 520px) {
   button.ini-btn { display: block; }
-  div.ini-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 12px; } .ini-sub div.ini-item { grid-template-columns: minmax(0, 1fr) auto; }
+  div.ini-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 12px; } .ini-sub div.ini-item, .ini-lista div.ini-item { grid-template-columns: minmax(0, 1fr) auto; }
   div.ini-item > .tg { grid-row: 2; grid-column: 2; justify-self: start; max-width: none; } .ini-sub div.ini-item > .tg, .ini-lista div.ini-item > .tg { grid-column: 1; }
 }
 

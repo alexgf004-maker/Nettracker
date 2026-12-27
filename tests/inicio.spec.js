@@ -41,3 +41,35 @@ test('inicio: abrir una tarjeta con muchos no estira las demás; su lista sale d
   await deHoy.click(); await expect(page.locator('.ini-lista')).toHaveCount(1); await expect(page.locator('.ini-lista .ini-item')).toHaveCount(2); expect(await altos()).toEqual(antes);
   await page.locator('.ini-lista').getByRole('button', { name: 'Cerrar' }).click(); await expect(page.locator('.ini-lista')).toHaveCount(0);
 });
+
+test('inicio: dice lo mismo que Control de casos, y primero lo que se penaliza', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); const datos = JSON.parse(JSON.stringify(fixture)); datos.reclamos = {}; datos.analizadores = {}; datos.campanas = {};
+  // Hoy es 23/09/2026. Reclamos inventados con su medición: retirado, resultado y lo que ya tienen marcado
+  const re = (n, nombre, instalada, retirada, estado, ft = {}, mas = {}) => { const id = 'r' + n; const codigo = `RE1O2026${n}`; datos.reclamos[id] = { codigo, nombre, area: 'CPT BT', recibido: instalada, ft };
+    datos.analizadores['a' + n] = { serie: 'SN-' + n, caso: codigo, lugar: nombre, areaInstalacion: 'CPT BT', fechaInstalacion: instalada, fechaRetiro: '2026-09-30', retirado: !!retirada, ...(retirada ? { fechaRetiroReal: retirada } : {}), reclamo: { id, medicion: 1 }, ...(estado ? { analisisReclamo: { resultado: { tension: { estado, febNoPer: .08 } } } } : {}), ...mas }; };
+  const FT = 'FUERA DE TOLERANCIA', DT = 'DENTRO DE TOLERANCIA'; const listo = { fecha: '2026-09-01' };
+  re(501, 'Tienda Dentro', '2026-09-01', '2026-09-10', DT, { solucion: { hitos: { inspeccion: { fecha: '2026-09-15' } } } });      // DT sin subir: venció el 15/09
+  re(502, 'Taller Fuera', '2026-09-02', '2026-09-11', FT);                                                                        // FT sin subir: venció el 16/09
+  re(503, 'Bodega Ochenta', '2026-06-29', '2026-07-08', FT, { sistema: listo, aviso: listo, solucion: { hitos: { inspeccion: listo } } }, { informeEntregado: { fecha: '2026-07-15' } }); // día 86 de 90
+  re(504, 'Venta Sin Retirar', '2026-09-10', null, null);                                                                         // tocaba retirarlo antes de la fecha escrita (30/09)
+  re(505, 'Kiosco Subido', '2026-09-01', '2026-09-10', DT, { solucion: { hitos: { subida: listo, inspeccion: { fecha: '2026-09-20' } } } }); // al día
+  app = await abrirApp(page, { datos }); await cerrarAlerta(page); await page.getByRole('button', { name: 'Ambas', exact: true }).click();
+  const casos = () => page.evaluate(async () => {
+    const { state } = await import('/js/state.js'); const { gruposControl } = await import('/js/domain/control.js'); const { filasTrabajo } = await import('/js/domain/equipo-trabajo.js'); const { pendientesInicio } = await import('/js/views/dashboard.js');
+    const deCaso = i => (i.tarea === 'retiro' ? state.records.find(r => r.serie === i.corto).caso : i.corto); const urge = pendientesInicio().filter(i => ['penal', 'vencido'].includes(i.grupo));
+    return { control: gruposControl(filasTrabajo(state.campanas, state.reclamos, state.records, '2026-09-23')).flatMap(g => g.filas.filter(f => ['penal', 'tarde'].includes(f.t.urgencia)).map(f => `${f.f.x.codigo} ${f.t.urgencia}`)).sort(),
+      inicio: [...new Set(urge.map(i => `${deCaso(i)} ${i.grupo === 'penal' ? 'penal' : 'tarde'}`))].sort() };
+  });
+  const r = await casos(); expect(r.control).toEqual(['RE1O2026501 tarde', 'RE1O2026502 tarde', 'RE1O2026503 penal', 'RE1O2026504 tarde']); expect(r.inicio).toEqual(r.control);
+  // En orden: lo que se penaliza, lo que se le debe a DELSUR y lo interno (aunque lleve más días)
+  await expect(page.locator('.ini-cuenta')).toContainText(/^1 por penalizarse, \d+ vencidas/); const tarjetas = page.locator('.ini-tarjeta');
+  await expect(tarjetas.first()).toContainText('Día 86 de 90'); await expect(tarjetas.first()).toContainText('RE1O2026503'); await expect(tarjetas.nth(1)).toContainText('Subir 2 mediciones al sistema'); await expect(tarjetas.last()).toContainText('Retirar SN-504');
+  // La lista: el nombre, desde cuándo y cuáles son FT, con las flechas en la misma línea; al marcarla en su ficha sale de aquí
+  await tarjetas.nth(1).click(); const filas = page.locator('.ini-lista .ini-item'); await expect(filas).toHaveText([/Tienda Dentro\s*RE1O2026501, hace 8 días/, /Taller Fuera\s*Reclamo FT\s*RE1O2026502, hace 7 días/]);
+  expect(new Set(await page.locator('.ini-lista .ini-ir').evaluateAll(l => l.map(e => Math.round(e.getBoundingClientRect().right)))).size).toBe(1); expect(await revisar(page)).toEqual([]);
+  await filas.first().click(); await page.locator('.modal, .hoja').getByRole('button', { name: 'Marcar' }).first().click();
+  await expect.poll(async () => (await casos()).inicio).not.toContain('RE1O2026501 tarde'); const d = await casos(); expect(d.inicio).toEqual(d.control);
+  // Lo retirado antes de "Contar desde" no se arrastra; lo que se penaliza sí sale siempre
+  const desde = await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.seguimientoDesde = '2026-09-20'; const { pendientesInicio } = await import('/js/views/dashboard.js'); return pendientesInicio().filter(i => ['penal', 'vencido'].includes(i.grupo)).map(i => i.corto); });
+  expect(desde).toEqual(['RE1O2026503']);
+});
