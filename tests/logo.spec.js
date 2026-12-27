@@ -56,7 +56,7 @@ test('logo: encabezado, cuenta por autorizar y hoja de vida del equipo', async (
   await cerrarAlerta(page);
   const chico = await dibujo(page, 'chico');
   expect(await page.locator('.logo-mark').innerHTML()).toBe(chico);
-  await expect(page.locator('.logo-mark svg')).toHaveCSS('width', '38px');
+  await expect(page.locator('.logo-mark svg')).toHaveCSS('width', '36px');
   // El punto de conexión va junto al nombre de la pantalla, no encima del logo
   await expect(page.locator('.logo-sub #conn-dot')).toBeVisible(); await expect(page.locator('.logo-mark .conn-dot')).toHaveCount(0);
   // La hoja de vida se imprime con el logo nuevo

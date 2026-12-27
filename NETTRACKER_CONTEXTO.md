@@ -1014,7 +1014,7 @@ Permite:
 ## Perfiles
 **Logo** (la onda sobre amarillo, elegido por el equipo entre cuatro opciones vistas en la barra; reemplaza a "La onda" con las letras CPT, que a 36 px se leía partida, se perdía contra la barra azul marino y repetía el nombre de al lado): una sola línea azul marino sobre un cuadro amarillo entero; la tensión entra alterada por la izquierda y sale pareja por la derecha. Sin letras, degradado ni borde; el nombre "CPT INNOVA" va siempre al lado. El dibujo está solo en `js/views/logo.js` (`logo(cual, { esquinas, escala })`) y entre versiones solo cambia el grosor de la línea:
 - `completo`: desde 56 px. Entrada, cuenta por autorizar, ícono de la app en el celular (y en la compu desde 192 px).
-- `chico`: menos de 56 px. Encabezado (38 px) y hoja de vida del equipo.
+- `chico`: menos de 56 px. Encabezado (36 px; más grande hace crecer la barra) y hoja de vida del equipo.
 - `minimo`: pestaña del navegador y barra de tareas.
 - El punto de conexión va junto al nombre de la pantalla, no encima del logo.
 - Si el dibujo cambia: correr `node tools/gen-app-icons.js` y darles **nombre nuevo** a los PNG (en ese archivo, `manifest.webmanifest`, `index.html`, `sw.js` y las pruebas). Desde la versión 144, Chrome da por fija la dirección de cada ícono y a quien ya instaló la app le ofrece el cambio en el menú de tres puntos solo si la dirección es otra; el iPhone no cambia el ícono de una app ya agregada (hay que quitarla y agregarla de nuevo). `tests/logo.spec.js` compara los archivos con el dibujo.
