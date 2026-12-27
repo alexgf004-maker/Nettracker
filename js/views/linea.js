@@ -1,14 +1,14 @@
-// Dibujo de la entrada ("La línea", elegido por el equipo): una línea de distribución que se pierde en el horizonte, con sus
+// Dibujo de la entrada y del Inicio ("La línea", elegido por el equipo): de noche, una línea de distribución que se pierde en el horizonte, con sus
 // tres fases, cortacircuito, transformador, luminaria y red de baja tensión. Es decorativo: no lleva datos.
 // Se calcula una sola vez, en perspectiva real, sobre un cuadro de 1000 x 1000 con el primer poste en x = 0. La hoja de estilos
-// lo escala al alto disponible y pone ese poste al 60 % del ancho; lo que sobra a los lados sigue dibujado hasta ±3000.
+// lo escala al alto disponible y pone ese poste a la derecha; lo que sobra a los lados sigue dibujado (hasta -20000 a la izquierda, que en el Inicio va de lado a lado).
 const ALTO_CAMARA = 1.7, FOCO = 1000, HORIZONTE = 830, LADO = 7.2; // metros, unidades del dibujo y metros de la cámara a la línea
 const POSTES = [14.2, 30, 48, 68, 92, 122, 160, 210]; // distancia de cada poste a la cámara, en metros
 const FASES = [-1.1, .35, 1.1], BAJA = [6.5, 6.85, 7.2]; // metros desde el eje del poste y altura de los hilos de baja tensión
 const FUGA = -LADO * FOCO / POSTES[0];
 const n1 = v => +v.toFixed(1);
-// Azul marino cerca, gris azulado lejos (t de 0 a 1)
-const tono = t => `rgb(${[[15, 172], [31, 188], [61, 208]].map(([a, b]) => Math.round(a + (b - a) * Math.max(0, t))).join()})`;
+// De noche: casi blanco cerca, azul apagado lejos (t de 0 a 1)
+const tono = t => `rgb(${[[226, 58], [234, 80], [245, 118]].map(([a, b]) => Math.round(a + (b - a) * Math.max(0, t))).join()})`;
 const punto = (x, y, z) => [n1(FUGA + x * FOCO / z), n1(HORIZONTE - (y - ALTO_CAMARA) * FOCO / z)];
 
 // Hilo entre dos distancias, con su flecha (lo que cuelga a medio vano)
@@ -34,18 +34,18 @@ function poste(z, i) {
     s += caja(-.67, 7.78, .1, .28, claro, .03) + caja(-.7, 7.86, .16, .04) + caja(-.7, 7.96, .16, .04) + caja(-.26, 7.45, .16, .1) + caja(-.26, 6.8, .16, .1);
     s += `<path d="M${x(-.3)} ${y(7.25)}Q${x(-.02)} ${y(7.5)} ${x(.2)} ${y(7.2)}M${x(-.3)} ${y(7.05)}Q${x(-.05)} ${y(7)} ${x(.2)} ${y(6.85)}" stroke="${c}" stroke-width="${n1(Math.max(.8, .035 * k))}" fill="none"/>`;
   }
-  // Luminaria
-  return s + `<path d="M${x(-.05)} ${y(5.9)}Q${x(-.9)} ${y(6.25)} ${x(-1.7)} ${y(6.15)}" stroke="${c}" stroke-width="${n1(Math.max(.9, .06 * k))}" fill="none"/><path d="M${x(-1.62)} ${y(6.24)}h${n1(-.62 * k)}q${n1(-.1 * k)} ${n1(.2 * k)} ${n1(.1 * k)} ${n1(.2 * k)}h${n1(.46 * k)}z" fill="${c}"/>`;
+  // Luminaria, encendida
+  return s + `<path d="M${x(-.05)} ${y(5.9)}Q${x(-.9)} ${y(6.25)} ${x(-1.7)} ${y(6.15)}" stroke="${c}" stroke-width="${n1(Math.max(.9, .06 * k))}" fill="none"/><path d="M${x(-1.62)} ${y(6.24)}h${n1(-.62 * k)}q${n1(-.1 * k)} ${n1(.2 * k)} ${n1(.1 * k)} ${n1(.2 * k)}h${n1(.46 * k)}z" fill="#fbbf24"/>`;
 }
 
-const cerro = (alto, color, fase, amplitud) => `<path d="M-3000 ${HORIZONTE + 2}L${Array.from({ length: 121 }, (_, i) => { const px = -3000 + i * 50, u = px / 1000; return `${px} ${n1(HORIZONTE - alto - amplitud * (Math.sin(u * 4.3 + fase) * .5 + Math.sin(u * 9.6 + fase * 2) * .22 + Math.sin(u * 19 + fase) * .06))}`; }).join('L')}L3000 ${HORIZONTE + 2}z" fill="${color}"/>`;
+const cerro = (alto, color, fase, amplitud) => `<path d="M-20000 ${HORIZONTE + 2}V${HORIZONTE - alto}L${Array.from({ length: 121 }, (_, i) => { const px = -3000 + i * 50, u = px / 1000; return `${px} ${n1(HORIZONTE - alto - amplitud * (Math.sin(u * 4.3 + fase) * .5 + Math.sin(u * 9.6 + fase * 2) * .22 + Math.sin(u * 19 + fase) * .06))}`; }).join('L')}L3000 ${HORIZONTE + 2}z" fill="${color}"/>`;
 
 let dibujo = '';
 export function lineaDistribucion() {
   if (dibujo) return dibujo;
   // Volcán al fondo, cerros, suelo y camino hacia el punto de fuga
-  let s = `<path d="M-130 ${HORIZONTE}Q90 780 175 655L200 636Q221 643 243 634L270 655Q360 780 620 805V${HORIZONTE + 2}H-130z" fill="#d3dde8"/>${cerro(45, '#c6d2df', .4, 30)}${cerro(18, '#b3c1d1', 2.6, 16)}`;
-  s += `<rect x="-3000" y="${HORIZONTE}" width="6000" height="${1000 - HORIZONTE}" fill="#a3b3c5"/><path d="M${n1(FUGA)} ${HORIZONTE}L30 1000H-1300z" fill="#8fa1b6"/>`;
+  let s = `<path d="M-130 ${HORIZONTE}Q90 780 175 655L200 636Q221 643 243 634L270 655Q360 780 620 805V${HORIZONTE + 2}H-130z" fill="#182c52"/>${cerro(45, '#1b3159', .4, 30)}${cerro(18, '#21396a', 2.6, 16)}`;
+  s += `<rect x="-20000" y="${HORIZONTE}" width="24000" height="${1000 - HORIZONTE}" fill="#1a2f57"/><path d="M${n1(FUGA)} ${HORIZONTE}L30 1000H-1300z" fill="#243d6d"/>`;
   for (let i = POSTES.length - 1; i >= 0; i--) { // de atrás hacia adelante
     const z = POSTES[i], sig = POSTES[i + 1] || z * 1.4, t = Math.min(.92, i * .17), g = Math.max(.8, 2.7 - i * .4);
     s += FASES.map(f => hilo(LADO + f, 10.08, z, sig, .95, g, t + .05)).join('') + BAJA.map(b => hilo(LADO + .24, b, z, sig, .75, g * .85, t + .1)).join('') + poste(z, i);

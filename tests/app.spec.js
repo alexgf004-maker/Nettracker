@@ -238,7 +238,7 @@ test.describe('Navegación', () => {
   test('todas las pestañas cargan sin errores', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
-    await expect(app$(page)).toContainText('Atrasado');
+    await expect(app$(page)).toContainText('Lo que urge');
     for (const [pestana, texto] of [['Campañas', 'Agosto 2026'], ['Reclamos', 'USUARIO DE PRUEBA'], ['Requerimientos', 'C-001'], ['Seguimiento FT', 'No hay casos fuera de tolerancia']]) {
       await nav(page, pestana);
       await expect(app$(page)).toContainText(texto);
@@ -272,9 +272,9 @@ test.describe('Inicio', () => {
     Object.assign(datos.analizadores, { v1: inst('SN-901', 'Hotel Uno', '2026-09-14'), v2: inst('SN-902', 'Hotel Dos', '2026-09-22') });
     app = await abrirApp(page, { datos }); await cerrarAlerta(page);
     const g = page.locator('.ini-junto[data-tarea="vencido-retiro"]'); const abrir = g.locator('> button');
-    await expect(abrir).toHaveText(/Retirar 2 equipos\s*El más atrasado, hace 9 días/); await expect(g.locator('.ini-sub')).toBeHidden();
+    await expect(abrir).toHaveText(/Atrasado\s*Retirar 2 equipos\s*El más atrasado, hace 9 días\s*Ver los 2/); await expect(g.locator('.ini-sub')).toBeHidden();
     await abrir.click(); await expect(g.locator('.ini-sub .ini-item')).toHaveText([/Hotel Uno\s*SN-901, hace 9 días\s*Retirar/, /Hotel Dos\s*SN-902, ayer\s*Retirar/]);
-    await g.locator('.ini-btn').first().click(); await expect(page.locator('.ret-cab')).toContainText('Hotel Uno'); // la ventana del retiro, sin salir de Inicio
+    await g.locator('.ini-sub .ini-btn').first().click(); await expect(page.locator('.ret-cab')).toContainText('Hotel Uno'); // la ventana del retiro, sin salir de Inicio
     await page.getByRole('button', { name: 'Cerrar', exact: true }).click(); await expect(g.locator('.ini-sub')).toBeVisible(); await expect(page.locator('.inicio')).toBeVisible();
     await abrir.click(); await expect(g.locator('.ini-sub')).toBeHidden();
   });
@@ -283,7 +283,7 @@ test.describe('Inicio', () => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
     const grupo = titulo => page.locator('.grupo', { has: page.locator('.grupo-titulo', { hasText: titulo }) });
-    await expect(grupo('Atrasado')).toContainText('Cargar la campaña Agosto 2026 en el sistema CPT DELSUR');
+    await expect(grupo('Lo que urge')).toContainText('Cargar la campaña Agosto 2026 en el sistema CPT DELSUR');
     // El informe del reclamo va en su propio bloque, con el plazo que corre: primero la inspección
     await expect(page.locator('.inf-caso', { hasText: 'RE192026456' })).toContainText('Hacer la inspección');
     await expect(page.locator('.pendiente', { hasText: 'Entregar informe' })).toHaveCount(0);
@@ -292,7 +292,7 @@ test.describe('Inicio', () => {
     // SN-102 es de CPT BT: solo aparece al ver todas las áreas
     await expect(app$(page)).not.toContainText('Retirar SN-102');
     await page.getByRole('button', { name: 'Ambas' }).click();
-    await expect(grupo('Atrasado')).toContainText('Retirar SN-102');
+    await expect(grupo('Lo que urge')).toContainText('Retirar SN-102');
     await expect(app$(page)).toContainText('Validaciones de TAP (1)');
   });
 
@@ -329,7 +329,7 @@ test.describe('Inicio', () => {
     await page.locator('.pendiente', { hasText: 'Retirar SN-101' }).click();
     await expect(app$(page)).toContainText('Santa Tecla');
     await app.ejecutar(() => goBack());
-    await expect(app$(page)).toContainText('Atrasado');
+    await expect(app$(page)).toContainText('Lo que urge');
     await page.locator('.pendiente', { hasText: 'Cargar la campaña' }).click();
     await expect(app$(page)).toContainText('Marcar como cargada en CPT DELSUR');
   });
@@ -351,7 +351,7 @@ test.describe('Inicio', () => {
     const inst = (serie, areaInstalacion, areaBeneficiaria) => ({ serie, caso: `RE1920269${serie.slice(-2)}`, lugar: `Lugar ${serie}`, fechaInstalacion: '2026-09-18', fechaRetiro: '2026-09-26', areaInstalacion, ...(areaBeneficiaria ? { areaBeneficiaria } : {}) });
     const analizadores = { a: inst('SN-901', 'Campos y Servicios', 'CPT BT'), b: inst('SN-902', 'Campos y Servicios', 'CPT BT'), c: inst('SN-903', 'CPT BT'), d: inst('SN-904', 'Campos y Servicios', 'CPT MT'), e: inst('SN-905', 'CPT MT') };
     app = await abrirApp(page, { usuario: 'Francisco Chulo', datos: { ...fixture, analizadores } }); await cerrarAlerta(page);
-    const kpi = page.locator('.bienv-kpi', { hasText: 'Mediciones en campo' }); const lista = page.locator('.ag-grupo.semana .ag-fila'); const area = page.locator('.ag-hero .area-sel button.active');
+    const kpi = page.locator('.ini-acceso', { hasText: 'Midiendo' }); const lista = page.locator('.ag-grupo.semana .ag-fila'); const area = page.locator('.ag-hero .area-sel button.active');
     await expect(kpi).toContainText('3'); await kpi.click();
     await expect(area).toHaveText('BT'); await expect(page.locator('.ag-hero h1')).toContainText('3 en campo'); await expect(lista).toHaveCount(3);
     await expect(lista.filter({ hasText: 'SN-901' }).locator('.eq-area')).toHaveText('C y S'); // a quién le toca el retiro
@@ -366,8 +366,8 @@ test.describe('Inicio', () => {
   test('los números del Inicio llevan a su pantalla y el calendario lista lo que pasó un día', async ({ page }) => {
     app = await abrirApp(page);
     await cerrarAlerta(page);
-    await expect(page.locator('.bienv-kpi')).toHaveCount(6);
-    await page.locator('.bienv-kpi', { hasText: 'Reclamos abiertos' }).click();
+    await expect(page.locator('.ini-acceso')).toHaveCount(8);
+    await page.locator('.ini-acceso', { hasText: 'Reclamos' }).click();
     await expect(page.locator('.rec .hero-titulo')).toHaveText('Reclamos');
     await nav(page, 'Inicio');
     await page.getByRole('button', { name: 'Ver calendario' }).click();
