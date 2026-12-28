@@ -4,14 +4,15 @@ import { escapeHtml } from '../utils.js';
 
 const esc = s => escapeHtml(s ?? '');
 
-// Encabezado de una sección. kpis: [{ v, l, alerta, onclick }]; derecha y acciones son HTML ya armado.
-export function heroSeccion({ titulo, sub = '', derecha = '', kpis = [], acciones = '', rojo = false }) {
-  let html = `<div class="hero ${rojo ? 'hero-rojo' : ''}"><div class="hero-top"><div><h1 class="hero-titulo">${esc(titulo)}</h1>${sub ? `<div class="hero-sub">${sub}</div>` : ''}</div>${derecha ? `<div class="hero-acciones">${derecha}</div>` : ''}</div>`;
+// Encabezado de una sección: el azul de arriba baja hasta el título (.banda) y los números van en una tarjeta blanca montada encima (.cab-n).
+// kpis: [{ v, l, alerta, onclick }]; derecha y acciones son HTML ya armado.
+export function heroSeccion({ titulo, sub = '', derecha = '', kpis = [], acciones = '' }) {
+  let html = `<div class="hero banda ${kpis.length ? 'con-n' : ''}"><div class="hero-top"><div><h1 class="hero-titulo">${esc(titulo)}</h1>${sub ? `<div class="hero-sub">${sub}</div>` : ''}</div>${derecha ? `<div class="hero-acciones">${derecha}</div>` : ''}</div>`;
   if (kpis.length) {
-    html += `<div class="hero-kpis" data-n="${kpis.length}">` + kpis.map(k => {
+    html += `<div class="cab-n"><div class="hero-kpis">` + kpis.map(k => {
       const tag = k.onclick ? 'button' : 'div';
       return `<${tag} class="hero-kpi ${k.alerta ? 'alerta' : ''}" ${k.onclick ? `onclick="${k.onclick}"` : ''}><b>${k.v}</b><span>${esc(k.l)}</span></${tag}>`;
-    }).join('') + '</div>';
+    }).join('') + '</div></div>';
   }
   if (acciones) html += `<div class="hero-acciones page-hero-acciones">${acciones}</div>`;
   return html + '</div>';

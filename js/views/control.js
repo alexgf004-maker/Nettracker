@@ -87,7 +87,7 @@ export function renderControl() {
       <label class="hero-btn"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" data-recibe="mci" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label>
       <label class="hero-btn"><i class="ic ic-subir"></i> Llenar cuadro de CPT DELSUR (sube el que mandaron)<input type="file" accept=".xlsx,.xls" data-recibe="cuadro" hidden onchange="llenarCuadroDesdeArchivo(this.files); this.value=''"></label>`;
   let html = '<div class="content control">';
-  html += `<div class="hero ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Control de casos</h1>${areaHero()}
+  html += `<div class="hero banda ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Control de casos</h1>${areaHero()}
     <details class="ctl-reportes"><summary title="Resumen del mes, MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div></div>`;
   const pest = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'active' : ''}" onclick="setControlVista(${jsArg(k)})">${t}</button>`;
   html += `<div class="inv-vistas" role="tablist">${pest('casos', 'Casos')}${pest('costo', 'Costo')}${pest('equipo', 'Equipo')}${pest('avisos', `Avisos <small>${nAvisos}</small>`)}${pest('faltan', `Faltan <small>${faltan.casos}</small>`)}${pest('tap', 'TAP')}</div>`;

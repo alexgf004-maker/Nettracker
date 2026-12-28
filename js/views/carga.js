@@ -45,9 +45,9 @@ function lista(hoy) {
       ${quedan ? `<button class="eqf-mas" onclick="verMasDespachos('${g.k}')">Ver más (quedan ${quedan})</button>` : ''}</section>`;
   };
   const memos = state.cargaBusqueda ? [] : state.historialAccesorios; const vacio = !state.historialCargas.length ? 'Todavía no hay despachos. Haz el primero con Despachar.' : state.cargaBusqueda ? 'Ningún despacho coincide con la búsqueda.' : 'No hay despachos de esta área.';
-  return [`<div class="hero eqp-hero"><div class="eqp-hero-t"><h1>Despachos</h1>${areaHero()}</div>
-      <div class="eqp-flota" aria-hidden="true">${ESTADOS.map(([k, c]) => (total[k] ? `<i class="${c}" style="flex-grow:${total[k]}"></i>` : '')).join('')}</div>
-      <div class="des-nums">${ESTADOS.map(([k, c, t]) => `<div><b>${total[k]}</b><span><i class="${c}"></i>${t}</span></div>`).join('')}</div></div>`,
+  return [`<div class="hero banda con-n eqp-hero"><div class="eqp-hero-t"><h1>Despachos</h1>${areaHero()}</div>
+      <div class="cab-n"><div class="des-nums">${ESTADOS.map(([k, c, t]) => `<div><b><i class="${c}"></i>${total[k]}</b><span>${t}</span></div>`).join('')}</div>
+      <div class="eqp-flota" aria-hidden="true">${ESTADOS.map(([k, c]) => (total[k] ? `<i class="${c}" style="flex-grow:${total[k]}"></i>` : '')).join('')}</div></div></div>`,
   `<div class="inv-buscar"><label class="eqp-busca">${ic('buscar')}<input class="search-input" placeholder="Caso, equipo o usuario" aria-label="Buscar despacho" value="${esc(state.cargaBusqueda)}" oninput="setCargaBusqueda(this.value)" ${state.cargaBusqueda ? 'data-active="true"' : ''}></label>
       <div class="eqp-reg"><button class="b b-p" onclick="setCargaSubView('subir')">${ic('plus')} Despachar</button></div></div>
     <div class="des-grupos">${grupos.map(grupo).join('') || `<div class="empty"><div class="empty-text">${vacio}</div></div>`}
