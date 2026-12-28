@@ -7,6 +7,7 @@ import { ejercicioDe, estadoRegistro, leccionDe, LECCIONES, necesariosDe, resume
 import { ladoALado } from '../handlers/ficha-lado.js';
 import { state } from '../state.js';
 import { escapeHtml, jsArg } from '../utils.js';
+import { heroSeccion } from './componentes.js';
 
 const esc = s => escapeHtml(s ?? '');
 const ic = i => `<i class="ic ic-${i}"></i>`;
@@ -21,7 +22,7 @@ export function renderPractica() {
   const p = state.practica || {}; if (p.leccion) return renderLeccion(p);
   const admin = isAdmin(); const vista = admin ? p.vista || 'equipo' : 'lecciones';
   const tab = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'on' : ''}" onclick="verPractica(${jsArg(k)})">${t}</button>`;
-  return `<div class="content cft exped pra"><div class="cft-tit"><h1>Práctica</h1><p>${vista === 'equipo' ? 'El avance de cada quien y lo que puede usar de la app' : 'Primero a mano, después con la app'}</p></div>
+  return `<div class="content cft exped pra">${heroSeccion({ titulo: 'Práctica', sub: vista === 'equipo' ? 'El avance de cada quien y lo que puede usar de la app' : 'Primero a mano, después con la app' })}
     ${admin ? `<div class="cft-tabs" role="tablist">${tab('equipo', 'Mi equipo')}${tab('lecciones', 'Lecciones')}</div>` : ''}${vista === 'equipo' ? equipo() : lecciones()}</div>`;
 }
 

@@ -68,12 +68,12 @@ function fila(r, k, hoy) {
 function cabecera(tira, enCampo, hoy) {
   const areas = [['cpt_mt', 'MT', 'Las de CPT MT, también las que instaló Campos y Servicios'], ['cpt_bt', 'BT', 'Las de CPT BT, también las que instaló Campos y Servicios'], ['campos', 'C y S', 'Las que instaló Campos y Servicios'], ['todas', 'Todas', 'Todas las áreas']];
   const campos = state.instTab === 'campos' ? `<div class="ag-para">Instalado para ${[['TODOS', 'las dos áreas'], ['CPT MT', 'MT'], ['CPT BT', 'BT']].map(([k, l]) => `<button class="${state.camposFiltro === k ? 'on' : ''}" onclick="setCamposFiltro(${jsArg(k)})">${l}</button>`).join('')}</div>` : '';
-  return `<div class="hero eqp-hero ag-hero"><div class="eqp-hero-t"><h1>Retiros <small>${enCampo} en campo</small></h1>
+  return `<div class="hero banda con-n eqp-hero ag-hero"><div class="eqp-hero-t"><h1>Retiros <small>${enCampo} en campo</small></h1>
       <div class="segmento area-sel" role="group" aria-label="Área">${areas.map(([k, l, t]) => `<button class="${state.instTab === k ? 'active' : ''}" aria-pressed="${state.instTab === k}" title="${t}" onclick="setInstTab('${k}')">${l}</button>`).join('')}</div></div>${campos}
-    <div class="ag-tira">${tira.map(({ k, n }) => {
+    <div class="cab-n"><div class="ag-tira">${tira.map(({ k, n }) => {
       const nombre = k === 'tarde' ? 'tarde' : k === 'luego' ? 'luego' : k === hoy ? 'hoy' : `${DIAS[dia(k)]} ${num(k)}`;
       const largo = k === 'tarde' ? 'Retiros atrasados' : k === 'luego' ? 'Retiros después' : `Retiros del ${DIAS_L[dia(k)]} ${num(k)}`;
-      return `<button class="${k === 'tarde' && n ? 'tarde' : ''} ${n ? '' : 'cero'} ${state.instDia === k ? 'on' : ''}" aria-pressed="${state.instDia === k}" aria-label="${largo}: ${n}" onclick="setInstDia('${k}')"><span>${nombre}</span><b>${n}</b></button>`; }).join('')}</div></div>`;
+      return `<button class="${k === 'tarde' && n ? 'tarde' : ''} ${n ? '' : 'cero'} ${state.instDia === k ? 'on' : ''}" aria-pressed="${state.instDia === k}" aria-label="${largo}: ${n}" onclick="setInstDia('${k}')"><span>${nombre}</span><b>${n}</b></button>`; }).join('')}</div></div></div>`;
 }
 
 function agenda() {

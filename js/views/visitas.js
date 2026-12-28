@@ -8,7 +8,7 @@ import { cuandoVisitar, medicionDe } from '../domain/visitas.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { cuantos, escapeHtml, jsArg } from '../utils.js';
-import { areaHero } from './componentes.js';
+import { areaHero, heroSeccion } from './componentes.js';
 import { graficaTiempo } from './grafica-tiempo.js';
 import { COLOR_FASE } from './medicion-bloques.js';
 import { areaVista } from './trabajo.js';
@@ -36,7 +36,7 @@ function fila(v) {
 export function renderVisitas() {
   if (state.visita) { const v = visitaAbierta(); if (v) return renderHoja(v); }
   const l = visitas(areaVista());
-  return `<div class="content vis">${titulo('Para visitar', 'Casos con la inspección pendiente', `<div class="hero vis-area">${areaHero()}</div>`)}${estadoLista(l)}
+  return `<div class="content vis">${heroSeccion({ titulo: 'Para visitar', sub: 'Casos con la inspección pendiente', derecha: areaHero() })}${estadoLista(l)}
     ${l.length ? `<div class="vis-caja">${l.map(fila).join('')}</div>` : '<div class="empty"><i class="empty-icon ic ic-check"></i><div class="empty-text">Ningún caso tiene la inspección pendiente.</div></div>'}</div>`;
 }
 
@@ -90,7 +90,7 @@ export function renderTelefono() {
   const est = !guardaEnTelefono() ? tarjeta('info', '', 'En las compus no queda nada guardado', 'Solo en teléfonos y tabletas.') : state.errorGuardar ? tarjeta('alerta', 'am', state.errorGuardar, state.guardadoT ? `Lo último se guardó ${guardadoEl()}` : '') : listo ? tarjeta('check', 'ok', 'Listo para salir sin señal', guardadoEl().replace(/^./, x => x.toUpperCase()))
     : t?.corriendo || !t || !state.guardadoT ? tarjeta('reloj', '', 'Guardando…', t?.total ? `Van ${t.total - t.faltan} de ${t.total} mediciones y dibujos. Deja la app abierta con señal.` : 'Deja la app abierta un momento con señal.') : tarjeta('alerta', 'am', t.app === false ? 'Falta guardar la app' : `Faltan ${cuantos(t.faltan, 'archivo', 'archivos')} por guardar`, t.app === false ? 'Ciérrala y ábrela otra vez con señal.' : 'Toca Actualizar ahora con buena señal.');
   const f = (i, b, s, v) => `<div class="vis-fila">${ic(i, 'az')}<span><b>${b}</b><small>${s}</small></span><em>${v}</em></div>`;
-  return `<div class="content vis">${titulo('Guardado en este teléfono', 'Se guarda solo cada vez que abres la app con señal')}${est}
+  return `<div class="content vis">${heroSeccion({ titulo: 'Guardado en este teléfono', sub: 'Se guarda solo cada vez que abres la app con señal' })}${est}
     ${t && t.conPin === false ? `<div class="vis-caja vis-aviso"><b>Falta poner tu PIN una vez</b><p>Así tu PIN abre lo guardado aunque no haya señal y la sesión se haya cerrado por no usarse en 8 horas.</p><button type="button" onclick="pedirPin()">Poner mi PIN</button></div>` : ''}
     <div class="vis-caja">${f('ft', 'Casos y datos del usuario', 'Campañas, reclamos y sus fechas', n(casos))}${f('grafica', 'Mediciones y dibujos', 'De los casos abiertos', t ? `${n(t.total - t.faltan)}${t.faltan ? ` de ${n(t.total)}` : ''}` : '')}${f('mapa', 'Levantamientos', 'Todos', n(Object.keys(state.levantamientos || {}).length))}${f('equipos', 'Equipos', 'Inventario completo', n((state.equipos || []).length))}${nEnv ? f('subir', 'Por enviar', 'Sale solo al volver la señal', n(nEnv)) : ''}</div>
     <button type="button" class="inst-prim sec" onclick="actualizarTelefono()" ${t?.corriendo ? 'disabled' : ''}>${t?.corriendo ? 'Guardando…' : 'Actualizar ahora'}</button>

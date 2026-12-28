@@ -28,8 +28,8 @@ export function renderHistorialRed() {
   if (abierto && !pc) return `<div class="content cft hred">${ficha(abierto) || '<div class="empty"><div class="empty-text">Ya no hay casos ahí.</div></div>'}</div>`;
   const nd = todos.filter(x => x.debe).length; const kpi = (n, t, extra = '') => `<div class="hero-kpi"${extra}><b>${n}</b><span>${t}</span></div>`;
   const pest = (k, t) => `<button type="button" role="tab" aria-selected="${u.vista === k}" class="${u.vista === k ? 'active' : ''}" onclick="setVistaRed('${k}')">${t}</button>`;
-  const cab = `<div class="hero ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Historial de la red</h1>${areaHero()}</div>
-    <div class="hero-kpis hred-kpis"><button type="button" class="hero-kpi ${u.solo ? 'elegido' : ''}" aria-pressed="${u.solo}" onclick="soloPendientesRed()"><b>${nd}</b><span>Con pendiente</span></button>${kpi(todos.length, `${nombre[1][0].toUpperCase()}${nombre[1].slice(1)}`)}${kpi(h.casos, 'Casos y reclamos')}</div></div>`;
+  const cab = `<div class="hero banda con-n ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Historial de la red</h1>${areaHero()}</div>
+    <div class="cab-n"><div class="hero-kpis hred-kpis"><button type="button" class="hero-kpi ${u.solo ? 'elegido' : ''}" aria-pressed="${u.solo}" onclick="soloPendientesRed()"><b>${nd}</b><span>Con pendiente</span></button>${kpi(todos.length, `${nombre[1][0].toUpperCase()}${nombre[1].slice(1)}`)}${kpi(h.casos, 'Casos y reclamos')}</div></div></div>`;
   const barra = `<div class="inv-vistas" role="tablist">${pest('ds', 'Transformadores')}${pest('al', 'Alimentadores')}</div>
     <div class="ctl-buscar">${ic('buscar')}<input id="hred-buscar" type="text" autocomplete="off" autocapitalize="characters" placeholder="Buscar DS o alimentador" aria-label="Buscar DS o alimentador" value="${esc(u.buscar)}" oninput="buscarRed(this.value)"></div>`;
   const elegido = abierto || (pc && lista[0] ? { tipo: u.vista, k: lista[0].k } : null);

@@ -62,7 +62,7 @@ test('orden, plazos y área; la inspección y el levantamiento vuelven a la hoja
   app = await abrirApp(page, { datos: datos() }); await abrir(page, 'visitas');
   expect(await page.locator('.vis-fila').evaluateAll(l => l.map(e => [e.dataset.codigo, e.querySelector('em').textContent]))).toEqual([['RE182026701', 'Atrasada'], ['RE182026702', 'En 6 días'], ['CR1O2026201', expect.stringMatching(/^Día \d+ de 90$/)]]);
   await expect(page.locator('.vis-estado')).toHaveCount(0); // en la compu no se guarda nada
-  await page.locator('.vis-area').getByRole('button', { name: 'MT' }).click(); expect(await page.locator('.vis-fila').count()).toBe(1); await page.evaluate(() => setAreaFiltro('todas'));
+  await page.locator('.vis .area-sel').getByRole('button', { name: 'MT' }).click(); expect(await page.locator('.vis-fila').count()).toBe(1); await page.evaluate(() => setAreaFiltro('todas'));
   // En la compu se entra desde Agenda del día: en el menú sale solo en el teléfono
   await expect(page.locator('nav.bottom-nav button[title="Para visitar"]')).toHaveCount(0); await page.evaluate(() => switchTab('agenda')); await page.getByRole('button', { name: 'Para visitar: 3 casos con la inspección pendiente' }).click();
   await fila(page, 'RE182026702').click(); await expect(page.locator('.vis-hoja')).toContainText('no tiene su medición guardada'); await expect(page.getByRole('button', { name: 'Sin ubicación' })).toBeDisabled();
@@ -83,7 +83,7 @@ test('nada se sale ni queda chico entre 320 y 1920', async ({ page }) => {
     for (const paso of ['lista', 'hoja', 'telefono']) {
       await page.evaluate(p => { if (p === 'telefono') return abrirTelefono(); switchTab('visitas'); if (p === 'hoja') abrirVisita('', 'RE-1'); }, paso); if (paso === 'hoja') { if (!await page.locator('.vis-hoja').count()) { await fila(page, 'RE182026701').click(); } await expect(page.locator('.vis-graf svg').first()).toBeVisible(); }
       const mal = await page.evaluate(() => { const v = e => e.getClientRects().length; const l = document.documentElement.scrollWidth > innerWidth ? ['ancho'] : [];
-        document.querySelectorAll('.vis button:not(.vis-area button), .vis a').forEach(e => { if (v(e) && e.getBoundingClientRect().height < 43) l.push('bajo ' + e.textContent.trim()); });
+        document.querySelectorAll('.vis button:not(.area-sel button), .vis a').forEach(e => { if (v(e) && e.getBoundingClientRect().height < 43) l.push('bajo ' + e.textContent.trim()); });
         document.querySelectorAll('.vis h1, .vis h2, .vis b, .vis small, .vis dd, .vis em, .vis button').forEach(e => { if (v(e) && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1) l.push('cortado ' + e.textContent.trim().slice(0, 30)); }); return l; });
       expect(mal, `${w} ${paso}`).toEqual([]);
     }

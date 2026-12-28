@@ -36,10 +36,10 @@ const tramoDe = est => ({ campo: 'instalado', mantenimiento: 'mant', fuera: 'man
 function cabeceraEquipos(todos, filtro) {
   const cuenta = k => todos.filter(x => tramoDe(x.est) === k).length;
   const area = state.invArea || '';
-  return `<div class="hero eqp-hero"><div class="eqp-hero-t"><h1>${todos.length} ${todos.length === 1 ? 'equipo' : 'equipos'}</h1>
+  return `<div class="hero banda con-n eqp-hero"><div class="eqp-hero-t"><h1>${todos.length} ${todos.length === 1 ? 'equipo' : 'equipos'}</h1>
       <div class="segmento area-sel" role="group" aria-label="Área dueña">${[['CPT MT', 'MT'], ['CPT BT', 'BT'], ['', 'Ambas']].map(([k, l]) => `<button class="${area === k ? 'active' : ''}" aria-pressed="${area === k}" onclick="setInvArea(${jsArg(k)})">${l}</button>`).join('')}</div></div>
-    <div class="eqp-flota" aria-hidden="true">${TRAMOS.map(([k, c]) => (cuenta(k) ? `<i class="${c}" style="flex-grow:${cuenta(k)}"></i>` : '')).join('')}</div>
-    <div class="eqp-tramos">${TRAMOS.map(([k, c, l]) => `<button class="${filtro === k ? 'on' : ''}" aria-pressed="${filtro === k}" onclick="setInvFiltro(${jsArg(filtro === k ? 'TODOS' : k)})"><b>${cuenta(k)}</b><span><i class="${c}"></i>${l}</span></button>`).join('')}</div></div>`;
+    <div class="cab-n"><div class="eqp-tramos">${TRAMOS.map(([k, c, l]) => `<button class="${filtro === k ? 'on' : ''}" aria-pressed="${filtro === k}" onclick="setInvFiltro(${jsArg(filtro === k ? 'TODOS' : k)})"><b><i class="${c}"></i>${cuenta(k)}</b><span>${l}</span></button>`).join('')}</div>
+    <div class="eqp-flota" aria-hidden="true">${TRAMOS.map(([k, c]) => (cuenta(k) ? `<i class="${c}" style="flex-grow:${cuenta(k)}"></i>` : '')).join('')}</div></div></div>`;
 }
 
 // Botón Registrar: préstamo, devolución, equipo nuevo y lo del inventario

@@ -37,8 +37,8 @@ export function renderMapa() {
   const encodedHtml = 'data:text/html;charset=utf-8,' + encodeURIComponent(mapHtml);
 
   const num = (n, texto, clase = '') => `<div class="hero-kpi ${clase}"><b>${n}</b><span>${texto}</span></div>`;
-  html += `<div class="mapa-pag"><div class="hero"><div class="hero-top"><div><h1 class="hero-titulo">Mapa</h1></div><div class="segmento area-sel" role="group" aria-label="Área">${[['TODOS', 'Todas'], ['CPT MT', 'MT'], ['CPT BT', 'BT'], ['Campos y Servicios', 'Campos']].map(([k, t]) => `<button class="${state.mapaFiltro === k ? 'active' : ''}" aria-pressed="${state.mapaFiltro === k}" onclick="setMapaFiltro('${k}')">${t}</button>`).join('')}</div></div>
-    <div class="hero-kpis">${num(visibles.length, 'En el mapa')}${num(countActivo, 'Activos')}${num(countProximo, 'Retiro próximo')}${num(countVencido, 'Vencidos', countVencido ? 'alerta' : '')}</div></div>`;
+  html += `<div class="mapa-pag"><div class="hero banda con-n"><div class="hero-top"><div><h1 class="hero-titulo">Mapa</h1></div><div class="segmento area-sel" role="group" aria-label="Área">${[['TODOS', 'Todas'], ['CPT MT', 'MT'], ['CPT BT', 'BT'], ['Campos y Servicios', 'Campos']].map(([k, t]) => `<button class="${state.mapaFiltro === k ? 'active' : ''}" aria-pressed="${state.mapaFiltro === k}" onclick="setMapaFiltro('${k}')">${t}</button>`).join('')}</div></div>
+    <div class="cab-n"><div class="hero-kpis">${num(visibles.length, 'En el mapa')}${num(countActivo, 'Activos')}${num(countProximo, 'Retiro próximo')}${num(countVencido, 'Vencidos', countVencido ? 'alerta' : '')}</div></div></div>`;
   html += visibles.length ? `<iframe class="mapa-marco" title="Mapa de instalaciones" src="${encodedHtml}"></iframe>`
     : '<div class="empty mapa-marco"><i class="empty-icon ic ic-mapa"></i><div class="empty-text">No hay instalaciones en campo con GPS.</div></div>';
   if (sinGPS.length) html += `<div class="cft-av amarillo"><i class="ic ic-alerta"></i><span>${sinGPS.length} ${sinGPS.length === 1 ? 'instalación' : 'instalaciones'} sin GPS: no ${sinGPS.length === 1 ? 'sale' : 'salen'} en el mapa</span></div>`;

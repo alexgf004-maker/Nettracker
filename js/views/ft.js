@@ -52,15 +52,15 @@ export function renderFT() {
   const tramo = { plazo: 0, porVencer: 0, vencido: 0, sinFecha: 0 };
   for (const x of abiertosTodos) tramo[x.vencido ? 'vencido' : x.dias === null ? 'sinFecha' : x.dias >= PLAZOS_CONTROL.avisoDia ? 'porVencer' : 'plazo']++;
   const seg = (n, cls, t) => n ? `<span class="${cls}" style="flex:${n}" title="${t}: ${n}"></span>` : '';
-  html += `<div class="ftk"><div class="ftk-top"><h1>Seguimiento FT</h1>${areaHero()}${opciones}</div>
-    <div class="ftk-nums">
+  html += `<div class="ftk banda con-n"><div class="ftk-top"><h1>Seguimiento FT</h1>${areaHero()}${opciones}</div>
+    <div class="cab-n"><div class="ftk-nums">
       <div class="hero-kpi"><b>${abiertosTodos.length}</b><span>Abiertos</span></div>
       <div class="hero-kpi ${vencidos ? 'alerta' : ''}"><b>${vencidos}</b><span>Vencidos</span></div>
       <div class="hero-kpi ${sinAviso ? 'alerta' : ''}"><b>${sinAviso}</b><span>${soloBT ? 'Sin subir' : 'Sin avisar'}</span></div>
       <div class="hero-kpi"><b>${todos.length - abiertosTodos.length}</b><span>Cerrados</span></div>
     </div>
     ${abiertosTodos.length ? `<div class="ftk-barra" aria-label="Plazos de los abiertos: ${tramo.plazo} en plazo, ${tramo.porVencer} por vencer, ${tramo.vencido} vencidos, ${tramo.sinFecha} sin fecha">${seg(tramo.plazo, 'az', 'En plazo')}${seg(tramo.porVencer, 'am', 'Por vencer (desde el día ' + PLAZOS_CONTROL.avisoDia + ')')}${seg(tramo.vencido, 'rj', 'Vencido')}${seg(tramo.sinFecha, 'gr', 'Sin fecha')}</div>` : ''}
-  </div>`;
+  </div></div>`;
   if (!lista.length) {
     return html + `<div class="empty"><i class="empty-icon ic ic-ft"></i><div class="empty-text">No hay casos fuera de tolerancia. Aparecen aquí cuando un resultado de campaña o el análisis de un reclamo queda fuera de tolerancia.</div></div>${seccionNoSuben(noSuben)}</div>`;
   }
