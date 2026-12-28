@@ -7,8 +7,10 @@
   var ESCALA = 0.85; var acostado = window.matchMedia('(orientation: landscape)');
   function escala() {
     var corto = Math.min(screen.width, screen.height); var largo = Math.max(screen.width, screen.height);
-    var e = corto >= 600 ? 1 : Math.min(1, Math.max(ESCALA, acostado.matches ? largo / 1000 : 0));
+    var telefono = corto < 600 && window.matchMedia('(any-pointer: coarse)').matches;
+    var e = !telefono ? 1 : Math.min(1, Math.max(ESCALA, acostado.matches ? largo / 1000 : 0));
     e = Math.ceil(e * 1000) / 1000;
+    document.documentElement.classList.toggle('chico', e < 1); // la letra chica no baja con lo demás (piso en css/styles.css)
     // Ampliar con los dedos: permitido, menos en iPhone, donde quitar el tope hace que la pantalla salte al tocar un campo
     // (ahí el gesto funciona igual)
     var tope = /iP(hone|ad|od)/.test(navigator.userAgent) ? ', maximum-scale=' + e : '';
