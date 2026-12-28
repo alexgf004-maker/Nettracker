@@ -11,7 +11,7 @@ for (const [w, h] of [[320, 568], [360, 780], [384, 832], [440, 956]]) test(`tel
   const [ctx, page] = await abrir(browser, w, h); const m = await mide(page); expect(m.escala).toBe(0.85); expect(Math.abs(m.ancho - w / 0.85)).toBeLessThan(2);
   for (const t of PANTALLAS) { const r = await page.evaluate(t => { switchTab(t); const c = document.body.getBoundingClientRect(); return { sobra: document.documentElement.scrollWidth - innerWidth, margen: Math.round(innerWidth - c.width) }; }, t); expect(r, t).toEqual({ sobra: 0, margen: 0 }); expect(await letra(page), `letra en ${t}`).toBeGreaterThanOrEqual(w < 345 ? 12 : 13); }
   // Al girarlo no salta a la vista de compu (desde 1024), y al volver queda como estaba
-  await page.setViewportSize({ width: h, height: w }); await expect.poll(async () => (await mide(page)).ancho).toBeGreaterThan(h - 2); expect((await mide(page)).ancho).toBeLessThan(1010);
+  await page.setViewportSize({ width: h, height: w }); await expect.poll(async () => { const x = (await mide(page)).ancho; return x > h - 2 && x < 1010; }, 'ancho al girarlo, ya con la escala puesta').toBe(true);
   await page.setViewportSize({ width: w, height: h }); await expect.poll(async () => (await mide(page)).escala).toBe(0.85); await ctx.close();
 });
 test('en tableta queda igual', async ({ browser }) => { const [ctx, page] = await abrir(browser, 820, 1180); expect(await mide(page)).toEqual({ ancho: 820, escala: 1 }); expect(await page.evaluate(() => document.documentElement.classList.contains('chico'))).toBe(false); await ctx.close(); });
