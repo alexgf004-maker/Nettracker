@@ -15,7 +15,7 @@ import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { heroSeccion, htmlPistas } from './componentes.js';
 import { fmt, graficaBarras, graficaTiempo } from './grafica-tiempo.js';
-import { barrasExtremos, chipsDias, COLOR_FASE, interruptorCortes, interruptorSeparar, lecturaTiempo, separarPanel, tarjetaHoras, tarjetaTipico, tramoVisto, vistaCortes } from './medicion-bloques.js';
+import { barrasExtremos, chipsDias, COLOR_FASE, interruptorCortes, corrienteSeparable, interruptorCorriente, interruptorSeparar, lecturaTiempo, separarCorriente, separarPanel, tarjetaHoras, tarjetaTipico, tramoVisto, vistaCortes } from './medicion-bloques.js';
 import { pistasMedicion } from '../domain/pistas.js';
 
 const esc = s => escapeHtml(s ?? '');
@@ -123,7 +123,8 @@ function panelesDe(a, c, x) {
   }
   if (ver('corriente')) {
     const conI = fases.filter(p => d.I[p]); const tope = Math.max(0, ...conI.map(p => t.I.max[p]?.max ?? t.I.v[p]?.max ?? 0)); const im = t.iMaxTrafo; const cabe = im && im <= tope * 2;
-    out.push({ id: 'i', titulo: 'Corriente', unidad: 'A', nota: im && !cabe ? `máxima del trafo ${fmt(im, 1)} A` : '', series: conI.map(p => ({ ...deFase(p), nombre: `U${p}`, v: d.I[p].v, ...(d.I[p].max ? { min: d.I[p].v, max: d.I[p].max } : {}) })), desdeCero: true, lineas: cabe ? [{ valor: im, nombre: `trafo ${fmt(im, 1)} A`, tipo: 'trafo' }] : [], alto: 0.7, divisiones: 3, decValor: 1 });
+    const panel = { id: 'i', titulo: 'Corriente', unidad: 'A', nota: im && !cabe ? `máxima del trafo ${fmt(im, 1)} A` : '', series: conI.map(p => ({ ...deFase(p), nombre: `U${p}`, v: d.I[p].v, ...(d.I[p].max ? { min: d.I[p].v, max: d.I[p].max } : {}) })), desdeCero: true, lineas: cabe ? [{ valor: im, nombre: `trafo ${fmt(im, 1)} A`, tipo: 'trafo' }] : [], alto: 0.7, divisiones: 3, decValor: 1 };
+    out.push(...(a.corrienteAparte && corrienteSeparable(d.I, fases) ? separarCorriente(panel) : [panel]));
   }
   if (ver('carga')) {
     const kva = Number(a.params.kva) || 0; const max = t.carga?.max;
@@ -246,7 +247,7 @@ function vistaMedicion(a, c, x, junto) {
   const graf = graficaTiempo({ id: 'an', t: d.t, fechas: d.fechas, ventana: zoom, eventos: lec.eventos, acercar: true, navegador: fases.length > 1 ? base.map((v, i) => Math.min(...fases.map(p => d.U[p].v[i] ?? Infinity))) : base, paneles: panelesDe(a, c, x) });
   const falta = !c.t.S && a.tension ? '<p class="md-nota">El TXT no trae STOTAL (ni por nombre ni en la columna 75): no se puede ver la carga.</p>' : '';
   const tramo = tramoVisto(zoom, lec.dias, d.inicio);
-  let html = `<section class="eqf-caja md-grafica"><div class="md-barra"><div class="md-chips">${chips}</div>${lec.eventos.some(e => e.tipo !== 'registro') ? interruptorCortes(a.sinCortes) : ''}</div>${chipsDias(zoom, lec.dias)}${puedeSepararse(d, fases) && (ver.includes('tension') || (hay.primario && ver.includes('primario'))) ? interruptorSeparar(a.separada) : ''}${tramo ? tramo.replace('</div>', '<button type="button" class="eqf-link" onclick="recorteDelZoomReclamo()">Analizar solo este tramo</button></div>') : ''}
+  let html = `<section class="eqf-caja md-grafica"><div class="md-barra"><div class="md-chips">${chips}</div>${lec.eventos.some(e => e.tipo !== 'registro') ? interruptorCortes(a.sinCortes) : ''}</div>${chipsDias(zoom, lec.dias)}${puedeSepararse(d, fases) && (ver.includes('tension') || (hay.primario && ver.includes('primario'))) ? interruptorSeparar(a.separada) : ''}${hay.corriente && ver.includes('corriente') && corrienteSeparable(d.I, fases) ? interruptorCorriente(a.corrienteAparte) : ''}${tramo ? tramo.replace('</div>', '<button type="button" class="eqf-link" onclick="recorteDelZoomReclamo()">Analizar solo este tramo</button></div>') : ''}
     ${graf || '<p class="md-nota">Elige al menos una variable.</p>'}${falta}</section>`;
   const tipico = tarjetaTipico(d, { fases, nominal, banda, estados: lec.estados }); const horas = nominal > 0 ? tarjetaHoras(lec) : '';
   html += junto ? junto(horas, tipico) : `<div class="an-par">${horas}${tipico}</div>`;
