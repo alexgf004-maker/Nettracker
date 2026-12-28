@@ -50,6 +50,17 @@ export function separarPanel(panel, ex, de = 'de tensión') {
     minimo: ex ? { lejos: v => (k === 'max' ? v : k === 'min' ? -v : Math.abs(v - (ex.sup + ex.inf) / 2)) } : null }));
 }
 
+// La corriente en dos: la máxima y el promedio de cada registro, cada una con su escala (junta, un pico aplasta el promedio)
+export const interruptorCorriente = separada => `<div class="md-sep"><span>Máximas de corriente</span><div class="segmento" role="group" aria-label="Corriente máxima y promedio en la gráfica"><button type="button" class="${separada ? '' : 'active'}" aria-pressed="${!separada}" onclick="separarCorriente(false)">Juntas</button><button type="button" class="${separada ? 'active' : ''}" aria-pressed="${!!separada}" onclick="separarCorriente(true)">Separadas</button></div></div>`;
+export const corrienteSeparable = (I, fases) => fases.some(p => I[p]?.max);
+export function separarCorriente(panel) {
+  const tope = l => Math.max(0, ...l.flatMap(s => s.v.filter(Number.isFinite))); const nota = l => `la mayor, ${fmt(tope(l), 1)} A`;
+  const max = panel.series.filter(s => s.max).map(s => ({ ...s, aparte: 'pico', v: s.max, min: undefined, max: undefined })); const prom = panel.series.map(s => ({ ...s, min: undefined, max: undefined }));
+  return [{ ...panel, id: `${panel.id}max`, titulo: 'Corriente máxima', nota: [nota(max), panel.nota?.replace('máxima del trafo', 'trafo')].filter(Boolean).join('; '), series: max },
+    // La línea del trafo solo si cabe sin aplastar el promedio
+    { ...panel, id: `${panel.id}v`, titulo: 'Corriente promedio', nota: nota(prom), series: prom, lineas: (panel.lineas || []).filter(l => l.valor <= tope(prom) * 2) }];
+}
+
 export const interruptorCortes = sinCortes => `<div class="segmento md-cortes" role="group" aria-label="Cortes en la gráfica"><button type="button" class="${sinCortes ? '' : 'active'}" onclick="verConCortes(true)">Con cortes</button><button type="button" class="${sinCortes ? 'active' : ''}" onclick="verConCortes(false)">Sin cortes</button></div>`;
 
 // ── Horas en que falla ──

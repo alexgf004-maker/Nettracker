@@ -3417,3 +3417,4 @@ body:has(.lev-movil, .dib-movil) .toast { top: calc(66px + env(safe-area-inset-t
 .chico .icon-btn, .chico .user-chip .user-avatar { width: 40px; height: 40px; } .chico .segmento button { min-height: 36px; } .chico .bottom-nav .nav-icon { font-size: 24px; }
 .chico .res-av { width: 101px; } @media (max-width: 410px) { .chico .res-av { width: 96px; } .chico button[onclick^="setCasosFiltro"] > span { letter-spacing: -.035em; } }
 .dib-tira-t small { line-height: 1.35; padding-bottom: 2px; }
+.md-sep > span { min-width: 148px; } .md-sep + .md-sep { margin-top: 8px; } /* los dos interruptores, alineados */

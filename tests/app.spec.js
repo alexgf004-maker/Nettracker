@@ -4757,7 +4757,7 @@ test.describe('Precampaña', () => {
     await expect(modal.locator('[data-graf="i"] .graf-linea')).toHaveCount(1);
     // Al pasar el cursor se ven fecha, voltaje y corriente de ese momento
     const area = modal.locator('[data-graf="u"]');
-    const caja = await area.boundingBox();
+    await area.evaluate(e => e.scrollIntoView({ block: 'center' })); const caja = await area.boundingBox();
     await page.mouse.move(caja.x + 0.2, caja.y + caja.height / 2);
     await expect(modal.locator('.graf-tooltip').first()).toContainText('01/10 08:00');
     await expect(modal.locator('.graf-tooltip').first()).toContainText('8,300 V');
@@ -6595,6 +6595,14 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('[data-gt="an"] .graf-tooltip')).toContainText('120.0 V, 30.0 A fase 1máx 121.0 V, mín 119.0 V, pico 50.0 A');
     await page.getByRole('button', { name: 'Juntos' }).click();
     await expect(titulos.first()).toHaveText('Tensión');
+    // La corriente se separa aparte: la máxima y el promedio, cada una en su gráfica; la tensión no cambia
+    await expect(titulos).toContainText(['Tensión', 'Corriente']); await page.getByRole('button', { name: 'Separadas' }).click();
+    await expect(titulos).toContainText(['Tensión', 'Corriente máxima', 'Corriente promedio']);
+    const iMax = page.locator('[data-gt="an"] [data-graf="imax"]'); const iProm = page.locator('[data-gt="an"] [data-graf="iv"]');
+    await expect(iMax.locator('.graf-sombra')).toHaveCount(0); await expect(iProm.locator('.graf-sombra')).toHaveCount(0); await expect(page.locator('[data-gt="an"]')).toContainText('la mayor, 50.0 A'); await expect(page.locator('[data-gt="an"]')).toContainText('la mayor, 30.0 A');
+    await iMax.scrollIntoViewIfNeeded(); const qi = await iMax.locator('.graf-ejes').boundingBox(); await page.mouse.move(qi.x + qi.width / 2, qi.y + qi.height / 2);
+    await expect(page.locator('[data-gt="an"] .graf-tooltip')).toContainText('120.0 V, 30.0 A fase 1'); await expect(page.locator('[data-gt="an"] .graf-tooltip')).toContainText('pico 50.0 A');
+    await page.getByRole('button', { name: 'Juntas' }).click(); await expect(iMax).toHaveCount(0);
     // Sin columnas de máximos y mínimos no hay nada que separar
     const r = await page.evaluate(async () => {
       const { extremosTension } = await import('/js/domain/reclamo.js'); const v = [120, 129, 110, 50];
@@ -6611,6 +6619,8 @@ test.describe('Análisis de reclamos', () => {
     await expect(page.locator('.an-camp .md-ext-av')).toContainText('Muchos mínimos bajos: 36 de 144');
     await page.locator('.an-camp').getByRole('button', { name: 'Separados' }).click();
     await expect(page.locator('[data-gt="camp"] .graf-titulo b')).toContainText(['Máximos de tensión', 'Promedio de tensión', 'Mínimos de tensión']);
+    await page.locator('.an-camp').getByRole('button', { name: 'Separadas' }).click();
+    await expect(page.locator('[data-gt="camp"] .graf-titulo b')).toContainText(['Mínimos de tensión', 'Corriente máxima', 'Corriente promedio']);
   });
 
   test('análisis del reclamo: salir con cambios sin guardar pregunta antes; al guardar ya no', async ({ page }) => {
