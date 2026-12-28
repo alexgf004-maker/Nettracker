@@ -37,7 +37,7 @@
 }
 
 small { font-size: max(.83em, 11px); }
-body { background: var(--bg); color: var(--text); font-family: var(--font); font-variant-numeric: tabular-nums; min-height: 100vh; max-width: 480px; margin: 0 auto; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-variant-numeric: tabular-nums; min-height: 100vh; max-width: 580px; margin: 0 auto; } /* un teléfono de 440 mide 518 con la escala de arranque.js */
 @media (min-width: 700px) and (max-width: 1023px) { body { max-width: 760px; } } /* tablet o celular acostado */
 
 /* HEADER */
@@ -62,7 +62,7 @@ header {
 /* BOTTOM NAV */
 .bottom-nav {
   position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
-  width: 100%; max-width: 480px;
+  width: 100%; max-width: 580px;
   background: var(--white); border-top: 1px solid var(--border);
   display: flex; z-index: 50;
   box-shadow: 0 -2px 12px rgba(0,10,40,.07);
@@ -328,7 +328,7 @@ body:has(.pantalla-entrada) { background: #fff; max-width: none; }
 /* Menú: en celular solo las principales + "Más" */
 .nav-seccion, .nav-extra { display: none; }
 .mas-overlay { position: fixed; inset: 0; background: #00000055; z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
-.mas-hoja { background: var(--white); width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 16px 16px 84px; }
+.mas-hoja { background: var(--white); width: 100%; max-width: 580px; border-radius: 20px 20px 0 0; padding: 16px 16px 84px; }
 .mas-titulo { font-size: 11px; font-weight: 700; color: var(--text3); text-transform: uppercase; letter-spacing: 1px; margin: 8px 4px; }
 .mas-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
 .mas-item { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--white); color: var(--text); font-family: var(--font); font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
@@ -1079,7 +1079,7 @@ header { background-image: var(--onda), var(--degradado); background-repeat: rep
 .memo-no-fila { display: flex; justify-content: space-between; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--border2); }
 .memo-no-fila span { color: var(--text3); text-align: right; }
 .memo-nota { width: 100%; min-height: 64px; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px; font: 500 14px var(--font); color: var(--text); background: var(--white); }
-.memo-pie { position: fixed; left: 0; right: 0; bottom: 64px; z-index: 50; max-width: 480px; margin: 0 auto; display: flex; gap: 10px; align-items: center; background: var(--white); border-top: 1px solid var(--border); box-shadow: 0 -8px 20px -14px rgba(11,46,59,.5); padding: 10px 14px; }
+.memo-pie { position: fixed; left: 0; right: 0; bottom: 64px; z-index: 50; max-width: 580px; margin: 0 auto; display: flex; gap: 10px; align-items: center; background: var(--white); border-top: 1px solid var(--border); box-shadow: 0 -8px 20px -14px rgba(11,46,59,.5); padding: 10px 14px; }
 .memo-pie > div { flex: 1; min-width: 0; font-size: 13px; }
 .memo-pie small { display: block; color: var(--text3); font-size: 12px; margin-top: 1px; }
 .memo-pie .b[disabled] { opacity: .5; cursor: default; }
@@ -1997,7 +1997,7 @@ td.mono > .b-chico { margin-top: 4px; }
   --amarillo: #fbbf24;
   --shadow-blue: 0 6px 16px -8px rgba(15,31,61,.5);
 }
-header { background: #0f1f3d; background-image: none; }
+header { background: #0f1f3d; background-image: none; box-shadow: 0 1px 0 #0f1f3d; } /* la sombra tapa la rayita que deja la escala del teléfono entre el encabezado y la franja azul */
 .hero, .camp-card-top, .boleto-top, .detail-hero, .banda-resumen { background: #16294f; background-image: none; box-shadow: 0 10px 24px -14px rgba(15,31,61,.55); }
 .hero-eyebrow { color: var(--amarillo); }
 .hero .segmento button.active, .hero .area-sel button.active { background: var(--amarillo); color: #0f1f3d; }
@@ -2028,7 +2028,7 @@ header { background: #0f1f3d; background-image: none; }
 /* Celular: cápsula flotante azul marino con botón + al centro */
 .nav-crear { display: none; }
 @media (max-width: 1023px) {
-  .bottom-nav { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: none; width: auto; max-width: 456px; margin: 0 auto;
+  .bottom-nav { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: none; width: auto; max-width: 556px; margin: 0 auto;
     background: #0f1f3d; border: none; border-radius: 22px; padding: 6px; align-items: center; box-shadow: 0 12px 30px -10px rgba(15,31,61,.6); }
   .bottom-nav > * { order: 5; }
   .bottom-nav [data-tab="dashboard"] { order: 1; } .bottom-nav [data-tab="campanas"] { order: 2; } .bottom-nav .nav-crear { order: 3; }
@@ -2578,7 +2578,7 @@ button.des-fila, button.des-op { background: none; border-left: none; border-rig
 .an .check-primario { display: block; position: relative; padding-left: 28px; margin: 12px 0; line-height: 1.35; } .an .check-primario input { position: absolute; left: 0; top: 0; margin: 0; } .an .check-primario small { display: block; margin-top: 3px; line-height: 1.45; }
 .an .tap-placas small { font-size: 12px; font-weight: 600; color: var(--text2); } .an .tap-bloque .tabla-scroll { margin-top: 14px; } .an .tap-tabla { margin: 0; } .an .tap-tabla tr.tap-mejor td { background: none; } .an .tap-tabla tr.tap-recom td { background: #ecf8f2; box-shadow: none; } .an .combo-elegir + .an-botones { justify-content: flex-start; }
 @media (min-width: 701px) { .an-conversion { grid-column: 1 / -1; } .an-conversion .an-conv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; } .an-conversion .an-sub { margin-top: 0; padding-top: 0; border-top: 0; } .an-botones .inst-prim { flex: 0 1 auto; padding: 6px 22px; } .an-datos .an-botones .inst-prim { flex: 1 1 150px; } }
-.an .form-analisis + .an-botones { margin-top: 11px; } @media (max-width: 500px) { .an .tap-placas input { padding: 0 4px; text-align: center; font-size: 14px; } }
+.an .form-analisis + .an-botones { margin-top: 11px; } @media (max-width: 580px) { .an .tap-placas input { padding: 0 4px; text-align: center; font-size: 14px; } }
 .an-dato + .an-tabla { margin-top: 12px; }
 .graf-cuerpo:has(> .graf-cursor:not([hidden])) .graf-punto-l { visibility: hidden; }
 .an-soltar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -2827,7 +2827,7 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
   .eqf-mini::after, .eqf-chips button::after, .pc-copiar::after { content: ''; position: absolute; inset: -5px -2px; }
   .dib-estr > button::after, .memo-sel-chip > button::after { content: ''; position: absolute; inset: -9px; }
 }
-@media (max-width: 480px) { .inicio .equipos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* en cuatro columnas se partían las palabras */
+@media (max-width: 580px) { .inicio .equipos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } } /* en cuatro columnas se partían las palabras */
 @media (max-width: 385px) { .cc-paso { font-size: 10px; letter-spacing: -.02em; } }
 
 /* ─── Menú de la compu con nombres, en grupos: Casos, Campo y Análisis (elegido por el equipo) ─── */
@@ -3058,7 +3058,7 @@ body:has(.lev-movil, .dib-movil) .toast { top: calc(66px + env(safe-area-inset-t
 /* Barra de abajo del memo: llega al borde y su botón queda sobre el +, que sobresale del menú */
 @media (min-width: 700px) and (max-width: 1023px) { .memo-pie { max-width: 760px; } }
 @media (max-width: 1023px) { .memo-pie { bottom: 0; padding-bottom: calc(94px + env(safe-area-inset-bottom, 0px)); } .memo-nuevo { padding-bottom: 140px; } }
-@media (max-width: 480px) {
+@media (max-width: 580px) {
   .memo-pie { flex-wrap: wrap; } .memo-pie > div { flex: 1 0 100%; } .memo-pie .b { flex: 1; justify-content: center; }
   .memo-nuevo { padding-bottom: 185px; }
 }
