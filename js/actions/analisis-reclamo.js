@@ -92,6 +92,11 @@ export async function subirTXTReclamo(files) {
   cargarTXTReclamo(archivos);
 }
 
+// Desde el caso FT: abre el análisis final de la remedición con el TXT ya cargado, para revisarlo y guardarlo
+export async function subirTXTRemedicionRE(id, files) {
+  if (!files?.length) return; const archivos = [...files];
+  await abrirAnalisisReclamo(id, { parcial: false }); if (state.analisisReclamo?.id === id) await subirTXTReclamo(archivos);
+}
 // archivos: [{ nombre, texto }] (separado de la lectura para poder probarlo sin archivos)
 export function cargarTXTReclamo(archivos) {
   const a = analisisActivo(); if (!a) return;

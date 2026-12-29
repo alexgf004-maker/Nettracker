@@ -2,7 +2,7 @@
 import { FALLAS_GRAVES, TECNICOS, isAdmin, sedeRetorno } from '../config.js';
 import { devolucionAlRetirar } from '../domain/inventario.js';
 import { DIAS_INFORME_REMEDICION, DIAS_INSPECCION_RECLAMO, normalizarCodigo, sumarDias, tipoDeTrabajo } from '../domain/trabajo.js';
-import { claveExpediente, partesCodigoRE } from '../domain/expedientes.js';
+import { claveExpediente, partesCodigoRE, remedicionSinInforme } from '../domain/expedientes.js';
 import { db, installsRef, push, ref, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -167,9 +167,11 @@ export function handleRetiro() {
       }
       update(ref(db, `equipos/${deployRec.equipoId}`), eqUpdates);
     }
-    // Reclamos (FT o no): sigue la inspección (9 días); en una remedición, el informe (8 días)
+    // Reclamos (FT o no): sigue la inspección (9 días); en una remedición, el informe (8 días; en un FT de BT no lleva)
     if (tipoDeTrabajo(deployRec?.caso) === 'reclamo' || deployRec?.reclamo?.id) {
-      const rem = (Number(deployRec.reclamo?.n) || partesCodigoRE(deployRec.caso)?.n || 1) > 1; const dias = rem ? DIAS_INFORME_REMEDICION : DIAS_INSPECCION_RECLAMO;
+      const n = Number(deployRec.reclamo?.n) || partesCodigoRE(deployRec.caso)?.n || 1; const rem = n > 1; const idRe = deployRec.reclamo?.id || claveExpediente(deployRec.caso); const exp = state.reclamos?.[idRe];
+      if (exp && remedicionSinInforme({ id: idRe, ...exp }, n, state.records, fecha)) return showToast('Retirado. Sigue analizar la remedición');
+      const dias = rem ? DIAS_INFORME_REMEDICION : DIAS_INSPECCION_RECLAMO;
       showToast(`Retirado. Empieza el conteo: ${dias} días para ${rem ? 'entregar el informe' : 'hacer la inspección'} (vence el ${sumarDias(fecha, dias).split('-').reverse().join('/')})`);
     } else showToast('Equipo marcado como retirado');
   });

@@ -3852,7 +3852,9 @@ test.describe('Precampaña', () => {
     datos.analizadores = { ...datos.analizadores,
       r20: { serie: 'SN-300', caso: 'CR1O2026201', fechaInstalacion: '2026-08-01', fechaRetiro: '2026-08-09', areaInstalacion: 'CPT MT', retirado: true, fechaRetiroReal: '2026-08-09', fechaRegistro: '2026-08-01' },
       r21: { serie: 'SN-301', caso: 'CR2O2026201', lugar: 'X', fechaInstalacion: '2026-09-12', fechaRetiro: '2026-09-23', areaInstalacion: 'CPT MT', fechaRegistro: '2026-09-12' },
-      r22: { serie: 'SN-302', caso: 'RE292026456', lugar: 'Y', fechaInstalacion: '2026-09-15', fechaRetiro: '2026-09-23', areaInstalacion: 'CPT MT', fechaRegistro: '2026-09-15' } };
+      r22: { serie: 'SN-302', caso: 'RE292026456', lugar: 'Y', fechaInstalacion: '2026-09-15', fechaRetiro: '2026-09-23', areaInstalacion: 'CPT MT', fechaRegistro: '2026-09-15' },
+      r23: { serie: 'SN-303', caso: 'RE242026905', lugar: 'Z', fechaInstalacion: '2026-09-15', fechaRetiro: '2026-09-23', areaInstalacion: 'CPT BT', fechaRegistro: '2026-09-15' } };
+    datos.reclamos['RE-42026905'] = { codigo: 'RE142026905', nombre: 'USUARIO BT DE PRUEBA', area: 'CPT BT', recibido: '2026-06-01', ftExterno: { inicio: '2026-06-10' } };
     const f = { fecha: '2026-08-10', por: 'David García' };
     Object.assign(datos.campanas['2026-10_CPT-MT'].casos.CR1O2026201, { resultado: { medicion: 'valida', tolerancia: 'fuera' }, ft: { aviso: f, sistema: f, resumen: f, ruta: 'Transferencia de alimentador', fotos: f } });
     app = await abrirApp(page, { datos });
@@ -3869,6 +3871,9 @@ test.describe('Precampaña', () => {
     // El reclamo: empieza el conteo de 8 días
     await retirar('r22');
     await expect(page.locator('.toast')).toContainText('Empieza el conteo: 8 días para entregar el informe (vence el 01/10/2026)');
+    // La remedición de un FT de BT no lleva informe: sin conteo
+    await retirar('r23');
+    await expect(page.locator('.toast')).toHaveText('Retirado. Sigue analizar la remedición');
     await nav(page, 'Inicio');
     await expect(page.locator('.inf-caso', { hasText: 'RE292026456' })).toContainText('Quedan 8 días');
     await expect(page.locator('.inf-caso', { hasText: 'CR2O2026201' })).toHaveCount(0);
@@ -7441,6 +7446,9 @@ test.describe('Expedientes de reclamo', () => {
         ft: ver({}, [inst({ ...ret, analisisReclamo: res(0.09), ...entregado })]),
         ftAvisado: ver({ ft: { aviso: { fecha: '2026-09-18' } } }, [inst({ ...ret, analisisReclamo: res(0.09), ...entregado })]),
         btNuevo: ver(bt, []), btVisita: ver(bt, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]), btEstudio: ver({ ...bt, ...visto }, [inst({ ...cs, ...ret, analisisReclamo: res(0.09) }), ds]),
+        // Remedición retirada y analizada, sin marcar informe: [área, FebNoPer inicial]
+        ...Object.fromEntries([['remBT', bt, 0.09], ['remMT', {}, 0.09], ['remDT', bt, 0.01]].map(([k, area, feb]) => [k, ver({ ...area, estudio: { diagnostico: 'x', memo: { codigo: 'M-1' } }, ft: { aviso: { fecha: '2026-09-18' } } },
+          [inst({ ...cs, ...ret, fechaRetiroReal: '2026-08-20', fechaInstalacion: '2026-08-12', analisisReclamo: res(feb), ...entregado }), { ...ds, fechaInstalacion: '2026-08-12' }, inst({ ...cs, ...ret, id: 'r', caso: 'RE292026900', analisisReclamo: res(0.01) })])])),
         btMemo: ver({ ...bt, estudio: { diagnostico: 'x', puntos: { a: {} } } }, [inst({ ...cs, ...ret, analisisReclamo: res(0.01) }), ds]),
         ...Object.fromEntries([['Cargar', {}], ['Correo', { remCargada: { fecha: '2026-09-22', por: 'X' } }], ['Fin', { remCargada: { fecha: '2026-09-22', por: 'X' }, correoDT: { fecha: '2026-09-23', por: 'X' } }]].flatMap(([k, hitos]) => {
           const ft = { remedicion: { normalizado: true, fecha: '2026-09-21', codigo: 'RE292026900' }, solucion: { hitos } }; const mal = { ...ret, analisisReclamo: res(0.09), ...entregado };
@@ -7462,6 +7470,9 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.btNuevo).toEqual({ sigue: ['despachado', 'Despachar los equipos'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:ok despachado:act instalado:fal retirado:fal analizado:fal subida:fal inspeccion:fal estudio:fal memo:fal informe:fal'] });
     expect(r.btEstudio.sigue).toEqual(['estudio', 'Hacer el estudio']);
     expect(r.btEstudio.pasos[0]).toBe('recibido:ok ubicado:ok despachado:ok instalado:ok retirado:ok analizado:mal subida:sin inspeccion:ok estudio:act memo:fal informe:fal solucion:fal remedicion:fal normalizado:fal cierre:fal'); // en BT no va el aviso
+    // En un FT de BT la remedición no lleva informe: sigue el caso. En MT, y en un DT de BT, sí
+    expect(r.remBT.sigue[0]).not.toBe('informe'); expect(r.remBT.pasos).toHaveLength(2); expect(r.remBT.pasos[0]).toContain('informe:ok'); expect(r.remBT.pasos[1]).toBe('despachado:ok instalado:ok retirado:ok analizado:ok');
+    for (const x of [r.remMT, r.remDT]) { expect(x.sigue).toEqual(['informe', 'Entregar el informe de la remedición 1']); expect(x.pasos[1]).toContain('informe:act'); }
     expect(r.btMemo.sigue).toEqual(['memo', 'Hacer el memo CPT I']); // el memo se emite aunque salga DT
     // Un FT se cierra, en BT y en MT, con el correo que lleva el Resumen punto medido: antes hay que cargar la remedición al sistema, que es de donde sale
     for (const [cargar, correo, fin] of [[r.btCargar, r.btCorreo, r.btFin], [r.mtCargar, r.mtCorreo, r.mtFin]]) {

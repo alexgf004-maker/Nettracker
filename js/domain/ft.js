@@ -49,6 +49,11 @@ export function analizarRemedicion(nombre, texto, caso = {}, bt = false) {
     nominal: a.nominal ?? null, tol: a.tolerancia ?? null,
   };
 }
+// Lo mismo para la remedición de un reclamo, que se analiza en su expediente (resultado: el guardado en su instalación)
+export function analisisDeReclamo(m) {
+  const t = m?.resultado?.tension; if (!t?.estado) return null;
+  return { medicion: /^ERROR/.test(t.estado) ? 'revisar' : 'valida', tolerancia: t.estado === 'FUERA DE TOLERANCIA' ? 'fuera' : /^ERROR/.test(t.estado) ? null : 'dentro', febNoPer: typeof t.febNoPer === 'number' ? Math.round(t.febNoPer * 10000) / 100 : null };
+}
 // Sugerencia para "¿Se normalizó?": true si la remedición es válida y dentro de tolerancia, false si es válida y fuera;
 // null si no es válida (fallida o por revisar) o no se calculó el FebNoPer
 export function sugerenciaNormalizado(a) {

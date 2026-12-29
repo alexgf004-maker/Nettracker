@@ -131,6 +131,8 @@ export function medicionesExpediente(exp, registros, hoy) {
       puntos,
     });
   }
+  // En un FT de BT la remedición no lleva informe (confirmado): se cierra con el correo, que ya lleva su resultado
+  if (exp.area === 'CPT BT' && lista.some(x => x.ft)) lista.filter(x => x.n > p.n && !x.informe).forEach(x => { x.sinInforme = true; x.informeLimite = null; });
   // La inspección falta si no se marcó y nada posterior dice que ya se hizo (diagnóstico, memo, otro paso o la remedición)
   const m = lista[0];
   if (m?.informeTentativo) {
@@ -150,6 +152,8 @@ export function limiteSubida(e) {
   return e.resumen.estado === 'cerrado' || m?.externa || m?.previa || subidaReclamo(e) || !m?.inst?.retirado || !m.inst.fechaRetiroReal ? null : sumarDias(m.inst.fechaRetiroReal, PLAZOS_CONTROL.subidaReclamo);
 }
 
+// ¿Es la remedición de un FT de BT? No lleva informe: sigue "¿Se normalizó?", la carga al sistema y el correo de cierre
+export const remedicionSinInforme = (exp, n, registros, hoy) => exp?.area === 'CPT BT' && medicionesExpediente(exp, registros, hoy).some(m => m.ft && m.n < n);
 // Límite del informe de una medición retirada; informeTentativo: todavía no está marcada la inspección de la que se cuenta
 export const inspeccionReclamo = exp => exp.ft?.solucion?.hitos?.inspeccion || null;
 function limitesMedicion(exp, primera, inst) {
@@ -193,11 +197,11 @@ export function resumenExpediente(exp, registros, hoy) {
     instalado: (!!inst && actual.etapa !== 'programada') || !!actual?.externa,
     retirado: !!inst?.retirado || !!actual?.externa,
     analizado: !!actual?.resultado || !!actual?.previa,
-    informe: !!actual?.informe,
+    informe: !!actual?.informe || !!actual?.sinInforme,
   };
   const pasos = PASOS_RECLAMO.map(([k, label]) => ({ k, label, ok: hecho[k] }));
   const ft = ftExpediente(exp, mediciones, hoy);
-  const informePendiente = mediciones.filter(m => m.inst?.retirado && !m.informe && !m.externa);
+  const informePendiente = mediciones.filter(m => m.inst?.retirado && !m.informe && !m.sinInforme && !m.externa);
   const avisos = [...new Set(mediciones.flatMap(m => m.avisos))];
   // DT con trabajos mandados: sigue abierto hasta que se hagan y se remida (si la remedición sale FT, manda el caso FT)
   const trabajos = trabajosExpediente(exp, mediciones);
@@ -246,6 +250,7 @@ export function ftReclamos(reclamos, registros, hoy) {
       caso: { nombre: e.nombre, resultado: { febNoPer: typeof feb === 'number' ? Math.round(feb * 10000) / 100 : '' } },
       instId: f.medicion.inst?.id || null, n: f.medicion.n, sinAnalizar: !!f.medicion.sinAnalizar, difiere: f.medicion.difiere || '',
       ft: f.ft, inicio: f.inicio, limite: f.limite, dias: f.dias, vencido: f.vencido, remedicionInstalada: f.remedicionInstalada, cerrado: f.cerrado,
+      remediciones: e.resumen.mediciones.filter(m => m.n > f.medicion.n && m.inst), // con su análisis, para verlo desde el caso
       retiro: f.medicion.externa ? null : f.medicion.inst?.fechaRetiroReal || null, // para subir la medición (5 días) y la inspección (9 días)
     };
   });
@@ -362,7 +367,7 @@ export function lineaPlazosExpediente(e, hoy) {
   const ini = f10(inst?.fechaInstalacion) || f10(a?.externa?.inicio);
   const retReal = inst?.retirado ? f10(inst.fechaRetiroReal || inst.fechaRetiro) : null;
   const ret = retReal || f10(a?.retiroSugerido);
-  const lim = a?.informeLimite || (ret ? fechaInformeReclamo(ret, { remedicion: a !== e.resumen.mediciones[0] }) : null);
+  const lim = a?.sinInforme ? null : a?.informeLimite || (ret ? fechaInformeReclamo(ret, { remedicion: a !== e.resumen.mediciones[0] }) : null);
   const informe = a?.informe ? f10(a.informe.fecha) : null;
   const hitos = [
     rec && { k: 'rec', fecha: rec, hecho: true },

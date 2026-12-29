@@ -7,9 +7,9 @@ import { state } from '../state.js';
 import { USUARIOS } from '../config.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { hoyLocal } from '../domain/trabajo.js';
-import { todosFT } from '../domain/expedientes.js';
+import { instaladaPorContratista, todosFT } from '../domain/expedientes.js';
 import { bitacoraControl, ESTADOS_CONTROL, estadoAutomatico, estadoControl, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
-import { DIAS_SOLUCION_FT, gpsFT, instalacionFT, sugerenciaNormalizado } from '../domain/ft.js';
+import { analisisDeReclamo, DIAS_SOLUCION_FT, gpsFT, instalacionFT, sugerenciaNormalizado } from '../domain/ft.js';
 import { lineaCaso } from '../domain/linea-caso.js';
 import { estadoMCI } from '../domain/mci.js';
 import { TIPOS_RED } from '../domain/reclamo.js';
@@ -169,18 +169,29 @@ function editarPaso(c, p) {
 
 // ── Remedición ── código y fecha (se llenan solos al instalarla o al subir el TXT), análisis y si se normalizó
 function remedicion(c) {
-  const { x, a } = c; const rem = x.ft.remedicion || {}; const ri = x.remedicionInstalada; const an = rem.analisis; const sug = sugerenciaNormalizado(an);
+  const { x, a } = c; const rem = x.ft.remedicion || {}; const ri = x.remedicionInstalada; const hechas = x.remediciones || [];
+  const an = x.tipo === 'reclamo' ? [...hechas].reverse().map(analisisDeReclamo).find(Boolean) : rem.analisis; const sug = sugerenciaNormalizado(an);
   const marca = v => (sug === v && rem.normalizado !== v ? 'sugerido' : '');
   let html = '<div class="cft-rem">';
   if (ri) html += `<div class="cft-av azul">${ic('info')}<span>Instalación encontrada: ${esc(ri.codigo)} desde el ${fmtDate(ri.fecha)}${ri.retirado ? ' (retirada)' : ''}</span></div>`;
   else html += `<button type="button" class="inst-prim sec" onclick="abrirDespachoRemediciones()">${ic('despachos')} Despachar remediciones</button>`;
   html += `<div class="cft-par"><label class="cft-campo"><span>Código</span><input id="cft-rem-codigo" value="${esc(rem.codigo || ri?.codigo || '')}" onchange="setRemedicionFT(${a}, 'codigo', this.value)"></label>
     <label class="cft-campo"><span>Fecha</span><input type="date" id="cft-rem-fecha" value="${esc(rem.fecha || '')}" onchange="setRemedicionFT(${a}, 'fecha', this.value)"></label></div>`;
-  html += x.tipo === 'reclamo' ? `<p class="cft-nota">La remedición del reclamo se analiza en su expediente, como las demás mediciones. <button type="button" class="eqf-link" onclick="expedienteCasoFT(${jsArg(x.id)}, 'recorrido')">Abrir el expediente</button></p>${subirRemedicion(x, a, 'inst-prim sec')}` : analisisRemedicion(c, an, sug);
+  html += x.tipo === 'reclamo' ? `${hechas.map(m => remedicionReclamo(m, m === hechas[hechas.length - 1] && rem.normalizado === undefined ? sug : null)).join('')}<p class="cft-nota">${hechas.length ? 'Es la misma que está en el expediente del reclamo.' : 'La remedición del reclamo se analiza en su expediente, como las demás mediciones.'} <button type="button" class="eqf-link" onclick="expedienteCasoFT(${jsArg(x.id)}, 'recorrido')">Abrir el expediente</button></p>${subirRemedicion(x, a, 'inst-prim sec')}` : analisisRemedicion(c, an, sug);
   html += `<div class="cft-preg"><span>¿La remedición demuestra que el voltaje se normalizó?</span><div class="cft-par">
     <button type="button" class="inst-prim sec ${rem.normalizado === true ? 'on' : ''} ${marca(true)}" aria-pressed="${rem.normalizado === true}" onclick="setRemedicionFT(${a}, 'normalizado', true)">Sí, se normalizó</button>
     <button type="button" class="inst-prim sec ${rem.normalizado === false ? 'on' : ''} ${marca(false)}" aria-pressed="${rem.normalizado === false}" onclick="setRemedicionFT(${a}, 'normalizado', false)">No</button></div></div>`;
   return html + '</div>';
+}
+const sugerencia = si => `<div class="cft-av ${si ? 'verde' : 'rojo'}">${ic(si ? 'check' : 'alerta')}<span>Sugerencia: <b>${si ? 'Sí, se normalizó' : 'No se normalizó'}</b> (remedición válida ${si ? 'dentro' : 'fuera'} de tolerancia). Confírmalo abajo.</span></div>`;
+// Reclamos: el análisis de cada remedición guardado en su expediente. Si le falta, se sube desde aquí y queda en el mismo lugar
+function remedicionReclamo(m, sug) {
+  const i = m.inst; const a = analisisDeReclamo(m); const g = i.analisisReclamo; const id = jsArg(i.id);
+  let html = `<div class="rem-analisis"><div class="rem-cab"><b>Análisis de la ${esc(m.codigo)}</b>${a ? `<button type="button" class="eqf-link" onclick="abrirAnalisisReclamo(${id})">Ver análisis y gráficas</button>` : ''}</div>`;
+  if (a) return `${html}<div class="rem-datos">${g?.archivos?.tension ? `<span>Archivo <b>${esc(g.archivos.tension)}</b></span>` : ''}<span>FebNoPer <b>${a.febNoPer === null ? '—' : `${a.febNoPer.toFixed(2)} %`}</b> ${a.tolerancia ? (a.tolerancia === 'dentro' ? '<span class="tg verde">DT</span>' : '<span class="tg rojo">FT</span>') : ''}</span>${g?.fecha ? `<span>Analizada el <b>${fmtDate(g.fecha)}</b></span>` : ''}</div>
+    ${a.medicion === 'valida' ? '' : `<div class="cft-av amarillo">${ic('alerta')}<span>Error de nivel de tensión. Revisa sus datos en el análisis.</span></div>`}${sug === null || sug === undefined ? '' : sugerencia(sug)}</div>`;
+  if (!i.retirado && !instaladaPorContratista(i)) return `${html}<div class="page-sub">La app la tiene en campo. Registra el retiro para subir su TXT.</div><button type="button" class="inst-prim sec" onclick="openRetiroModal(${id})">Registrar retiro</button></div>`;
+  return `${html}<div class="page-sub">Todavía no tiene su análisis guardado.</div><label class="btn-accion">${ic('subir')} Subir su TXT<input type="file" accept=".txt,text/plain" multiple hidden aria-label="Subir el TXT de la ${esc(m.codigo)}" onchange="subirTXTRemedicionRE(${id}, this.files); this.value=''"></label></div>`;
 }
 // Casos de campaña: subir el TXT, su resultado (mismos criterios de Resultados) y su gráfica. Solo sugiere la respuesta
 function analisisRemedicion({ x, a: args }, a, sug) {
@@ -195,7 +206,7 @@ function analisisRemedicion({ x, a: args }, a, sug) {
     const elegir = (campo, t, l) => `<label class="cft-campo"><span>${t}</span><select onchange="datoRemedicionFT(${args}, '${campo}', this.value)"><option value="">Elegir</option>${l.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>`;
     html += `<p class="cft-nota">Para calcular el FebNoPer falta:</p><div class="cft-par">${x.caso.tipoInstalacion ? '' : elegir('instalacion', 'Instalación', Object.entries(INSTALACIONES_BT))}${x.caso.urbanidad ? '' : elegir('urbanidad', 'Urbanidad', [['U', 'Urbano'], ['R', 'Rural']])}</div>`;
   } else if (a.medicion !== 'valida' && a.detalle) html += `<div class="cft-av amarillo">${ic('alerta')}<span>${esc(a.detalle)}</span></div>`;
-  if (sug !== null) html += `<div class="cft-av ${sug ? 'verde' : 'rojo'}">${ic(sug ? 'check' : 'alerta')}<span>Sugerencia: <b>${sug ? 'Sí, se normalizó' : 'No se normalizó'}</b> (remedición válida ${sug ? 'dentro' : 'fuera'} de tolerancia). Confírmalo abajo.</span></div>`;
+  if (sug !== null) html += sugerencia(sug);
   const l = state.remLectura;
   if (l?.clave === x.clave && l.id === x.id && l.d) {
     const fases = Object.keys(l.d.U || {}).filter(p => l.d.U[p]?.v?.some(v => v > 0));
