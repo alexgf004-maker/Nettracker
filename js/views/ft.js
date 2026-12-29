@@ -51,7 +51,7 @@ export function renderFT() {
       ${abiertos.length ? '<button class="hero-btn" onclick="bajarKMLFT()" title="Archivo para importar en Google My Maps"><i class="ic ic-descargar"></i> Bajar KML (My Maps)</button>' : ''}</div></details>`;
   // Tarjeta de arriba (rediseño elegido por el equipo): chica, con los números y una barra de plazos de los abiertos
   const tramo = { plazo: 0, porVencer: 0, vencido: 0, sinFecha: 0 };
-  for (const x of abiertosTodos) tramo[x.vencido ? 'vencido' : x.dias === null ? 'sinFecha' : x.dias >= PLAZOS_CONTROL.avisoDia ? 'porVencer' : 'plazo']++;
+  for (const x of abiertosTodos) tramo[x.vencido ? 'vencido' : x.plazo?.detenido ? 'plazo' : x.dias === null ? 'sinFecha' : x.dias >= PLAZOS_CONTROL.avisoDia ? 'porVencer' : 'plazo']++;
   const seg = (n, cls, t) => n ? `<span class="${cls}" style="flex:${n}" title="${t}: ${n}"></span>` : '';
   html += `<div class="ftk banda con-n"><div class="ftk-top"><h1>Seguimiento FT</h1>${areaHero()}${opciones}</div>
     <div class="cab-n"><div class="ftk-nums">
@@ -81,8 +81,9 @@ export function renderFT() {
     const feb = x.caso.resultado?.febNoPer;
     const { sigue: sig, etapas } = resumenCaso(x, hoy);
     const solucion = x.cerrado || etapas.filter(e => e.k === 'solucion' || e.k === 'ejecucion').every(e => e.ok);
-    const porVencer = !x.vencido && x.dias !== null && x.dias >= PLAZOS_CONTROL.avisoDia;
-    const estado = x.cerrado ? [sig ? 'Normalizado' : 'Cerrado', 've'] : x.vencido ? ['Vencido', 'rj'] : x.dias === null ? ['Sin fecha', 'gr'] : porVencer ? ['Por vencer', 'am'] : ['En plazo', 'az'];
+    const porVencer = !x.vencido && !x.plazo?.detenido && x.dias !== null && x.dias >= PLAZOS_CONTROL.avisoDia;
+    const p90 = x.plazo || {}; const falta90 = p90.estado === 'sinHora' || p90.estado === 'sinFecha';
+    const estado = p90.penalizado ? ['Penalizado', 'rj'] : x.cerrado ? [sig ? 'Normalizado' : 'Cerrado', 've'] : x.vencido ? ['Vencido', 'rj'] : p90.detenido ? ['A tiempo', 'az'] : x.dias === null ? ['Sin fecha', 'gr'] : porVencer ? ['Por vencer', 'am'] : ['En plazo', 'az'];
     const rem = x.remedicionInstalada;
     const pasos = [
       ...(llevaAviso(x) ? [['Aviso', !faltaAviso(x), x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : faltaAviso(x) ? 'Falta avisar a DELSUR' : '']] : []),
@@ -101,7 +102,7 @@ export function renderFT() {
       ${x.cerrado ? '' : x.dias === null ? '<div class="ftc-plazo"><span class="falta">Sin fecha de instalación</span></div>'
         : `<div class="ftc-plazo"><span>Día ${x.dias}</span><div class="ftc-barra"><i class="${estado[1]}" style="width:${pct}%"></i></div><span>${DIAS_SOLUCION_FT}</span></div>`}
       ${x.inicio ? `<div class="ftc-fecha">${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)}${x.limite ? ` · plazo ${fmtDate(x.limite)}` : ''}</div>` : ''}
-      ${x.vencido ? '<div class="ftc-vencido">Más de 90 días: se penalizan los 90 días y la compensación sigue</div>' : ''}
+      ${p90.penalizado ? `<div class="ftc-vencido">Se penalizó: remedición ${p90.puesta.fecha === p90.limite ? `el día ${p90.dia}, después de la hora` : `el día ${p90.dia}`}</div>` : x.vencido ? '<div class="ftc-vencido">Más de 90 días: se penalizan los 90 días y la compensación sigue</div>' : falta90 ? `<div class="ftc-fecha">${p90.estado === 'sinHora' ? 'Remedición el día 90: falta la hora para saber si se penalizó' : 'Cerrado después del día 90: falta cuándo se colocó la remedición'}</div>` : ''}
       ${sig ? `<div class="ftc-sigue">Sigue: <b>${esc(sig.falta)}</b></div>` : ''}
       ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado(${jsArg(x.clave)}, ${jsArg(x.id)})">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
     </div>`;
@@ -115,7 +116,8 @@ export function renderFT() {
       html += `<div class="ft-mes-titulo">${nombreMes(k)} <span>${grupo.length}</span></div><div class="list">${grupo.map(tarjeta).join('')}</div>`;
     }
   }
-  if (cerrados.length) html += `<div class="section-title" style="margin-top:16px">Cerrados (${cerrados.length})</div><div class="list">${cerrados.map(tarjeta).join('')}</div>`;
+  const penalizados = cerrados.filter(x => x.plazo?.penalizado).length;
+  if (cerrados.length) html += `<div class="section-title" style="margin-top:16px">Cerrados (${cerrados.length})${penalizados ? `, ${penalizados} ${penalizados === 1 ? 'penalizado' : 'penalizados'}` : ''}</div><div class="list">${cerrados.map(tarjeta).join('')}</div>`;
   return html + seccionNoSuben(noSuben) + '</div>';
 }
 

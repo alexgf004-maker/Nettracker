@@ -22,7 +22,7 @@ export function abrirCorreoPaso(clave, id, k) {
   const c = exp || x.caso; const est = (reclamo ? c.estudio : x.ft?.estudio) || {}; const sol = x.ft?.solucion || {};
   const rem = reclamo ? remedicionDeReclamo(mediciones, exp) : remedicionDeCampana(x.ft?.remedicion); const codigoRem = (reclamo && rem?.codigo) || x.remedicionInstalada?.codigo || rem?.codigo;
   const correo = correoDePaso(k, { codigo: x.codigo, nombre: c.nombre, nc: c.nc, direccion: c.direccion || c.direccionEnte, medidor: c.medidor, ds: est.trafoVerificado || est.trafoCaso || c.corte || c.ct, alimentador: est.memo?.alimentador || c.alimentador,
-    febNoPer: x.caso?.resultado?.febNoPer, inicio: x.inicio, limite: x.limite, hoy, memo: est.memo?.codigo || '', ri: sol.ri || '', hitos: sol.hitos || {}, trabajos: x.trabajos, remedicion: { codigo: codigoRem, febNoPer: rem?.febNoPer }, firma: state.sesionUsuario?.nombre || '' });
+    febNoPer: x.caso?.resultado?.febNoPer, inicio: x.inicio, limite: x.limite, aTiempo: !!x.plazo?.detenido, hoy, memo: est.memo?.codigo || '', ri: sol.ri || '', hitos: sol.hitos || {}, trabajos: x.trabajos, remedicion: { codigo: codigoRem, febNoPer: rem?.febNoPer }, firma: state.sesionUsuario?.nombre || '' });
   // El correo de cierre dice que la remedición salió dentro: si no es así, se avisa
   const mal = k !== 'correoDT' || !rem ? '' : rem.dt === false ? 'salió fuera de tolerancia' : !rem.valida && rem.febNoPer !== null ? 'no es una medición válida' : '';
   if (correo) { state.correoPaso = { clave, id, k, codigo: x.codigo, dt: !!x.trabajos, revisar: mal && `La remedición ${codigoRem} ${mal}`, ...correo }; render(); }

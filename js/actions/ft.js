@@ -4,7 +4,7 @@ import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { flujoBT, hoyLocal } from '../domain/trabajo.js';
 import { leerTension } from '../domain/reclamo.js';
-import { comprimir, descomprimir } from './analisis-reclamo.js';
+import { completarHorasFT, comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 import { codigoDeArchivo } from '../domain/archivos-recibidos.js';
 import { codigoQueSigue, codigoUltima, esRemedicionDe, ponerRemedicion, remedicionesCaso, sacarRemedicion } from '../domain/remediciones-caso.js';
@@ -45,7 +45,10 @@ export function abrirFT(clave, id) {
   if (!state.ftEdit) alturaAntes = window.scrollY;
   state.ftEdit = { clave, id, tab: state.tab, vista: 'traza', paso: null, solucion: false, registrar: false, fechas: {}, todas: false };
   state.ftNota = ''; state.remLectura = null; render(); window.scrollTo(0, 0);
+  if (clave === 'reclamo') completarHorasFT(todosFT({}, { [id]: state.reclamos?.[id] }, state.records, hoyLocal()));
 }
+// Al entrar a Seguimiento FT: las horas de los que se colocaron justo el día 90, para saber si se penalizaron
+export const horasDelDia90 = () => completarHorasFT(todosFT({}, state.reclamos, state.records, hoyLocal()).filter(x => x.plazo?.estado === 'sinHora'));
 export function cerrarFT() { state.ftEdit = null; state.remLectura = null; render(); window.scrollTo(0, alturaAntes); }
 const enCaso = cambios => { if (!state.ftEdit) return; Object.assign(state.ftEdit, cambios); render(); };
 export const verCasoFT = vista => enCaso({ vista });

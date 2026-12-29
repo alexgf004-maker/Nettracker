@@ -153,18 +153,18 @@ function plazoExpediente(e, hoy, leidos, sigue) {
   const dia = rec ? `Día ${Math.max(0, diasEntre(rec, hoy))}` : '';
   if (r.ft && !r.ft.cerrado) {
     const f = r.ft; const n = f.dias;
-    return { chip: 'FT', chipTono: 'ro', titulo: pct(f.medicion.resultado?.tension?.febNoPer), detalle: n === null ? 'Sin fecha de instalación' : f.vencido ? `El plazo de ${DIAS_SOLUCION_FT} días venció el ${f8(f.limite)}` : `Día ${n} de ${DIAS_SOLUCION_FT} para solucionarlo`,
-      pct: n === null ? null : barra(f.inicio, f.limite), tono: f.vencido ? 'ro' : 'am', desde: ['Instalado', f.inicio], hasta: ['Límite', f.limite] };
+    return { chip: 'FT', chipTono: 'ro', titulo: pct(f.medicion.resultado?.tension?.febNoPer), detalle: n === null ? 'Sin fecha de instalación' : f.plazo.detenido ? `Remedición puesta a tiempo, el día ${f.plazo.dia}` : f.vencido ? `El plazo de ${DIAS_SOLUCION_FT} días venció el ${f8(f.limite)}` : `Día ${n} de ${DIAS_SOLUCION_FT} para solucionarlo`,
+      pct: n === null ? null : barra(f.inicio, f.limite, f.plazo.detenido ? f.plazo.puesta.fecha : hoy), tono: f.vencido ? 'ro' : 'am', desde: ['Instalado', f.inicio], hasta: ['Límite', f.limite] };
   }
   if (r.estado === 'cerrado') {
-    if (sigue?.k === 'cierre') return { icono: 'check', chipTono: 've', titulo: 'Normalizado', detalle: 'Falta el correo de cierre', pct: null };
+    if (sigue?.k === 'cierre') return { icono: 'check', chipTono: 've', titulo: 'Normalizado', detalle: `Falta el correo de cierre${r.ft?.plazo.penalizado ? '. Se penalizó: la remedición se colocó tarde' : ''}`, pct: null };
     if (r.trabajos && !r.ft) {
       const a1 = minimosMedicion(r.mediciones.find(x => x.n === r.trabajos.n), leidos); const b1 = minimosMedicion(r.trabajos.rem, leidos);
       return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: a1 && b1 && !muchosMinimos(b1) && b1.min > a1.min ? `Los mínimos mejoraron, de ${voltios(a1.min)} a ${voltios(b1.min)}` : 'Trabajos hechos y remedidos', pct: null };
     }
     const m = [...r.mediciones].reverse().find(x => x.informe && !x.externa && !x.previa); const lim = m?.informeTentativo ? null : m?.informeLimite; const ent = f10(m?.informe?.fecha);
     const dif = lim && ent ? diasEntre(ent, lim) : null;
-    return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: r.ft ? 'El voltaje se normalizó con la remedición' : !ent ? '' : `Informe entregado el ${f8(ent)}${dif === null ? '' : dif > 0 ? `, ${dias(dif)} antes` : dif === 0 ? ', el último día' : `, ${dias(-dif)} después`}`,
+    return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: r.ft ? `El voltaje se normalizó con la remedición${r.ft.plazo.penalizado ? `. Se penalizó: se colocó el día ${r.ft.plazo.dia}${r.ft.plazo.puesta.fecha === r.ft.limite ? ', después de la hora' : ''}` : ''}` : !ent ? '' : `Informe entregado el ${f8(ent)}${dif === null ? '' : dif > 0 ? `, ${dias(dif)} antes` : dif === 0 ? ', el último día' : `, ${dias(-dif)} después`}`,
       pct: !r.ft && ent ? barra(rec, lim, ent) : null, tono: 've', desde: ['Recibido', rec], hasta: ['Límite', lim] };
   }
   const inf = plazoPendiente(e);

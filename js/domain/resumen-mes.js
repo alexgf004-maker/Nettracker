@@ -48,9 +48,9 @@ export function resumenMes({ campanas = {}, expedientes = [], ft = [], casos = [
   const cierre = x => f10(x.ft?.remedicion?.fecha) || f10(x.ft?.solucion?.hitos?.correoDT?.fecha); const suyos = ft.filter(x => de(x.area));
   const cerrados = suyos.filter(x => x.cerrado && cierre(x).slice(0, 7) === mes && cierre(x) <= corte);
   const abiertos = suyos.filter(x => !(x.cerrado && (!cierre(x) || cierre(x) <= corte)) && (x.inicio ? x.inicio <= corte : mesFT(x) <= mes)); const dias = x => diasEntre(x.inicio, corte);
-  const vencidos = abiertos.filter(x => x.limite && x.limite < corte); const conPago = vencidos.filter(x => Number(x.ft?.compensacionDiaria) > 0);
+  const aTiempo = x => !!x.plazo?.detenido && x.plazo.puesta.fecha <= corte; const vencidos = abiertos.filter(x => x.limite && x.limite < corte && !aTiempo(x)); const conPago = vencidos.filter(x => Number(x.ft?.compensacionDiaria) > 0);
   Object.assign(n, { cerrados: cerrados.length, diasCierre: cerrados.some(x => x.inicio) ? promedio(cerrados.filter(x => x.inicio).map(x => diasEntre(x.inicio, cierre(x)))) : null, abiertos: abiertos.length, vencidos: vencidos.length,
-    porVencer: abiertos.filter(x => x.limite && x.limite >= corte && dias(x) >= PLAZOS_CONTROL.avisoDia).length, compensacion: conPago.reduce((s, x) => s + Number(x.ft.compensacionDiaria) * dias(x), 0), porDia: conPago.reduce((s, x) => s + Number(x.ft.compensacionDiaria), 0), sinCompensacion: vencidos.length - conPago.length });
+    porVencer: abiertos.filter(x => x.limite && !aTiempo(x) && x.limite >= corte && dias(x) >= PLAZOS_CONTROL.avisoDia).length, compensacion: conPago.reduce((s, x) => s + Number(x.ft.compensacionDiaria) * dias(x), 0), porDia: conPago.reduce((s, x) => s + Number(x.ft.compensacionDiaria), 0), sinCompensacion: vencidos.length - conPago.length });
 
   // Lo que más está esperando: el paso que junta más días entre todos los casos (de una semana en adelante)
   const grupos = new Map(); abiertos.forEach(x => { const e = esperaDe(x, corte); if (e) grupos.set(e.k, [...(grupos.get(e.k) || []), e.dias]); });

@@ -1,4 +1,5 @@
 // Handlers globales (onclick): navegación, búsqueda, tema, calendario, reportes, login
+import { horasDelDia90 } from '../actions/ft.js';
 import { cerrarExpediente } from '../actions/expedientes.js';
 import { dejarAnalisis } from '../actions/analisis-reclamo.js';
 import { abrirRespaldo, cerrarRespaldo, descargarRespaldo } from '../actions/respaldo.js';
@@ -173,7 +174,7 @@ window.switchTab = t => {
   if (t === 'carga') { state.cargaSubView = state.cargaView === 'preview' ? 'subir' : 'historial'; state.despachoDetalle = null; state.cargaBusqueda = ''; state.cargaMas = {}; }
   if (t === 'validaciones') { state.valView = 'lista'; state.valCampanaId = null; state.valUsuarioIdx = null; }
   state.showGlobalSearch = false; state.globalSearch = '';
-  render();
+  render(); if (t === 'ft') horasDelDia90();
 };
 
 // Desde los números de Inicio: las mismas que se contaron ahí (el área elegida)

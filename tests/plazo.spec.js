@@ -1,0 +1,52 @@
+// El plazo de 90 días con la hora (domain/plazo90.js): vence a la hora de la medición inicial y cuenta cuándo se colocó la
+// remedición. Si se colocó después, el caso se penaliza aunque salga DT, también si ya está cerrado. Datos inventados
+const { test, expect } = require('@playwright/test'); const zlib = require('zlib');
+const { abrirApp, cerrarAlerta, fixture } = require('./helpers');
+
+let app;
+test.afterEach(() => { if (app) expect(app.errores).toEqual([]); app = null; });
+const mayo = '2026-05_CPT-BT'; const dentro = inicio => ({ archivo: 'X', medicion: 'valida', tolerancia: 'dentro', febNoPer: 0, registros: 700, validos: 700, ft: 0, inicio });
+// Empezó el 20/5 a las 12:00: vence el 18/8 a las 12:00
+const caso = (n, rem, mas = {}) => ({ codigo: `CR15202695${n}`, codigoEnte: `CR15202695${n}`, tipo: 'CR', nombre: `USUARIO ${n}`, area: 'CPT BT', tipoInstalacion: 'BIFASICO', urbanidad: 'U', externo: { inicio: '2026-05-20' },
+  resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9, origen: 'txt', ...(mas.sinHora ? {} : { analisis: { inicio: '20/05/2026 12:00:00' } }) }, ft: { sistema: { fecha: '2026-06-01' }, compensacionDiaria: 2, ...(rem ? { remedicion: rem } : {}), ...mas.ft } });
+const rem = (n, inicio, normalizado) => ({ codigo: `CR25202695${n}`, fecha: `${inicio.slice(6, 10)}-${inicio.slice(3, 5)}-${inicio.slice(0, 2)}`, analisis: dentro(inicio), ...(normalizado === undefined ? {} : { normalizado }) });
+const abrir = async (page, casos, mas = {}) => {
+  app = await abrirApp(page, { datos: { ...fixture, analizadores: {}, reclamos: {}, campanas: { [mayo]: { anio: 2026, mes: 5, area: 'CPT BT', externa: true, casos: Object.fromEntries(casos.map(c => [c.codigo, c])) } }, ...mas } }); await cerrarAlerta(page); await page.evaluate(() => setAreaFiltro('todas'));
+};
+const foto = async (page, n) => { if (process.env.FOTOS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.FOTOS}/${n}.png` }); } };
+const ve = (page, hoy) => page.evaluate(async hoy => { const { state } = await import('/js/state.js'); const { todosFT } = await import('/js/domain/expedientes.js'); return Object.fromEntries(todosFT(state.campanas, state.reclamos, state.records, hoy).map(x => [x.codigo.slice(-1), [x.plazo.estado, x.vencido, x.plazo.penalizado, x.plazo.detenido]])); }, hoy);
+
+test('La regla: antes de la hora entra a tiempo, después se penaliza, y sin la hora no se decide', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 832 });
+  await abrir(page, [caso(1, rem(1, '18/08/2026 11:00:00')), caso(2, rem(2, '18/08/2026 12:15:00')), caso(3, rem(3, '18/08/2026 12:15:00', true)), caso(4, rem(4, '30/08/2026 09:00:00', true)), caso(5, rem(5, '18/08/2026 11:00:00'), { sinHora: true }), caso(6, rem(6, '17/08/2026 23:00:00', false)), caso(7), caso(8, { normalizado: true }, { ft: { solucion: { hitos: { correoDT: { fecha: '2026-09-10' } } } } }), caso(9, rem(9, '10/08/2026 08:00:00', true))]);
+  expect(await ve(page, '2026-09-01')).toEqual({ 1: ['aTiempo', false, false, true], 2: ['tarde', true, true, false], 3: ['tarde', false, true, false], 4: ['tarde', false, true, false], 5: ['sinHora', true, false, false], 6: ['aTiempo', true, false, false], 7: ['', true, false, false], 8: ['sinFecha', false, false, false], 9: ['aTiempo', false, false, false] });
+  // El mismo día 90 cuenta la hora de ahora (la prueba corre a las 12:00 del 23/9)
+  const hora = await page.evaluate(async () => { const { plazo90 } = await import('/js/domain/plazo90.js'); const p = (h, ahora) => plazo90({ inicio: { fecha: '2026-06-25', hora: h }, hoy: '2026-09-23', ...(ahora ? { ahora } : {}) }).vencido; return [p('12:00'), p('11:59'), p(''), p('12:00', '12:01')]; }); expect(hora).toEqual([false, true, false, true]);
+  // En el caso: penalizado aunque salió DT, abierto y cerrado, con lo que tocó pagar
+  const avisos = async n => { await page.evaluate(([c, i]) => abrirFT(c, i), [mayo, `CR15202695${n}`]); return page.locator('.cft-av').allTextContents(); };
+  expect((await avisos(2))[0]).toBe('Se penalizó aunque salió DT: la remedición se colocó el 18/8 a las 12:15 (día 90) y el plazo venció a las 12:00: 15 min después de la hora.'); await foto(page, 'p-abierto');
+  expect((await avisos(3))[0]).toBe('Se penalizó aunque salió DT: la remedición se colocó el 18/8 a las 12:15 (día 90) y el plazo venció a las 12:00: 15 min después de la hora. Compensación hasta ese día: $180.00 (90 días a $2.00).'); await expect(page.locator('.cft-plazo')).toContainText('venció el 18/08/2026, 12:00'); await foto(page, 'p-cerrado');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect((await avisos(4))[0]).toContain('el 30/8 a las 09:00 (día 102) y el plazo venció el 18/8 a las 12:00: 12 días tarde. Compensación hasta ese día: $204.00');
+  expect((await avisos(1))[0]).toBe('La remedición se colocó a tiempo, el 18/8 a las 11:00 (día 90). Salió DT: no se penaliza.'); await expect(page.locator('.cft-plazo')).toContainText('Remedición el día 90'); expect((await avisos(1)).join()).not.toMatch(/Vencido|ya no cabe/); await foto(page, 'p-atiempo');
+  expect((await avisos(5))[0]).toContain('Falta la hora de la medición inicial para saber si se penalizó'); expect((await avisos(8))[0]).toContain('no se sabe cuándo se colocó la remedición'); expect((await avisos(9)).join()).not.toMatch(/penaliz/i);
+  // En la lista, también los cerrados
+  await page.evaluate(() => { cerrarFT(); switchTab('ft'); }); await expect(page.locator('.section-title', { hasText: 'Cerrados' })).toHaveText('Cerrados (4), 2 penalizados');
+  const tarjeta = n => page.locator('.ftc').filter({ hasText: `CR15202695${n}` }); await expect(tarjeta(3).locator('.ftc-estado')).toHaveText('Penalizado'); await expect(tarjeta(3)).toContainText('Se penalizó: remedición el día 90, después de la hora'); await expect(tarjeta(1).locator('.ftc-estado')).toHaveText('A tiempo'); await expect(tarjeta(9).locator('.ftc-estado')).not.toHaveText('Penalizado');
+  await tarjeta(3).evaluate(e => e.scrollIntoView({ block: 'center' })); await foto(page, 'p-lista');
+  await page.setViewportSize({ width: 1360, height: 900 }); await avisos(3); await foto(page, 'p-pc');
+});
+
+test('Reclamo: la hora sale del TXT de la remedición que ya estaba guardada', async ({ page }) => {
+  const m = min => { const d = new Date(Date.UTC(2026, 7, 18, 12, 15) + min * 60000).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)} ${d.slice(11, 16)}:00`; };
+  const txt = [['Fecha/Hora', 'U1 [V]', 'U2 [V]', 'U3 [V]', ...Array.from({ length: 70 }, (_, i) => `C${i + 5}`)].join(','), ...Array.from({ length: 20 }, (_, i) => [m(i * 15), 120, 120, 0, ...Array(70).fill(1)].join(','))].join('\r\n'); const res = { tension: { estado: 'DENTRO DE TOLERANCIA', febNoPer: 0 } };
+  const r = { serie: 'SN-1', modelo: '', lugar: 'X', areaInstalacion: 'CPT BT', retirado: true };
+  await abrir(page, [], { reclamos: { 'RE-42026905': { codigo: 'RE142026905', nombre: 'USUARIO DE PRUEBA', area: 'CPT BT', recibido: '2026-05-10', lat: 13.6, lng: -89.2, ft: { remedicion: { normalizado: true } } } },
+    analizadores: { a: { ...r, caso: 'RE142026905', fechaInstalacion: '2026-05-20', horaInstalacion: '12:00', fechaRetiroReal: '2026-05-28', analisisReclamo: { resultado: { tension: { estado: 'FUERA DE TOLERANCIA', febNoPer: 0.09 } } } }, b: { ...r, caso: 'RE242026905', fechaInstalacion: '2026-08-18', fechaRetiroReal: '2026-08-26', analisisReclamo: { archivos: { tension: 'RE242026905' }, resultado: res } } },
+    archivosReclamo: { b: { tension: { nombre: 'RE242026905', gz: zlib.gzipSync(txt).toString('base64') } } } });
+  expect(await ve(page, '2026-09-23')).toEqual({ 5: ['sinHora', false, false, false] });
+  // Al entrar a Seguimiento FT se lee la hora y queda guardada
+  await page.evaluate(() => switchTab('ft')); await expect.poll(() => page.evaluate(() => window.__DB__.analizadores.b.analisisReclamo.desde || '')).toContain('12:15'); await expect(page.locator('.ftc-estado')).toHaveText('Penalizado');
+  await page.evaluate(() => abrirFT('reclamo', 'RE-42026905')); await expect(page.locator('.cft-av').first()).toContainText('Se penalizó aunque salió DT: la remedición se colocó el 18/8 a las 12:15 (día 90) y el plazo venció a las 12:00');
+  await page.evaluate(() => { switchTab('reclamos'); abrirExpediente('RE-42026905'); }); await expect(page.locator('body')).toContainText('Se penalizó: ');
+});

@@ -103,7 +103,7 @@ function itemsInicio(hoy, ft, informes, pend, filas) {
   ft.forEach(x => {
     const { sigue: sig, etapas } = resumenCaso(x, hoy); const va = etapas.find(e => e.actual)?.titulo || '';
     const urgente = faltaAviso(x) || sig?.urgente || x.vencido;
-    const u = x.limite ? urgencia(x.limite, hoy) : 'ok';
+    const u = x.limite && !x.plazo?.detenido ? urgencia(x.limite, hoy) : 'ok';
     const f = enControl.get(`${x.tipo}|${x.clave}|${x.id}`); const c = atrasoFT(f); const penal = x.vencido || c.urgencia === 'penal'; const pron = !penal && c.urgencia === 'riesgo' ? f.pron : null; const tarde = !penal && c.urgencia === 'tarde' ? c.aviso : null;
     const tambien = (tarde?.k === 'subida' || c.tambien.includes('subir la medición')) && sig?.falta !== 'Subir el caso al sistema' ? 'también falta subir la medición al sistema' : '';
     const grupo = penal ? 'penal' : pron ? 'riesgo' : tarde ? 'vencido' : urgente || u === 'hoy' ? 'hoy' : u === 'proximo' ? 'proximo' : 'sin_fecha';
@@ -113,7 +113,7 @@ function itemsInicio(hoy, ft, informes, pend, filas) {
       cuerpo: `<span class="ft-sig"><b>${esc(sig ? sig.falta : 'Revisar el caso')}</b><small>${esc(x.codigo)}${x.caso.nombre ? ' · ' + esc(x.caso.nombre) : ''}${sig?.ayuda ? ' · ' + esc(sig.ayuda) : ''}${tambien ? ' · ' + tambien : ''}</small></span>
         <span class="ft-pasos" title="Etapa: ${esc(va)}">${etapas.map(e => `<i class="${e.ok ? 'ok' : e.actual ? 'act' : ''}" title="${esc(e.titulo)}"></i>`).join('')}<span>${esc(va)}</span></span>`,
       plazo: pron ? `<span class="tg ambar">Cerraría ${dias(pron.tarde)} tarde</span>` : tarde ? `<span class="tg rojo" title="${esc(tarde.texto)}">${DESDE_RETIRO.includes(tarde.k) ? textoPlazo(tarde.fecha, hoy) : `sin respuesta hace ${diasEntre(tarde.fecha, hoy)} días`}</span>`
-        : x.limite ? `<span class="tg ${penal ? 'rojo' : u === 'ok' ? 'azul' : 'ambar'}">${x.vencido ? 'Plazo vencido' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`}</span>` : '' });
+        : x.limite ? `<span class="tg ${penal ? 'rojo' : u === 'ok' ? 'azul' : 'ambar'}">${x.vencido ? 'Plazo vencido' : x.plazo?.detenido ? 'Remedición a tiempo' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`}</span>` : '' });
   });
   // Reclamos con la medición retirada: la inspección y luego el informe, cada uno con su plazo
   informes.forEach(x => {

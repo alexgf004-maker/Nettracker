@@ -73,9 +73,9 @@ const manual = (res = {}, r) => `Anotado a mano${res.por ? ` por ${esc(res.por)}
 
 // Cómo va el seguimiento de un caso FT: a DELSUR se le avisa (menos en BT) y se normaliza con una remedición en 90 días
 function estadoFT(x, c) {
-  const plazo = !x.limite ? 'Sin instalación registrada' : x.vencido ? `<b class="txt-rojo">Plazo vencido el ${fmtDate(x.limite)}</b>` : `Día ${x.dias} de ${DIAS_SOLUCION_FT}, hasta el ${fmtDate(x.limite)}`;
+  const plazo = !x.limite ? 'Sin instalación registrada' : x.vencido ? `<b class="txt-rojo">Plazo vencido el ${fmtDate(x.limite)}</b>` : x.plazo?.detenido ? `Remedición a tiempo, el día ${x.plazo.dia}` : `Día ${x.dias} de ${DIAS_SOLUCION_FT}, hasta el ${fmtDate(x.limite)}`;
   const aviso = !llevaAviso(x) ? '' : faltaAviso(x) ? '<b class="txt-rojo">Falta avisar a DELSUR</b>' : `Avisado el ${dia(x.ft.aviso.fecha)}`;
-  const partes = x.cerrado ? ['<b class="txt-verde">Normalizado</b>'] : [aviso, plazo, x.limite && x.inicioTXT ? `se cuenta desde el TXT (${fmtDate(x.inicio)})` : ''].filter(Boolean);
+  const partes = x.cerrado ? ['<b class="txt-verde">Normalizado</b>', x.plazo?.penalizado ? '<b class="txt-rojo">Se penalizó</b>' : ''].filter(Boolean) : [aviso, plazo, x.limite && x.inicioTXT ? `se cuenta desde el TXT (${fmtDate(x.inicio)})` : ''].filter(Boolean);
   return `<span class="camp-ft"><span>${partes.map(t => `<span>${t}</span>`).join(' ')}</span><button class="eqf-link" aria-label="Ver en Seguimiento FT" onclick="event.stopPropagation(); abrirFT(${jsArg(c.clave)}, ${jsArg(x.id)})"><span class="en-pc">Ver en </span>Seguimiento<span class="en-pc"> FT</span></button></span>`;
 }
 

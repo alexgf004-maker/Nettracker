@@ -10,6 +10,7 @@
 // Se guarda en el seguimiento FT del caso: ft.solucion = { trabajo: 'menor'|'mayor', responsable, ri, fpe,
 //   hitos: { clave: { fecha, por, programada? } } }; la bitácora es ft.notas y la compensación ft.compensacionDiaria.
 import { compensacionFT, DIAS_SOLUCION_FT, dolares } from './ft.js';
+import { avisoPlazo90, horaDe, venceHoy } from './plazo90.js';
 import { DIAS_INFORME_RECLAMO, DIAS_INFORME_REMEDICION, DIAS_INSPECCION_RECLAMO, diasEntre, sumarDias } from './trabajo.js';
 
 // Estados (los del MCI y el cuadro de CPT DELSUR, escritos de una sola forma, en el orden del proceso)
@@ -172,12 +173,17 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const cerrado = estadoControl(x) === 'Finalizado' || x.cerrado;
   const limiteEjec = x.inicio ? sumarDias(x.inicio, P.diaEjecucion) : null;
   const comp = compensacionFT(x);
+  const plazo = avisoPlazo90(x, hoy, dolares); // la remedición contra los 90 días, con la hora
   if (!cerrado && x.inicio) {
-    const quedan = diasEntre(hoy, x.limite);
-    if (x.vencido) rojo('dia90', `Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de ${dolares(comp.total)} (${comp.dias} días a ${dolares(comp.diaria)})` : ''}`, { fecha: x.limite, mas: comp ? `Compensación de ${dolares(comp.total)}` : '' });
+    const quedan = diasEntre(hoy, x.limite); const tarde = plazo && x.plazo.estado === 'tarde';
+    if (tarde) rojo('dia90', plazo.texto, { fecha: x.limite, mas: x.plazo.penalizado ? 'Se penalizó: la remedición se colocó tarde' : 'La remedición se colocó tarde' });
+    if (x.vencido && quedan === 0) { if (!tarde) rojo('dia90', `Venció hoy${x.plazo.hora ? ` a las ${x.plazo.hora}` : ''}`, { fecha: x.limite }); }
+    else if (x.vencido) rojo('dia90', `Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de ${dolares(comp.total)} (${comp.dias} días a ${dolares(comp.diaria)})` : ''}`, { fecha: x.limite, mas: comp ? `Compensación de ${dolares(comp.total)}` : '' });
+    else if (x.plazo?.detenido) { /* la remedición se colocó a tiempo: el plazo ya no corre */ }
+    else if (quedan === 0 && x.plazo) rojo('dia90', venceHoy(x.plazo, horaDe(hoy)), { fecha: x.limite });
     else if (quedan <= P.rojoQuedan) rojo('dia90', `Vence el ${dm(x.limite)}: quedan ${quedan} ${quedan === 1 ? 'día' : 'días'}`, { fecha: x.limite });
     else if (x.dias >= P.avisoDia) amarillo('dia90', `Día ${x.dias} de ${DIAS_SOLUCION_FT}: vence el ${dm(x.limite)}`, { fecha: x.limite });
-    if (!h.ejecutado && !x.remedicionInstalada && !hechoAntes(x, 'ejecutado') && limiteEjec) {
+    if (!h.ejecutado && !x.remedicionInstalada && !x.plazo?.puesta && !hechoAntes(x, 'ejecutado') && limiteEjec) {
       if (hoy > limiteEjec) rojo('dia90', `Pasó el día ${P.diaEjecucion} sin ejecutar el trabajo: ya no cabe la remedición antes del día ${DIAS_SOLUCION_FT}`, { fecha: x.limite });
       else if (h.ejecConfirmada?.programada && h.ejecConfirmada.programada > limiteEjec) rojo('dia90', `La ejecución está programada el ${dm(h.ejecConfirmada.programada)}, después del día ${P.diaEjecucion} (${dm(limiteEjec)})`, { fecha: x.limite, mas: `Se ejecuta el ${dm(h.ejecConfirmada.programada)}, después del día ${P.diaEjecucion}` });
     }
@@ -196,7 +202,7 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const ult = [bitacoraControl(x)[0]?.fecha, x.remedicionInstalada?.fecha, x.inicio].filter(Boolean).sort().pop() || null;
   const sinAvance = !cerrado && ult ? diasEntre(ult, hoy) >= P.sinAvanceDias : false;
   const semaforo = cerrado ? 'cerrado' : !x.inicio ? 'gris' : avisos.some(a => a.nivel === 'rojo') ? 'rojo' : avisos.length ? 'amarillo' : 'verde';
-  return { avisos, semaforo, limiteEjec, sinAvance, ultimoMovimiento: ult, cerrado, porCerrar: faltaCierre(x, hoy) };
+  return { avisos, semaforo, limiteEjec, sinAvance, ultimoMovimiento: ult, cerrado, porCerrar: faltaCierre(x, hoy), plazo: avisos.some(a => a.texto === plazo?.texto) ? null : plazo };
 }
 
 // Filas del control: un caso por fila con su estado, último avance, plazos y responsable; lo más urgente primero
