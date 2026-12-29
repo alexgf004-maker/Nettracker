@@ -177,7 +177,8 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   if (!cerrado && x.inicio) {
     const quedan = diasEntre(hoy, x.limite); const tarde = plazo && x.plazo.estado === 'tarde';
     if (tarde) rojo('dia90', plazo.texto, { fecha: x.limite, mas: x.plazo.penalizado ? 'Se penalizó: la remedición se colocó tarde' : 'La remedición se colocó tarde' });
-    if (x.vencido && quedan === 0) { if (!tarde) rojo('dia90', `Venció hoy${x.plazo.hora ? ` a las ${x.plazo.hora}` : ''}`, { fecha: x.limite }); }
+    if (x.plazo?.penalizado) { /* ya lo dice el aviso de la remedición, con la compensación hasta ese día */ }
+    else if (x.vencido && quedan === 0) { if (!tarde) rojo('dia90', `Venció hoy${x.plazo.hora ? ` a las ${x.plazo.hora}` : ''}`, { fecha: x.limite }); }
     else if (x.vencido) rojo('dia90', `Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de ${dolares(comp.total)} (${comp.dias} días a ${dolares(comp.diaria)})` : ''}`, { fecha: x.limite, mas: comp ? `Compensación de ${dolares(comp.total)}` : '' });
     else if (x.plazo?.detenido) { /* la remedición se colocó a tiempo: el plazo ya no corre */ }
     else if (quedan === 0 && x.plazo) rojo('dia90', venceHoy(x.plazo, horaDe(hoy)), { fecha: x.limite });

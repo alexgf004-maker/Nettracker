@@ -14,10 +14,12 @@ import { diasEntre, MESES, sumarDias } from './trabajo.js';
 export const DIAS_SOLUCION_FT = 90;
 
 // Compensación de un caso vencido: la diaria informada por todos los días desde la medición inicial (los 90 y los que
-// sigan hasta solventarlo). null si no está vencido o no se anotó la diaria.
+// sigan hasta solventarlo). Deja de subir el día en que se colocó la remedición que salió DT (fija: true; confirmado).
+// null si no está vencido o no se anotó la diaria.
 export function compensacionFT(x) {
   const diaria = Number(x?.ft?.compensacionDiaria) || 0;
-  return x?.vencido && diaria > 0 ? { diaria, dias: x.dias, total: diaria * x.dias } : null;
+  const fija = !!x?.plazo?.penalizado; const dias = fija ? x.plazo.dia : x?.dias;
+  return x?.vencido && diaria > 0 ? { diaria, dias, total: diaria * dias, fija } : null;
 }
 export const dolares = v => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
