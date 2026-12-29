@@ -28,9 +28,9 @@ export const tiposDeCaso = (tipos, n, ft, sel, fn) => (tipos.length > 1 ? `<div 
 // filtran la lista. grupos: [[clave, cuántos, texto, color, cuántos en la barra]]; el último dato solo si es otro (un caso
 // puede contar en dos números, pero va una vez en la barra). El total solo sale en la compu: así la lista queda más arriba
 export const tira = (partes, sel = 'todos') => `<div class="res-tira" aria-hidden="true">${partes.filter(([, n]) => n).map(([k, n, color]) => `<i class="${color} ${sel === 'todos' || sel === k ? '' : 'baja'}" style="flex-grow:${n}"></i>`).join('')}</div>`;
-export function resumenCampana({ grupos, sel, fn, total, que, nota = '' }) {
+export function resumenCampana({ grupos, sel, fn, total, que, nota = '', fina = false }) {
   const hay = grupos.filter(([, n]) => n); const puesto = hay.find(([k]) => k === sel);
-  return `<section class="res-resumen"><p class="res-total en-pc"><b>${total}</b> ${que}</p>${tira(hay.map(([k, n, , color, barra = n]) => [k, barra, color]), (puesto?.[4] ?? puesto?.[1]) ? sel : 'todos')}
+  return `<section class="res-resumen ${fina ? 'fina' : ''}"><p class="res-total en-pc"><b>${total}</b> ${que}</p>${tira(hay.map(([k, n, , color, barra = n]) => [k, barra, color]), (puesto?.[4] ?? puesto?.[1]) ? sel : 'todos')}
     <div class="res-cont" role="group" aria-label="Filtrar la lista">${hay.map(([k, n, t, color]) => `<button class="${k === sel ? 'sel' : ''}" aria-pressed="${k === sel}" onclick="${fn}(${jsArg(k === sel ? 'todos' : k)})"><i class="${color}"></i><b>${n}</b> <span>${t}</span></button>`).join('')}</div>${puesto ? `<p class="camp-nota res-viendo"><span>Viendo ${puesto[1]} de ${total} ${que.split(' ')[0]}</span><button class="eqf-link" onclick="${fn}('todos')">Ver todos</button></p>` : nota ? `<p class="camp-nota">${nota}</p>` : ''}</section>`;
 }
 

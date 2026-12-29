@@ -2,6 +2,7 @@
 // fecha y quién, los datos del caso, cómo sale en los reportes y la bitácora. En el celular van en tres pestañas; en la
 // compu, todo a la vista: a la izquierda la historia y a la derecha la bitácora y los datos.
 import { cajaAntes } from './antes-app.js';
+import { cabezaCaso } from './componentes.js';
 import { state } from '../state.js';
 import { USUARIOS } from '../config.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
@@ -38,21 +39,21 @@ export function renderCasoFT() {
   const inst = instalacionFT(x, state.records);
   const analizado = x.tipo === 'reclamo' ? inst?.analisisReclamo?.fecha : x.caso.resultado?.fecha;
   const c = { x, hoy, inst, a: `${jsArg(clave)}, ${jsArg(id)}`, pz: plazosControl(x, hoy), linea: lineaCaso(x, hoy, { inst, memo: memoDe(x), analizado: analizado || null }), ui: state.ftEdit };
-  const cab = `<div class="cft-tit"><h1>${esc(x.caso.nombre || x.codigo)}</h1><p>${[x.caso.nombre ? `<b>${esc(x.codigo)}</b>` : '', febTexto(x), esc(x.area)].filter(Boolean).join(', ')}</p></div>`;
-  const otros = avisosDelCaso(clave, id);
-  if (ladoALado()) {
-    // Con espacio, lo hecho a la izquierda y lo que sigue a su lado (el análisis, en la columna más corta); si no, la
-    // historia completa debajo de lo que sigue
+  const v = state.ftEdit.vista || 'traza'; const lado = ladoALado(); const sigue = lado || v === 'traza' ? siguiente(c) : '';
+  const cab = cabezaCaso({ titulo: x.caso.nombre || x.codigo, sub: [x.caso.nombre ? `<b>${esc(x.codigo)}</b>` : '', febTexto(x), esc(x.area)].filter(Boolean).join(', '), plazo: plazo(c), sigue: !!sigue });
+  const notas = (lado || v === 'traza' ? avisos(c) : '') + avisosDelCaso(clave, id);
+  if (lado) {
+    // Lo que sigue, primero. Con espacio, lo hecho a la izquierda y lo que falta a su lado (el análisis, en la columna más
+    // corta); si no, la historia completa
     const ancha = casoAncho(); const todos = c.linea.etapas.flatMap(e => e.pasos); const n = c.linea.sigue ? todos.indexOf(c.linea.sigue) : todos.length;
     const abajo = ancha ? (n > 8 ? 'der' : 'izq') : '';
-    const cuerpo = ancha ? `<div class="cft-dos"><div class="cft-hechas">${historia(c, 'antes')}${abajo === 'izq' ? medicion(c) : ''}</div><div class="cft-faltan">${avisos(c)}${siguiente(c)}${porRegistrar(c)}${historia(c, 'despues')}${abajo === 'der' ? medicion(c) : ''}</div></div>`
-      : avisos(c) + siguiente(c) + porRegistrar(c) + historia(c) + medicion(c);
-    return `<div class="content cft cft-pc"><div class="cft-izq">${cab}${plazo(c)}${otros}${cuerpo}${reportes(c)}</div>
+    const cuerpo = ancha ? `<div class="cft-dos"><div class="cft-hechas">${historia(c, 'antes')}${abajo === 'izq' ? medicion(c) : ''}</div><div class="cft-faltan">${porRegistrar(c)}${historia(c, 'despues')}${abajo === 'der' ? medicion(c) : ''}</div></div>`
+      : porRegistrar(c) + historia(c) + medicion(c);
+    return `<div class="content cft cft-pc">${cab}<div class="cft-izq">${sigue}${notas}${cuerpo}${reportes(c)}</div>
       <div class="cft-der">${acciones(c)}${cajaArreglo(x)}${bitacora(c)}${cajaAntes(x.ft?.antes)}${solucion(c)}${usuario(c)}</div></div>`;
   }
-  const v = state.ftEdit.vista || 'traza';
   const tab = (k, t) => `<button type="button" role="tab" aria-selected="${v === k}" class="${v === k ? 'on' : ''}" onclick="verCasoFT(${jsArg(k)})">${t}</button>`;
-  return `<div class="content cft">${cab}${plazo(c)}${otros}${acciones(c)}${v === 'traza' ? avisos(c) + siguiente(c) + cajaArreglo(x) + porRegistrar(c) : ''}
+  return `<div class="content cft">${cab}${sigue}${acciones(c)}${notas}${v === 'traza' ? cajaArreglo(x) + porRegistrar(c) : ''}
     <div class="cft-tabs" role="tablist">${tab('traza', 'Trazabilidad')}${tab('datos', 'Datos')}${tab('bitacora', 'Bitácora')}</div>
     ${v === 'datos' ? medicion(c) + usuario(c) + solucion(c) + reportes(c) : v === 'bitacora' ? bitacora(c) + cajaAntes(x.ft?.antes) : historia(c)}</div>`;
 }
@@ -62,13 +63,13 @@ const febTexto = x => { const f = x.caso.resultado?.febNoPer; return f === undef
 // ── Arriba: día del plazo, estado y barra con los días 72 y 82 ──
 function plazo({ x, pz }) {
   const cerrado = pz.cerrado; const estado = `<span class="cft-estado">${esc(estadoControl(x))}</span>`;
-  if (x.dias === null || x.dias === undefined) return `<div class="cft-plazo"><div class="cft-pl"><div><b>Sin fecha de inicio</b><span>No se puede contar el plazo de ${DIAS_SOLUCION_FT} días</span></div>${estado}</div></div>`;
+  if (x.dias === null || x.dias === undefined) return `<div class="cft-plazo"><div class="caso-pl"><b>Sin fecha de inicio</b></div><div class="caso-pie">${estado}<span>No se puede contar el plazo de ${DIAS_SOLUCION_FT} días</span></div></div>`;
   const pct = n => Math.min(100, Math.max(0, (n * 100) / DIAS_SOLUCION_FT)).toFixed(1);
   const ejec = !cerrado && !x.vencido && pz.limiteEjec && !x.ft?.solucion?.hitos?.ejecutado && !x.remedicionInstalada;
   const tono = cerrado ? 've' : x.vencido ? 'ro' : x.dias >= PLAZOS_CONTROL.avisoDia ? 'am' : '';
-  return `<div class="cft-plazo"><div class="cft-pl"><div><b>Día ${x.dias}</b><span>de ${DIAS_SOLUCION_FT}, ${x.vencido ? 'venció' : cerrado ? 'vencía' : 'vence'} el ${fmtDate(x.limite)}</span></div>${estado}</div>
+  return `<div class="cft-plazo"><div class="caso-pl"><b>Día ${x.dias} de ${DIAS_SOLUCION_FT}</b><span class="${x.vencido ? 'tarde' : ''}">${x.vencido ? 'venció' : cerrado ? 'vencía' : 'vence'} el ${fmtDate(x.limite)}</span></div>
     <div class="cft-regla"><i class="f ${tono}" style="width:${pct(x.dias)}%"></i>${x.vencido || cerrado ? '' : `<i class="m" style="left:${pct(PLAZOS_CONTROL.avisoDia)}%" title="Día ${PLAZOS_CONTROL.avisoDia}: por vencer"></i><i class="m z" style="left:${pct(PLAZOS_CONTROL.diaEjecucion)}%" title="Día ${PLAZOS_CONTROL.diaEjecucion}: límite para ejecutar"></i>`}</div>
-    ${ejec ? `<p>ejecutar antes del ${dm(pz.limiteEjec)}</p>` : ''}</div>`;
+    <div class="caso-pie">${estado}${ejec ? `<span>ejecutar antes del ${dm(pz.limiteEjec)}</span>` : ''}</div></div>`;
 }
 
 const avisos = ({ x, pz, linea }) => pz.avisos.map(a => `<div class="cft-av ${a.nivel}">${ic('alerta')}<span>${esc(a.texto)}</span></div>`).join('')
@@ -79,7 +80,7 @@ function acciones({ x, a }) {
   const gps = gpsFT(x, state.records, state.reclamos);
   const donde = gps ? `<a href="https://maps.google.com/?q=${encodeURIComponent(`${gps.lat},${gps.lng}`)}" target="_blank" rel="noopener" title="Abrir en Google Maps">${ic('mapa')}Cómo llegar</a>` : b('mapa', 'Cómo llegar', 'Cómo llegar', "avisoFT('Este caso no tiene ubicación GPS')");
   const bt = esBT(x); const n = Object.keys(estudioDe(x).puntos || {}).length;
-  return `<div class="eqf-acc">${b('grafica', 'Análisis', 'Ver análisis de la medición', abrirAnalisis(x) || "avisoFT('Este caso no tiene gráficas guardadas')")}
+  return `<div class="eqf-acc fila">${b('grafica', 'Análisis', 'Ver análisis de la medición', abrirAnalisis(x) || "avisoFT('Este caso no tiene gráficas guardadas')")}
     ${bt ? b('medidor', `Estudio${n ? ` (${n})` : ''}`, 'Estudio: comparar puntos y proponer solución', `estudioCasoFT(${a})`) : b('correo', 'Correo DELSUR', 'Correo de aviso a DELSUR', `abrirCorreoFT(${a})`)}
     ${donde}${b('archivo', 'Memo', bt ? 'Memo CPT I (en el estudio)' : 'Memo: número en la solución', bt ? `estudioCasoFT(${a}, 'memo')` : 'editarSolucionFT(true)')}</div>`;
 }
@@ -102,7 +103,6 @@ function siguiente(c) {
   else if (p.clase === 'presupuesto') cuerpo = elegirPresupuesto(x, a);
   else if (p.clase === 'rem') cuerpo = remedicion(c, p);
   else {
-    if (p.k === 'fotos') cuerpo = avisoFotos(false);
     if (p.programada !== undefined) cuerpo = fechaProg('cft-prog-sigue');
     // Con correo que enviar, primero se prepara; lo que se está esperando se puede recordar
     const correo = CORREOS_PASO[p.k]; const rec = esRecordatorio(p.k); const abrir = correo ? `<button type="button" class="inst-prim ${rec ? 'sec' : ''}" onclick="abrirCorreoPaso(${a}, ${jsArg(p.k)})">${ic('correo')} ${rec ? 'Preparar recordatorio' : 'Preparar correo'}</button>` : '';
@@ -111,7 +111,7 @@ function siguiente(c) {
   }
   const resp = x.ft?.solucion?.responsable;
   const detalle = [esc(texto), p.limite ? `${p.limite.vencido ? 'Venció' : 'A más tardar'} el ${dm(p.limite.fecha)}` : '', resp ? `Responsable: ${esc(resp)}` : ''].filter(Boolean).join('. ');
-  return `<div class="cft-sigue"><small>Sigue ahora</small><h2>${esc(p.falta)}</h2>${detalle ? `<p>${detalle}</p>` : ''}${cuerpo}</div>`;
+  return `<div class="cft-sigue"><small>Sigue ahora</small><h2>${esc(p.falta)}</h2>${detalle ? `<p>${detalle}</p>` : ''}${p.k === 'fotos' ? avisoFotos(false) : ''}${p.clase === 'rem' ? cuerpo : `<div class="sigue-bot">${cuerpo}</div>`}</div>`;
 }
 
 // Pasos que ya se hicieron pero no quedaron registrados: se les pone la fecha de una vez

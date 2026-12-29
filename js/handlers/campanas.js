@@ -57,6 +57,11 @@ window.setCasoSistema = s => { state.casoForm.codigo = codigoConSistema(state.ca
 
 // Multiplicadores
 Object.assign(window, { ajustarCodigosSistema, crearValidacionTap, cambiarMultiplicador, abrirMultiplicador, cerrarMultiplicador, guardarMultiplicador, usarHistorico, exportarMultiplicadores, exportarListadoAMedir, exportarPorValidar, importarMultiplicadores, procesarMultiplicadores, guardarImportMultiplicadores, cerrarImportMultiplicadores });
+// Desde "Sigue ahora": a la pestaña que toca, con su filtro, y a la vista
+window.irACampana = (v, filtro) => {
+  if (v === 'casos') Object.assign(state, { casosTipo: 'todos', casosFiltro: filtro || 'todos' }); if (v === 'resultados') Object.assign(state, { resultadosTipo: 'CR', resultadosFiltro: filtro || 'todos' });
+  window.setCampanaVista(v); const t = document.querySelector('.pasos-tabs'); if (t) window.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top + window.scrollY - (document.querySelector('header')?.offsetHeight || 60) - 4), behavior: 'smooth' });
+};
 window.setCampanaVista = v => { state.campanaVista = v; state.campArchivos = ''; render(); };
 window.setMedFiltro = f => { state.medFiltro = f; render(); };
 window.verAvisosFecha = (clave, n) => { const k = `${clave}/${n}`; state.fechaAvisos = state.fechaAvisos === k ? '' : k; render(); };

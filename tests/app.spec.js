@@ -2921,7 +2921,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos: conCampana() }); await cerrarAlerta(page);
     await app.ejecutar(() => abrirCampanaTrabajo('2026-10_CPT-MT'));
     const tira = page.locator('.pasos-tabs'); const activo = page.locator('.paso-tab.active');
-    expect((await tira.boundingBox()).y).toBeLessThan(200); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    expect((await tira.boundingBox()).y).toBeLessThan(330); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     for (const v of ['precampana', 'mediciones', 'resultados']) { await app.ejecutar(x => setCampanaVista(x), v); await expect(activo).toBeInViewport({ ratio: 1 }); }
     await tira.evaluate(x => { x.scrollLeft = 5; }); await app.ejecutar(async () => { (await import('/js/views/render.js')).render(); }); expect(await tira.evaluate(x => x.scrollLeft)).toBe(5);
     const mas = page.locator('.camp-mas'); await expect(mas.getByRole('button')).toBeHidden(); await page.getByLabel('Más de esta campaña').click(); await expect(mas).toContainText('Se entrega el');
@@ -3062,7 +3062,7 @@ test.describe('Precampaña', () => {
     await expect(page.locator('.pendiente', { hasText: 'Avisar a DELSUR' })).toHaveCount(0); // no se repite en Pendientes
     await caso.click();
     const modal = page.locator('.cft');
-    await expect(modal).toContainText('Día 84de 90, vence el 29/09/2026');
+    await expect(modal).toContainText('Día 84 de 90'); await expect(modal).toContainText('vence el 29/09/2026');
     await modal.getByRole('button', { name: 'Marcar aviso enviado por correo' }).click();
     expect((await app.escrituras()).at(-1)).toEqual(['set', 'campanas/2026-10_CPT-MT/casos/CR1O2026201/ft/aviso', { fecha: '2026-09-23', por: 'David García' }]);
     await expect(modal).not.toContainText(/ruta de solución/i); // ya no se pide: solo si necesita presupuesto, con el memo aprobado
@@ -3174,7 +3174,7 @@ test.describe('Precampaña', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await app.ejecutar(() => abrirFT('2026-10_CPT-MT', 'CR1O2026201'));
     await expect(caso.locator('.cft-tabs')).toHaveCount(0);
-    for (const c of ['.cft-hechas', '.cft-faltan .cft-sigue', '.cft-medicion', '.cft-bitacora', '.cft-solucion', '.cft-reportes']) await expect(caso.locator(c)).toBeVisible();
+    for (const c of ['.cft-hechas', '.cft-izq > .cft-sigue', '.cft-medicion', '.cft-bitacora', '.cft-solucion', '.cft-reportes']) await expect(caso.locator(c)).toBeVisible();
   });
 
   test('caso FT: con el memo aprobado pregunta si necesita presupuesto; Sí agrega sus pasos y No pasa a la ejecución', async ({ page }) => {
@@ -7471,7 +7471,7 @@ test.describe('Expedientes de reclamo', () => {
     // En la compu: pasos, lo que sigue y, a la derecha, accesos, usuario e inspección
     await cerrarAlerta(page); await page.setViewportSize({ width: 1440, height: 900 });
     await nav(page, 'Reclamos'); await page.locator('.exp-card', { hasText: 'RE192026456' }).click();
-    await expect(page.locator('.cft-dos .cft-hechas .exp-medicion')).toHaveCount(1); await expect(page.locator('.cft-faltan .cft-sigue')).toContainText('Analizar la medición');
+    await expect(page.locator('.cft-dos .cft-hechas .exp-medicion')).toHaveCount(1); await expect(page.locator('.cft-izq > .cft-sigue')).toContainText('Analizar la medición');
     await page.locator('.cft-der').getByRole('button', { name: 'Abrir la inspección' }).click();
     await expect(page.locator('.cft-izq .insp-sec')).toHaveCount(8); await expect(page.locator('.cft-der')).toContainText('900100');
     await page.getByRole('tab', { name: 'Recorrido' }).click(); await expect(page.locator('.cft-dos')).toHaveCount(1);
