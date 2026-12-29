@@ -6,7 +6,7 @@ import {
   registrosDeTipo, urgencia,
 } from '../domain/trabajo.js';
 import { state } from '../state.js';
-import { areaHero, heroSeccion } from './componentes.js';
+import { areaHero, cabezaCaso, heroSeccion } from './componentes.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { avancePrecampana, renderCasosCampana, renderPrecampana } from './casos.js';
 import { contarTipos, faltantes } from '../domain/listados.js';
@@ -144,23 +144,43 @@ export function renderCampanas() {
   return html + '</div>';
 }
 
+// "Sigue ahora" de la campaña abierta, con su botón: el paso en el que va. En Resultados, si solo queda esperar los equipos y otro
+// paso quedó con algo pendiente, primero eso. null: todo listo
+function sigueAhora(a, c, hoy) {
+  if (a.actual < 0) return null;
+  const ir = (vista, filtro = '') => `irACampana(${jsArg(vista)}, ${jsArg(filtro)})`; const paso = a.pasos[a.actual][0]; const { van, res } = a;
+  const de = { casos: [a.faltanDatos ? `Ver ${a.faltanDatos === 1 ? 'el caso' : `los ${a.faltanDatos} casos`}` : 'Ver los casos', ir('casos', a.faltanDatos ? 'faltantes' : '')], precampana: ['Abrir la precampaña', ir('precampana')], multiplicadores: ['Ver los multiplicadores', ir('multiplicadores')],
+    fechas: ['Abrir Fechas', ir('fechas')], entrega: ['Marcar como cargada', `marcarCampanaEntregada(${jsArg(c.clave)})`] };
+  const armar = (k, detalle = '') => ({ titulo: sigueCampana(a, k, c, hoy), detalle, boton: de[k][0], fn: de[k][1] }); const tambien = a.atras.filter(k => k !== 'resultados').map(k => sigueCampana(a, k, c, hoy)); const min = t => t[0].toLowerCase() + t.slice(1);
+  if (paso !== 'resultados') return armar(paso, tambien.length ? `También queda ${tambien.map(min).join(' y ')}.` : '');
+  const n = (k, uno, varios) => `${k} ${k === 1 ? uno : varios}`; const unir = l => l.filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' y $1');
+  const esperar = unir([van.campo ? `${van.campo} en campo` : '', van.instalar ? `${van.instalar} por instalar` : '']);
+  const toca = [[van.analizar, `Analizar ${n(van.analizar, 'medición', 'mediciones')}`, 'analizar'], [res.revisar, `Revisar ${n(res.revisar, 'resultado', 'resultados')}`, 'revisar'], [van.descargar, `Descargar ${n(van.descargar, 'medición', 'mediciones')}`, '']].filter(([k]) => k);
+  if (!toca.length && a.atras.some(k => k !== 'resultados')) return armar(a.atras.find(k => k !== 'resultados'), esperar ? `En Resultados: ${esperar}.` : '');
+  const [primero, ...resto] = toca; const mas = unir([...resto.map(([, t]) => min(t)), esperar, ...tambien.map(min)]);
+  return primero ? { titulo: primero[1], detalle: mas ? `También queda: ${mas}.` : '', boton: primero[0] === 1 ? 'Verla en Resultados' : 'Verlas en Resultados', fn: ir('resultados', primero[2]) } : { titulo: 'Completar los resultados', detalle: esperar ? `${esperar[0].toUpperCase()}${esperar.slice(1)}.` : '', boton: 'Ver Resultados', fn: ir('resultados') };
+}
+
 // Encabezado de la campaña: cuánto va de lo que hay que entregar y cuánto falta para la entrega; lo demás, en el menú ⋯
-function cabezaCampana(c, a, hoy) {
+function cabezaCampana(c, a, hoy, primera) {
   const { entrega } = a; const d = diasEntre(hoy, c.fechaEntrega); const dias = n => cuantos(n, 'día', 'días');
   const obligatorios = c.casos.length ? obligatoriosDe(state.campanas?.[c.clave], c.area) : 0; const van = obligatorios ? Math.min(a.res.crValidas, obligatorios) : a.res.valida; const total = obligatorios || c.casos.length;
-  const cuando = entrega ? '' : d < 0 ? `atraso de ${dias(-d)}` : d === 0 ? 'hoy' : d === 1 ? 'mañana' : dias(d);
-  const plazo = entrega ? `Entregada<span class="en-pc"> el ${fmtDate(entrega.fecha)}</span>`
-    : `<span class="en-pc">Entrega el ${fmtDate(c.fechaEntrega)}, ${d > 1 ? 'en ' : ''}<b>${cuando}</b></span><span class="en-cel">${d < 0 ? `<b>Atraso de ${dias(-d)}</b>` : `Entrega ${d > 1 ? 'en ' : ''}<b>${cuando}</b>`}</span>`;
+  const cuando = entrega ? '' : d === 0 ? 'hoy' : d === 1 ? 'mañana' : dias(d);
+  const plazo = entrega ? 'Entregada'
+    : d < 0 ? `<b>Atraso de ${dias(-d)}</b>` : `Entrega ${d > 1 ? 'en ' : ''}<b>${cuando}</b>`;
   const n = contarTipos(c.casos); const r = c.resumen; const enCampo = r.en_campo + r.programada;
   const detalle = [['CR', 'DA', 'DF'].filter(t => n[t]).map(t => `${n[t]} ${t}`).join(' · '), enCampo ? `${enCampo} en campo o ${enCampo === 1 ? 'programada' : 'programadas'}` : '', r.descarga_pendiente ? `${r.descarga_pendiente} con descarga pendiente` : '',
     entrega ? `Entregada el ${firmado(entrega)}` : `<span class="en-cel">Se entrega el ${fmtDate(c.fechaEntrega)}</span>`].filter(Boolean);
   const accion = entrega ? `<button class="hero-btn" onclick="desmarcarCampanaEntregada(${jsArg(c.clave)})">Quitar marca de entregada</button>`
     : `<button class="hero-btn blanco" onclick="marcarCampanaEntregada(${jsArg(c.clave)})"><i class="ic ic-check"></i> Marcar como cargada en CPT DELSUR</button>`;
-  return `<section class="camp-cab"><div class="camp-cab-t"><h1>${esc(c.nombre)}</h1><span class="cc-area ${c.area === 'CPT BT' ? 'bt' : 'mt'}">${esc(c.area)}</span></div>
-    <p class="camp-van">${c.casos.length ? `<b>${van}</b> de ${total} ${obligatorios ? 'obligatorias<span class="en-pc"> válidas</span>' : 'casos<span class="en-pc"> con medición válida</span>'}` : `<b>${r.total}</b> ${r.total === 1 ? 'medición' : 'mediciones'}`}</p>
-    ${total ? `<div class="camp-meta"><i style="width:${Math.min(100, Math.round(van * 100 / total))}%"></i></div>` : ''}
-    <p class="camp-plazo ${entrega ? 'ok' : d < 0 ? 'tarde' : d <= 3 ? 'pronto' : ''}">${plazo}</p>
-    <details class="ctl-reportes camp-mas"><summary title="Más de esta campaña" aria-label="Más de esta campaña">⋯</summary><div class="ctl-reportes-menu"><p>${detalle.join('<br>')}</p>${accion}</div></details></section>`;
+  const barra = `<div class="cft-plazo"><div class="caso-pl"><p class="camp-van">${c.casos.length ? `<b>${van} de ${total}</b> ${obligatorios ? 'obligatorias<span class="en-pc"> válidas</span>' : 'casos<span class="en-pc"> con medición válida</span>'}` : `<b>${r.total}</b> ${r.total === 1 ? 'medición' : 'mediciones'}`}</p><p class="camp-plazo ${entrega ? 'ok' : d < 0 ? 'tarde' : d <= 3 ? 'pronto' : ''}">${plazo}</p></div>
+    ${total ? `<div class="cft-regla"><i class="f" style="width:${Math.min(100, Math.round(van * 100 / total))}%"></i></div>` : ''}</div>`;
+  const s = c.casos.length ? sigueAhora(a, c, hoy) : null;
+  // En el celular, fuera de la primera pestaña queda en un renglón que se toca, para que la lista no baje (menos la que marca la entrega)
+  const corta = s && !primera && !s.fn.startsWith('marcar');
+  return cabezaCaso({ titulo: c.nombre, sub: `${esc(c.area)}, ${entrega ? `entregada el ${fmtDate(entrega.fecha)}` : `se entrega el ${fmtDate(c.fechaEntrega)}`}`, plazo: barra, sigue: !!s,
+    mas: `<details class="ctl-reportes camp-mas"><summary title="Más de esta campaña" aria-label="Más de esta campaña">⋯</summary><div class="ctl-reportes-menu"><p>${detalle.join('<br>')}</p>${accion}</div></details>` })
+    + (s ? `<section class="cft-sigue ${corta ? 'corta' : ''}"><small>Sigue ahora</small><h2>${esc(s.titulo)}</h2>${s.detalle ? `<p>${esc(s.detalle)}</p>` : ''}<div class="sigue-bot"><button type="button" class="inst-prim" onclick="${s.fn}">${s.boton}</button></div></section>` : '');
 }
 
 // Las etapas en el orden de la barra: [clave, nombre de una, de varias, color, ícono]
@@ -198,7 +218,7 @@ function renderCampanaDetalle(c, hoy) {
     ['mediciones', 'Mediciones', '', ''],
   ].filter(([k]) => (c.casos.length || k === 'mediciones') && !(a.bt && (k === 'precampana' || k === 'multiplicadores')));
   const vista = secciones.some(([k]) => k === state.campanaVista) ? state.campanaVista : secciones[0][0];
-  let html = '<div class="content camp">' + cabezaCampana(c, a, hoy);
+  let html = '<div class="content camp">' + cabezaCampana(c, a, hoy, vista === secciones[0][0]);
   if (secciones.length > 1) html += `<div class="pasos-tabs" role="tablist" aria-label="Partes de la campaña">${secciones.map(([k, t, s, tono]) => `<button role="tab" aria-selected="${vista === k}" class="paso-tab ${vista === k ? 'active' : ''}" onclick="setCampanaVista(${jsArg(k)})">${t}${s ? ` <small class="${tono} ${tono === 'ro' ? '' : 'en-pc'}">${s}</small>` : ''}</button>`).join('')}</div>`;
   html += { precampana: renderPrecampana, casos: renderCasosCampana, multiplicadores: renderMultiplicadores, fechas: renderFechas, resultados: renderResultados, perturbaciones: renderPerturbaciones, mediciones: renderMediciones }[vista](c, hoy);
   return html + '</div>';

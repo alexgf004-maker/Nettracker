@@ -2,6 +2,7 @@
 // de cada medición. En el celular va en tres pestañas (Recorrido, Datos e Inspección); en la compu, el recorrido con los
 // accesos, el usuario y la inspección a la derecha.
 import { cajaAntes } from './antes-app.js';
+import { cabezaCaso } from './componentes.js';
 import { ETAPAS_MEDICION, instaladaPorContratista, PUNTO_DS } from '../domain/expedientes.js';
 import { inspeccionVacia, normalizarInspeccion, seccionesInspeccion } from '../domain/inspeccion.js';
 import { cumple, pct, recorridoExpediente, textoTension } from '../domain/recorrido.js';
@@ -31,24 +32,28 @@ export function renderExpediente(e, hoy) {
   c.archivos = r.mediciones.some(m => [m.inst, ...m.puntos.map(x => x.inst)].some(i => i?.analisisReclamo?.archivos));
   const vista = ['datos', 'inspeccion'].includes(state.expedienteVista) ? state.expedienteVista : 'recorrido';
   const codigo = r.actual?.codigo || e.codigo;
-  const cab = `<div class="cft-tit"><h1>${esc(e.nombre || codigo)}</h1><p>${[e.nombre ? `<b>${esc(codigo)}</b>` : '', esc(e.area), esc(e.motivo)].filter(Boolean).join(', ')}</p></div>`;
+  const sigue = vista === 'recorrido' ? siguiente(c) : '';
+  const cab = cabezaCaso({ titulo: e.nombre || codigo, sub: [e.nombre ? `<b>${esc(codigo)}</b>` : '', esc(e.area), esc(e.motivo)].filter(Boolean).join(', '), plazo: plazo(c), sigue: !!sigue });
   const tab = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'on' : ''}" onclick="setExpedienteVista(${jsArg(k)})">${t}</button>`;
   const tabs = `<div class="cft-tabs" role="tablist">${tab('recorrido', 'Recorrido')}${tab('datos', 'Datos')}${tab('inspeccion', 'Inspección')}</div>`;
   const otros = avisosDelCaso('reclamo', e.id);
   const forma = vista === 'datos' ? vistaDatos(e) : vista === 'inspeccion' ? vistaInspeccion(e) : '';
   if (ladoALado()) {
-    const pasos = r.mediciones.map((m, i) => medicion(c, i)).join(''); const lado = siguiente(c) + trabajos(c) + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c);
-    const cuerpo = forma ? tabs + forma : plazo(c) + otros + (casoAncho() ? `<div class="cft-dos"><div class="cft-hechas">${pasos}</div><div class="cft-faltan">${lado}</div></div>` : siguiente(c) + trabajos(c) + pasos + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c));
-    return `<div class="content cft cft-pc exped"><div class="cft-izq">${cab}${cuerpo}</div><div class="cft-der">${acciones(c)}${vista === 'datos' ? '' : usuario(c)}${vista === 'inspeccion' ? '' : inspeccion(c)}${cajaAntes(c.e.ft?.antes)}</div></div>`;
+    const pasos = r.mediciones.map((m, i) => medicion(c, i)).join(''); const lado = trabajos(c) + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c);
+    const cuerpo = forma ? tabs + forma : sigue + otros + (casoAncho() ? `<div class="cft-dos"><div class="cft-hechas">${pasos}</div><div class="cft-faltan">${lado}</div></div>` : trabajos(c) + pasos + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c));
+    return `<div class="content cft cft-pc exped">${cab}<div class="cft-izq">${cuerpo}</div><div class="cft-der">${acciones(c)}${vista === 'datos' ? '' : usuario(c)}${vista === 'inspeccion' ? '' : inspeccion(c)}${cajaAntes(c.e.ft?.antes)}</div></div>`;
   }
-  return `<div class="content cft exped">${cab}${forma ? tabs + forma : plazo(c) + otros + acciones(c) + siguiente(c) + trabajos(c) + tabs + r.mediciones.map((m, i) => medicion(c, i)).join('') + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c) + cajaAntes(e.ft?.antes)}</div>`;
+  return `<div class="content cft exped">${cab}${forma ? tabs + forma : sigue + acciones(c) + otros + trabajos(c) + tabs + r.mediciones.map((m, i) => medicion(c, i)).join('') + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c) + cajaAntes(e.ft?.antes)}</div>`;
 }
 
 // ── Arriba ──
+// El día a la izquierda y lo que urge a la derecha; debajo de la barra, el detalle y la fecha límite (si el detalle no la dice)
 function plazo({ plazo: p }) {
-  const punta = ([t, f]) => (f ? `${t} ${ddmm(f)}` : '');
-  return `<div class="cft-plazo"><div class="exped-pl">${p.chip || p.icono ? `<span class="exped-chip ${p.chipTono || ''}">${p.icono ? ic(p.icono) : esc(p.chip)}</span>` : ''}<div><b>${esc(p.titulo)}</b>${p.detalle ? `<span>${esc(p.detalle)}</span>` : ''}</div></div>
-    ${p.pct === null ? '' : `<div class="cft-regla"><i class="f ${p.tono}" style="width:${p.pct}%"></i></div><div class="exped-puntas"><span>${punta(p.desde)}</span><span>${punta(p.hasta)}</span></div>`}</div>`;
+  const punta = ([t, f]) => (f ? `${t} ${ddmm(f)}` : ''); const porDia = /^Día/.test(p.chip || '');
+  const chip = p.chip || p.icono ? `<span class="exped-chip ${p.chipTono || ''}">${p.icono ? ic(p.icono) : esc(p.chip)}</span>` : '';
+  const hasta = p.pct === null || !p.hasta?.[1] || (p.detalle || '').includes(`${ddmm(p.hasta[1])}/`) ? '' : punta(p.hasta);
+  return `<div class="cft-plazo"><div class="caso-pl">${porDia ? `<b>${esc(p.chip)}</b><span class="${p.tono === 'ro' ? 'tarde' : ''}">${esc(p.titulo)}</span>` : `<b>${chip}${esc(p.titulo)}</b>`}</div>
+    ${p.pct === null ? '' : `<div class="cft-regla"><i class="f ${p.tono}" style="width:${p.pct}%"></i></div>`}${p.detalle || hasta ? `<div class="caso-pie"><span>${esc(p.detalle)}</span>${hasta ? `<span>${hasta}</span>` : ''}</div>` : ''}</div>`;
 }
 
 function acciones({ e, id, r, bt, archivos }) {
@@ -62,7 +67,7 @@ function acciones({ e, id, r, bt, archivos }) {
   const informe = bt ? b('archivo', 'Informe', 'Informe no procedente', archivos && `estudioReclamo(${id}, 'informe')`) : b('archivo', 'Informe', 'Descargar el informe', archivos && `exportarInformeExpediente(${id})`);
   const cuatro = r.ft ? (bt ? [caso, estudio, b('archivo', 'Memo', 'Memo CPT I (en el estudio)', `estudioReclamo(${id}, 'memo')`), llegar] : [caso, analisis, informe, llegar])
     : bt ? [analisis, estudio, informe, llegar] : [analisis, informe, llegar, b('instalaciones', 'Instalación', 'Ver la instalación', ultima && `goToInstall(${jsArg(ultima.id)})`)];
-  return `<div class="eqf-acc">${cuatro.join('')}</div>`;
+  return `<div class="eqf-acc fila">${cuatro.join('')}</div>`;
 }
 
 // La fecha de la visita sale del formulario de inspección si es posterior al retiro (antes pudo ser el levantamiento); si no, hoy

@@ -32,7 +32,7 @@ export function renderCasosCampana(c) {
 
   const cab = ['Caso', ...(marcados ? ['Antecedentes'] : []), 'NC', 'Dirección', 'CT/DS', 'Medidor', 'Alimentador', 'Urbanidad', 'Fecha'];
   return barraCampana(c, { ayuda, filtros: tipos.length > 1 ? tiposDeCaso(['todos', ...tipos], n, {}, tipo, 'setCasosTipo') : '' })
-    + (casos.length ? resumenCampana({ grupos, sel: filtro, fn: 'setCasosFiltro', total: delTipo.length, que: `${delTipo.length === 1 ? 'caso' : 'casos'}${tipo === 'todos' ? '' : ` ${tipo}`}` }) : '') + tablaCampana(cab, visibles.map(x => {
+    + (casos.length ? resumenCampana({ fina: true, grupos, sel: filtro, fn: 'setCasosFiltro', total: delTipo.length, que: `${delTipo.length === 1 ? 'caso' : 'casos'}${tipo === 'todos' ? '' : ` ${tipo}`}` }) : '') + tablaCampana(cab, visibles.map(x => {
     const m = marcas.get(x.id); const sin = faltantes(x); const fecha = x.programa?.fecha;
     const notas = [x.codigo && x.codigoEnte && x.codigo !== x.codigoEnte ? `Ente: ${esc(x.codigoEnte)}` : '', x.crRelacionado ? `Usuario de ${esc(x.crRelacionado)}` : '', x.ncControl ? `<span class="txt-ambar" title="El control de puntos trae este código con otro NC">En el control de puntos: ${esc(x.ncControl)}</span>` : ''];
     return `<tr onclick="abrirCaso(${jsArg(c.clave)}, ${jsArg(x.id)})">${celdaCaso(x, enLinea([x.ct, x.medidor, x.alimentador]), notas, sin.length ? circulo('revisar', 'alerta', 'Faltan datos') : fecha ? circulo('dentro', 'check', 'Datos completos') : circulo('instalar', 'calendario', 'Sin fecha'))}

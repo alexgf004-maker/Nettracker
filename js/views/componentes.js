@@ -34,3 +34,7 @@ export function htmlPistas(res, titulo = 'Pistas para investigar') {
   return `<div class="pistas"><div class="pistas-t">${esc(titulo)} <small>Patrones que se ven en la medición; son sugerencias, no un diagnóstico.</small></div>
     <ul>${res.avisos.map(x => item(x, 'pista-aviso')).join('')}${res.pistas.map(x => item(x, 'pista-patron')).join('')}</ul></div>`;
 }
+
+// Encabezado de algo abierto (caso FT, reclamo o campaña): en el azul, de quién es y cómo va el plazo; con algo que hacer (sigue),
+// la tarjeta "Sigue ahora" va montada sobre su borde. sub, plazo y mas son HTML ya armado
+export const cabezaCaso = ({ titulo, sub, plazo = '', sigue = false, mas = '' }) => `<div class="banda caso-cab ${sigue ? 'con-s' : ''}"><div class="cft-tit"><h1>${esc(titulo)}</h1><p>${sub}</p></div>${plazo}${mas}</div>`;
