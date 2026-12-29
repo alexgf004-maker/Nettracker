@@ -138,7 +138,10 @@ window.generarReporteMensual = () => {
 
 // Los menús que se abren (⋯, mes) se cierran al tocar afuera, al elegir algo o con Esc
 const MENUS = 'details.ctl-reportes[open], details.menu-sale[open]';
-document.addEventListener('click', e => document.querySelectorAll(MENUS).forEach(d => { if (!d.contains(e.target) || (e.target.closest('button') && !e.target.closest('summary'))) d.open = false; }));
+document.addEventListener('click', e => {
+  if (!e.isTrusted && e.target.closest('a[download]')) return; // lo hace la app cuando un archivo está listo para bajar: nadie tocó fuera
+  document.querySelectorAll(MENUS).forEach(d => { if (!d.contains(e.target) || (e.target.closest('button') && !e.target.closest('summary'))) d.open = false; });
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll(MENUS).forEach(d => { d.open = false; }); });
 
 window.goBack = () => {
