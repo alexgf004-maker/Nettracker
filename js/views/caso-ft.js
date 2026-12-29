@@ -80,7 +80,7 @@ function acciones({ x, a }) {
   const gps = gpsFT(x, state.records, state.reclamos);
   const donde = gps ? `<a href="https://maps.google.com/?q=${encodeURIComponent(`${gps.lat},${gps.lng}`)}" target="_blank" rel="noopener" title="Abrir en Google Maps">${ic('mapa')}Cómo llegar</a>` : b('mapa', 'Cómo llegar', 'Cómo llegar', "avisoFT('Este caso no tiene ubicación GPS')");
   const bt = esBT(x); const n = Object.keys(estudioDe(x).puntos || {}).length;
-  return `<div class="eqf-acc fila">${b('grafica', 'Análisis', 'Ver análisis de la medición', abrirAnalisis(x) || "avisoFT('Este caso no tiene gráficas guardadas')")}
+  return `<div class="eqf-acc fila">${b('grafica', 'Análisis', abrirAnalisis(x) ? 'Ver análisis de la medición' : 'Subir la medición', abrirAnalisis(x) || 'irASubirMedicionFT()')}
     ${bt ? b('medidor', `Estudio${n ? ` (${n})` : ''}`, 'Estudio: comparar puntos y proponer solución', `estudioCasoFT(${a})`) : b('correo', 'Correo DELSUR', 'Correo de aviso a DELSUR', `abrirCorreoFT(${a})`)}
     ${donde}${b('archivo', 'Memo', bt ? 'Memo CPT I (en el estudio)' : 'Memo: número en la solución', bt ? `estudioCasoFT(${a}, 'memo')` : 'editarSolucionFT(true)')}</div>`;
 }
@@ -146,7 +146,7 @@ function pasoHTML(c, p, ultimo) {
   const titulo = seAbre ? `<button type="button" class="cft-pt" aria-expanded="${abierto}" onclick="verPasoFT(${jsArg(p.k)})">${esc(p.titulo)}</button>` : `<b class="cft-pt">${esc(p.titulo)}</b>`;
   const rapido = p.actual && (p.clase === 'paso' || (p.clase === 'hito' && p.programada === undefined)) && !abierto;
   const lado = rapido ? `<button type="button" class="eqf-link" aria-label="Marcar hoy: ${esc(p.titulo)}" onclick="${marcar(p, a)}">Marcar</button>` : p.limite ? `<span class="cft-lim ${p.limite.vencido ? 'ro' : ''}">${p.limite.vencido ? 'venció el' : 'antes del'} ${dm(p.limite.fecha)}</span>` : p.dia !== null && p.dia !== undefined ? `<span class="cft-dia">día ${p.dia}</span>` : '';
-  const analisis = p.k === 'resultado' && abrirAnalisis(c.x) ? `<button type="button" class="eqf-link" onclick="${abrirAnalisis(c.x)}">Ver análisis y gráficas</button>` : '';
+  const analisis = p.k === 'resultado' && abrirAnalisis(c.x) ? `<button type="button" class="eqf-link" onclick="${abrirAnalisis(c.x)}">Ver análisis y gráficas</button>` : p.k === 'resultado' ? '<button type="button" class="eqf-link" onclick="irASubirMedicionFT()">Subir su TXT</button>' : '';
   return `<div class="cft-p ${clase} ${ultimo ? 'fin' : ''}" data-paso="${p.k}"><span class="cft-f">${p.actual ? 'hoy' : dm(p.fecha)}</span><span class="cft-c">${icono ? ic(icono) : ''}</span><div class="cft-tx">${titulo}${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}${analisis}</div>${lado}
     ${abierto ? `<div class="cft-pop ${p.clase === 'rem' ? 'ancho' : ''}">${editarPaso(c, p)}</div>` : ''}</div>`;
 }
@@ -205,14 +205,23 @@ function analisisRemedicion({ x, a: args }, a, sug) {
 const dato = (t, v, ancho, falta = 'Pendiente') => `<div class="${ancho ? 'w2' : ''}"><small>${t}</small><b class="${v ? '' : 'q'}">${v ? esc(v) : falta}</b></div>`;
 const caja = (titulo, lado, cuerpo, clase = '') => `<section class="eqf-caja ${clase}"><div class="eqf-t"><span>${titulo}</span>${lado}</div>${cuerpo}</section>`;
 
-function medicion({ x, inst }) {
+// Medida antes de la app o anotada a mano: se le sube su TXT original para tener sus gráficas. En los reclamos, con la ventana de
+// una medición hecha fuera de la app; en las campañas, con el análisis de siempre
+function subirMedicion(x, a, hay) {
+  const t = hay ? 'Cambiar el TXT' : 'Subir el TXT de la medición';
+  if (x.tipo === 'reclamo') return hay ? '' : `<button type="button" class="inst-prim" onclick="abrirMedicionFuera(${jsArg(x.id)}, ${x.n})">${ic('subir')} ${t}</button>`;
+  return hay && !x.externo ? '' : `<label class="${hay ? 'eqf-link' : 'inst-prim'}">${hay ? '' : ic('subir')} ${t}<input type="file" accept=".txt,text/plain" hidden aria-label="${t}" onchange="subirTXTCasoFT(${a}, this.files); this.value=''"></label>`;
+}
+const DIFIERE = { dentro: 'El TXT da dentro de tolerancia y el caso se lleva como FT. Revisa que sea su medición, la instalación y la urbanidad.', error: 'El TXT da error de nivel de tensión. Revisa sus datos en el análisis.' };
+function medicion({ x, inst, a }) {
   const r = x.caso.resultado || {}; const an = r.analisis || {}; const abrir = abrirAnalisis(x); const n = v => Number(v).toLocaleString('en-US');
+  const dif = x.difiere || r.difiere; const difiere = dif === 'revisar' ? `El TXT quedó por revisar${an.detalle ? `: ${an.detalle}` : ''}. El caso sigue como FT.` : DIFIERE[dif];
   const datos = [dato('FebNoPer', febTexto(x).replace('FebNoPer ', ''), false, 'Sin dato'), dato('Límite', `${UMBRAL_FT * 100} %`)];
   if (an.registros) datos.push(dato('Registros válidos', `${n(an.registrosValidos ?? an.registros)} de ${n(an.registros)}`), dato('Registros fuera', an.registrosFT === undefined || an.registrosFT === null ? '' : n(an.registrosFT), false, 'Sin dato'));
   const corta = t => String(t || '').replace(/:\d\d$/, '');
   if (an.inicio || an.fin) datos.push(dato('Desde', corta(an.inicio), false, 'Sin dato'), dato('Hasta', corta(an.fin), false, 'Sin dato'));
   else datos.push(dato('Instalada', x.inicio ? fmtDate(x.inicio) : '', false, 'Sin dato'), dato('Retirada', inst?.retirado && inst.fechaRetiroReal ? fmtDate(inst.fechaRetiroReal) : '', false, inst && !inst.retirado ? 'En campo' : 'Sin dato'));
-  return caja('Análisis de la medición', '<span class="pil roj">Fuera de tolerancia</span>', `<div class="eqf-datos">${datos.join('')}</div>${abrir ? `<button type="button" class="inst-prim sec" onclick="${abrir}">Ver gráficas y análisis completo</button>` : ''}`, 'cft-medicion');
+  return caja('Análisis de la medición', '<span class="pil roj">Fuera de tolerancia</span>', `<div class="eqf-datos">${datos.join('')}</div>${difiere ? `<div class="cft-av amarillo">${ic('alerta')}<span>${esc(difiere)}</span></div>` : ''}${abrir ? `<button type="button" class="inst-prim sec" onclick="${abrir}">${x.sinAnalizar ? 'Analizar la medición' : 'Ver gráficas y análisis completo'}</button>` : '<p class="cft-nota">Todavía no está su TXT en la app. Con él salen sus gráficas y el FebNoPer.</p>'}${subirMedicion(x, a, !!abrir)}`, 'cft-medicion');
 }
 
 function usuario({ x, a, inst }) {
@@ -239,7 +248,7 @@ function solucion({ x, a, ui }) {
     ${esBT(x) ? '' : campo('Memo (Cód. CPT del MCI)', `<input id="cft-memo" value="${esc(memoDe(x))}" onchange="setMemoFT(${a}, this.value)">`)}
     <div class="cft-par">${campo('PPTO / RI', `<input id="cft-ri" value="${esc(sol.ri || '')}" ${guardar('ri')}>`)}${campo('Código FPE', `<input id="cft-fpe" value="${esc(sol.fpe || '')}" ${guardar('fpe')}>`)}</div>
     ${campo('Compensación diaria informada ($)', `<input id="cft-compensacion" inputmode="decimal" value="${esc(comp ?? '')}" onchange="setCompensacionFT(${a}, this.value)">`)}
-    ${x.externo ? campo('FebNoPer de la medición inicial (%)', `<input id="cft-feb" inputmode="decimal" value="${esc(x.caso.resultado?.febNoPer ?? '')}" onchange="setFebAntes(${a}, this.value)">`) : ''}</div>`, 'cft-solucion');
+    ${x.externo && !(x.tipo === 'reclamo' ? x.instId && !x.sinAnalizar : typeof x.caso.resultado?.analisis?.febNoPer === 'number') ? campo('FebNoPer de la medición inicial (%)', `<input id="cft-feb" inputmode="decimal" value="${esc(x.caso.resultado?.febNoPer ?? '')}" onchange="setFebAntes(${a}, this.value)">`) : ''}</div>`, 'cft-solucion');
 }
 
 // Lo que se manda en el MCI y en el cuadro de CPT DELSUR

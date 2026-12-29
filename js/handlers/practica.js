@@ -10,7 +10,7 @@ window.pedirCodigoPractica = () => { state.practica.pideCodigo = !state.practica
 // Qué permiso pide cada acción. Un análisis ya hecho es ver sus gráficas; uno nuevo es calcular
 const deAnalisis = (id, op) => { const r = state.records.find(x => x.id === id); return (op?.parcial ? r?.analisisParcial : r?.analisisReclamo) ? 'graficas' : 'calculo'; };
 const PIDEN = {
-  calculo: ['analizarTXT', 'analizarArchivos', 'recalcularTXT', 'subirTXTRemedicionFT'],
+  calculo: ['analizarTXT', 'analizarArchivos', 'recalcularTXT', 'subirTXTRemedicionFT', 'subirTXTCasoFT'],
   graficas: ['verGraficas', 'verGraficaRemedicionFT'],
   estudio: ['abrirEstudio'],
   memos: ['abrirSolicitud', 'descargarMemo', 'descargarInformeNoProcedente', 'exportarInformeExpediente', 'exportarBorradorInforme',

@@ -45,6 +45,8 @@ export function abrirFT(clave, id) {
 export function cerrarFT() { state.ftEdit = null; state.remLectura = null; render(); window.scrollTo(0, alturaAntes); }
 const enCaso = cambios => { if (!state.ftEdit) return; Object.assign(state.ftEdit, cambios); render(); };
 export const verCasoFT = vista => enCaso({ vista });
+// La medición original que falta: en el celular está en Datos; en la compu, más abajo en la misma pantalla
+export function irASubirMedicionFT() { verCasoFT('datos'); document.querySelector('.cft-medicion')?.scrollIntoView({ block: 'center' }); }
 export const verPasoFT = k => enCaso({ paso: state.ftEdit?.paso === k ? null : k });
 export const verBitacoraFT = () => enCaso({ todas: true });
 export const abrirSinRegistrarFT = () => enCaso({ registrar: !state.ftEdit?.registrar });

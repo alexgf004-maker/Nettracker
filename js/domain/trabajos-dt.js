@@ -34,7 +34,7 @@ export const muchosMinimos = x => !!x && x.validos > 0 && x.bajos / x.validos > 
 
 // La última medición analizada salió DT con muchos mínimos bajos y todavía no se decide si se mandan trabajos: { m, x } o null
 export function mandarTrabajos(e, leidos = {}) {
-  const m = [...e.resumen.mediciones].reverse().find(y => y.inst?.retirado && y.resultado?.tension); if (!m || m.ft || e.resumen.ft) return null;
+  const m = [...e.resumen.mediciones].reverse().find(y => y.inst?.retirado && y.resultado?.tension && !y.externa); if (!m || m.ft || e.resumen.ft) return null;
   const x = minimosMedicion(m, leidos); if (!muchosMinimos(x)) return null;
   const visto = Math.max(Number(e.trabajosDT?.sinTrabajos?.n) || 0, e.resumen.trabajos?.n || 0);
   return visto >= m.n ? null : { m, x };

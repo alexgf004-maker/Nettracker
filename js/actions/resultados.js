@@ -10,6 +10,8 @@ import { hojaConEstilo } from '../excel.js';
 import { extraerSeries, fechaDePunto, txtDesdeSerie } from '../domain/series.js';
 import { quitarRegistros, registrosTXT } from '../domain/recorte.js';
 import { agruparCampanas, flujoBT, hoyLocal, MESES } from '../domain/trabajo.js';
+import { resultadoExterno } from '../domain/ft.js';
+import { codigoDeArchivo } from '../domain/archivos-recibidos.js';
 import { filasResultados } from '../views/resultados.js';
 import { render } from '../views/render.js';
 import { bajarZip, hayZip } from '../zip.js';
@@ -219,7 +221,7 @@ async function analizar(clave, g, archivos) {
       ? analizarMedicionBT(a.nombre, a.texto, { tipoInstalacion: caso.tipoInstalacion, urbanidad: caso.urbanidad })
       : analizarMedicion(a.nombre, a.texto, { configuracion: caso.mult?.configuracion, alimentador: caso.alimentador, urbanidad: caso.urbanidad });
     if (a.recorte) analisis.recorte = a.recorte; // registros quitados al inicio y al final (queda en el resultado)
-    filas.push({ id, codigo: caso.codigo || caso.codigoEnte, analisis, resultado: resultadoDeAnalisis(analisis), manual: !!caso.resultado && caso.resultado.origen !== 'txt', series: extraerSeries(a.texto) });
+    filas.push({ id, codigo: caso.codigo || caso.codigoEnte, analisis, resultado: resultadoExterno(caso, resultadoDeAnalisis(analisis)), manual: !!caso.resultado && !['txt', 'externo'].includes(caso.resultado.origen), series: extraerSeries(a.texto) });
   }
   filas.sort((x, y) => x.codigo.localeCompare(y.codigo));
   state.analisisTXT = { clave, filas, sinCaso };
@@ -268,6 +270,16 @@ export async function analizarTXT(clave, files) {
   }
 }
 
+// Desde el caso FT: el TXT de su medición inicial (los traídos del Excel llegan sin él). Vale aunque el archivo se llame
+// distinto, si se confirma que es de este caso
+export async function subirTXTCasoFT(clave, id, files) {
+  const c = state.campanas?.[clave]?.casos?.[id]; if (!files?.length || !c) return;
+  const codigo = c.codigo || c.codigoEnte; const propio = f => [c.codigo, c.codigoEnte].some(x => x && codigoDeArchivo(x) === codigoDeArchivo(f.name));
+  const f = [...files].find(propio) || files[0];
+  if (!propio(f) && !confirm(`El archivo se llama ${f.name} y el caso es ${codigo}. ¿Es la medición de este caso?`)) return;
+  return analizarTXT(clave, [new File([f], `${codigo}.TXT`)]);
+}
+
 // Vuelve a analizar los TXT ya subidos con los datos actuales de los casos. En BT, si ya no están en memoria,
 // se recalcula con los registros guardados (series/{campaña}/{caso}) sin volver a subirlos.
 export function recalcularTXT(clave) {
@@ -313,7 +325,7 @@ export async function corregirDatoMedicion(clave, id, campo, valor) {
   if (c.resultado?.origen === 'txt') {
     const a = await analisisCaso(clave, id, c);
     if (a) {
-      recalculada = { ...resultadoDeAnalisis(a), analisis: a, origen: 'txt', por: state.sesionUsuario?.nombre || '', fecha: hoyLocal(), ...(c.resultado.graficas ? { graficas: true } : {}) };
+      recalculada = { ...resultadoExterno(c, resultadoDeAnalisis(a)), analisis: a, origen: 'txt', por: state.sesionUsuario?.nombre || '', fecha: hoyLocal(), ...(c.resultado.graficas ? { graficas: true } : {}) };
       c.resultado = recalculada; datos[`casos/${id}/resultado`] = recalculada;
       if (recalculada.graficas) update(ref(db, `series/${clave}/${id}`), { nominal: a.nominal ?? null, tolerancia: a.tolerancia ?? null });
     }
@@ -347,7 +359,7 @@ export async function recalcularDesdeSeries(clave) {
     lista.forEach(([id, c], i) => {
       const a = analisis[i];
       if (!a) { sinCaso.push(c.codigo || c.codigoEnte); return; }
-      filas.push({ id, codigo: c.codigo || c.codigoEnte, analisis: a, resultado: resultadoDeAnalisis(a), manual: false, seriesMeta: { nominal: a.nominal ?? null, tolerancia: a.tolerancia ?? null } });
+      filas.push({ id, codigo: c.codigo || c.codigoEnte, analisis: a, resultado: resultadoExterno(c, resultadoDeAnalisis(a)), manual: false, seriesMeta: { nominal: a.nominal ?? null, tolerancia: a.tolerancia ?? null } });
     });
     filas.sort((x, y) => x.codigo.localeCompare(y.codigo));
     state.analisisTXT = { clave, filas, sinCaso, desdeSeries: true };
@@ -379,7 +391,7 @@ export async function corregirInstalacionBT(clave, id, digito) {
     const a = await analisisCaso(clave, k, c);
     if (!a) continue;
     recalculados++;
-    const res = { ...resultadoDeAnalisis(a), analisis: a, origen: 'txt', ...firma, ...(c.resultado.graficas ? { graficas: true } : {}) };
+    const res = { ...resultadoExterno(c, resultadoDeAnalisis(a)), analisis: a, origen: 'txt', ...firma, ...(c.resultado.graficas ? { graficas: true } : {}) };
     c.resultado = res; datos[`casos/${k}/resultado`] = res;
     if (c.resultado.graficas) { series[`${k}/nominal`] = a.nominal ?? null; series[`${k}/tolerancia`] = a.tolerancia ?? null; }
   }

@@ -96,21 +96,20 @@ export function medicionesExpediente(exp, registros, hoy) {
         const rp = r.analisisReclamo?.resultado || null; const sinNombre = !r.reclamo?.punto && normalizarCodigo(r.caso) === codigo;
         return { inst: r, nombre: sinNombre ? `${r.serie || r.caso} (mismo código)` : r.reclamo?.punto || r.caso, sinNombre, etapa: etapaInstalacion(r, hoy), resultado: rp, avisos: avisosUsuario(rp) };
       });
+    const avisos = [...new Set([...avisosUsuario(res), ...puntos.flatMap(x => x.avisos.map(a => `${a} (${x.nombre})`))])];
     if (!inst && !puntos.length && n !== p.n) continue;
-    // Reclamo FT que no estaba en la app: la medición inicial se hizo fuera de ella (solo su fecha y su FebNoPer)
-    const externa = !inst && !puntos.length && n === p.n && exp.ftExterno ? exp.ftExterno : null;
+    // Medida antes de la app: FT que no estaba en ella (ftExterno) o reclamo traído del MCI que no salió FT o no se sabe
+    // (medidoAntes, domain/traer-casos.js). Después se le puede subir su TXT (inst): da las gráficas y el FebNoPer, pero el caso
+    // sigue como lo lleva el equipo, con su fecha de inicio; si el TXT dice otra cosa, se avisa (difiere)
+    const externa = n === p.n ? exp.ftExterno || exp.medidoAntes || null : null;
     if (externa) {
-      const feb = typeof externa.febNoPer === 'number' ? externa.febNoPer / 100 : null;
+      const esFT = !!exp.ftExterno; const est = res?.tension?.estado || ''; const sale = !est ? '' : est === 'FUERA DE TOLERANCIA' ? 'fuera' : /^ERROR/.test(est) ? 'error' : 'dentro';
+      const informe = inst?.informeEntregado || (esFT ? { fecha: externa.inicio, externo: true } : externa.informe ? { ...externa.informe, externo: true } : null);
+      const ft = esFT || (sale === 'fuera' && !informe); const tension = res?.tension || (esFT ? { febNoPer: typeof externa.febNoPer === 'number' ? externa.febNoPer / 100 : null, estado: 'FUERA DE TOLERANCIA' } : null);
       lista.push({
-        n, codigo, inst: null, etapa: 'externa', externa, retiroSugerido: null, informeLimite: null, informe: { fecha: externa.inicio, externo: true },
-        resultado: { tension: { febNoPer: feb, estado: 'FUERA DE TOLERANCIA' } }, ft: true, avisos: [], puntos: [],
+        n, codigo, inst: inst || null, etapa: inst ? etapaInstalacion(inst, hoy) : 'externa', externa, sinAnalizar: !res, difiere: sale && ft !== (sale === 'fuera') ? sale : '',
+        retiroSugerido: null, informeLimite: null, informe, resultado: { ...(res || {}), ...(tension ? { tension } : {}) }, ft, avisos, puntos,
       });
-      continue;
-    }
-    // Reclamo traído del MCI que no salió FT o no se sabe (domain/traer-casos.js): se midió, sin su resultado en la app
-    const antes = !inst && !puntos.length && n === p.n ? exp.medidoAntes : null;
-    if (antes) {
-      lista.push({ n, codigo, inst: null, etapa: 'externa', externa: antes, retiroSugerido: null, informeLimite: null, informe: antes.informe ? { ...antes.informe, externo: true } : null, resultado: {}, ft: false, avisos: [], puntos: [] });
       continue;
     }
     lista.push({
@@ -121,7 +120,7 @@ export function medicionesExpediente(exp, registros, hoy) {
       informe: inst?.informeEntregado || null,
       resultado: res,
       ft: res?.tension?.estado === 'FUERA DE TOLERANCIA',
-      avisos: [...new Set([...avisosUsuario(res), ...puntos.flatMap(x => x.avisos.map(a => `${a} (${x.nombre})`))])],
+      avisos,
       puntos,
     });
   }
@@ -141,7 +140,7 @@ export const subidaReclamo = exp => exp.ft?.sistema || exp.ft?.solucion?.hitos?.
 // Subida que falta de un reclamo abierto (la misma medición que mira Control de casos): su fecha límite, o null
 export function limiteSubida(e) {
   const m = e.resumen.ft?.medicion || e.resumen.actual;
-  return e.resumen.estado === 'cerrado' || subidaReclamo(e) || !m?.inst?.retirado || !m.inst.fechaRetiroReal ? null : sumarDias(m.inst.fechaRetiroReal, PLAZOS_CONTROL.subidaReclamo);
+  return e.resumen.estado === 'cerrado' || m?.externa || subidaReclamo(e) || !m?.inst?.retirado || !m.inst.fechaRetiroReal ? null : sumarDias(m.inst.fechaRetiroReal, PLAZOS_CONTROL.subidaReclamo);
 }
 
 // Límite del informe de una medición retirada; informeTentativo: todavía no está marcada la inspección de la que se cuenta
@@ -159,7 +158,7 @@ export function resultadosMediciones(mediciones) {
     const t = m.resultado?.tension;
     if (!t?.estado) return { n: m.n, estado: 'pend', feb: null };
     if (/^ERROR/.test(t.estado)) return { n: m.n, estado: 'error', feb: null };
-    return { n: m.n, estado: t.estado === 'FUERA DE TOLERANCIA' ? 'ft' : 'dt', feb: typeof t.febNoPer === 'number' ? t.febNoPer : null };
+    return { n: m.n, estado: (m.externa ? m.ft : t.estado === 'FUERA DE TOLERANCIA') ? 'ft' : 'dt', feb: typeof t.febNoPer === 'number' ? t.febNoPer : null };
   });
 }
 
@@ -184,14 +183,14 @@ export function resumenExpediente(exp, registros, hoy) {
   const hecho = {
     recibido: true,
     ubicado: exp.lat != null && exp.lat !== '' && exp.lng != null && exp.lng !== '',
-    instalado: (!!inst && actual.etapa !== 'programada') || actual?.etapa === 'externa',
-    retirado: !!inst?.retirado || actual?.etapa === 'externa',
+    instalado: (!!inst && actual.etapa !== 'programada') || !!actual?.externa,
+    retirado: !!inst?.retirado || !!actual?.externa,
     analizado: !!actual?.resultado,
     informe: !!actual?.informe,
   };
   const pasos = PASOS_RECLAMO.map(([k, label]) => ({ k, label, ok: hecho[k] }));
   const ft = ftExpediente(exp, mediciones, hoy);
-  const informePendiente = mediciones.filter(m => m.inst?.retirado && !m.informe);
+  const informePendiente = mediciones.filter(m => m.inst?.retirado && !m.informe && !m.externa);
   const avisos = [...new Set(mediciones.flatMap(m => m.avisos))];
   // DT con trabajos mandados: sigue abierto hasta que se hagan y se remida (si la remedición sale FT, manda el caso FT)
   const trabajos = trabajosExpediente(exp, mediciones);
@@ -210,7 +209,7 @@ export function ftExpediente(exp, mediciones, hoy) {
   const inicial = mediciones.find(m => m.ft);
   if (!inicial) return null;
   const ft = exp.ft || {};
-  const inicio = inicial.inst?.fechaInstalacion || inicial.externa?.inicio || null;
+  const inicio = inicial.externa?.inicio || inicial.inst?.fechaInstalacion || null; // la de antes de la app manda: es la que se reporta
   const limite = inicio ? sumarDias(inicio, DIAS_SOLUCION_FT) : null;
   const cerrado = ft.remedicion?.normalizado === true;
   const rem = mediciones.find(m => m.n > inicial.n && m.inst);
@@ -238,9 +237,9 @@ export function ftReclamos(reclamos, registros, hoy) {
     return {
       tipo: 'reclamo', clave: 'reclamo', externo: !!f.medicion.externa, id: e.id, area: e.area, codigo: f.medicion.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '',
       caso: { nombre: e.nombre, resultado: { febNoPer: typeof feb === 'number' ? Math.round(feb * 10000) / 100 : '' } },
-      instId: f.medicion.inst?.id || null,
+      instId: f.medicion.inst?.id || null, n: f.medicion.n, sinAnalizar: !!f.medicion.sinAnalizar, difiere: f.medicion.difiere || '',
       ft: f.ft, inicio: f.inicio, limite: f.limite, dias: f.dias, vencido: f.vencido, remedicionInstalada: f.remedicionInstalada, cerrado: f.cerrado,
-      retiro: f.medicion.inst?.fechaRetiroReal || null, // para subir la medición (5 días) y la inspección (9 días)
+      retiro: f.medicion.externa ? null : f.medicion.inst?.fechaRetiroReal || null, // para subir la medición (5 días) y la inspección (9 días)
     };
   });
 }
@@ -351,7 +350,7 @@ const f10 = f => (f ? String(f).slice(0, 10) : null);
 // Fechas de la medición actual: recibido, instalación, retiro (real o sugerido) y límite del informe (10 días después
 // de la inspección; si aún no se hace o no se retira el equipo, el estimado). hecho: ya pasó; tentativo: aún no es la fecha real.
 export function lineaPlazosExpediente(e, hoy) {
-  const a = e.resumen.actual; const inst = a?.inst || null;
+  const a = e.resumen.actual; const inst = (!a?.externa && a?.inst) || null;
   const rec = f10(e.recibido);
   const ini = f10(inst?.fechaInstalacion) || f10(a?.externa?.inicio);
   const retReal = inst?.retirado ? f10(inst.fechaRetiroReal || inst.fechaRetiro) : null;

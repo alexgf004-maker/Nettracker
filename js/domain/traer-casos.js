@@ -283,13 +283,15 @@ const ordenado = v => (Array.isArray(v) ? v.map(ordenado) : v && typeof v === 'o
 export function huella(v) { let a = 0xdeadbeef; let b = 0x41c6ce57; for (const ch of JSON.stringify(ordenado(v)) || '') { const c = ch.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`; }
 export const registroDe = escribir => Object.entries(escribir).map(([r, v]) => `${r}|${huella(v)}`);
 // leer(ruta) → lo que hay hoy. Devuelve { quitar: { ruta: null }, quedan: [códigos que ya se trabajaron] }
-export function planDeshacer(registro, leer) {
+// medido(id): al reclamo ya se le subió su medición en la app, que quedaría suelta
+export function planDeshacer(registro, leer, medido = () => false) {
   const quitar = {}; const quedan = new Set(); const campo = /^campanas\/([^/]+)\/(anio|mes|area|externa)$/; const nuevas = new Map();
   registro.forEach(x => {
     const i = x.lastIndexOf('|'); const ruta = x.slice(0, i); const hay = leer(ruta); const g = campo.exec(ruta);
     if (g) { nuevas.set(g[1], [...(nuevas.get(g[1]) || []), ruta]); return; }
     if (vacio(hay)) return;
-    if (huella(hay) === x.slice(i + 1)) quitar[ruta] = null; else quedan.add(/(?:casos|reclamos)\/([^/]+)/.exec(ruta)?.[1] || ruta);
+    const id = /(?:casos|reclamos)\/([^/]+)/.exec(ruta)?.[1];
+    if (huella(hay) === x.slice(i + 1) && !(/^reclamos/.test(ruta) && medido(id))) quitar[ruta] = null; else quedan.add(id || ruta);
   });
   // Una campaña que se creó para esto se quita si se queda sin casos
   nuevas.forEach((rutas, clave) => { if (Object.keys(leer(`campanas/${clave}/casos`) || {}).every(id => quitar[`campanas/${clave}/casos/${id}`] === null)) rutas.forEach(r => { quitar[r] = null; }); });

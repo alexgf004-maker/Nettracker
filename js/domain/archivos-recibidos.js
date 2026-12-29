@@ -182,7 +182,7 @@ function armarTXT(l, ctx) {
   });
   const QUE = {
     medicion: it => {
-      const ids = [...new Set(it.codigos)]; const n = ids.length; const ya = ids.filter(c => ctx.casos.get(c)?.caso.resultado).length; const repetidos = it.codigos.length - n;
+      const ids = [...new Set(it.codigos)]; const n = ids.length; const ya = ids.filter(c => { const r = ctx.casos.get(c)?.caso.resultado; return r && r.origen !== 'externo'; }).length; const repetidos = it.codigos.length - n;
       return { que: n === 1 ? 'Medición' : 'Mediciones', sigue: n === 1 ? 'la medición' : 'las mediciones', lineas: [`${deClave(ctx, it.clave)}: ${n === 1 ? ids[0] : `${n} casos por analizar`}${ya ? `, ${n === 1 ? 'que ya tenía resultado' : `${ya} ya ${ya === 1 ? 'tenía' : 'tenían'} resultado`}` : ''}`, ...(repetidos ? [`${cuantos(repetidos, 'archivo repetido', 'archivos repetidos')}: se toma el más reciente`] : [])] };
     },
     remedicion: it => ({ que: 'Remedición', lineas: [`${it.codigos[0]}, del caso ${it.de}. Se guarda en el caso al abrirla`] }),
