@@ -36,7 +36,7 @@ test('clase A: se marca por modelo de una vez, se ve en la lista y en la ficha, 
   // Uno nuevo: al escribir el modelo se pone solo, y se puede cambiar
   await app.ejecutar(() => { cerrarFichaEquipo?.(); }).catch(() => {}); await app.ejecutar(() => newEquipo()); await page.getByPlaceholder('Ej: 1333S2311').fill('MT-07'); await expect(si.last()).toHaveAttribute('aria-pressed', 'true');
   await page.getByPlaceholder('Ej: ECAPLUS / DRANETZ').fill('Modelo uno'); await expect(si.first()).toHaveAttribute('aria-pressed', 'true'); await expect(page.getByPlaceholder('Ej: ECAPLUS / DRANETZ')).toBeFocused(); await foto('clase-a-formulario'); await anchos(page);
-  await page.getByRole('button', { name: 'CPT MT', exact: true }).click(); await page.getByRole('button', { name: 'Agregar al inventario' }).click(); const [op, , nuevo] = (await app.escrituras()).at(-1); expect([op, nuevo.serie, nuevo.claseA]).toEqual(['push', 'MT-07', true]);
+  await page.getByRole('button', { name: 'CPT MT', exact: true }).click(); await page.getByRole('button', { name: 'Agregar al inventario' }).click(); await expect.poll(async () => { const [op, , nuevo] = (await app.escrituras()).at(-1); return [op, nuevo.serie, nuevo.claseA]; }).toEqual(['push', 'MT-07', true]);
 });
 
 test('Fecha: la app propone un equipo para cada caso; las DA y DF, solo clase A', async ({ page }) => {
