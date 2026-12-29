@@ -77,7 +77,7 @@ export const state = {
   cuentasAut: null, // ventana Cuentas autorizadas (administrador): { autorizados, solicitudes } | { cargando } | { error }
   uidSesion: null,
   medicionFuera: null, // { id, n, punto, nombre, serie, retirado, archivos, inicio, fin, retiro } medición hecha fuera de la app
-  remLectura: null, // { clave, id, d } TXT de la remedición leído para su gráfica (Seguimiento FT)
+  remLectura: null, // { clave, id, codigo, d } TXT de la remedición leído para su gráfica (Seguimiento FT)
   configMemoBT: null, // config/memoBT: { firmantes, ultimos: { [año]: n } } del memo CPT I
   practica: null, // { vista: equipo|lecciones, persona, leccion, codigo, resp, marcas, intentos, rev, fin, explica } pestaña Práctica
   avancePractica: {}, // practica/{perfil}: avance de cada quien en las lecciones

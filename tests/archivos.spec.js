@@ -215,7 +215,7 @@ test('mediciones de reclamos, remediciones y sin caso: cada TXT se abre donde va
   await expect(titulo(page)).toHaveText('3 archivos reconocidos');
   await seguir(page).click(); // la remedición
   await expect(page.locator('.rem-datos').first()).toContainText('CR2O2026001');
-  expect((await app.escrituras()).some(([op, r]) => op === 'set' && r === `archivosRemedicion/${BT}/CR1O2026001`)).toBe(true);
+  expect((await app.escrituras()).some(([op, r]) => op === 'update' && r === `archivosRemedicion/${BT}/CR1O2026001`)).toBe(true);
   await expect(page.locator('.arc-franja')).toContainText('Quedan 2 archivos por abrir');
   await page.getByRole('button', { name: 'Ver la lista' }).click();
   await expect(fila(page, 'CR2O2026001.txt')).toContainText('Guardado');

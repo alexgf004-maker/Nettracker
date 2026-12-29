@@ -3495,3 +3495,4 @@ button.tra-f { cursor: pointer; } .eqf-t + .tra-f, .eqf-t + .tra-g > .tra-f, .cf
 .an-txt .sel-instalacion + .sel-instalacion, .an-txt td.inst small + .sel-instalacion { margin-top: 6px; }
 .rem-analisis > .cft-nota { margin: 10px 0 0; } .rem-analisis > .cft-nota + .cft-par { margin: 8px 0 14px; } .cft-tx label.eqf-link { display: inline-block; cursor: pointer; }
 .rem-analisis > .page-sub + .btn-accion, .rem-analisis > .page-sub + .inst-prim { margin-top: 9px; }
+.rem-otra { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; } .rem-otra small, .rem-cab b small { color: var(--text3); font-size: max(12px, var(--l1)); font-weight: 500; } .rem-cab b small { display: block; } .rem-quitar { vertical-align: middle; } .b + .rem-quitar { margin-left: 10px; }

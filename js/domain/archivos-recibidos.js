@@ -185,7 +185,8 @@ function armarTXT(l, ctx) {
       const ids = [...new Set(it.codigos)]; const n = ids.length; const ya = ids.filter(c => { const r = ctx.casos.get(c)?.caso.resultado; return r && r.origen !== 'externo'; }).length; const repetidos = it.codigos.length - n;
       return { que: n === 1 ? 'Medición' : 'Mediciones', sigue: n === 1 ? 'la medición' : 'las mediciones', lineas: [`${deClave(ctx, it.clave)}: ${n === 1 ? ids[0] : `${n} casos por analizar`}${ya ? `, ${n === 1 ? 'que ya tenía resultado' : `${ya} ya ${ya === 1 ? 'tenía' : 'tenían'} resultado`}` : ''}`, ...(repetidos ? [`${cuantos(repetidos, 'archivo repetido', 'archivos repetidos')}: se toma el más reciente`] : [])] };
     },
-    remedicion: it => ({ que: 'Remedición', lineas: [`${it.codigos[0]}, del caso ${it.de}. Se guarda en el caso al abrirla`] }),
+    remedicion: it => { const ids = [...new Set(it.codigos)].sort(); const una = ids.length === 1;
+      return { que: una ? 'Remedición' : 'Remediciones', sigue: una ? 'la remedición' : 'las remediciones', lineas: [`${juntar(ids)}, del caso ${it.de}. Se ${una ? 'guarda' : 'guardan'} en el caso al ${una ? 'abrirla' : 'abrirlas'}`] }; },
     reclamo: it => ({ que: 'Medición de un reclamo', lineas: [`${it.inst.caso}${it.inst.reclamo?.punto && it.inst.reclamo.punto !== it.inst.caso ? `, ${it.inst.reclamo.punto}` : ''}: se abre su análisis${it.inst.analisisReclamo ? '; el que ya tenía cambia solo si lo guardas' : ''}`] }),
     fuera: it => ({ que: 'Medición de un reclamo', lineas: [`${it.codigos[0]} no tiene instalación en la app: se agrega como medición hecha fuera`] }),
   };

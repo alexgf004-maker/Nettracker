@@ -153,8 +153,9 @@ test('La remedición original también se sube: CR abiertos, por cargar y cerrad
   await paso.getByLabel('Instalación').selectOption('2'); await expect(paso.getByLabel('Instalación')).toHaveCount(0); await paso.getByLabel('Urbanidad').selectOption('U'); await expect(paso.locator('.rem-datos')).toContainText('FebNoPer 0 % DT');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect((await casoFT(page, mayo, id)).slice(0, 4)).toEqual(antes.slice(0, 4));
   expect((await estado(page)).campanas[mayo].casos[id].ft.remedicion).toMatchObject({ codigo: 'CR252026901', fecha: '2026-07-11', normalizado: true, analisis: { tolerancia: 'dentro' } });
-  // Una con otro nombre se pregunta, y otra remedición no reemplaza a la guardada sin avisar
-  await paso.getByLabel('Subir TXT de la remedición').setInputFiles(archivo('CR352026901.TXT', dt)); await expect.poll(() => page.evaluate(() => window.__PREG__)).toEqual(['Este caso ya tiene guardada la remedición CR252026901. ¿Cambiarla por CR352026901?']);
+  // Otra remedición se guarda además de la que ya está, sin preguntar ni abrir el caso cerrado
+  await paso.getByLabel('Subir otra remedición').setInputFiles(archivo('CR352026901.TXT', dt)); await expect(paso.locator('.rem-analisis')).toHaveCount(2); expect(await page.evaluate(() => window.__PREG__)).toEqual([]);
+  expect((await estado(page)).campanas[mayo].casos[id].ft).toMatchObject({ remedicion: { codigo: 'CR352026901', normalizado: true }, remediciones: { CR252026901: { normalizado: true, analisis: { tolerancia: 'dentro' } } } });
   // Con "Subir archivos", la de un caso ya cerrado encuentra su caso
   const destino = () => page.evaluate(async () => { const { destinoTXT, contexto } = await import('/js/domain/archivos-recibidos.js'); const { state } = await import('/js/state.js'); const d = destinoTXT('CR242026902.TXT', contexto({ ...state, hoy: '2026-09-23' })); return [d.k, d.id]; });
   expect(await destino()).toEqual(['remedicion', 'CR142026902']); await page.evaluate(b => subirTXTRemedicionFT('2026-04_CPT-BT', 'CR142026902', [new File([b], 'CR242026902.TXT')]), dt); expect(await destino()).toEqual(['suelta', undefined]); expect(await casoFT(page, '2026-04_CPT-BT', 'CR142026902')).toEqual(cerrado);
@@ -188,4 +189,29 @@ test('El caso FT de un reclamo muestra el análisis de su remedición, guardado 
   await page.setViewportSize({ width: 1360, height: 860 }); await page.locator('.cft-rem').scrollIntoViewIfNeeded(); await foto('re-lista-pc');
   // La app solo sugiere; al confirmarlo se cierra, sin pedir informe. Una en campo pide primero el retiro
   await page.locator('.cft-rem').getByRole('button', { name: 'Sí, se normalizó' }).click(); await expect.poll(async () => (await estado(page)).reclamos['RE-42026905'].ft?.remedicion?.normalizado).toBe(true);
+});
+
+test('Un CR guarda todas sus remediciones: la última decide, las demás quedan con su TXT, y se puede quitar una', async ({ page }) => {
+  const foto = async n => { if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/${n}.png` }); };
+  const clave = '2026-05_CPT-BT'; const id = 'CR152026950'; const mal = txt(i => [i % 5 ? 120 : 105, 120, 0]); const bien = txt(() => [120, 120, 0]); const medio = txt(i => [i % 40 ? 119 : 105, 119, 0]);
+  const caso = { codigo: id, codigoEnte: id, tipo: 'CR', nombre: 'USUARIO DE PRUEBA', area: 'CPT BT', tipoInstalacion: 'BIFASICO', urbanidad: 'U', externo: { inicio: '2026-05-20' }, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 9, origen: 'externo' } };
+  await page.setViewportSize({ width: 384, height: 832 }); app = await abrirApp(page, { datos: { ...datos, campanas: { [clave]: { anio: 2026, mes: 5, area: 'CPT BT', externa: true, casos: { [id]: caso } } } } }); await cerrarAlerta(page);
+  await page.evaluate(() => { window.__PREG__ = []; window.confirm = t => { window.__PREG__.push(t); return true; }; }); const ft = async () => (await estado(page)).campanas[clave].casos[id].ft; const gz = () => page.evaluate(([c, i]) => { const a = window.__DB__.archivosRemedicion[c][i]; return [a.nombre, Object.entries(a.otras || {}).map(([k, v]) => [k, v.nombre, !!v.gz && v.gz !== a.gz])]; }, [clave, id]);
+  await page.evaluate(([c, i]) => abrirFT(c, i), [clave, id]); const paso = page.locator('[data-paso=remedicion]'); const rem = c => page.locator(`[data-rem=${c}]`);
+  // Sale mal y se responde que no; al subir la CR3 se vuelve a preguntar y la CR2 conserva su análisis, su respuesta y su TXT
+  await paso.getByLabel('Subir el TXT de la remedición').setInputFiles(archivo('CR252026950.TXT', mal)); await expect(rem('CR252026950').locator('.tg')).toHaveText('FT'); await page.getByRole('button', { name: 'No', exact: true }).click(); await expect.poll(async () => (await ft()).remedicion.normalizado).toBe(false);
+  await page.evaluate(([c, i]) => { abrirFT(c, i); verPasoFT('remedicion'); }, [clave, id]); await page.getByLabel('Subir otra remedición').setInputFiles([archivo('CR452026950.TXT', bien), archivo('CR352026950.TXT', medio)]); await expect(page.locator('.rem-analisis')).toHaveCount(3);
+  expect(await page.locator('.rem-analisis').evaluateAll(l => l.map(x => x.dataset.rem))).toEqual(['CR252026950', 'CR352026950', 'CR452026950']); await expect(rem('CR452026950')).toContainText('La última: decide el caso'); await expect(rem('CR452026950')).toContainText('Sugerencia: Sí, se normalizó'); await expect(rem('CR252026950')).toContainText('Se respondió No se normalizó');
+  const f = await ft(); expect(f.remedicion).toMatchObject({ codigo: 'CR452026950', analisis: { tolerancia: 'dentro' } }); expect(f.remedicion.normalizado ?? null).toBeNull(); expect(f.remediciones).toMatchObject({ CR252026950: { normalizado: false, analisis: { tolerancia: 'fuera' } }, CR352026950: { analisis: { archivo: 'CR352026950' } } });
+  expect(await gz()).toEqual(['CR452026950.TXT', [['CR252026950', 'CR252026950.TXT', true], ['CR352026950', 'CR352026950.TXT', true]]]); await expect(page.locator('[data-paso=remedicion] .cft-pt')).toHaveText('Remedición CR452026950');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await page.locator('.cft-rem').scrollIntoViewIfNeeded(); await rem('CR252026950').evaluate(e => e.scrollIntoView({ block: 'center' })); await foto('cr-varias'); await rem('CR452026950').evaluate(e => e.scrollIntoView({ block: 'start' })); await page.mouse.wheel(0, -90); await foto('cr-varias-2');
+  // Cada una con su gráfica
+  await rem('CR252026950').getByRole('button', { name: 'Ver gráfica de tensión' }).click(); await expect(rem('CR252026950').locator('.graf-svg')).toHaveCount(1); await expect(page.locator('.rem-analisis .graf-svg')).toHaveCount(1);
+  await page.setViewportSize({ width: 1360, height: 900 }); await rem('CR352026950').evaluate(e => e.scrollIntoView({ block: 'center' })); await foto('cr-varias-pc');
+  // Subir de nuevo una de en medio cambia solo esa. Un archivo sin código pregunta con qué número se guarda
+  await page.getByLabel('Cambiar el TXT de la CR352026950').setInputFiles(archivo('CR352026950.TXT', bien)); await expect(rem('CR352026950').locator('.rem-datos')).toContainText('FebNoPer 0 %'); expect((await ft()).remedicion.codigo).toBe('CR452026950');
+  await page.getByLabel('Subir otra remedición').setInputFiles(archivo('usuario.txt', mal)); await expect(rem('CR552026950')).toHaveCount(1); expect((await page.evaluate(() => window.__PREG__)).at(-1)).toBe('El archivo se llama usuario.txt y el caso es CR152026950. ¿Guardarlo como su remedición CR552026950?');
+  // Se quita la que se subió por error: la anterior vuelve a decidir, con su TXT, y queda copia
+  await page.getByRole('button', { name: 'Quitar la remedición CR552026950' }).click(); await expect(rem('CR552026950')).toHaveCount(0); expect((await ft()).remedicion).toMatchObject({ codigo: 'CR452026950', analisis: { tolerancia: 'dentro' } }); expect((await gz())[0]).toBe('CR452026950.TXT'); expect((await gz())[1]).toHaveLength(2);
+  expect(await page.evaluate(() => Object.values(window.__DB__.papelera).at(-1))).toMatchObject({ tipo: 'Remedición', datos: [{ valor: { analisis: { tolerancia: 'fuera' } } }, { valor: { nombre: 'usuario.txt' } }] });
 });
