@@ -64,9 +64,9 @@ export function generarMCI({ filas, previas = [], hoy, desde = null }) {
     if (x.direccion || x.caso?.direccion) r[7] = x.direccion || x.caso.direccion;
     const nuevos = avancesDesde(x, desde);
     r[8] = [nuevos, prev ? String(prev[8] || '').trim() : ''].filter(Boolean).join(' ');
-    if (h.pttoSolicitado) r[9] = fecha(h.pttoSolicitado.fecha); else if (!prev) r[9] = 'PENDIENTE';
-    if (h.pttoRecibido) r[10] = fecha(h.pttoRecibido.fecha); else if (!prev) r[10] = 'PENDIENTE';
-    if (h.ejecSolicitada) r[11] = fecha(h.ejecSolicitada.fecha); else if (!prev) r[11] = 'PENDIENTE';
+    if (h.pttoSolicitado?.fecha) r[9] = fecha(h.pttoSolicitado.fecha); else if (!prev) r[9] = 'PENDIENTE';
+    if (h.pttoRecibido?.fecha) r[10] = fecha(h.pttoRecibido.fecha); else if (!prev) r[10] = 'PENDIENTE';
+    if (h.ejecSolicitada?.fecha) r[11] = fecha(h.ejecSolicitada.fecha); else if (!prev) r[11] = 'PENDIENTE';
     if (sol.ri) r[12] = sol.ri; else if (!prev) r[12] = 'PENDIENTE';
     if (sol.fpe) r[13] = sol.fpe; else if (!prev) r[13] = '_';
     if (inicio) r[14] = fecha(inicio);

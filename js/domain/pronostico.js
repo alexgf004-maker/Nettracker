@@ -1,6 +1,6 @@
 // Pronóstico del día 90: con lo que han tardado los demás casos en cada paso, cuándo cerraría cada caso FT y, si no llega,
 // para cuándo tendría que estar cada paso. Funciones puras. Solo avisa: no cambia los plazos ni el semáforo de Control
-import { hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { hechoAntes, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { DIAS_SOLUCION_FT } from './ft.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
@@ -31,9 +31,9 @@ export function pronostico(x, ritmo, hoy) {
   const sol = x.ft?.solucion || {}; const h = sol.hitos || {};
   if (x.tipo === 'reclamoDT' || x.cerrado || x.vencido || !x.inicio || h.ejecutado || pasoSuperado(x, 'ejecutado')) return null;
   const r = ritmo(x.area); const programada = f10(h.ejecConfirmada?.programada);
-  const todos = camino(trabajoDe(sol)); const ultimo = todos.findLastIndex(k => h[k]); const faltan = h.ejecConfirmada ? ['ejecutado'] : todos.slice(ultimo + 1);
+  const todos = camino(trabajoDe(sol)); const ultimo = todos.findLastIndex(k => h[k] || hechoAntes(x, k)); const faltan = h.ejecConfirmada ? ['ejecutado'] : todos.slice(ultimo + 1);
   // Lo que ya lleva esperando el paso que sigue: desde la última fecha que se conoce
-  const desde = [x.inicio, x.retiro, ...todos.map(k => h[k]?.fecha)].map(f10).filter(f => f && f <= hoy).sort().pop();
+  const desde = [x.inicio, x.retiro, ...todos.map(k => h[k]?.fecha)].map(f10).filter(f => f && f <= hoy).sort().pop() || hoy; // con el inicio más adelante que hoy, desde hoy
   let fecha = hoy;
   const pasos = faltan.map((k, i) => {
     const t = r[k]; const antes = fecha;
