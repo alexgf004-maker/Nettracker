@@ -54,3 +54,21 @@ test('Reclamo: la hora sale del TXT de la remedición que ya estaba guardada', a
   await page.evaluate(() => abrirFT('reclamo', 'RE-42026905')); await expect(page.locator('.cft-av').first()).toContainText('Se penalizó aunque salió DT: la remedición se colocó el 18/8 a las 12:15 (día 90) y el plazo venció a las 12:00');
   await page.evaluate(() => { switchTab('reclamos'); abrirExpediente('RE-42026905'); }); await expect(page.locator('body')).toContainText('Se penalizó: ');
 });
+
+test('MCI: el monto va en los que se penalizan, no en los puestos a tiempo, y el escrito se respeta', async ({ page }) => {
+  await abrir(page, [caso(1, rem(1, '18/08/2026 11:00:00')), caso(2, rem(2, '18/08/2026 12:15:00')), caso(3, rem(3, '18/08/2026 12:15:00', true)), caso(4, rem(4, '18/08/2026 11:00:00')), caso(5, rem(5, '18/08/2026 11:00:00', true)), caso(6, rem(6, '18/08/2026 11:00:00', false)), caso(7), caso(8, { normalizado: true }, { ft: { solucion: { hitos: { correoDT: { fecha: '2026-09-10' } } } } })]);
+  const r = await page.evaluate(async () => {
+    const { filasControlBT } = await import('/js/actions/reportes.js'); const { generarMCI, montosPorRevisar, vencidosSinMonto } = await import('/js/domain/mci.js'); const hoy = '2026-09-23'; const casos = filasControlBT(hoy);
+    const previa = (c, monto) => { const r = Array(17).fill(''); r[0] = c; r[5] = 'REMIDIENDO'; r[16] = monto; return r; };
+    const mci = generarMCI({ filas: casos, hoy, previas: [previa('CR152026953', 0), previa('CR152026954', 180), previa('CR152026955', 0), previa('CR152026958', 0)] });
+    return { montos: Object.fromEntries(mci.map(f => [f[0].slice(-1), f[16]])), revisar: montosPorRevisar(mci, casos), sin: vencidosSinMonto(mci, casos) };
+  });
+  expect(r).toEqual({ montos: { 1: 0, 2: 180, 3: 180, 4: 180, 5: 0, 6: 180, 7: 180, 8: 180 }, revisar: ['CR152026954'], sin: [] });
+});
+
+test('Manda la hora del TXT sobre la anotada en la instalación, y se dice que no coinciden', async ({ page }) => {
+  const inst = { serie: 'SN-1', modelo: '', lugar: 'X', areaInstalacion: 'CPT BT', retirado: true, caso: 'CR252026951', fechaInstalacion: '2026-08-18', horaInstalacion: '09:30', fechaRetiroReal: '2026-08-26' };
+  await abrir(page, [caso(1, rem(1, '18/08/2026 18:00:00', true)), caso(2, { codigo: 'CR252026952' })], { analizadores: { a: inst, b: { ...inst, caso: 'CR252026952' } } });
+  expect(await ve(page, '2026-09-23')).toEqual({ 1: ['tarde', false, true, false], 2: ['aTiempo', false, false, true] });
+  await page.evaluate(c => abrirFT(c, 'CR152026951'), mayo); await expect(page.locator('.cft-av').first()).toHaveText('Se penalizó aunque salió DT: la remedición se colocó el 18/8 a las 18:00 (día 90) y el plazo venció a las 12:00: 6 h después de la hora. Es la hora de su TXT; en la instalación se anotó el 18/8 a las 09:30. Compensación hasta ese día: $180.00 (90 días a $2.00).'); await expect(page.locator('.cft-plazo')).toContainText('venció el 18/08/2026, 12:00');
+});

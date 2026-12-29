@@ -1,7 +1,7 @@
 // Reportes que salen del Control de casos: el MCI semanal (desde el MCI anterior que sube el equipo)
 import { filasControl, reclamosControl } from '../domain/control.js';
 import { listaExpedientes, todosFT } from '../domain/expedientes.js';
-import { COLUMNAS_FECHA, COLUMNAS_MCI, fechaDeHoja, filasPrevias, generarMCI, nombreHojaMCI, resumenMCI, ultimaHojaDatos, vencidosSinMonto } from '../domain/mci.js';
+import { COLUMNAS_FECHA, COLUMNAS_MCI, fechaDeHoja, filasPrevias, generarMCI, montosPorRevisar, nombreHojaMCI, resumenMCI, ultimaHojaDatos, vencidosSinMonto } from '../domain/mci.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { hojaCuadro, llenarCuadro } from '../domain/cuadro.js';
 import { state } from '../state.js';
@@ -31,8 +31,8 @@ export async function generarMCIDesdeArchivo(files) {
   const casos = filasControlBT(hoy);
   const filas = generarMCI({ filas: casos, previas: filasPrevias(aoa), hoy, desde: fechaDeHoja(hoja) });
   descargarMCI(filas, hoy);
-  const sin = vencidosSinMonto(filas, casos);
-  showToast(`MCI armado desde "${hoja}": ${cuantos(filas.length, 'caso', 'casos')}${!sin.length ? '' : sin.length === 1 ? `. ${sin[0]} va sin monto: falta su compensación diaria` : `. ${sin.length} vencidos van sin monto: anota su compensación diaria en Costo`}`);
+  const sin = vencidosSinMonto(filas, casos); const rev = montosPorRevisar(filas, casos);
+  showToast(`MCI armado desde "${hoja}": ${cuantos(filas.length, 'caso', 'casos')}${!sin.length ? '' : sin.length === 1 ? `. ${sin[0]} va sin monto: falta su compensación diaria` : `. ${sin.length} vencidos van sin monto: anota su compensación diaria en Costo`}${!rev.length ? '' : `. ${rev.join(', ')} ${rev.length === 1 ? 'trae' : 'traen'} monto y la remedición se colocó a tiempo: revísalo`}`);
   return true;
 }
 

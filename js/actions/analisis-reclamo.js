@@ -78,7 +78,7 @@ export async function leerMinimosReclamo(mediciones) {
 const horasLeidas = new Set();
 export async function completarHorasFT(lista) {
   const insts = lista.filter(x => x.tipo === 'reclamo').flatMap(x => [x.instId, x.remediciones?.at(-1)?.inst?.id]).map(id => state.records.find(r => r.id === id))
-    .filter(i => i?.analisisReclamo?.archivos?.tension && !i.analisisReclamo.desde && (i.fechasDelTXT || !i.horaInstalacion) && !horasLeidas.has(i.id));
+    .filter(i => i?.analisisReclamo?.archivos?.tension && !i.analisisReclamo.desde && !horasLeidas.has(i.id));
   await Promise.all(insts.map(async i => {
     horasLeidas.add(i.id);
     try {
