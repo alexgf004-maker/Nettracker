@@ -1,6 +1,8 @@
 // Expedientes de reclamo: crear desde el correo de DELSUR, editar datos, ubicar al usuario
 // y registrar la instalación de cada medición.
-import { db, push, ref, set, update } from '../firebase.js';
+import { db, leerDeLaBase, mudar, push, ref, set, update } from '../firebase.js';
+import { planCorregirCodigo, revisarCodigoNuevo } from '../domain/corregir-codigo.js';
+import { sinConexion } from './conexion.js';
 import { aplicarDatosPlanilla } from './planilla.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -121,6 +123,28 @@ export function eliminarExpediente(id) {
   if (!confirm(`¿Eliminar el expediente de ${e.codigo}? Las instalaciones y sus análisis no se borran.`)) return;
   eliminarConCopia('Reclamo', [e.codigo, e.nombre].filter(Boolean).join(', '), ['reclamos/' + id]).then(() => showToast('Expediente eliminado'));
   state.expedienteId = null; render();
+}
+
+// ── Corregir el código (domain/corregir-codigo.js) ──
+export function abrirCorregirCodigo(id) { state.corregirCodigo = { id, codigo: '', dejar: {} }; render(); document.getElementById('cc-codigo')?.focus(); }
+export function cerrarCorregirCodigo() { if (state.corregirCodigo?.guardando) return; state.corregirCodigo = null; render(); }
+export function setCodigoCorrecto(v) { const c = state.corregirCodigo; if (c) { c.codigo = v; render(); } }
+export function marcarInstCodigo(instId, si) { const c = state.corregirCodigo; if (c) { c.dejar[instId] = !si; render(); } }
+export async function guardarCodigoCorregido() {
+  const c = state.corregirCodigo; if (!c || c.guardando) return;
+  const r = revisarCodigoNuevo(c.id, c.codigo, state); if (r.vacio || r.error) return showToast(r.error || 'Escribe el código correcto', { error: true });
+  if (sinConexion() || state.datosGuardados) return showToast('Para corregir el código hace falta señal', { error: true });
+  c.guardando = true; render();
+  try {
+    // Se parte de lo que hay en la base en este momento, no de lo que se ve
+    const e = await leerDeLaBase(`reclamos/${c.id}`); if (!e) throw new Error('el reclamo ya no está');
+    if (!r.soloNumero && await leerDeLaBase(`reclamos/${r.idNuevo}`)) throw new Error(`ya hay un reclamo con el código ${r.nuevo}`);
+    const datosDibujos = {}; for (const [k] of r.dibujos) datosDibujos[k] = await leerDeLaBase(`dibujosDatos/${k}/datos`);
+    await mudar(planCorregirCodigo(c.id, r, { e, dejar: c.dejar, equipos: state.equipos, libro: state.configMemoBT?.codigos, datosDibujos, firma: firma() }), { ruta: `reclamos/${r.idNuevo}`, valor: { codigo: r.nuevo, antes: e.codigo } });
+    state.corregirCodigo = null; if (state.expedienteId === c.id) state.expedienteId = r.idNuevo;
+    showToast(`Código corregido: ${r.nuevo}`);
+  } catch (err) { console.warn(err); c.guardando = false; showToast(`No se cambió nada: ${err.message}`, { error: true }); }
+  render();
 }
 
 // ── Puntos adicionales de una medición ──

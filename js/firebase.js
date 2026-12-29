@@ -124,4 +124,17 @@ async function get(r) {
 }
 // Trae de la base y guarda en el teléfono (js/actions/telefono.js): aquí un fallo sí se dice
 export const leerYGuardar = async r => { const s = await fbGet(r); await guardar(rutaDe(r), s.val()); };
+// Muda datos de una ruta a otra. No queda en la cola de pendientes: pide señal y se espera la respuesta de la base. Primero
+// copia los archivos (pesan) y al final, en una sola escritura, cambia lo demás y borra los viejos: si se corta antes, todo
+// sigue como estaba. registro: { ruta, valor }, lo que queda en el historial de cambios
+export const leerDeLaBase = ruta => fbGet(ref(db, ruta)).then(s => (s.exists() ? s.val() : null));
+export async function mudar({ copiar = [], cambios }, registro) {
+  const d = limpiarParaBase(cambios);
+  for (const [de, a] of copiar) {
+    const v = await leerDeLaBase(de); if (v === null) continue;
+    for (const [k, x] of Object.entries(v)) await fbSet(ref(db, `${a}/${k}`), x);
+    d[de] = null;
+  }
+  await fbUpdate(ref(db), d); escrito({ op: 'update', ...registro });
+}
 export { pushSuelto, transformar, ref, onValue, push, update, remove, get, set, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut };

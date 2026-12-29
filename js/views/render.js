@@ -1,4 +1,5 @@
 // render(): arma la pantalla completa según el estado
+import { renderCorregirCodigo } from './corregir-codigo.js';
 import { state } from '../state.js';
 import { renderCarga } from './carga.js';
 import { renderDashboard } from './dashboard.js';
@@ -174,6 +175,7 @@ export function render() {
   if (state.planillasContr) html += renderPlanillasContratista();
   if (state.showConfigCartas) html += renderConfigCartas();
   if (state.nuevoReclamo) html += renderNuevoReclamo();
+  if (state.corregirCodigo) html += renderCorregirCodigo();
   if (state.puntoReclamo) html += renderPuntoReclamo();
   if (state.medicionFuera) html += renderMedicionFuera();
   if (state.trabajoDT) html += renderTrabajoDT();

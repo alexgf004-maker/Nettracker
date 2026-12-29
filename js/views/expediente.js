@@ -231,11 +231,12 @@ function inspeccion({ e }) {
 function vistaDatos(e) {
   const id = jsArg(e.id); const guardar = k => `onchange="guardarDatoExpediente(${id}, '${k}', this.value)"`;
   const campo = (k, t, mas = '') => `<label class="cft-campo"><span>${t}</span><input id="exp-${k}" value="${esc(e[k] ?? '')}" ${mas} ${guardar(k)}></label>`;
-  return `${caja('Datos del reclamo', '<span>Se guarda solo</span>', `<div class="cft-form">${campo('nombre', 'Nombre del usuario')}<div class="cft-par exped-campos">${campo('nc', 'NC (ID de usuario)')}${campo('medidor', 'Medidor')}${campo('wo', 'Orden de trabajo (WO)')}${campo('ct', 'CT')}${campo('corte', 'Centro MT/BT o corte')}${campo('alimentador', 'Alimentador')}${campo('recibido', 'Recibido', 'type="date"')}
+  const antes = Object.entries(e.codigosAntes || {}).filter(([c]) => c !== e.codigo);
+  return `${caja('Datos del reclamo', '<span>Se guarda solo</span>', `<div class="cft-form"><div class="exped-cod"><div><small>Código</small><b>${esc(e.codigo)}</b></div>${link('Corregir', `abrirCorregirCodigo(${id})`, 'Corregir código')}</div>${campo('nombre', 'Nombre del usuario')}<div class="cft-par exped-campos">${campo('nc', 'NC (ID de usuario)')}${campo('medidor', 'Medidor')}${campo('wo', 'Orden de trabajo (WO)')}${campo('ct', 'CT')}${campo('corte', 'Centro MT/BT o corte')}${campo('alimentador', 'Alimentador')}${campo('recibido', 'Recibido', 'type="date"')}
       <label class="cft-campo"><span>Área</span><select id="exp-area" ${guardar('area')}>${['CPT MT', 'CPT BT'].map(a => `<option ${e.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label></div>
       ${campo('direccion', 'Dirección')}${campo('motivo', 'Motivo')}${campo('zona', 'Zona')}</div>`)}
     ${caja('Ubicación', ubicado(e) ? pil('dis', 'Ubicado') : pil('man e-ojo', 'Sin coordenadas'), `<div class="cft-form"><div class="cft-par">${campo('lat', 'Latitud', 'inputmode="decimal"')}${campo('lng', 'Longitud', 'inputmode="decimal"')}</div>
       <div class="exped-bot ${ubicado(e) ? 'dos' : ''}">${boton('Buscar por NC', `completarCoordenadasReclamo(${id})`, true, 'Buscar ubicación por NC')}${ubicado(e) ? `<a class="inst-prim sec" href="${mapa(e)}" target="_blank" rel="noopener">Cómo llegar</a>` : ''}</div></div>`)}
-    ${e.creado ? `<p class="cft-nota exped-creado">Creado el ${fmtDate(e.creado.fecha)}${e.creado.por ? ` por ${esc(e.creado.por)}` : ''}</p>` : ''}
+    ${e.creado ? `<p class="cft-nota exped-creado">Creado el ${fmtDate(e.creado.fecha)}${e.creado.por ? ` por ${esc(e.creado.por)}` : ''}</p>` : ''}${antes.length ? `<p class="cft-nota exped-creado">${antes.map(([c, f]) => `Antes tenía el código ${esc(c)}; corregido el ${fmtDate(f.fecha)}${f.por ? ` por ${esc(f.por)}` : ''}`).join('<br>')}</p>` : ''}
     <button type="button" class="eqf-eliminar" onclick="eliminarExpediente(${id})">Eliminar expediente</button>`;
 }
