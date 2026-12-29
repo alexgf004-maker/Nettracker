@@ -8304,7 +8304,7 @@ test.describe('Herramienta Dibujar', () => {
     await tocar(page, 1300, 700);
     await expect(page.locator('#dib-poste-buscar')).toBeHidden();
     await page.locator('.dib-agregar-estr summary').click();
-    await page.locator('#dib-poste-lista .dib-estr-op[data-q^="rs3 "]').click();
+    await page.locator('#dib-poste-lista').getByRole('button', { name: 'RS3', exact: true }).click();
     await expect(page.locator('#dib-poste-buscar')).toBeVisible(); // sigue abierta para agregar otra
     await expect(page.locator('.dib-panel-cab')).toContainText('RS3');
   });
@@ -8588,7 +8588,7 @@ test.describe('Herramienta Dibujar', () => {
     await page.locator('#dib-poste-altura').selectOption('40');
     await page.locator('.dib-agregar-estr summary').click();
     // Sin tramos llegando al poste se abre Secundaria; un toque agrega la estructura
-    await page.locator('#dib-poste-lista .dib-estr-op[data-q^="rs3 "]').click();
+    await page.locator('#dib-poste-lista').getByRole('button', { name: 'RS3', exact: true }).click();
     await expect(page.locator('#dib-capa')).not.toContainText('RS3'); await conDetalle(page); // en el lienzo solo si se pide
     await expect(page.locator('#dib-capa text', { hasText: "40' · RS3" })).toHaveCount(1);
     await page.locator('.dib-estr button').click(); // quitar RS3
@@ -8904,6 +8904,29 @@ test.describe('Herramienta Dibujar', () => {
     const poste = ['Seccionar red BT en P2 1 -', 'Remover poste de 26 ft 1 -', 'Remover CE2 1 -', 'Instalar poste de 35 ft - 1', 'Instalar CS2 - 1'];
     expect(r.cambiado).toMatchObject({ bdi: poste, queda: ['CS2'] }); expect(r.cambiado.textos).toContain("Cambiar poste 26' con CE2 por 35' con CS2 (P2)"); expect(r.aMano).toMatchObject({ bdi: poste, queda: ['CS2'] });
     expect(r.proyectado).toMatchObject({ bdi: ['Seccionar red BT en P2 1 -', 'Instalar poste de 26 ft - 1', 'Instalar CS2 - 1'], queda: ['CS2'] });
+  });
+
+  test('estructuras del secundario con dibujo: una fila cada una, se pone y se quita con su número, ficha, buscador y Atrás', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 }); app = await abrirApp(page); await cerrarAlerta(page); await page.evaluate(() => localStorage.removeItem('nettracker_dibujo')); await nav(page, 'Dibujar');
+    // Todas las familias de la lista tienen ficha, y las que se confunden también existen
+    expect(await page.evaluate(async () => { const { FICHAS_BT, codigosBT, alSeccionar } = await import('/js/domain/estructuras-bt.js'); const { ESTRUCTURAS } = await import('/js/domain/red.js'); const fam = [...new Set(ESTRUCTURAS.find(g => g.k === 'sec').items.map(i => i.codigo.replace(/\d+$/, '')))]; return { sin: fam.filter(k => !FICHAS_BT[k]), malas: Object.entries(FICHAS_BT).filter(([k, f]) => !codigosBT(k).length || f.confunde.some(([q]) => q === k || !FICHAS_BT[q])).map(([k]) => k), corte: ['TS', 'TD', 'CE', 'CR', 'CS', 'RS'].map(k => alSeccionar(k)?.k || '') }; })).toEqual({ sin: [], malas: [], corte: ['CS', 'CD', 'CS', 'CS', '', ''] });
+    await page.evaluate(async () => { const { cargarEnDibujo } = await import('/js/actions/dibujo.js'); const { render } = await import('/js/views/render.js'); cargarEnDibujo({ elementos: [{ id: 't', tipo: 'polilinea', tramo: 'bt', color: '#000', grosor: 6, puntos: [[300, 500], [700, 500]], metros: { 1: 40 } }, { id: 'p', tipo: 'simbolo', simbolo: 'poste', color: '#111827', grosor: 3, escala: 0.6, rot: 0, x: 682, y: 482 }], lamina: {} }); render(); seleccionarDib('p'); });
+    const puestas = () => page.evaluate(async () => (await import('/js/state.js')).state.dibujo.elementos.find(e => e.id === 'p').estructuras || []);
+    await page.locator('.dib-agregar-estr summary').click(); const lista = page.locator('#dib-poste-lista');
+    await expect(lista.locator('.estr-fila:visible')).toHaveCount(10); await expect(lista.locator('.dib-estr-op:visible')).toHaveCount(0);
+    const num = c => page.locator('.dib-agregar-estr').getByRole('button', { name: c, exact: true });
+    await num('CE2').click(); expect(await puestas()).toEqual(['CE2']); await expect(num('CE2')).toHaveAttribute('aria-pressed', 'true');
+    // La ficha: a qué pasa al seccionar, de una a otra, y el número también se pone ahí
+    await page.getByRole('button', { name: 'Ver CE, corte empuentado' }).click(); const ficha = page.locator('#dib-poste-ficha');
+    await expect(ficha).toContainText('Pasa a CS, corte.'); await expect(ficha).toContainText('vanos de más de 60 m'); await expect(lista).toHaveCount(0);
+    await ficha.locator('.estr-otras button', { hasText: 'Prolongación' }).click(); await expect(ficha.locator('.estr-nom')).toHaveText('PSProlongación'); await expect(ficha).not.toContainText('Si seccionas aquí');
+    await num('PS1').click(); expect(await puestas()).toEqual(['CE2', 'PS1']); await num('PS1').click(); expect(await puestas()).toEqual(['CE2']);
+    await page.goBack(); await expect(ficha).toHaveCount(0); await expect(lista).toBeVisible(); // Atrás vuelve a la lista, no sale de Dibujar
+    await num('CE2').click(); expect(await puestas()).toEqual([]);
+    // El buscador encuentra por código o nombre, también lo de otros grupos
+    await page.locator('#dib-poste-buscar').fill('remate'); await expect(lista.locator('.estr-fila:visible b')).toHaveText(['RS', 'CR']); await expect(lista.locator('.dib-estr-op:visible', { hasText: '23RH1' })).toHaveCount(1);
+    await page.locator('#dib-poste-buscar').fill('zz'); await expect(lista.locator('.dib-estr-nada')).toBeVisible();
+    await page.locator('.dib-estr-grupos button', { hasText: 'Primaria' }).click(); await expect(lista.locator('.estr-fila:visible')).toHaveCount(0); expect(app.errores).toEqual([]);
   });
 
   test('otros trabajos en el panel y tabla BDI que se corrige: lo escrito encima se queda, filas a mano y copiar', async ({ page }) => {

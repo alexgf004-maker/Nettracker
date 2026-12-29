@@ -9,7 +9,7 @@ const NOMBRES = [
   'tablaFilasDib', 'terminarTramoDib', 'textoDib',
   'setAlturaDib', 'agregarEstructuraDib', 'agregarEstructuraEscritaDib', 'quitarEstructuraDib', 'setConductorDib', 'setCalibreVanoDib',
   'escalarTodoDib', 'girarTodoDib', 'anclarMedidasDib', 'setNotaDib', 'setOpacidadFondoDib',
-  'grupoEstructurasUI', 'buscarEstructuras',
+  'grupoEstructurasUI', 'buscarEstructuras', 'verFichaEstr',
   'metrosASuLugarDib', 'setColorRedDib', 'setNombreRedDib', 'setTamanoDib', 'setTamNuevosDib', 'togglePanelDib', 'cerrarMenusDib', 'verLaminaDib', 'verCajetinDib', 'masSimbolosDib', 'aparienciaDib', 'seccionarAquiDib', 'setReferenciaDib', 'seleccionarDib', 'seccionarLadoDib', 'alimentaCorteDib', 'estructuraCorteDib', 'estrAbiertaDib', 'abrirPanelMovilDib', 'setDatoDib', 'setNeutroDib', 'setReemplazoNeutroDib', 'setReemplazoDatoDib', 'agregarObraDib', 'setObraDib', 'quitarObraDib', 'abrirBdiDib', 'setBdiDib', 'ocultarBdiDib', 'agregarBdiDib', 'copiarBdiDib', 'excelBdiDib', 'hojaHerramientasDib', 'volverDib', 'zoomDib', 'ajustarVistaDib', 'ampliarDib', 'dibRueda',
   'setAccionDib', 'setDetalleAccionDib', 'setKvaDib', 'setReemplazoConductorDib', 'setReemplazoAlturaDib', 'agregarReemplazoEstructuraDib', 'agregarReemplazoEstructuraEscritaDib', 'quitarReemplazoEstructuraDib', 'setReemplazoKvaDib', 'marcarTrasladoDib', 'cancelarTrasladoDib', 'quitarTrasladoDib', 'setTrabajoDib', 'ocultarTrabajoDib', 'agregarTrabajoDib', 'setTrabajoExtraDib', 'quitarTrabajoExtraDib', 'planoMemoDib', 'ordenarRotulosDib',
   'setVistaProyectosDib', 'guardarProyectoDib', 'guardarComoProyectoDib', 'abrirProyectoDib', 'eliminarProyectoDib', 'soltarProyectoDib',

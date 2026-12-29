@@ -12,6 +12,7 @@ import { ACCIONES, ACCIONES_ELEGIBLES, accionDe, kvaTexto, metrosTraslado, traba
 import { avisosPlano, ventanasDib } from './bdi.js';
 import { dibMovil, dibujarMovil } from './dibujo-movil.js';
 import { esCorte, estructurasCorte, ladosDe, posteEn, trafosDe } from '../domain/seccionar.js';
+import { fichaAbierta, fichaBT, filasBT } from './estructura-bt.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 
@@ -280,12 +281,13 @@ export function selectorAltura(altura, acc) {
 export function selectorEstructuras(estructuras, acc) {
   const lista = estructuras || [];
   const g = state.estrGrupo?.clave === acc.clave ? state.estrGrupo.g : acc.grupo || 'sec';
-  return `${acc.sinPuestas ? '' : `<div class="dib-estructuras">${lista.map((c, i) => `<span class="dib-estr" title="${esc(nombreEstructura(c))}">${esc(c)}<button aria-label="Quitar ${esc(c)}" onclick="${acc.quitar}(${i})">✕</button></span>`).join('') || '<span class="page-sub">Ninguna todavía</span>'}</div>`}
+  const ficha = fichaAbierta(acc);
+  return `${acc.sinPuestas ? '' : `<div class="dib-estructuras">${lista.map((c, i) => `<span class="dib-estr" title="${esc(nombreEstructura(c))}">${esc(c)}<button aria-label="Quitar ${esc(c)}" onclick="${acc.quitar}(${i})">✕</button></span>`).join('') || '<span class="page-sub">Ninguna todavía</span>'}</div>`}${ficha ? fichaBT(ficha, lista, acc) : `
       <div class="dib-estr-grupos segmento">${ESTRUCTURAS.map(x => `<button class="${g === x.k ? 'active' : ''}" onclick="grupoEstructurasUI(${jsArg(acc.clave)}, ${jsArg(x.k)})">${x.corto}</button>`).join('')}</div>
-      <input id="${acc.id}-buscar" class="dib-estr-buscar" type="search" placeholder="Buscar código o nombre (ej. remate, RS)" aria-label="Buscar estructura" oninput="buscarEstructuras(${jsArg(acc.id)}, this.value)">
-      <div class="dib-estr-lista" id="${acc.id}-lista" data-g="${g}">${ESTRUCTURAS.map(x => x.items.map(it => `<button class="dib-estr-op ${lista.includes(it.codigo) ? 'puesta' : ''}" data-g="${x.k}" data-q="${esc((it.codigo + ' ' + it.nombre + ' ' + x.corto).toLowerCase())}" ${x.k === g ? '' : 'hidden'} onclick="${acc.agregar}(${jsArg(it.codigo)})"><b>${it.codigo}</b><span>${esc(it.nombre)}</span></button>`).join('')).join('')}
+      <input id="${acc.id}-buscar" class="dib-estr-buscar" type="search" placeholder="Buscar código o nombre (ej. remate, RS)" aria-label="Buscar estructura" oninput="buscarEstructuras(${jsArg(acc.id)}, this.value)">${g === 'sec' ? '<div class="page-sub estr-ayuda">Toca el dibujo para ver cómo reconocerla.</div>' : ''}
+      <div class="dib-estr-lista" id="${acc.id}-lista" data-g="${g}">${ESTRUCTURAS.map(x => (x.k === 'sec' ? filasBT(lista, acc, g === 'sec') : x.items.map(it => `<button class="dib-estr-op ${lista.includes(it.codigo) ? 'puesta' : ''}" data-g="${x.k}" data-q="${esc((it.codigo + ' ' + it.nombre + ' ' + x.corto).toLowerCase())}" ${x.k === g ? '' : 'hidden'} onclick="${acc.agregar}(${jsArg(it.codigo)})"><b>${it.codigo}</b><span>${esc(it.nombre)}</span></button>`).join(''))).join('')}
         <div class="page-sub dib-estr-nada" hidden>Ninguna coincide; puedes escribir el código abajo.</div></div>
-      <div class="dib-estr-otra"><input id="${acc.id}-estr-otra" placeholder="Otro código" onkeydown="if (event.key === 'Enter') ${acc.escrita}()"><button class="b b-g" onclick="${acc.escrita}()">Agregar</button></div>`;
+      <div class="dib-estr-otra"><input id="${acc.id}-estr-otra" placeholder="Otro código" onkeydown="if (event.key === 'Enter') ${acc.escrita}()"><button class="b b-g" onclick="${acc.escrita}()">Agregar</button></div>`}`;
 }
 // Calibre y tipo de conductor con un toque (otro calibre se escribe). fn(campo, valorJs) arma la llamada
 export function controlesConductor(c, acc) {

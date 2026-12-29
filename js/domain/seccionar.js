@@ -109,7 +109,7 @@ export function ladosDe(elementos, corte, tol) {
 // Estructura del poste al cortar (confirmado): tangente secundaria pasa a corte secundario con el mismo número
 // (TS3 → CS3; con derivación TD1 → CD1). El corte empuentado y el cruce doble remate también (CE2 → CS2, CR2 → CS2, como
 // en los memos). Lo del neutro (CR sin número) y lo primario no se toca. { antes, despues } solo con las que cambian.
-const AL_CORTAR = { TS: 'CS', TD: 'CD', CE: 'CS', CR: 'CS' };
+export const AL_CORTAR = { TS: 'CS', TD: 'CD', CE: 'CS', CR: 'CS' };
 const alCortar = c => { const m = /^(TS|TD|CE|CR)(\d+)$/i.exec(String(c).trim()); return m ? AL_CORTAR[m[1].toUpperCase()] + m[2] : null; };
 export function estructurasCorte(estructuras) {
   const antes = []; const despues = [];
