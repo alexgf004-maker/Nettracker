@@ -207,16 +207,20 @@ export function renderAnalisisModal() {
   const imp = state.analisisTXT;
   const n = { VALIDA: 0, FALLIDA: 0, ADVERTENCIA: 0 };
   imp.filas.forEach(f => { n[f.analisis.estado]++; });
-  const ft = imp.filas.filter(f => f.resultado.tolerancia === 'fuera').length;
+  const ft = imp.filas.filter(f => f.resultado.tolerancia === 'fuera' && !f.resultado.difiere).length;
   let html = '<div class="modal-overlay"><div class="modal hoja modal-ancha">';
   html += `<div class="modal-head"><div class="modal-titulo">Análisis de ${imp.filas.length} ${imp.filas.length === 1 ? 'medición' : 'mediciones'}</div><button class="modal-cerrar" onclick="cerrarAnalisis()" title="Cerrar">✕</button></div>`;
   html += `<div class="chips-linea"><span class="tag tag-verde">${cuantos(n.VALIDA, 'válida', 'válidas')}</span><span class="tag tag-rojo e-no">${cuantos(n.FALLIDA, 'fallida', 'fallidas')}</span><span class="tag tag-amarillo e-ojo">${n.ADVERTENCIA} por revisar</span>${ft ? `<span class="tag tag-rojo">${ft} fuera de tolerancia</span>` : ''}</div>`;
   if (imp.sinCaso.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>Sin caso con ese código (no se guardan): ${imp.sinCaso.map(esc).join(', ')}</div></div>`;
   const manuales = imp.filas.filter(f => f.manual);
   if (manuales.length) html += `<div class="aviso aviso-azul avisos-lista"><i class="ic ic-info"></i><div>Reemplaza el resultado anotado a mano en: ${manuales.map(f => esc(f.codigo)).join(', ')}</div></div>`;
-  const bt = flujoBT(state.campanas?.[imp.clave]?.area);
+  const bt = flujoBT(state.campanas?.[imp.clave]?.area); const casoDe = id => state.campanas?.[imp.clave]?.casos?.[id] || {};
+  const difieren = imp.filas.filter(f => f.resultado.difiere);
+  const lista = l => l.map(f => `<b>${esc(f.codigo)}</b>`).join(', '); const dt = difieren.filter(f => f.resultado.difiere === 'dentro'); const sin = difieren.filter(f => f.resultado.difiere !== 'dentro');
+  if (dt.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>${lista(dt)}: el TXT da dentro de tolerancia, pero ${dt.length === 1 ? 'se lleva' : 'se llevan'} como FT desde antes de la app. ${dt.length === 1 ? 'Sigue' : 'Siguen'} en Seguimiento FT.</div></div>`;
+  if (sin.length) html += `<div class="aviso aviso-amarillo avisos-lista"><i class="ic ic-alerta"></i><div>${lista(sin)}: todavía sin FebNoPer. ${sin.length === 1 ? 'Sigue' : 'Siguen'} en Seguimiento FT aunque lo guardes así.</div></div>`;
   if (imp.desdeSeries) html += '<div class="aviso aviso-azul"><i class="ic ic-info"></i> Recalculado con los registros guardados de cada medición, sin los TXT.</div>';
-  html += `<div class="page-sub" style="margin:6px 0">${bt ? 'Si en campo la instalación es otra, cámbiala en la columna Instalación: se corrige el caso y se recalcula.' : 'Si una medición sale 100 % FT o fallida por el alimentador, corrígelo en la columna Instalación: se corrige el caso y se recalcula.'}</div>`;
+  html += `<div class="page-sub" style="margin:6px 0">${bt && imp.filas.some(f => !casoDe(f.id).urbanidad || !casoDe(f.id).tipoInstalacion) ? 'Elige la instalación y si es urbano o rural: sin eso no se calcula el FebNoPer.' : bt ? 'Si en campo la instalación es otra, cámbiala en la columna Instalación: se corrige el caso y se recalcula.' : 'Si una medición sale 100 % FT o fallida por el alimentador, corrígelo en la columna Instalación: se corrige el caso y se recalcula.'}</div>`;
   const malos = imp.filas.filter(f => f.analisis.avisoFormato).length;
   if (malos) html += `<div class="aviso aviso-rojo avisos-lista"><i class="ic ic-alerta"></i><div><b>${malos} ${malos === 1 ? 'TXT no tiene' : 'TXT no tienen'} el formato de DELSUR</b> (tabuladores o columnas repetidas). Se analizaron igual; bájalos corregidos para subirlos al sistema.${imp.desdeSeries ? '' : ` <button class="b b-g b-chico" onclick="descargarCorregidosAnalisis()"><i class="ic ic-descargar"></i> Bajar ${malos === 1 ? 'el corregido' : `los ${malos} corregidos`}</button>`}</div></div>`;
   html += '<div class="tabla-wrap"><table class="tabla-r tabla-casos an-txt"><thead><tr><th>Archivo</th><th>Estado</th><th>FebNoPer</th><th>Registros</th><th>Intervalo</th><th>Instalación</th><th>Detalle</th></tr></thead><tbody>';
@@ -224,10 +228,12 @@ export function renderAnalisisModal() {
     const instalacion = bt
       ? `<select class="sel-instalacion" aria-label="Instalación de ${esc(a.archivo)}" onchange="corregirInstalacionBT(${jsArg(imp.clave)}, ${jsArg(id)}, this.value)">${digitoInstalacion(a.tipoInstalacion) ? '' : '<option value="">—</option>'}${Object.entries(INSTALACIONES_BT).map(([d, t]) => `<option value="${d}" ${Number(d) === digitoInstalacion(a.tipoInstalacion) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><small>${a.nivelTension || '—'} V · ${esc(a.urbanidad || '—')}</small>`
       : `${esc(a.tipoInstalacion)}<input class="sel-instalacion" aria-label="Alimentador de ${esc(a.archivo)}" value="${esc(state.campanas?.[imp.clave]?.casos?.[id]?.alimentador)}" placeholder="Alimentador" onchange="corregirDatoMedicion(${jsArg(imp.clave)}, ${jsArg(id)}, 'alimentador', this.value)"><small>${a.nivelTension || '—'} V · ${esc(a.urbanidad || '—')}</small>`;
+    // El Excel del equipo no trae la urbanidad y sin ella no se calcula: se pone aquí (urbano ±7 %, rural ±8 %)
+    const c = casoDe(id); const urb = bt && (!c.urbanidad || c.manual?.urbanidad) ? `<select class="sel-instalacion" aria-label="Urbanidad de ${esc(a.archivo)}" onchange="corregirDatoMedicion(${jsArg(imp.clave)}, ${jsArg(id)}, 'urbanidad', this.value)">${c.urbanidad ? '' : '<option value="">Urbanidad</option>'}<option value="U" ${c.urbanidad === 'U' ? 'selected' : ''}>Urbano</option><option value="R" ${c.urbanidad === 'R' ? 'selected' : ''}>Rural</option></select>` : '';
     const recorte = a.recorte ? `<small class="txt-recorte">Recortado: ${a.recorte.ini ? `−${a.recorte.ini} al inicio` : ''}${a.recorte.ini && a.recorte.fin ? ', ' : ''}${a.recorte.fin ? `−${a.recorte.fin} al final` : ''}</small>` : '';
     html += `<tr><td class="cod"><b>${esc(a.archivo)}</b>${recorte}${imp.desdeSeries ? '' : `<button class="b b-g b-chico" onclick="abrirRecorte(${jsArg(imp.clave)}, ${jsArg(id)})"><i class="ic ic-archivo-editar"></i> Recortar</button>`}</td><td data-l="Estado"><span class="tag ${CLASE_ESTADO[a.estado]}">${a.estado === 'ADVERTENCIA' ? 'POR REVISAR' : a.estado}</span></td>
       <td data-l="FebNoPer" class="mono ${typeof a.febNoPer === 'number' && a.febNoPer > UMBRAL_FT ? 'txt-rojo' : ''}">${fnp(a.febNoPer)}</td><td data-l="Registros" class="mono">${a.registros}</td><td data-l="Intervalo">${esc(a.intervalo)}</td>
-      <td data-l="Instalación" class="inst">${instalacion}</td><td class="col-dir">${esc(a.detalle)}${a.avisoFormato ? `<br><b class="txt-rojo">${esc(a.avisoFormato)}</b>${imp.desdeSeries ? '' : `<br><button class="b b-g b-chico" onclick="descargarTXTCorregido(${jsArg(imp.clave)}, ${jsArg(id)})"><i class="ic ic-descargar"></i> TXT corregido</button>`}` : ''}</td></tr>`;
+      <td data-l="Instalación" class="inst">${instalacion}${urb}</td><td class="col-dir">${esc(a.detalle)}${a.avisoFormato ? `<br><b class="txt-rojo">${esc(a.avisoFormato)}</b>${imp.desdeSeries ? '' : `<br><button class="b b-g b-chico" onclick="descargarTXTCorregido(${jsArg(imp.clave)}, ${jsArg(id)})"><i class="ic ic-descargar"></i> TXT corregido</button>`}` : ''}</td></tr>`;
   });
   html += '</tbody></table></div>';
   // Guardar queda fijo abajo aunque la lista sea larga

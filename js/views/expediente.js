@@ -157,12 +157,14 @@ function paso(c, m, p, ultimo) {
   // Los botones de lo que sigue ya están arriba; en las demás mediciones se hacen desde su paso
   const aqui = sigue?.m === m ? sigue.k : ''; const cs = instaladaPorContratista(i);
   if (p.k === 'retirado' && m.etapa === 'en_campo' && !cs && aqui !== 'retirado') lado = link('Retirar', `openRetiroModal(${jsArg(i.id)})`, 'Registrar retiro');
+  if (p.k === 'analizado' && !i && m.externa) lado = fuera(c, m.n, 'usuario', 'Subir TXT', 'Subir el TXT de la medición');
+  if (p.k === 'analizado' && m.difiere === 'fuera' && !m.ft && e.medidoAntes) mas = link('Salió FT', `salioFTAntes(${id})`, 'La medición salió fuera de tolerancia');
   if (p.k === 'analizado' && i) {
-    const abrir = (t, op, nombre) => link(t, `abrirAnalisisReclamo(${jsArg(i.id)}${op})`, nombre); const res = m.resultado;
+    const abrir = (t, op, nombre) => link(t, `abrirAnalisisReclamo(${jsArg(i.id)}${op})`, nombre); const res = m.sinAnalizar ? null : m.resultado;
     if (res) lado = abrir('Análisis', '', 'Ver análisis');
     else if (aqui !== 'analizado' && (i.retirado || cs)) lado = abrir('Analizar', cs ? ', { parcial: false }' : '', cs ? 'Analizar TXT del usuario' : 'Analizar TXT');
     const mn = p.minimos;
-    mas = (mn ? `<div class="exped-pil">${pil(minimoBajo(mn) ? 'man e-ojo' : 'dis', `Mínima ${voltios(mn.min)}, límite ${voltios(mn.limite)}`)}</div>` : '') + otros(res) + (i.retirado && res ? '' : parcial(i));
+    mas += (mn ? `<div class="exped-pil">${pil(minimoBajo(mn) ? 'man e-ojo' : 'dis', `Mínima ${voltios(mn.min)}, límite ${voltios(mn.limite)}`)}</div>` : '') + otros(res) + (i.retirado && res ? '' : parcial(i));
     if (i.analisisParcial ? i.retirado || aqui !== 'retirado' : m.etapa === 'en_campo' && !cs && aqui !== 'retirado') mas += abrir(i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)', ', { parcial: true }');
   }
   // Mandar trabajos aunque los mínimos no se hayan podido leer
@@ -184,7 +186,7 @@ function paso(c, m, p, ultimo) {
 
 // ── Otros puntos de la medición (medidor, trafo, tablero…): cada uno con su análisis; al tocarlo salen sus botones ──
 function puntos(c, m) {
-  if (m.externa) return '';
+  if (m.externa && !m.inst) return '';
   const varias = c.r.mediciones.length > 1 ? (m.n === 1 ? ' de la medición inicial' : ` de la remedición ${m.n - 1}`) : '';
   const sinDS = c.bt && !m.puntos.some(x => x.inst?.reclamo?.punto === PUNTO_DS);
   return `<section class="eqf-caja exp-puntos"><div class="eqf-t"><span>Otros puntos${varias}</span>${link('Agregar', `abrirPuntoReclamo(${c.id}, ${m.n})`, 'Agregar punto')}</div>

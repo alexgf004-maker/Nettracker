@@ -93,6 +93,13 @@ const esFT = caso => caso.resultado?.medicion === 'valida' && caso.resultado?.to
 
 // Fecha en que empieza la medición según el TXT analizado ('aaaa-mm-dd'), para contar el plazo cuando el caso no
 // tiene instalación registrada en la app (confirmado: BT todavía no registra las instalaciones)
+// Un caso externo es FT porque así lo lleva el equipo: al subir su TXT no sale del seguimiento aunque dé dentro de tolerancia
+// o todavía no se pueda calcular (falta la instalación o la urbanidad). Queda dicho en `difiere` para revisarlo
+export function resultadoExterno(caso, r) {
+  if (!caso?.externo || r.tolerancia === 'fuera') return r;
+  const feb = r.febNoPer ?? caso.resultado?.febNoPer;
+  return { ...r, medicion: 'valida', tolerancia: 'fuera', ...(feb === undefined || feb === null ? {} : { febNoPer: feb }), difiere: r.medicion === 'valida' && r.tolerancia ? 'dentro' : 'revisar' };
+}
 export function inicioDelTXT(caso) {
   const m = minutosDeFecha(caso?.resultado?.analisis?.inicio);
   return m ? new Date(m * 60000).toISOString().slice(0, 10) : null;
@@ -122,10 +129,10 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
       // Los casos externos (medidos antes de la app) siempre llevan seguimiento
       if (!esFT(caso) || esPerturbacion(caso) || (fuera.has(id) && !caso.externo) !== noSuben) continue;
       const inst = instalacionDeCaso(caso, registros);
-      // El plazo se cuenta desde la instalación registrada; si no hay, desde el inicio del TXT o, en un caso externo,
-      // desde la fecha de la medición inicial que se escribió al registrarlo
-      const inicioTXT = !inst?.fechaInstalacion && inicioDelTXT(caso);
-      const inicio = inst?.fechaInstalacion || inicioTXT || caso.externo?.inicio || null;
+      // El plazo se cuenta desde la instalación registrada; si no hay, desde la fecha de la medición inicial que se escribió
+      // o se trajo (caso externo: es la que se reporta, aunque después se suba su TXT) o desde el inicio del TXT
+      const inicioTXT = !inst?.fechaInstalacion && !caso.externo?.inicio && inicioDelTXT(caso);
+      const inicio = inst?.fechaInstalacion || caso.externo?.inicio || inicioTXT || null;
       const limite = inicio ? sumarDias(inicio, DIAS_SOLUCION_FT) : null;
       const ft = caso.ft || {};
       const codigo = caso.codigo || caso.codigoEnte;

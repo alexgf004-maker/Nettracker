@@ -73,8 +73,9 @@ export async function guardarTraer() {
 
 const leerDe = ruta => { const [a, ...p] = ruta.split('/'); return p.reduce((v, k) => v?.[k], state[a]); };
 export async function deshacerTraer() {
-  const u = interfazTraer(); const x = u.ultimo; if (!x || u.guardando) return; if (sinConexion()) return showToast(SIN_SENAL, { error: true });
-  const { quitar, quedan } = planDeshacer(Object.values(x.rutas || {}), leerDe); const n = Object.keys(quitar).length;
+  const u = interfazTraer(); const x = u.ultimo; if (!x || u.guardando) return;
+  const conMedicion = new Set(listaExpedientes(state.reclamos, state.records, hoyLocal()).filter(e => e.resumen.mediciones.some(m => m.inst || m.puntos.length)).map(e => e.id)); const medido = id => conMedicion.has(id); if (sinConexion()) return showToast(SIN_SENAL, { error: true });
+  const { quitar, quedan } = planDeshacer(Object.values(x.rutas || {}), leerDe, medido); const n = Object.keys(quitar).length;
   if (!confirm(`¿Quitar los ${x.n} casos que se trajeron?${quedan.length ? ` ${cuantos(quedan.length, 'caso ya se trabajó', 'casos ya se trabajaron')} en la app y se queda${quedan.length === 1 ? '' : 'n'}: ${quedan.slice(0, 6).join(', ')}${quedan.length > 6 ? '…' : ''}.` : ''}`)) return;
   poner({ guardando: true });
   try { if (n) await escribir(quitar); await update(ref(db, `config/traerCasos/${x.id}`), { deshecho: firma(), rutas: null }); state.traer = null; render(); showToast(quedan.length ? `Se quitaron, menos ${cuantos(quedan.length, 'caso', 'casos')} que ya se ${quedan.length === 1 ? 'trabajó' : 'trabajaron'}` : 'Se quitaron los casos traídos'); } catch (e) { console.error(e); u.guardando = false; render(); showToast('No se pudo deshacer: ' + e.message, { error: true }); }

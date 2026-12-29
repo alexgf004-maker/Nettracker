@@ -35,7 +35,7 @@ export const nombreMedicion = m => (m.n === 1 ? 'Medición inicial' : `Remedici�
 function loQueSigue(e, linea, hoy, leidos) {
   const r = e.resumen; const bt = e.area === 'CPT BT'; const ubicado = r.pasos.find(p => p.k === 'ubicado')?.ok;
   for (const m of r.mediciones) {
-    if (m.externa) { if (m.ft || m.informe) continue; return { k: 'informe', antes: true, m, titulo: 'Entregar el informe', detalle: 'Se midió antes de que el reclamo estuviera en la app. Si salió FT, márcalo para que lleve su seguimiento' }; }
+    if (m.externa) { if (m.ft || m.informe) continue; return { k: 'informe', antes: true, m, titulo: 'Entregar el informe', detalle: m.resultado?.tension && !m.difiere ? `Se midió antes de la app. ${textoTension(m.resultado.tension, false)}` : 'Se midió antes de que el reclamo estuviera en la app. Si salió FT, márcalo para que lleve su seguimiento' }; }
     const i = m.inst;
     if (!i) return bt ? { k: 'despachado', m, titulo: 'Despachar los equipos', detalle: 'Usuario y DS, los instala Campos y Servicios' }
       : { k: ubicado ? 'instalado' : 'ubicado', m, titulo: ubicado ? 'Instalar el equipo' : 'Ubicar al usuario e instalar', detalle: `Con el código ${m.codigo} se liga solo a este reclamo` };
@@ -91,7 +91,9 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
   }
   if (m.externa) {
     poner('instalado', 'Instalado', true, m.externa.inicio, 'Se midió antes de que el reclamo estuviera en la app');
-    poner('analizado', 'Analizado', true, null, m.ft ? textoTension(m.resultado?.tension, true) : m.externa.noProcede ? 'Dentro de tolerancia, no procedente' : '', { mal: m.ft });
+    const dice = { dentro: 'El TXT da dentro de tolerancia y el caso se lleva como FT: revisa que sea su medición', fuera: 'El TXT da fuera de tolerancia y el reclamo no se lleva como FT', error: 'El TXT da error de nivel de tensión: revisa sus datos' }[m.difiere];
+    const t = m.resultado?.tension; const feb = t && !/^ERROR/.test(t.estado) ? `FebNoPer ${pct(t.febNoPer)}. ` : '';
+    poner('analizado', 'Analizado', true, m.sinAnalizar ? null : i?.analisisReclamo?.fecha, dice ? `${feb}${dice}` : m.ft || (t && !m.sinAnalizar) ? textoTension(t, m.ft) : m.externa.noProcede ? 'Dentro de tolerancia, no procedente' : '', { mal: m.ft || !!dice });
     if (!m.ft) poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha, '');
   } else {
     const ds = m.puntos.find(p => p.inst.reclamo?.punto === PUNTO_DS)?.inst; const cs = i?.areaInstalacion === 'Campos y Servicios';

@@ -91,3 +91,55 @@ test('Se sueltan en cualquier pantalla y se avisa si no son esos archivos', asyn
   await page.evaluate(async l => { switchTab('dashboard'); const { recibirArchivos } = await import('/js/actions/archivos-recibidos.js'); await recibirArchivos(l.map(([n, b]) => new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], n))); }, [mci, control].map(f => [f.name, f.buffer.toString('base64')]));
   await expect(page.locator('.rcb, .modal').first()).toContainText('Casos del equipo'); await expect(page.locator('.rcb, .modal').first()).toContainText('Con el MCI. Se ve todo antes de guardarlo');
 });
+
+// ── La medición original de los casos traídos ── TXT inventado, bifásico: 700 registros de 15 min desde el 11/07/2026
+const f2 = x => String(x).padStart(2, '0');
+const txt = v => {
+  const enc = ['Fecha/Hora', 'U1 [V]', 'U2 [V]', 'U3 [V]', ...Array.from({ length: 70 }, (_, i) => 'C' + (i + 5))]; const filas = ['\ufeff' + enc.join(',')];
+  for (let i = 0; i < 700; i++) { const d = new Date(Date.UTC(2026, 6, 11, 8, i * 15)); filas.push([`${f2(d.getUTCDate())}/${f2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${f2(d.getUTCHours())}:${f2(d.getUTCMinutes())}:00`, ...v(i), ...Array(70).fill('1')].join(',')); }
+  return filas.join('\r\n');
+};
+const archivo = (name, texto) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(texto) });
+const traerTodo = async page => { await abrir(page); await page.getByRole('button', { name: 'Traer los 12 casos' }).click(); await expect(page.locator('.tra-listo')).toBeVisible(); };
+const casoFT = (page, clave, id) => page.evaluate(async ([c, i]) => { const { state } = await import('/js/state.js'); const { todosFT } = await import('/js/domain/expedientes.js'); const { estadoControl } = await import('/js/domain/control.js'); const x = todosFT(state.campanas, state.reclamos, state.records, '2026-09-23').find(y => y.clave === c && y.id === i); return x ? [x.inicio, x.limite, x.cerrado, estadoControl(x), x.caso.resultado.febNoPer, x.difiere || x.caso.resultado.difiere || ''] : null; }, [clave, id]);
+
+test('A un CR traído se le sube su medición original: se completan los datos que el Excel no trae y sigue en su seguimiento', async ({ page }) => {
+  const clave = '2026-07_CPT-BT'; const id = 'CR172026911'; await page.setViewportSize({ width: 384, height: 832 }); await traerTodo(page); const antes = await casoFT(page, clave, id);
+  await page.evaluate(([c, i]) => abrirFT(c, i), [clave, id]); await page.getByRole('button', { name: 'Subir la medición' }).click();
+  const subir = page.getByLabel('Subir el TXT de la medición'); await expect(page.locator('.cft-medicion')).toContainText('Todavía no está su TXT en la app');
+  // Con otro nombre se pregunta si es de este caso
+  await page.evaluate(() => { window.__PREG__ = []; window.confirm = t => { window.__PREG__.push(t); return true; }; });
+  await subir.setInputFiles(archivo('descarga.TXT', txt(i => [i % 10 ? 120 : 131, 120, 0]))); const v = page.locator('.modal'); await expect(v).toContainText('Análisis de 1 medición');
+  expect(await page.evaluate(() => window.__PREG__)).toEqual([`El archivo se llama descarga.TXT y el caso es ${id}. ¿Es la medición de este caso?`]);
+  // Falta la instalación y la urbanidad: se avisa, no se pierde el FT y se ponen ahí mismo
+  await expect(v).toContainText('Sigue en Seguimiento FT'); await expect(v).toContainText('Elige la instalación y si es urbano o rural'); await v.getByLabel(`Instalación de ${id}`).selectOption('2'); await v.getByLabel(`Urbanidad de ${id}`).selectOption('U');
+  await expect(v.locator('[data-l=FebNoPer]')).toHaveText('10.00 %'); await expect(v).not.toContainText('Sigue en Seguimiento FT'); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await v.getByRole('button', { name: 'Guardar resultados' }).click(); await expect(page.locator('.cft-medicion')).toContainText('10 %'); await expect(page.locator('.cft-medicion')).toContainText('Ver gráficas y análisis completo');
+  // El plazo sigue contando desde la fecha del control, aunque el TXT empiece un día después
+  expect(await casoFT(page, clave, id)).toEqual([...antes.slice(0, 4), 10, '']); expect(antes[0]).toBe('2026-07-10'); expect(await page.evaluate(([c, i]) => !!window.__DB__.series[c][i].U, [clave, id])).toBe(true);
+  // Un TXT que da DT no lo saca del seguimiento: lo dice
+  await page.getByLabel('Cambiar el TXT').setInputFiles(archivo(`${id}.TXT`, txt(() => [120, 120, 0]))); await expect(v).toContainText('el TXT da dentro de tolerancia'); await v.getByRole('button', { name: 'Guardar resultados' }).click();
+  await expect(page.locator('.cft-medicion')).toContainText('El TXT da dentro de tolerancia y el caso se lleva como FT'); expect(await casoFT(page, clave, id)).toEqual([...antes.slice(0, 4), 0, 'dentro']);
+});
+
+test('A un reclamo traído se le sube su medición original sin sacarlo de donde iba', async ({ page }) => {
+  await traerTodo(page); const id = 'RE-62026910'; const antes = await casoFT(page, 'reclamo', id); const otros = () => page.evaluate(async () => { const { state } = await import('/js/state.js'); const { listaExpedientes } = await import('/js/domain/expedientes.js'); const { reclamosControl, estadoControl } = await import('/js/domain/control.js'); const { calcularPendientes } = await import('/js/domain/pendientes.js');
+    const l = listaExpedientes(state.reclamos, state.records, '2026-09-23'); return { estados: l.map(e => [e.id, e.resumen.estado]), control: reclamosControl(l, '2026-09-23').map(x => [x.id, estadoControl(x)]), pend: calcularPendientes({ registros: state.records, campanasGuardadas: state.campanas, reclamos: state.reclamos, hoy: '2026-09-23' }).map(p => p.titulo).sort() }; });
+  const como = await otros();
+  const subir = async (texto, guardar = true) => {
+    await page.locator('#mf-archivos').setInputFiles(archivo('medicion.TXT', texto)); await expect(page.locator('#mf-inicio')).toHaveValue('2026-07-11'); await page.getByRole('button', { name: 'Agregar y analizar' }).click();
+    await expect.poll(() => page.evaluate(async () => { const { state } = await import('/js/state.js'); return !!state.analisisReclamo?.tension; })).toBe(true); if (guardar) await page.evaluate(() => guardarAnalisisReclamo());
+  };
+  await page.evaluate(i => abrirFT('reclamo', i), id); await page.getByRole('button', { name: 'Subir la medición' }).click(); await page.getByRole('button', { name: 'Subir el TXT de la medición' }).click(); await subir(txt(i => [i % 10 ? 120 : 131, 120, 0]), false);
+  // Sin guardar el análisis todavía, el caso no se pierde ni cambia
+  expect(await casoFT(page, 'reclamo', id)).toEqual(antes); expect(await otros()).toEqual(como);
+  await page.evaluate(() => guardarAnalisisReclamo()); await expect.poll(() => casoFT(page, 'reclamo', id)).toEqual([...antes.slice(0, 4), 10, '']); expect(await otros()).toEqual(como);
+  await page.evaluate(i => { switchTab('reclamos'); abrirExpediente(i); }, id); await expect(page.locator('[data-paso=analizado]')).toContainText('FebNoPer 10.00 %, fuera de tolerancia'); await expect(page.locator('[data-paso=analizado]').getByRole('button', { name: 'Ver análisis' })).toBeVisible();
+  // El que se cerró como no procedente, desde su expediente: sigue cerrado y, si el TXT da FT, se dice
+  await page.evaluate(() => { switchTab('reclamos'); abrirExpediente('RE-82026916'); }); await page.getByRole('button', { name: 'Subir el TXT de la medición' }).click(); await subir(txt(i => [i % 10 ? 120 : 131, 120, 0]));
+  await expect.poll(otros).toEqual(como); expect(await casoFT(page, 'reclamo', 'RE-82026916')).toBeNull();
+  await page.evaluate(() => { switchTab('reclamos'); abrirExpediente('RE-82026916'); }); await expect(page.locator('[data-paso=analizado]')).toContainText('El TXT da fuera de tolerancia y el reclamo no se lleva como FT');
+  // Deshacer no deja sueltas las mediciones que ya se subieron
+  await page.evaluate(() => abrirTraerCasos()); await page.locator('.tra-ultimo').getByRole('button', { name: 'Deshacer' }).click(); await expect(page.locator('.tra-ultimo')).toHaveCount(0);
+  expect(Object.keys((await estado(page)).reclamos).sort()).toEqual(['RE-62026910', 'RE-82026916']);
+});

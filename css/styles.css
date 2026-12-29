@@ -3488,3 +3488,8 @@ button.tra-f { cursor: pointer; } .eqf-t + .tra-f, .eqf-t + .tra-g > .tra-f, .cf
 .estr-otras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 7px 0 4px; }
 .estr-otras button { padding: 6px 9px 9px; border: 1px solid var(--border); border-radius: 12px; background: var(--white); font: inherit; text-align: left; cursor: pointer; }
 .estr-otras small { display: block; font-size: max(13px, var(--l2)); line-height: 1.3; color: var(--text2); } .estr-otras b { color: var(--primary); }
+/* Subir la medición original de un caso de antes de la app */
+.cft-medicion > .cft-nota, .cft-medicion > .cft-av { margin: 12px 0 0; }
+.cft-medicion > .inst-prim, .cft-medicion > label { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; cursor: pointer; }
+.an-txt td.cod .b { margin-left: 8px; }
+.an-txt .sel-instalacion + .sel-instalacion, .an-txt td.inst small + .sel-instalacion { margin-top: 6px; }
