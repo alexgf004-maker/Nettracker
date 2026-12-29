@@ -82,7 +82,7 @@ export function calcularPendientes({ registros, campanasGuardadas = {}, reclamos
     if (faltaAviso(x)) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Avisar a DELSUR del caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
     if (faltaSistema(x)) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Subir al sistema el caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
     if (faltaResumen(x)) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Enviar por correo el Resumen punto medido de ${x.codigo}`, detalle: x.caso.nombre || '' });
-    if (x.limite && cuenta(x.limite)) {
+    if (x.limite && !x.plazo?.detenido && cuenta(x.limite)) {
       const u = urgencia(x.limite, hoy);
       if (u !== 'ok') lista.push({ ...ref, urgencia: u, fecha: x.limite, titulo: `Plazo de 90 días del caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
     }

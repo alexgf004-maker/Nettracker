@@ -73,6 +73,20 @@ export async function leerMinimosReclamo(mediciones) {
   }));
   render();
 }
+// Hora del primer registro de los análisis guardados antes de que se guardara con ellos (para el plazo de 90 días): se lee
+// de su TXT y queda en el análisis. lista: casos de todosFT()
+const horasLeidas = new Set();
+export async function completarHorasFT(lista) {
+  const insts = lista.filter(x => x.tipo === 'reclamo').flatMap(x => [x.instId, x.remediciones?.at(-1)?.inst?.id]).map(id => state.records.find(r => r.id === id))
+    .filter(i => i?.analisisReclamo?.archivos?.tension && !i.analisisReclamo.desde && (i.fechasDelTXT || !i.horaInstalacion) && !horasLeidas.has(i.id));
+  await Promise.all(insts.map(async i => {
+    horasLeidas.add(i.id);
+    try {
+      const gz = (await get(ref(db, `${rutaArchivos(i.id)}/tension`))).val()?.gz; const d = gz ? leerTension(await descomprimir(gz)) : null;
+      if (d?.inicio) await update(ref(db, `analizadores/${i.id}/analisisReclamo`), { desde: String(d.inicio), hasta: String(d.fin || '') });
+    } catch (err) { horasLeidas.delete(i.id); console.warn('No se leyó la hora del TXT', err.message); }
+  }));
+}
 // La pantalla del análisis reemplaza a la que la abrió: al cerrarla se vuelve ahí, donde estaba
 let alturaAntes = 0;
 export function cerrarAnalisisReclamo() { state.analisisReclamo = null; render(); window.scrollTo(0, alturaAntes); }
@@ -248,8 +262,8 @@ export async function guardarAnalisisReclamo() {
       resultado: resumenGuardado(c.t, c.arm, { cuenta: c.resumenCuenta, enPrimario: c.cuentaPrimario, minimos: minimosReclamo(c, a.params) }),
       fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '',
     };
-    // Parcial: hasta cuándo llegan los datos de la descarga
-    if (a.parcial) { const p = periodoParcial(c); if (p) Object.assign(guardado, p); }
+    // Primer y último registro: en la parcial, hasta cuándo llegan los datos; en la final, la hora para el plazo de 90 días
+    { const p = periodoParcial(c); if (p) Object.assign(guardado, p); }
     const usuario = state.sesionUsuario?.nombre || '';
     const retiro = fechas ? { fechaInstalacion: fechas.inst, retirado: true, fechaRetiroReal: fechas.retiro, retiradoPor: usuario, sinProblema: true, fallas: [], descargaConfirmada: true, descargaPendiente: false, fechasDelTXT: true } : {};
     await update(ref(db, 'analizadores/' + a.id), { [a.parcial ? 'analisisParcial' : 'analisisReclamo']: guardado, ...retiro });

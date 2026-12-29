@@ -7,7 +7,8 @@ import { diasEntre } from './trabajo.js';
 // ft: casos de todosFT(). filas: vencidos primero y, dentro de cada grupo, el que más cuesta arriba. sinDato: abiertos sin la
 // compensación diaria anotada, el que vence antes primero
 export function costoDeEsperar(ft, hoy) {
-  const abiertos = ft.filter(x => !x.cerrado); const diaria = x => Number(x.ft?.compensacionDiaria) || 0;
+  // Con la remedición puesta a tiempo no se debe
+  const abiertos = ft.filter(x => !x.cerrado && !x.plazo?.detenido); const diaria = x => Number(x.ft?.compensacionDiaria) || 0;
   const filas = abiertos.filter(x => diaria(x) > 0 && x.limite).map(x => {
     const c = compensacionFT(x);
     return { x, diaria: diaria(x), vencido: !!c, dias: c ? diasEntre(x.limite, hoy) : diasEntre(hoy, x.limite), monto: c ? c.total : diaria(x) * DIAS_SOLUCION_FT };

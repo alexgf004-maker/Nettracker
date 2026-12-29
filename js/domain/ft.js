@@ -4,6 +4,7 @@
 // - el caso solo se cierra con una remedición que demuestre que el voltaje se normalizó
 // - pasados los 90 días se penalizan los 90 días y la compensación diaria sigue hasta solucionarlo
 //   (confirmado: es diaria y se sigue sumando hasta que el caso se solvente)
+import { momento, plazo90 } from './plazo90.js';
 import { corteSubida, instalacionDeCaso, obligatoriosDe } from './resultados.js';
 import { ordenarCasos } from './listados.js';
 import { analizarMedicion, minutosDeFecha, resultadoDeAnalisis } from './analisis.js';
@@ -126,6 +127,20 @@ export function noSeSuben(g) {
   return new Set(filas.slice(i + 1).filter(f => f.caso.tipo === 'CR').map(f => f.caso._id));
 }
 
+// Lo que dice el análisis de una remedición sobre el plazo: 'dentro', 'fuera', 'no' (fallida: hay que volver a medir) o ''
+export function resultadoRemedicion(a, normalizado) {
+  const s = typeof normalizado === 'boolean' ? normalizado : sugerenciaNormalizado(a); // la respuesta manda sobre el análisis
+  return s === true ? 'dentro' : s === false ? 'fuera' : a?.medicion === 'fallida' ? 'no' : '';
+}
+// Plazo de un CR: la remedición que cuenta es la última, la guardada (ft.remedicion) o una instalada después de esa
+function plazoCampana(caso, inst, inicio, ft, instaladas, cerrado, hoy) {
+  const rem = ft.remedicion || {}; const n = c => Number(/^\D+(\d)/.exec(c || '')?.[1]) || 0; const ultima = instaladas.at(-1) || null; const mia = instaladas.find(i => n(i.caso) === n(rem.codigo));
+  const nueva = ultima && !cerrado && n(ultima.caso) > n(rem.codigo) && (rem.codigo || !rem.analisis);
+  const i = nueva ? ultima : mia || (rem.codigo ? null : ultima); const r = nueva && rem.codigo ? {} : rem; const txt = r.analisis?.inicio;
+  const puesta = i ? momento(i.fechaInstalacion, i.horaInstalacion, txt) : txt ? momento('', '', txt) : momento(r.fecha);
+  return plazo90({ inicio: inicio && momento(inicio, inst?.fechaInstalacion ? inst.horaInstalacion : '', caso.resultado?.analisis?.inicio), puesta, resultado: resultadoRemedicion(r.analisis, r.normalizado), cerrado, cierre: ft.solucion?.hitos?.correoDT?.fecha, hoy });
+}
+
 // Todos los casos FT de las campañas guardadas que llevan seguimiento (no las perturbaciones ni los CR que no se
 // suben al sistema). Con { noSuben: true } devuelve solo los CR FT que quedaron después del corte (sin seguimiento).
 export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
@@ -144,13 +159,13 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
       const ft = caso.ft || {};
       const codigo = caso.codigo || caso.codigoEnte;
       // La última instalada: si con la CR2 no se normalizó, se vuelve a medir (CR3…)
-      let remInst = null; for (let c = codigoRemedicion(codigo), n = 0; c && n < 8; c = codigoRemedicion(c), n++) remInst = instalacionDeCaso({ codigo: c }, registros) || remInst;
-      const cerrado = ft.remedicion?.normalizado === true;
+      const instaladas = []; for (let c = codigoRemedicion(codigo), n = 0; c && n < 8; c = codigoRemedicion(c), n++) { const i = instalacionDeCaso({ codigo: c }, registros); if (i) instaladas.push(i); }
+      const remInst = instaladas.at(-1); const cerrado = ft.remedicion?.normalizado === true; const plazo = plazoCampana(caso, inst, inicio, ft, instaladas, cerrado, hoy);
       lista.push({
         clave, id, area: g.area, anio: g.anio, mes: g.mes, caso, codigo, ft, inicio, limite, inicioTXT: !!inicioTXT, externo: !!caso.externo,
         retiro: inst?.fechaRetiroReal || inst?.fechaRetiro || null, // para la carga al sistema de DELSUR (día 10 del mes siguiente)
         dias: diasCaso(ft, inicio, hoy),
-        vencido: !!limite && !cerrado && hoy > limite,
+        plazo, vencido: plazo.vencido, // con la hora y la remedición (domain/plazo90.js)
         remedicionInstalada: remInst ? { codigo: remInst.caso, fecha: remInst.fechaInstalacion, retirado: !!remInst.retirado, fechaRetiro: remInst.fechaRetiroReal || null } : null,
         cerrado,
       });
@@ -163,6 +178,7 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
 // Plazo: vencido (rojo), por vencer (naranja: desde el día 72 de 90, como la barra), en plazo (azul), sin fecha (gris)
 export function plazoFT(x) {
   if (x.vencido) return { clave: 'vencido', texto: 'Plazo vencido', color: '#dc2626' };
+  if (x.plazo?.detenido) return { clave: 'en_plazo', texto: `Remedición puesta a tiempo, el día ${x.plazo.dia}`, color: '#0057b8' };
   if (x.dias === null || x.dias === undefined) return { clave: 'sin_fecha', texto: 'Sin fecha de instalación', color: '#64748b' };
   if (x.dias * 100 / DIAS_SOLUCION_FT >= 80) return { clave: 'por_vencer', texto: `Por vencer: día ${x.dias} de ${DIAS_SOLUCION_FT}`, color: '#ea580c' };
   return { clave: 'en_plazo', texto: `En plazo: día ${x.dias} de ${DIAS_SOLUCION_FT}`, color: '#0057b8' };

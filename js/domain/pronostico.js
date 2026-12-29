@@ -29,7 +29,7 @@ export function ritmoPasos(filas) {
 // cuentan 0 (el caso cerraría ese día o después); mayor: el paso que más tarda de los que faltan
 export function pronostico(x, ritmo, hoy) {
   const sol = x.ft?.solucion || {}; const h = sol.hitos || {};
-  if (x.tipo === 'reclamoDT' || x.cerrado || x.vencido || !x.inicio || h.ejecutado || pasoSuperado(x, 'ejecutado')) return null;
+  if (x.tipo === 'reclamoDT' || x.cerrado || x.vencido || x.plazo?.detenido || !x.inicio || h.ejecutado || pasoSuperado(x, 'ejecutado')) return null;
   const r = ritmo(x.area); const programada = f10(h.ejecConfirmada?.programada);
   const todos = camino(trabajoDe(sol)); const ultimo = todos.findLastIndex(k => h[k] || hechoAntes(x, k)); const faltan = h.ejecConfirmada ? ['ejecutado'] : todos.slice(ultimo + 1);
   // Lo que ya lleva esperando el paso que sigue: desde la última fecha que se conoce

@@ -11,7 +11,8 @@
 // - FT (FebNoPer > 5 % en tensión): mismo tratamiento que un caso regulatorio FT (aviso, 90 días, remedición).
 // - Armónicos o flicker fuera de límite: solo se avisa; le compete al usuario corregirlo.
 import { instalacionesMismoCaso, porReclamo } from './resultados.js';
-import { casosFT, DIAS_SOLUCION_FT, diasCaso } from './ft.js';
+import { analisisDeReclamo, casosFT, DIAS_SOLUCION_FT, diasCaso, resultadoRemedicion } from './ft.js';
+import { momento, momentoInst, plazo90 } from './plazo90.js';
 import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
 import { memoHecho, pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { DIAS_INSPECCION_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
@@ -224,10 +225,14 @@ export function ftExpediente(exp, mediciones, hoy) {
   const limite = inicio ? sumarDias(inicio, DIAS_SOLUCION_FT) : null;
   const cerrado = ft.remedicion?.normalizado === true;
   const rem = mediciones.find(m => m.n > inicial.n && m.inst);
+  // La remedición que cuenta para el plazo es la última: si una sale mal se vuelve a medir
+  const ult = mediciones.filter(m => m.n > inicial.n && m.inst).at(-1);
+  const plazo = plazo90({ inicio: inicio && momento(inicio, !inicial.externa && !inicial.inst?.fechasDelTXT ? inicial.inst?.horaInstalacion : '', inicial.inst?.analisisReclamo?.desde), puesta: ult ? momentoInst(ult.inst) : momento(ft.remedicion?.fecha),
+    resultado: resultadoRemedicion(analisisDeReclamo(ult), ft.remedicion?.normalizado), cerrado, cierre: ft.solucion?.hitos?.correoDT?.fecha, hoy });
   return {
-    medicion: inicial, ft, inicio, limite, cerrado,
+    medicion: inicial, ft, inicio, limite, cerrado, plazo,
     dias: diasCaso(ft, inicio, hoy),
-    vencido: !!limite && !cerrado && hoy > limite,
+    vencido: plazo.vencido, // con la hora y la remedición (domain/plazo90.js)
     remedicionInstalada: rem ? { codigo: rem.codigo, fecha: rem.inst.fechaInstalacion, retirado: !!rem.inst.retirado, fechaRetiro: rem.inst.fechaRetiroReal || null } : null,
   };
 }
@@ -249,7 +254,7 @@ export function ftReclamos(reclamos, registros, hoy) {
       tipo: 'reclamo', clave: 'reclamo', externo: !!f.medicion.externa, id: e.id, area: e.area, codigo: f.medicion.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '',
       caso: { nombre: e.nombre, resultado: { febNoPer: typeof feb === 'number' ? Math.round(feb * 10000) / 100 : '' } },
       instId: f.medicion.inst?.id || null, n: f.medicion.n, sinAnalizar: !!f.medicion.sinAnalizar, difiere: f.medicion.difiere || '',
-      ft: f.ft, inicio: f.inicio, limite: f.limite, dias: f.dias, vencido: f.vencido, remedicionInstalada: f.remedicionInstalada, cerrado: f.cerrado,
+      ft: f.ft, inicio: f.inicio, limite: f.limite, dias: f.dias, plazo: f.plazo, vencido: f.vencido, remedicionInstalada: f.remedicionInstalada, cerrado: f.cerrado,
       remediciones: e.resumen.mediciones.filter(m => m.n > f.medicion.n && m.inst), // con su análisis, para verlo desde el caso
       retiro: f.medicion.externa ? null : f.medicion.inst?.fechaRetiroReal || null, // para subir la medición (5 días) y la inspección (9 días)
     };

@@ -34,10 +34,11 @@ function cuando({ f, t }, hoy) {
   const c = f.x; const a = t.aviso; const conDias = c.dias !== null && c.dias !== undefined && c.limite;
   const par = (b, s, barra = '') => `<b>${b}</b>${barra}${s ? `<small>${s}</small>` : ''}`;
   if (t.k === 'cierre') return par(f.porCerrar === 'correoDT' ? 'Falta el correo' : 'Falta cargarla', f.porCerrar === 'correoDT' ? 'de cierre' : 'al sistema');
-  if (f.cerrado) return par('Cerrado', f.ultimo ? dm(f.ultimo.fecha) : '');
+  if (f.cerrado) return par(c.plazo?.penalizado ? 'Se penalizó' : 'Cerrado', f.ultimo ? dm(f.ultimo.fecha) : '');
+  if (c.plazo?.detenido && (t.k === 'dia90' || t.k === 'plazo')) return par('Remedición a tiempo', `puesta el día ${c.plazo.dia}`);
   if (t.k === 'dia90' || (t.k === 'plazo' && conDias)) {
     const q = diasEntre(hoy, c.limite);
-    return par(q < 0 ? `Venció el ${dm(c.limite)}` : q === 0 ? 'Vence hoy' : `Vence en ${dias(q)}`, `día ${c.dias} de ${DIAS_SOLUCION_FT}`, `<span class="res-barra"><i style="width:${Math.min(100, c.dias * 100 / DIAS_SOLUCION_FT).toFixed(1)}%"></i></span>`);
+    return par(q < 0 ? `Venció el ${dm(c.limite)}` : q === 0 ? `${c.vencido ? 'Venció' : 'Vence'} hoy${c.plazo?.hora ? ` a las ${c.plazo.hora}` : ''}` : `Vence en ${dias(q)}`, `día ${c.dias} de ${DIAS_SOLUCION_FT}`, `<span class="res-barra"><i style="width:${Math.min(100, c.dias * 100 / DIAS_SOLUCION_FT).toFixed(1)}%"></i></span>`);
   }
   if (t.k === 'nollega') return par(`Cerraría el ${dm(f.pron.cierre)}`, `${f.pron.sinDato ? 'o después, ' : ''}vence el ${dm(c.limite)}`);
   if (t.k === 'usuario') return par('Por revisar', '');
@@ -140,7 +141,7 @@ export function renderControlReclamo() {
   if (x.inicio) html += `<div class="panel-fila"><span>Instalación</span><b>${dm(x.inicio)}</b></div>`;
   if (x.retiro) html += `<div class="panel-fila"><span>Retiro</span><b>${dm(x.retiro)}</b></div>`;
   html += `<div class="panel-fila"><span>Informe</span><b>${x.informe ? `Enviado el ${dm(x.informe.fecha)}` : 'Pendiente (se marca en el expediente)'}</b></div>`;
-  pz.avisos.forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-alerta"></i> ${esc(a.texto)}</div>`; });
+  [...(pz.plazo ? [pz.plazo] : []), ...pz.avisos].forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-${a.nivel === 'verde' ? 'check' : 'alerta'}"></i> ${esc(a.texto)}</div>`; });
   html += `<div class="field"><label>Responsable</label><select onchange="setSolucionFT('reclamo', ${jsArg(x.id)}, 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div>`;
   html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT('reclamo', ${jsArg(x.id)}, 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;
   html += HITOS_RECLAMO.map(hh => filaHito(x, 'reclamo', x.id, hh)).join('');

@@ -24,7 +24,7 @@ export const esRecordatorio = k => !!CORREOS_PASO[k]?.desde;
 //   trabajos (reclamo DT): { motivo, fechas }, firma }
 export function correoDePaso(k, d) {
   const h = d.hitos || {}; const f = p => (h[p]?.fecha ? dma(h[p].fecha) : ''); const memo = d.memo || MEMO_FALTA; const caso = `el caso ${d.codigo}`; const el = p => (f(p) ? ` el ${f(p)}` : '');
-  const vence = d.limite ? `El plazo de 90 días del caso ${d.hoy > d.limite ? 'venció' : 'vence'} el ${dma(d.limite)}.` : '';
+  const vence = d.limite && !d.aTiempo ? `El plazo de 90 días del caso ${d.hoy > d.limite ? 'venció' : 'vence'} el ${dma(d.limite)}.` : '';
   // Día 82: a más tardar para ejecutar. Pasado, ya no se pide para esa fecha
   const tope = d.inicio ? sumarDias(d.inicio, PLAZOS_CONTROL.diaEjecucion) : ''; const ejecutar = tope && d.hoy <= tope ? `Los trabajos deben quedar ejecutados a más tardar el ${dma(tope)}.` : '';
   const plazo = [vence, ejecutar].filter(Boolean).join(' '); const desde = CORREOS_PASO[k]?.desde; const dias = desde && h[desde]?.fecha ? diasEntre(h[desde].fecha.slice(0, 10), d.hoy) : 0;
