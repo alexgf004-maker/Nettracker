@@ -2,7 +2,7 @@
 // correo de cierre, con fecha, quién y día del plazo; las notas de la bitácora van intercaladas por fecha. De aquí sale
 // también lo que sigue y los pasos que quedaron sin registrar aunque el caso ya avanzó. Funciones puras.
 import { bitacoraControl, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
-import { llevaAviso, llevaResumen } from './ft.js';
+import { analisisDeReclamo, llevaAviso, llevaResumen } from './ft.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
 const EJECUCION = new Set(['ejecSolicitada', 'ejecConfirmada', 'ejecutado']);
@@ -25,6 +25,12 @@ const dias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const junta = (...t) => t.filter(Boolean).join(', ');
 // Código de la remedición: el mismo caso con el número de medición siguiente (CR1… → CR2…, RE1… → RE2…)
+// Reclamos: el resultado de su última remedición analizada, el guardado en el expediente
+const deRE = x => {
+  if (x.tipo !== 'reclamo' || !x.remediciones?.length) return '';
+  const a = [...x.remediciones].reverse().map(analisisDeReclamo).find(Boolean);
+  return !a ? ', falta analizarla' : a.febNoPer === null || !a.tolerancia ? '' : `, FebNoPer ${a.febNoPer.toFixed(2)} %, ${a.tolerancia} de tolerancia`;
+};
 export const codigoSiguiente = c => { const m = /^([A-Z]{2})(\d)(.*)$/.exec(String(c || '').trim()); return m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : ''; };
 
 // x: caso de todosFT; inst: su instalación (o null); memo: código del memo; analizado: fecha en que se analizó
@@ -76,7 +82,7 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   const a = rem.analisis; const conRem = !!ri || !!rem.fecha;
   const cierre = [
     paso('fotos', 'Fotos de los trabajos en MEMOS', ri ? 'Tomar fotos de los trabajos y subirlas a MEMOS' : 'Antes de remedir: fotos de los trabajos a MEMOS'),
-    { k: 'remedicion', clase: 'rem', titulo: `Remedición ${codigoRem}`.trim(), falta: 'Programar la remedición', fecha: ri?.fecha || rem.fecha || null, hecho: conRem, sin: !conRem && hechoAntes(x, 'remedicion'), antes: true, detalle: ri ? (ri.retirado ? 'Retirada' : 'En campo') : conRem ? '' : hechoAntes(x, 'remedicion') ? 'Antes de la app' : 'Se detecta al instalarla', limite: conRem || hechoAntes(x, 'remedicion') ? null : limite(x.limite) },
+    { k: 'remedicion', clase: 'rem', titulo: `Remedición ${codigoRem}`.trim(), falta: 'Programar la remedición', fecha: ri?.fecha || rem.fecha || null, hecho: conRem, sin: !conRem && hechoAntes(x, 'remedicion'), antes: true, detalle: ri ? (ri.retirado ? `Retirada${deRE(x)}` : 'En campo') : conRem ? '' : hechoAntes(x, 'remedicion') ? 'Antes de la app' : 'Se detecta al instalarla', limite: conRem || hechoAntes(x, 'remedicion') ? null : limite(x.limite) },
     { k: 'normalizado', clase: 'rem', titulo: rem.normalizado === true ? 'Se normalizó' : rem.normalizado === false ? 'No se normalizó' : '¿Se normalizó?', falta: ri?.retirado ? 'Revisar la remedición: ¿se normalizó?' : ri ? 'Remedición en campo' : 'Confirmar si se normalizó', fecha: null, hecho: rem.normalizado === true, mal: rem.normalizado === false,
       detalle: junta(rem.registradoPor, a?.febNoPer !== undefined && a?.febNoPer !== null ? `FebNoPer ${a.febNoPer} %` : '') },
     ...HITOS_CIERRE.map(hito),

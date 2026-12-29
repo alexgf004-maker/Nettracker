@@ -168,3 +168,24 @@ test('La remedición original también se sube: CR abiertos, por cargar y cerrad
   // Desde el caso FT de un reclamo se abre la misma ventana, ya en la remedición
   await page.evaluate(() => { const r = 'RE-82026915'; switchTab('reclamos'); abrirExpediente(r); }); await page.getByRole('button', { name: 'La medición salió fuera de tolerancia' }).click(); await expect.poll(() => casoFT(page, 'reclamo', 'RE-82026915')).not.toBeNull(); await page.evaluate(() => abrirFT('reclamo', 'RE-82026915')); await paso.getByRole('button', { name: 'Subir el TXT de la remedición' }).click(); await expect(page.locator('#mf-n')).toHaveValue('2');
 });
+
+test('El caso FT de un reclamo muestra el análisis de su remedición, guardado en el expediente, y deja subirlo si falta', async ({ page }) => {
+  const foto = async n => { if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/${n}.png` }); };
+  const r = { serie: 'SN-1', modelo: '', lugar: 'X', fechaInstalacion: '2026-07-11', fechaRetiro: '2026-07-19', areaInstalacion: 'Campos y Servicios', areaBeneficiaria: 'CPT BT', fechaRegistro: '2026-07-10' };
+  const reclamos = { 'RE-42026905': { codigo: 'RE142026905', nombre: 'USUARIO DE PRUEBA', area: 'CPT BT', recibido: '2026-06-01', lat: 13.6, lng: -89.2, ftExterno: { inicio: '2026-06-10' } } };
+  await page.setViewportSize({ width: 384, height: 832 }); app = await abrirApp(page, { datos: { ...datos, reclamos, analizadores: { rem: { ...r, caso: 'RE242026905', retirado: true, fechaRetiroReal: '2026-07-19' } } } }); await cerrarAlerta(page);
+  const ver = async () => { await page.evaluate(() => abrirFT('reclamo', 'RE-42026905')); if (!await page.locator('.cft-rem').count()) await page.evaluate(() => verPasoFT('remedicion')); await page.locator('.cft-rem').scrollIntoViewIfNeeded(); };
+  const rem = page.locator('.cft-rem .rem-analisis'); const paso = page.locator('[data-paso=remedicion]');
+  await ver(); await expect(rem).toContainText('Todavía no tiene su análisis guardado'); await expect(paso).toContainText('Retirada, falta analizarla'); await foto('re-falta');
+  // En el expediente, el botón de abajo lleva a la que falta analizar (RE2), no a una RE3
+  await page.evaluate(() => { switchTab('reclamos'); setAreaFiltro('todas'); abrirExpediente('RE-42026905'); }); await expect(page.getByRole('button', { name: 'Remedición hecha fuera de la app' })).toHaveCount(0); await expect(page.getByRole('button', { name: 'Subir el TXT de la remedición RE242026905' })).toHaveText('Subir TXT de la RE2');
+  // Se sube desde el caso, se guarda en la misma instalación y al volver ya está
+  await ver(); await rem.getByLabel('Subir el TXT de la RE242026905').setInputFiles(archivo('RE242026905.TXT', txt(() => [120, 120, 0]))); await expect(page.locator('.an')).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => { const { state } = await import('/js/state.js'); return !!state.analisisReclamo?.tension; })).toBe(true); await page.evaluate(() => guardarAnalisisReclamo());
+  await expect.poll(() => page.evaluate(() => window.__DB__.analizadores.rem.analisisReclamo?.resultado?.tension?.estado)).toBe('DENTRO DE TOLERANCIA'); await page.evaluate(() => cerrarAnalisisReclamo());
+  await ver(); await expect(rem).toHaveCount(1); await expect(rem).toContainText('RE242026905'); await expect(rem.locator('.rem-datos')).toContainText('FebNoPer 0.00 % DT'); await expect(rem).toContainText('Sugerencia: Sí, se normalizó'); await expect(rem.getByRole('button', { name: 'Ver análisis y gráficas' })).toBeVisible();
+  await expect(paso).toContainText('Retirada, FebNoPer 0.00 %, dentro de tolerancia'); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await foto('re-lista');
+  await page.setViewportSize({ width: 1360, height: 860 }); await page.locator('.cft-rem').scrollIntoViewIfNeeded(); await foto('re-lista-pc');
+  // La app solo sugiere; al confirmarlo se cierra, sin pedir informe. Una en campo pide primero el retiro
+  await page.locator('.cft-rem').getByRole('button', { name: 'Sí, se normalizó' }).click(); await expect.poll(async () => (await estado(page)).reclamos['RE-42026905'].ft?.remedicion?.normalizado).toBe(true);
+});

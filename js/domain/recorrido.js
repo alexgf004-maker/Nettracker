@@ -50,7 +50,7 @@ function loQueSigue(e, linea, hoy, leidos) {
     const faltan = m.puntos.filter(p => !p.resultado).map(p => p.nombre);
     const lim = m.plazo?.fecha || m.informeLimite; const nota = [lim ? `${vence(lim, hoy)}, el ${f8(lim)}` : '', faltan.length ? `Falta analizar: ${faltan.join(', ')}` : ''].filter(Boolean).join('. ');
     const urge = !!lim && lim < hoy;
-    if (!m.informe) {
+    if (!m.informe && !m.sinInforme) {
       if (m.inspeccionLimite) return { k: 'inspeccion', m, titulo: 'Hacer la inspección', detalle: `${nota}. De la visita salen las fotos y las soluciones del informe`, urge };
       if (bt && r.mediciones.length === 1 && !e.estudio?.diagnostico) return { k: 'estudio', m, titulo: 'Hacer el estudio', detalle: `Informe: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}`, urge };
       if (bt && r.mediciones.length === 1 && !memoHecho(e.estudio?.memo, e.ft)) return { k: 'memo', m, titulo: 'Hacer el memo CPT I', detalle: `${e.estudio?.memo?.codigo ? `Es el ${e.estudio.memo.codigo}. ` : ''}Informe: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}`, urge };
@@ -124,7 +124,7 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
     poner('estudio', 'Estudio', est.diagnostico, null, est.diagnostico ? `${n} ${n === 1 ? 'punto' : 'puntos'}` : n ? `Falta el diagnóstico, ${n} ${n === 1 ? 'punto' : 'puntos'}` : '');
     poner('memo', 'Memo CPT I', memoHecho(est.memo, e.ft), null, est.memo?.codigo ? `${est.memo.codigo}${memoHecho(est.memo, e.ft) ? '' : ', falta hacerlo'}` : 'Después del estudio');
   }
-  if (!m.externa && !m.previa) {
+  if (!m.externa && !m.previa && !m.sinInforme) {
     const lim = m.inspeccionLimite ? null : m.informeLimite;
     poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha || lim, m.informe ? (m.informe.por ? `Lo marcó ${m.informe.por}` : '') : lim ? vence(lim, hoy) : primera ? '10 días después de la inspección' : '8 días después del retiro', { vencido: !m.informe && !!lim && lim < hoy });
   }

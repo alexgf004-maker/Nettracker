@@ -211,7 +211,11 @@ function proxima(c) {
 }
 function remedir(c) {
   const q = proxima(c); if (!q || c.sigue?.k === 'remedir') return '';
-  return `${boton('Despachar remedición', `despacharRemedicionReclamo(${c.id})`, true, `Despachar remedición ${q.codigo}`)}<div class="cft-par">${boton('Registrar remedición', `registrarInstalacionReclamo(${c.id}, ${jsArg(q.codigo)})`, true, `Registrar remedición ${q.codigo}`)}${fuera(c, q.n, 'usuario', c.e.traido || c.e.ft?.antes ? 'Subir su TXT' : 'Medida fuera de la app', 'Remedición hecha fuera de la app', 'boton')}</div>`;
+  // Con una remedición ya instalada y sin analizar, su TXT va en esa, no en la siguiente. El botón dice en cuál queda
+  const u = c.r.mediciones[c.r.mediciones.length - 1]; const falta = u.n > 1 && u.inst && !u.resultado;
+  const txt = falta ? boton(`Subir TXT de la RE${u.n}`, `abrirAnalisisReclamo(${jsArg(u.inst.id)}, { parcial: false })`, true, `Subir el TXT de la remedición ${u.codigo}`)
+    : fuera(c, q.n, 'usuario', c.e.traido || c.e.ft?.antes ? `Subir TXT de la RE${q.n}` : 'Medida fuera de la app', 'Remedición hecha fuera de la app', 'boton');
+  return `${boton('Despachar remedición', `despacharRemedicionReclamo(${c.id})`, true, `Despachar remedición ${q.codigo}`)}<div class="cft-par">${boton('Registrar remedición', `registrarInstalacionReclamo(${c.id}, ${jsArg(q.codigo)})`, true, `Registrar remedición ${q.codigo}`)}${txt}</div>`;
 }
 
 // ── A la derecha, en la compu ──
