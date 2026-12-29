@@ -23,7 +23,7 @@ export const ESTRUCTURAS = [
   { k: 'sec', grupo: 'Secundaria (BT)', corto: 'Secundaria', items: [
     ...serie('TS', 'Tangente secundaria'), ...serie('TD', 'Tangente secundaria con derivación', [1, 2]), ...serie('CS', 'Corte secundario'),
     ...serie('CD', 'Corte secundario con derivación'), ...serie('CE', 'Corte secundario empuentado'), ...serie('RS', 'Remate secundario'),
-    ...serie('PS', 'Prolongación secundaria'), ...serie('CR', 'Cruce doble remate secundario', [1, 2]), ...serie('DS', 'Derivación secundaria'),
+    ...serie('PS', 'Prolongación secundaria'), ...serie('CV', 'Cruce vertical secundario'), ...serie('CR', 'Cruce doble remate secundario', [1, 2]), ...serie('DS', 'Derivación secundaria'),
   ] },
   { k: 'neu', grupo: 'Neutro', corto: 'Neutro', items: [
     { codigo: 'TN', nombre: 'Tangente para neutro' }, { codigo: 'TD', nombre: 'Tangente con derivación para neutro' }, { codigo: 'CN', nombre: 'Corte para neutro' },

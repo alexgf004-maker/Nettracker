@@ -8889,6 +8889,23 @@ test.describe('Herramienta Dibujar', () => {
     expect(r.html).toContain('REMOCION DE INSTALACION ORIGINAL ( R )'); expect(r.svg).toContain('52 m'); expect(r.svg).not.toContain('NaN'); expect(r.svg).not.toContain('undefined');
   });
 
+  test('estructuras al seccionar: TS, TD, CE y CR pasan a corte con su número; el poste que además se cambia no se cuenta dos veces', async ({ page }) => {
+    app = await abrirApp(page);
+    const r = await page.evaluate(async () => {
+      const { estructurasCorte } = await import('/js/domain/seccionar.js'); const { nombreEstructura } = await import('/js/domain/red.js'); const pr = await import('/js/domain/propuesta.js');
+      const s = (id, x, k, m = {}) => ({ id, tipo: 'simbolo', simbolo: k, escala: 0.6, rot: 0, x: x - 18, y: 482, ...m });
+      const plano = poste => ({ lamina: {}, elementos: [{ id: 't1', tipo: 'polilinea', tramo: 'bt', grosor: 6, puntos: [[300, 500], [500, 500]] }, { id: 't2', tipo: 'polilinea', tramo: 'bt', grosor: 6, puntos: [[500, 500], [700, 500]] }, s('p', 500, 'poste', { altura: 26, ...poste }), s('c', 500, 'seccionamiento'), { id: 'e', tipo: 'etiqueta', texto: 'P2', tx: 500, ty: 500, x: 480, y: 400 }] });
+      const ver = poste => { const d = plano(poste); return { bdi: pr.filasBDI(d).filas.map(f => `${f.nom} ${f.r.n || '-'} ${f.i.n || '-'}`), queda: pr.elementosPropuestos(d.elementos).find(e => e.id === 'p').estructuras, textos: pr.trabajos(d).map(t => t.texto) }; };
+      return { cambia: estructurasCorte(['TS2', 'TD1', 'CE2', 'cr2']), igual: estructurasCorte(['CS2', 'RS2', 'CV1', 'CR', 'TD', '23CR2', '23TS1']).antes, cv: ['CV1', 'CV'].map(nombreEstructura),
+        ce: ver({ estructuras: ['23TS1', 'CE2', 'CN'] }), cambiado: ver({ estructuras: ['CE2'], accion: 'reemplazar', reemplazo: { altura: 35 } }), aMano: ver({ estructuras: ['CE2'], accion: 'reemplazar', reemplazo: { altura: 35, estructuras: ['CS2'] } }), proyectado: ver({ simbolo: 'poste_nuevo', estructuras: ['TS2'] }) };
+    });
+    expect(r.cambia).toEqual({ antes: ['TS2', 'TD1', 'CE2', 'cr2'], despues: ['CS2', 'CD1', 'CS2', 'CS2'] }); expect(r.igual).toEqual([]); expect(r.cv).toEqual(['Cruce vertical secundario', 'Cruce vertical sencillo para neutro']);
+    expect(r.ce).toEqual({ bdi: ['Seccionar red BT en P2 1 -', 'Remover CE2 1 -', 'Instalar CS2 - 1'], queda: ['23TS1', 'CS2', 'CN'], textos: ['Seccionar red BT en P2 (CE2 → CS2)'] });
+    const poste = ['Seccionar red BT en P2 1 -', 'Remover poste de 26 ft 1 -', 'Remover CE2 1 -', 'Instalar poste de 35 ft - 1', 'Instalar CS2 - 1'];
+    expect(r.cambiado).toMatchObject({ bdi: poste, queda: ['CS2'] }); expect(r.cambiado.textos).toContain("Cambiar poste 26' con CE2 por 35' con CS2 (P2)"); expect(r.aMano).toMatchObject({ bdi: poste, queda: ['CS2'] });
+    expect(r.proyectado).toMatchObject({ bdi: ['Seccionar red BT en P2 1 -', 'Instalar poste de 26 ft - 1', 'Instalar CS2 - 1'], queda: ['CS2'] });
+  });
+
   test('otros trabajos en el panel y tabla BDI que se corrige: lo escrito encima se queda, filas a mano y copiar', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 }); app = await abrirApp(page, { excel: true }); await cerrarAlerta(page); await page.evaluate(() => localStorage.removeItem('nettracker_dibujo')); await nav(page, 'Dibujar');
     await page.evaluate(async () => { const { cargarEnDibujo } = await import('/js/actions/dibujo.js'); const { render } = await import('/js/views/render.js'); const s = (id, x, k, m = {}) => ({ id, tipo: 'simbolo', simbolo: k, color: '#111827', grosor: 3, escala: 0.6, rot: 0, x: x - 18, y: 482, ...m }); const e = (id, x, t) => ({ id, tipo: 'etiqueta', estilo: 'existente', texto: t, tam: 22, tx: x, ty: 500, x: x - 20, y: 400 });

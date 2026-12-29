@@ -441,7 +441,7 @@ function panelCorte(d, c, p, { tamano, acciones, alFrente, nota }) {
       ${nota(lado ? `Ese lado toma otro color${c.alimenta ? ` y queda como "Red BT trafo ${esc(c.alimenta)}"` : ''}. En la situación actual se ve como una sola red.` : 'Elige el lado que cambia: toma otro color y el nombre de su transformador.')}`);
   html += seccion('Poste', !poste ? nota('El corte está a media línea (sin poste).')
     : cambio.antes.length ? `<label class="insp-check"><input type="checkbox" id="dib-corte-estr" ${c.cambiaEstructura !== false ? 'checked' : ''} onchange="estructuraCorteDib(this.checked)"><span>Cambiar ${esc(cambio.antes.join(' / '))} por <b>${esc(cambio.despues.join(' / '))}</b> (corte secundario)</span></label>`
-      : nota('El poste no tiene estructura TS o TD para cambiar a corte. Si cambia otra, ponla en el poste con "Reemplazar".'));
+      : nota('El poste no tiene anotada una estructura que cambie a corte (TS, TD, CE o CR). Si cambia otra, ponla en el poste con "Reemplazar".'));
   const t = trabajos(d).find(x => x.id === c.id);
   html += seccion('En la propuesta', `${t ? `<div class="dib-trabajo-prev"><b>${t.n}</b> ${esc(t.texto)}</div>` : ''}<div class="field"><label>Nota (opcional)</label><input id="dib-detalle-accion" value="${esc(c.detalleAccion || '')}" placeholder="Ej. por sobrecarga del trafo P1" oninput="setDetalleAccionDib(this.value)" onchange="finEdicionDib()"></div>`);
   html += acciones('<button class="b b-g" onclick="girarDib()">Girar 90°</button>');

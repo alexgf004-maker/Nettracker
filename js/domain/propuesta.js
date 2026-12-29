@@ -82,6 +82,8 @@ function conReemplazo(el) {
   if (antes.length) x._antes = antes.join(' · ');
   return x;
 }
+// Estructuras con que queda un poste (x: el poste con su reemplazo) si ahí mismo se secciona
+const estructurasTrasCorte = (elementos, el, x, tol) => { const c = elementos.find(k => esCorte(k) && posteEn([el], k, tol) === el); return (c && conEstructuraCorte(x, c)) || x.estructuras; };
 // Situación propuesta: los reemplazos con lo nuevo y lo trasladado en su lugar nuevo, con la red y la etiqueta que
 // llegan a ese punto (_traslado: de dónde a dónde, para la flecha). tol: qué tan cerca de su centro está "pegado"
 export function elementosPropuestos(elementos, tol = 12) {
@@ -135,7 +137,7 @@ function trabajoDe(el, d, tol) {
       texto = `Trasladar ${esPoste(k) ? 'poste' : esTrafo(k) ? trafoMin : nombre.toLowerCase()}${pt ? ` ${pt}` : ''}${m !== null ? ` ${fmt(m)} m` : ''}`;
     } else if (r && esPoste(k) && (r.altura !== undefined || r.estructuras)) {
       // "Cambiar poste 35' con RS3 por 40' con TS3 (P2)"
-      const nuevo = { altura: r.altura !== undefined ? r.altura : el.altura, estructuras: r.estructuras || el.estructuras };
+      const nuevo = { altura: r.altura !== undefined ? r.altura : el.altura, estructuras: estructurasTrasCorte(d.elementos, el, conReemplazo(el), tol) };
       texto = `Cambiar poste${datos ? ` ${datos}` : ''} por ${datosPoste(nuevo) || 'otro'}${pt ? ` (${pt})` : ''}`;
     } else if (r && esTrafo(k) && r.trafos) texto = `Cambiar ${trafoMin}${kvaTexto(el.trafos) ? ` ${kvaTexto(el.trafos)}` : ''} por ${kvaTexto(r.trafos)}${r.unidad ? ` (${r.unidad})` : ''}${pt ? ` en ${pt}` : ''}${r.tap ? `, dejar en ${textoTapDe(r.tap)}` : ''}`;
     else if (esPoste(k)) texto = `Poste ${datos}${pt ? ` (${pt})` : ''}`.replace(/\s+/g, ' ').trim();
@@ -244,13 +246,13 @@ export function filasBDI(d) {
   activos.forEach(e => { const ps = e.tipo === 'polilinea' ? e.puntos : [centro(e)]; redes.forEach(r => { if (r.trafo && r.tramos.some(t => t.puntos.some(p => ps.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol)))) tocados.add(String(r.trafo.referencia || '').trim()); }); });
   const placas = [...tocados].filter(Boolean).sort(); if (placas.length) poner(`Apertura del ${enumerar(placas)} (validar y aperturar CT aguas arriba)`, { placa: placas.join(', ') });
   // 2. Seccionamientos, con el cambio de estructura del poste
-  E.filter(esCorte).forEach(c => { const p = pto(c); poner(`Seccionar red BT${p ? ` en ${p}` : ''}`, { r: [[p], 1] }); const poste = posteEn(E, c, tol); if (conEstructuraCorte(poste, c)) { const x = estructurasCorte(poste.estructuras); x.antes.forEach(s => poner(`Remover ${s}`, { r: [[p], 1] })); x.despues.forEach(s => poner(`Instalar ${s}`, { i: [[p], 1] })); } });
-  // 3. Postes con sus estructuras
+  E.filter(esCorte).forEach(c => { const p = pto(c); poner(`Seccionar red BT${p ? ` en ${p}` : ''}`, { r: [[p], 1] }); const poste = posteEn(E, c, tol); if (conEstructuraCorte(poste, c) && !(esPoste(poste.simbolo) && ['retirar', 'reemplazar', 'instalar'].includes(accionDe(poste)))) { const x = estructurasCorte(poste.estructuras); x.antes.forEach(s => poner(`Remover ${s}`, { r: [[p], 1] })); x.despues.forEach(s => poner(`Instalar ${s}`, { i: [[p], 1] })); } });
+  // 3. Postes con sus estructuras (si ahí se secciona, el poste nuevo ya va con la de corte)
   const poste = (e, de) => `poste${e.material ? ` de ${e.material.toLowerCase()}` : ''}${de ? ` de ${de} ft` : ''}`;
   E.filter(e => e.tipo === 'simbolo' && esPoste(e.simbolo)).forEach(e => {
     const a = accionDe(e); if (!a) return; const p = pto(e); const n = conReemplazo(e);
     if (a === 'retirar' || a === 'reemplazar') { poner(`Remover ${poste(e, e.altura)}`, { r: [[p], 1] }); (e.estructuras || []).forEach(s => poner(`Remover ${s}`, { r: [[p], 1] })); }
-    if (a === 'instalar' || a === 'reemplazar') { poner(`Instalar ${poste(n, n.altura)}`, { i: [[p], 1] }); (n.estructuras || []).forEach(s => poner(`Instalar ${s}`, { i: [[p], 1] })); }
+    if (a === 'instalar' || a === 'reemplazar') { poner(`Instalar ${poste(n, n.altura)}`, { i: [[p], 1] }); (estructurasTrasCorte(E, e, n, tol) || []).forEach(s => poner(`Instalar ${s}`, { i: [[p], 1] })); }
     if (a === 'trasladar') poner(`Reubicar ${poste(e, e.altura)}`, { r: [[p], 1], ir: [[p], 1] });
   });
   // 4. Conductor: fases y neutro por separado (metros × número de fases)
