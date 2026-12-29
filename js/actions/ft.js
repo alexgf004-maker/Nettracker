@@ -47,7 +47,7 @@ export function abrirFT(clave, id) {
   state.ftNota = ''; state.remLectura = null; render(); window.scrollTo(0, 0);
   if (clave === 'reclamo') completarHorasFT(todosFT({}, { [id]: state.reclamos?.[id] }, state.records, hoyLocal()));
 }
-// Al entrar a Seguimiento FT: las horas de los que se colocaron cerca del día 90, para saber si se penalizaron
+// Al entrar a Seguimiento FT o a Control de casos: las horas de los que se colocaron cerca del día 90, para saber si se penalizaron
 export const horasDelDia90 = () => completarHorasFT(todosFT({}, state.reclamos, state.records, hoyLocal()).filter(x => x.plazo?.puesta && Math.abs(x.plazo.dia - DIAS_SOLUCION_FT) <= 1));
 export function cerrarFT() { state.ftEdit = null; state.remLectura = null; render(); window.scrollTo(0, alturaAntes); }
 const enCaso = cambios => { if (!state.ftEdit) return; Object.assign(state.ftEdit, cambios); render(); };

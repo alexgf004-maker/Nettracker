@@ -511,6 +511,11 @@ En el detalle de la campaña:
 - Una marca por tema: el usuario ("N veces FT", o "Salió 4.62 %" si su último resultado quedó a menos de un punto del 5 %, `MARGEN_LIMITE`), su transformador ("DS pendiente" si quedó un arreglo temporal, "DS con N FT" si otros usuarios salieron en el último año) y su alimentador ("Primario pendiente"). Lo resuelto de fondo no cuenta. Solo se miran casos anteriores a la campaña.
 - El contador "Con antecedentes" deja solo los marcados. No cambia el orden de la medición ni nada del listado del ente.
 
+## Penalizados (Control de casos, pestaña "Penalizados")
+- Propuesta A elegida por el equipo. `penalizados` en `js/domain/penalizados.js` (puro) y `js/views/penalizados.js`. Arriba, cuántos son, la compensación y cuánto sube cada día. Entran los de campaña y los de reclamo, abiertos y cerrados.
+- "Siguen subiendo": abiertos pasados del día 90 sin una remedición DT. "Ya no suben": remedición colocada tarde que salió DT, o caso ya cerrado (`plazo.penalizado`); se cobra hasta el día en que se colocó. "Por confirmar": falta la hora o la fecha de la remedición; no se cuentan en los totales.
+- El que no tiene la compensación diaria sale igual, sin monto. Al entrar a Control de casos se leen las horas de los TXT cerca del día 90 (`horasDelDia90`), como en Seguimiento FT.
+
 ## Costo de esperar (Control de casos, pestaña "Costo")
 - Propuesta B elegida por el equipo (todos los casos por dinero). `costoDeEsperar` en `js/domain/costo.js` (puro) y `js/views/costo.js`. Arriba, lo acumulado en los vencidos y cuánto sube cada día; después los vencidos por lo acumulado y los demás por lo que costarían si llegan al día 90 (diaria × 90).
 - Regla confirmada: la compensación es diaria, se debe desde que se cumplen los 90 días y se sigue penalizando hasta que el caso se solventa: el día en que se coloca la remedición que sale DT. Los días se cuentan desde la medición inicial.

@@ -80,3 +80,18 @@ test('Control de casos: se ve en la lista sin abrir el caso, también si solo fa
   await expect(fila(1).locator('.mas.penal')).toHaveText('Penalizado: remedición el día 90, después de la hora'); await expect(fila(1)).toContainText('Falta cargarla'); await expect(fila(2).locator('.mas')).toHaveCount(0); await expect(fila(3).locator('.mas.penal')).toHaveText('Penalizado: remedición el día 102');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await page.setViewportSize({ width: 384, height: 832 }); await foto(page, 'c-cel'); await page.setViewportSize({ width: 1360, height: 860 }); await foto(page, 'c-pc');
 });
+
+test('Control de casos, Penalizados: los que siguen subiendo, los que ya no y los que faltan confirmar', async ({ page }) => {
+  const hitos = { solucion: { hitos: { correoDT: { fecha: '2026-09-10' } } } }; const fuera = { ...rem(6, '17/08/2026 23:00:00', false) };
+  await page.setViewportSize({ width: 340, height: 832 });
+  await abrir(page, [caso(1, rem(1, '18/08/2026 11:00:00')), caso(2, rem(2, '18/08/2026 12:15:00', true)), caso(3, rem(3, '30/08/2026 09:00:00')), caso(4, null, { ft: { compensacionDiaria: 3.5 } }), caso(5, null, { ft: { compensacionDiaria: null } }), caso(6, fuera), caso(7, rem(7, '18/08/2026 11:00:00', true), { sinHora: true }), caso(8, { normalizado: true }, { ft: hitos })]);
+  await page.evaluate(() => { switchTab('control'); }); await expect(page.locator('.inv-vistas button').nth(1)).toHaveText('Penalizados 5'); await page.locator('.inv-vistas button').nth(1).click();
+  // Hoy es 23/9: 126 días desde la medición inicial
+  await expect(page.locator('.pen-res')).toHaveText(/5\s*penalizados\s*\$1,077\.00\s*compensación\s*\$5\.50\s*sube cada día/); const g = k => page.locator(`.pen-g[data-grupo=${k}]`); const codigos = k => g(k).locator('.pen-f').evaluateAll(l => l.map(e => e.dataset.codigo.slice(-1)).join(''));
+  expect([await codigos('siguen'), (await codigos('fijos')).split('').sort().join(''), (await codigos('dudas')).split('').sort().join('')]).toEqual(['465', '23', '78']); const fila = n => page.locator(`.pen-f[data-codigo=CR15202695${n}]`);
+  await expect(fila(4)).toContainText('Sin remedición, 36 días tarde'); await expect(fila(4).locator('.pen-m')).toHaveText('$441.00+ $3.50 por día'); await expect(fila(6)).toContainText('La remedición salió FT, 36 días tarde'); await expect(fila(5).locator('.pen-m')).toHaveText('Falta la diaria');
+  await expect(fila(2)).toContainText('Remedición el día 90, 15 min después'); await expect(fila(2).locator('.pen-m')).toHaveText('$180.00ya no sube'); await expect(fila(3)).toContainText('Remedición el día 102'); await expect(fila(7)).toContainText('Remedición el día 90, falta la hora'); await expect(fila(8)).toContainText('No se sabe cuándo se colocó la remedición'); await expect(page.locator('.pen')).toContainText('A 1 caso le falta la compensación diaria');
+  for (const width of [340, 384, 1024, 1360]) { await page.setViewportSize({ width, height: 860 }); expect(await page.evaluate(() => [...document.querySelectorAll('.pen *')].filter(e => e.offsetWidth && (e.getBoundingClientRect().right > innerWidth || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline')).map(e => e.className))).toEqual([]); if (width !== 1024) await foto(page, `pen-${width}`); }
+  await page.evaluate(() => setAreaFiltro('CPT MT')); await expect(page.locator('.empty-text')).toHaveText('Ningún caso se ha penalizado.'); await page.evaluate(() => setAreaFiltro('todas'));
+  await fila(2).click(); await expect(page.locator('.cft-av').first()).toContainText('Se penalizó aunque salió DT'); await page.evaluate(() => goBack()); await expect(page.locator('.pen')).toBeVisible();
+});

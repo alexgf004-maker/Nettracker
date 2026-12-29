@@ -175,7 +175,7 @@ export const state = {
   visita: null, // hoja de visita abierta: { clave, id, cargando, medicion, error } (actions/visitas.js)
   volverVisita: null, // { clave, id }: al volver del expediente o del levantamiento se regresa a su hoja
   telefono: null, // lo guardado para salir: { app, conPin, total, faltan, corriendo } (actions/telefono.js)
-  controlVista: 'casos', // Control de casos: casos | costo (lo que cuesta esperar) | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)
+  controlVista: 'casos', // Control de casos: casos | penalizados | costo (lo que cuesta esperar) | equipo | avisos | faltan (datos que faltan) | tap (previsto contra medido)
   costoAnotar: false, // en Costo, la lista para anotar la compensación diaria de los que no la tienen
   codigos: null, // libro de códigos CPT: año, pestaña, casos marcados y ventana abierta (actions/libro-codigos.js)
   resumenMes: null, // { mes: 'aaaa-mm', texto } resumen del mes abierto; texto: null = el que redacta la app (actions/resumen-mes.js)
