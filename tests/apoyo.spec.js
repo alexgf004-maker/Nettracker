@@ -168,10 +168,11 @@ test('ícono de la app instalada: el número es lo atrasado y lo de hoy que dice
   expect(veces[1]).toBe(veces[0]); expect(await ultimo()).toBe(await deInicio());
 });
 
-test('El menú ⋯ no se cierra si la pantalla se redibuja sola (llegan datos de otra persona), y sí al elegir o tocar fuera', async ({ page }) => {
+test('El menú ⋯ no se cierra si la pantalla se redibuja sola (llegan datos de otra persona) o termina una descarga, y sí al elegir o tocar fuera', async ({ page }) => {
   app = await abrirApp(page, { datos: { ...fixture } }); await cerrarAlerta(page); const redibujar = () => page.evaluate(async () => { (await import('/js/views/render.js')).render(); });
   for (const t of ['ft', 'control']) {
     await app.ejecutar(k => switchTab(k), t); const menu = page.locator('.banda .ctl-reportes, .ctl-cab .ctl-reportes').first(); await menu.locator('summary').click(); await redibujar(); await expect(menu).toHaveAttribute('open', '');
+    await page.evaluate(() => { const a = document.createElement('a'); a.href = 'data:text/plain,x'; a.download = 'x.txt'; document.body.append(a); a.click(); a.remove(); }); await expect(menu).toHaveAttribute('open', '');
     await page.mouse.click(5, 500); await expect(menu).not.toHaveAttribute('open', ''); await redibujar(); await expect(menu).not.toHaveAttribute('open', '');
   }
   const menu = page.locator('.ctl-reportes').first(); await menu.locator('summary').click(); await redibujar(); await menu.locator('.ctl-reportes-menu button').first().click(); await expect(menu).not.toHaveAttribute('open', '');
