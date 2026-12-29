@@ -215,7 +215,11 @@ export function render() {
   // Las ventanas y tablas con su propio desplazamiento (p. ej. el análisis del reclamo) volvían al inicio con cada
   // cambio (pedido del equipo): se guarda dónde estaban y, si es la misma pantalla, se devuelven ahí
   const desplazados = mismaPantalla ? posicionesDesplazamiento(el) : [];
+  // Un menú ⋯ abierto sigue abierto si la pantalla se redibuja sola (llegan datos de otra persona): antes se cerraba al ir a tocarlo.
+  // Al elegir algo o tocar fuera se cierra igual (general.js)
+  const menus = mismaPantalla ? clavesMenus(el).filter(([, d]) => d.open).map(([k]) => k) : [];
   el.innerHTML = html;
+  if (menus.length) clavesMenus(el).forEach(([k, d]) => { if (menus.includes(k)) d.open = true; });
   restaurarDesplazamiento(el, desplazados);
   if (enEdicion) {
     const nuevo = document.getElementById(enEdicion.id);
@@ -238,6 +242,7 @@ export function render() {
   }
 }
 
+const clavesMenus = el => [...el.querySelectorAll('details.ctl-reportes, details.menu-sale')].map((d, i) => [`${d.className}#${i}`, d]);
 // Clave de un elemento con desplazamiento: sus clases y cuántos iguales hay antes (estable entre un dibujo y el siguiente)
 function clavesDesplazables(el) {
   const vistos = {};
