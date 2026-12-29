@@ -105,6 +105,7 @@ export function render() {
     // Con sesión, hasta que lleguen los datos se queda el "Cargando…" (así el inicio y el aviso se dibujan una sola vez)
     if (state.sesionUsuario && !state.datosListos) {
       if (!el.querySelector('.loading')) el.innerHTML = '<div class="loading"><div class="spinner"></div><div class="loading-text">Cargando...</div></div>';
+      dispatchEvent(new Event('cpt-franja')); // pone en qué va
       return;
     }
 

@@ -16,6 +16,7 @@ import { coordenadaValida } from '../domain/listados.js';
 import { hoyLocal, normalizarCodigo, sumarDias } from '../domain/trabajo.js';
 import { buscarCoordenadas } from './campanas.js';
 import { abrirEstudio } from './estudio.js';
+import { falta } from '../data/sync.js';
 import { render } from '../views/render.js';
 import { eliminarConCopia } from './papelera.js';
 
@@ -134,6 +135,7 @@ export async function guardarCodigoCorregido() {
   const c = state.corregirCodigo; if (!c || c.guardando) return;
   const r = revisarCodigoNuevo(c.id, c.codigo, state); if (r.vacio || r.error) return showToast(r.error || 'Escribe el código correcto', { error: true });
   if (sinConexion() || state.datosGuardados) return showToast('Para corregir el código hace falta señal', { error: true });
+  if (falta('levantamientos') || falta('dibujos')) return showToast('Todavía están llegando los levantamientos y dibujos. Prueba en unos segundos.');
   c.guardando = true; render();
   try {
     // Se parte de lo que hay en la base en este momento, no de lo que se ve

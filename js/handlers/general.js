@@ -12,6 +12,7 @@ import { showToast } from '../ui.js';
 import { emptyEF, emptyForm, eqSt } from '../utils.js';
 import { cerrarFicha } from './ficha-lado.js';
 import { render } from '../views/render.js';
+import { falta } from '../data/sync.js';
 import { darEstilo } from '../excel.js';
 import { abrirRevisarMemo, cerrarRevisarMemo, copiarObservaciones, subirMemoRevisar } from '../actions/revisar-memo.js';
 import { todosFT } from '../domain/expedientes.js';
@@ -115,6 +116,7 @@ window.setReporteAnio = a => { state.reporteAnio = a; render(); };
 window.setReporteArea = el => { state.reporteArea = typeof el === 'string' ? el : el.dataset.a; render(); };
 
 window.generarReporteMensual = () => {
+  if (falta('historialCargas') || falta('validaciones')) return showToast('Los despachos y validaciones todavía están llegando. Prueba en unos segundos.');
   const mes=state.reporteMes,anio=state.reporteAnio,area=state.reporteArea;
   const MN=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
   const pfx=anio+'-'+String(mes).padStart(2,'0');

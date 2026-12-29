@@ -7,8 +7,10 @@ import { pngDeSvg } from '../svg-png.js';
 import { render } from '../views/render.js';
 import { cargarBorrador, cargarEnDibujo } from './dibujo.js';
 import { datosEstudio, rutaEstudio } from './estudio.js';
+import { esperarNodo } from '../data/sync.js';
 
 async function leer(id, codigo) {
+  await esperarNodo('dibujos');
   const nombre = state.dibujos?.[id]?.nombre || ''; if (!state.dibujos?.[id]) return { falta: true };
   try { const s = await get(ref(db, `dibujosDatos/${id}`)); return s.exists() ? prepararDibujo(s.val(), { codigo, nombre }) : { falta: true }; } catch { return { error: true, nombre }; }
 }
