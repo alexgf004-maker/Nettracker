@@ -257,7 +257,7 @@ export function gruposControl(filas) {
 export function reclamosControl(expedientes, hoy) {
   const reciente = e => { const f = e.resumen.actual?.informe?.fecha; return !f || !hoy || diasEntre(f, hoy) <= 45 || !!e.ft?.solucion || !!e.ft?.antes; };
   return expedientes.filter(e => !e.resumen.ft && reciente(e)).map(e => {
-    const m = e.resumen.actual || {}; const inst = (!m.externa && m.inst) || null; // el TXT de una medida antes de la app no cambia en qué iba
+    const m = e.resumen.actual || {}; const inst = (!m.externa && !m.previa && m.inst) || null; // el TXT de una medida antes de la app no cambia en qué iba
     return {
       tipo: 'reclamoDT', clave: 'reclamo', id: e.id, area: e.area, codigo: m.codigo || e.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '', caso: { nombre: e.nombre || '' }, ft: e.ft || {},
       inst, etapa: m.etapa, retiro: inst?.retirado ? inst.fechaRetiroReal || null : null, retiroSugerido: m.retiroSugerido || null, informe: m.informe || null, plazoInforme: m.plazo || null,

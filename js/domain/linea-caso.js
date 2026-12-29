@@ -25,7 +25,7 @@ const dias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const junta = (...t) => t.filter(Boolean).join(', ');
 // Código de la remedición: el mismo caso con el número de medición siguiente (CR1… → CR2…, RE1… → RE2…)
-const codigoSiguiente = c => { const m = /^([A-Z]{2})(\d)(.*)$/.exec(String(c || '').trim()); return m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : ''; };
+export const codigoSiguiente = c => { const m = /^([A-Z]{2})(\d)(.*)$/.exec(String(c || '').trim()); return m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : ''; };
 
 // x: caso de todosFT; inst: su instalación (o null); memo: código del memo; analizado: fecha en que se analizó
 export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } = {}) {

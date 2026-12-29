@@ -57,7 +57,7 @@ export function indiceCasos(campanas) {
 export function destinoTXT(nombre, ctx) {
   const codigo = codigoDeArchivo(nombre); const caso = ctx.casos.get(codigo);
   if (caso) return { k: 'medicion', codigo, ...caso };
-  const ft = ftDeRemedicion(codigo, ctx.ft.filter(x => x.tipo === 'campana'));
+  const deCampana = ctx.ft.filter(x => x.tipo === 'campana'); const ft = ftDeRemedicion(codigo, deCampana) || ftDeRemedicion(codigo, deCampana, { cerrados: true });
   if (ft) return { k: 'remedicion', codigo, clave: ft.clave, id: ft.id, de: ft.codigo, caso: ft.caso };
   // Reclamos: el nombre empieza con el código de la medición (o con el nombre de su punto) y sigue lo que sea
   const empieza = c => c.length > 3 && codigo.startsWith(c) && !/^\d/.test(codigo.slice(c.length));

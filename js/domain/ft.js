@@ -77,13 +77,14 @@ export function codigoRemedicion(codigo) {
 
 // ¿Este código es la remedición de un caso FT abierto? Mismo caso con un número de medición mayor
 // (CR1… → CR2…, RE1… → RE2…). Devuelve el caso FT o null.
-export function ftDeRemedicion(codigo, listaFT) {
+// cerrados: también los cerrados a los que les falta el TXT de su remedición (los traídos del Excel)
+export function ftDeRemedicion(codigo, listaFT, { cerrados = false } = {}) {
   const partes = c => /^(CR|DA|DF|RE)(\d)(.+)$/.exec(String(c || '').trim().replace(/^[[#]+|\]+$/g, '').replace(/\s+/g, '').toUpperCase());
   const r = partes(codigo);
   if (!r) return null;
   return listaFT.find(x => {
     const f = partes(x.codigo);
-    return !x.cerrado && f && f[1] === r[1] && f[3] === r[3] && Number(r[2]) > Number(f[2]);
+    return (!x.cerrado || (cerrados && !x.ft?.remedicion?.analisis)) && f && f[1] === r[1] && f[3] === r[3] && Number(r[2]) > Number(f[2]);
   }) || null;
 }
 

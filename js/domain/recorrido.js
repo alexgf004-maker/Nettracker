@@ -36,6 +36,7 @@ function loQueSigue(e, linea, hoy, leidos) {
   const r = e.resumen; const bt = e.area === 'CPT BT'; const ubicado = r.pasos.find(p => p.k === 'ubicado')?.ok;
   for (const m of r.mediciones) {
     if (m.externa) { if (m.ft || m.informe) continue; return { k: 'informe', antes: true, m, titulo: 'Entregar el informe', detalle: m.resultado?.tension && !m.difiere ? `Se midió antes de la app. ${textoTension(m.resultado.tension, false)}` : 'Se midió antes de que el reclamo estuviera en la app. Si salió FT, márcalo para que lleve su seguimiento' }; }
+    if (m.previa) continue;
     const i = m.inst;
     if (!i) return bt ? { k: 'despachado', m, titulo: 'Despachar los equipos', detalle: 'Usuario y DS, los instala Campos y Servicios' }
       : { k: ubicado ? 'instalado' : 'ubicado', m, titulo: ubicado ? 'Instalar el equipo' : 'Ubicar al usuario e instalar', detalle: `Con el código ${m.codigo} se liga solo a este reclamo` };
@@ -100,7 +101,7 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
     // En BT el despacho cuenta como hecho al existir la instalación del usuario y la del DS, aunque sean a mano (confirmado)
     // La remedición va solo en el usuario, sin equipo en el DS (confirmado)
     const solo = m.n > 1; const desp = i && (solo || ds);
-    if (bt) poner('despachado', 'Despachado', desp, desp ? i.fechaRegistro : null, desp ? `${solo ? 'Usuario' : 'Usuario y DS'}${cs ? ', a Campos y Servicios' : ''}` : i ? 'Falta el equipo del DS' : solo ? 'Usuario' : 'Usuario y DS');
+    if (bt && !m.previa) poner('despachado', 'Despachado', desp, desp ? i.fechaRegistro : null, desp ? `${solo ? 'Usuario' : 'Usuario y DS'}${cs ? ', a Campos y Servicios' : ''}` : i ? 'Falta el equipo del DS' : solo ? 'Usuario' : 'Usuario y DS');
     const programada = m.etapa === 'programada';
     poner('instalado', 'Instalado', i && !programada, i?.fechaInstalacion, !i ? '' : `${programada ? 'Programado, equipo' : 'Equipo'} ${i.serie || 'sin serie'}${ds?.serie ? ` y DS ${ds.serie}` : ''}`);
     const real = i?.retirado ? f10(i.fechaRetiroReal || i.fechaRetiro) : null; const prog = f10(i?.fechaRetiro || m.retiroSugerido);
@@ -123,7 +124,7 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
     poner('estudio', 'Estudio', est.diagnostico, null, est.diagnostico ? `${n} ${n === 1 ? 'punto' : 'puntos'}` : n ? `Falta el diagnóstico, ${n} ${n === 1 ? 'punto' : 'puntos'}` : '');
     poner('memo', 'Memo CPT I', memoHecho(est.memo, e.ft), null, est.memo?.codigo ? `${est.memo.codigo}${memoHecho(est.memo, e.ft) ? '' : ', falta hacerlo'}` : 'Después del estudio');
   }
-  if (!m.externa) {
+  if (!m.externa && !m.previa) {
     const lim = m.inspeccionLimite ? null : m.informeLimite;
     poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha || lim, m.informe ? (m.informe.por ? `Lo marcó ${m.informe.por}` : '') : lim ? vence(lim, hoy) : primera ? '10 días después de la inspección' : '8 días después del retiro', { vencido: !m.informe && !!lim && lim < hoy });
   }
@@ -161,7 +162,7 @@ function plazoExpediente(e, hoy, leidos, sigue) {
       const a1 = minimosMedicion(r.mediciones.find(x => x.n === r.trabajos.n), leidos); const b1 = minimosMedicion(r.trabajos.rem, leidos);
       return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: a1 && b1 && !muchosMinimos(b1) && b1.min > a1.min ? `Los mínimos mejoraron, de ${voltios(a1.min)} a ${voltios(b1.min)}` : 'Trabajos hechos y remedidos', pct: null };
     }
-    const m = [...r.mediciones].reverse().find(x => x.informe && !x.externa); const lim = m?.informeTentativo ? null : m?.informeLimite; const ent = f10(m?.informe?.fecha);
+    const m = [...r.mediciones].reverse().find(x => x.informe && !x.externa && !x.previa); const lim = m?.informeTentativo ? null : m?.informeLimite; const ent = f10(m?.informe?.fecha);
     const dif = lim && ent ? diasEntre(ent, lim) : null;
     return { icono: 'check', chipTono: 've', titulo: 'Cerrado', detalle: r.ft ? 'El voltaje se normalizó con la remedición' : !ent ? '' : `Informe entregado el ${f8(ent)}${dif === null ? '' : dif > 0 ? `, ${dias(dif)} antes` : dif === 0 ? ', el último día' : `, ${dias(-dif)} después`}`,
       pct: !r.ft && ent ? barra(rec, lim, ent) : null, tono: 've', desde: ['Recibido', rec], hasta: ['Límite', lim] };

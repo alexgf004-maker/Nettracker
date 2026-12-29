@@ -337,7 +337,7 @@ export async function corregirDatoMedicion(clave, id, campo, valor) {
     return;
   }
   const txt = { valida: recalculada?.tolerancia === 'fuera' ? 'fuera de tolerancia' : 'válida', fallida: 'fallida', revisar: 'por revisar' }[recalculada?.medicion];
-  showToast(`${campo === 'alimentador' ? 'Alimentador' : 'Urbanidad'} corregido${recalculada ? ` · recalculada: ${txt}${typeof recalculada.febNoPer === 'number' ? ` (FebNoPer ${recalculada.febNoPer} %)` : ''}` : ''}`);
+  showToast(`${campo === 'alimentador' ? 'Alimentador corregido' : 'Urbanidad corregida'}${recalculada ? ` · recalculada: ${txt}${typeof recalculada.febNoPer === 'number' ? ` (FebNoPer ${recalculada.febNoPer} %)` : ''}` : ''}`);
   // Si está abierta la vista previa del análisis, se recalcula con el dato nuevo
   const imp = state.analisisTXT;
   if (imp?.clave === clave) {

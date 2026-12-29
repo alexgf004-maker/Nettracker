@@ -3493,3 +3493,4 @@ button.tra-f { cursor: pointer; } .eqf-t + .tra-f, .eqf-t + .tra-g > .tra-f, .cf
 .cft-medicion > .inst-prim, .cft-medicion > label { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; cursor: pointer; }
 .an-txt td.cod .b { margin-left: 8px; }
 .an-txt .sel-instalacion + .sel-instalacion, .an-txt td.inst small + .sel-instalacion { margin-top: 6px; }
+.rem-analisis > .cft-nota { margin: 10px 0 0; } .rem-analisis > .cft-nota + .cft-par { margin: 8px 0 14px; } .cft-tx label.eqf-link { display: inline-block; cursor: pointer; }

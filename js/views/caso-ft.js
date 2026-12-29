@@ -14,6 +14,7 @@ import { lineaCaso } from '../domain/linea-caso.js';
 import { estadoMCI } from '../domain/mci.js';
 import { TIPOS_RED } from '../domain/reclamo.js';
 import { UMBRAL_FT } from '../domain/analisis.js';
+import { INSTALACIONES_BT } from '../domain/analisis-bt.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
 import { avisoFotos } from './ft.js';
 import { graficaLinea } from './grafica-tiempo.js';
@@ -146,7 +147,7 @@ function pasoHTML(c, p, ultimo) {
   const titulo = seAbre ? `<button type="button" class="cft-pt" aria-expanded="${abierto}" onclick="verPasoFT(${jsArg(p.k)})">${esc(p.titulo)}</button>` : `<b class="cft-pt">${esc(p.titulo)}</b>`;
   const rapido = p.actual && (p.clase === 'paso' || (p.clase === 'hito' && p.programada === undefined)) && !abierto;
   const lado = rapido ? `<button type="button" class="eqf-link" aria-label="Marcar hoy: ${esc(p.titulo)}" onclick="${marcar(p, a)}">Marcar</button>` : p.limite ? `<span class="cft-lim ${p.limite.vencido ? 'ro' : ''}">${p.limite.vencido ? 'venció el' : 'antes del'} ${dm(p.limite.fecha)}</span>` : p.dia !== null && p.dia !== undefined ? `<span class="cft-dia">día ${p.dia}</span>` : '';
-  const analisis = p.k === 'resultado' && abrirAnalisis(c.x) ? `<button type="button" class="eqf-link" onclick="${abrirAnalisis(c.x)}">Ver análisis y gráficas</button>` : p.k === 'resultado' ? '<button type="button" class="eqf-link" onclick="irASubirMedicionFT()">Subir su TXT</button>' : '';
+  const analisis = p.k === 'resultado' && abrirAnalisis(c.x) ? `<button type="button" class="eqf-link" onclick="${abrirAnalisis(c.x)}">Ver análisis y gráficas</button>` : p.k === 'resultado' ? '<button type="button" class="eqf-link" onclick="irASubirMedicionFT()">Subir su TXT</button>' : p.k === 'remedicion' && !abierto && seAbre ? subirRemedicion(c.x, a) : '';
   return `<div class="cft-p ${clase} ${ultimo ? 'fin' : ''}" data-paso="${p.k}"><span class="cft-f">${p.actual ? 'hoy' : dm(p.fecha)}</span><span class="cft-c">${icono ? ic(icono) : ''}</span><div class="cft-tx">${titulo}${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}${analisis}</div>${lado}
     ${abierto ? `<div class="cft-pop ${p.clase === 'rem' ? 'ancho' : ''}">${editarPaso(c, p)}</div>` : ''}</div>`;
 }
@@ -175,7 +176,7 @@ function remedicion(c) {
   else html += `<button type="button" class="inst-prim sec" onclick="abrirDespachoRemediciones()">${ic('despachos')} Despachar remediciones</button>`;
   html += `<div class="cft-par"><label class="cft-campo"><span>Código</span><input id="cft-rem-codigo" value="${esc(rem.codigo || ri?.codigo || '')}" onchange="setRemedicionFT(${a}, 'codigo', this.value)"></label>
     <label class="cft-campo"><span>Fecha</span><input type="date" id="cft-rem-fecha" value="${esc(rem.fecha || '')}" onchange="setRemedicionFT(${a}, 'fecha', this.value)"></label></div>`;
-  html += x.tipo === 'reclamo' ? `<p class="cft-nota">La remedición del reclamo se analiza en su expediente, como las demás mediciones. <button type="button" class="eqf-link" onclick="expedienteCasoFT(${jsArg(x.id)}, 'recorrido')">Abrir el expediente</button></p>` : analisisRemedicion(c, an, sug);
+  html += x.tipo === 'reclamo' ? `<p class="cft-nota">La remedición del reclamo se analiza en su expediente, como las demás mediciones. <button type="button" class="eqf-link" onclick="expedienteCasoFT(${jsArg(x.id)}, 'recorrido')">Abrir el expediente</button></p>${subirRemedicion(x, a, 'inst-prim sec')}` : analisisRemedicion(c, an, sug);
   html += `<div class="cft-preg"><span>¿La remedición demuestra que el voltaje se normalizó?</span><div class="cft-par">
     <button type="button" class="inst-prim sec ${rem.normalizado === true ? 'on' : ''} ${marca(true)}" aria-pressed="${rem.normalizado === true}" onclick="setRemedicionFT(${a}, 'normalizado', true)">Sí, se normalizó</button>
     <button type="button" class="inst-prim sec ${rem.normalizado === false ? 'on' : ''} ${marca(false)}" aria-pressed="${rem.normalizado === false}" onclick="setRemedicionFT(${a}, 'normalizado', false)">No</button></div></div>`;
@@ -190,7 +191,10 @@ function analisisRemedicion({ x, a: args }, a, sug) {
   const est = { valida: 'Válida', fallida: 'Fallida', revisar: 'Por revisar' }[a.medicion] || a.estado;
   html += `<div class="rem-datos"><span>Archivo <b>${esc(a.archivo)}</b></span><span>Registros <b>${a.registros ?? '—'}</b></span><span>Válidos <b>${a.validos ?? '—'}</b></span><span>FT <b>${a.ft ?? '—'}</b></span>
     <span>FebNoPer <b>${a.febNoPer !== null && a.febNoPer !== undefined ? `${esc(a.febNoPer)} %` : '—'}</b> ${dt}</span><span>Medición <b>${esc(est)}</b></span></div>`;
-  if (a.medicion !== 'valida' && a.detalle) html += `<div class="cft-av amarillo">${ic('alerta')}<span>${esc(a.detalle)}</span></div>`;
+  if (esBT(x) && (!x.caso.urbanidad || !x.caso.tipoInstalacion)) {
+    const elegir = (campo, t, l) => `<label class="cft-campo"><span>${t}</span><select onchange="datoRemedicionFT(${args}, '${campo}', this.value)"><option value="">Elegir</option>${l.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>`;
+    html += `<p class="cft-nota">Para calcular el FebNoPer falta:</p><div class="cft-par">${x.caso.tipoInstalacion ? '' : elegir('instalacion', 'Instalación', Object.entries(INSTALACIONES_BT))}${x.caso.urbanidad ? '' : elegir('urbanidad', 'Urbanidad', [['U', 'Urbano'], ['R', 'Rural']])}</div>`;
+  } else if (a.medicion !== 'valida' && a.detalle) html += `<div class="cft-av amarillo">${ic('alerta')}<span>${esc(a.detalle)}</span></div>`;
   if (sug !== null) html += `<div class="cft-av ${sug ? 'verde' : 'rojo'}">${ic(sug ? 'check' : 'alerta')}<span>Sugerencia: <b>${sug ? 'Sí, se normalizó' : 'No se normalizó'}</b> (remedición válida ${sug ? 'dentro' : 'fuera'} de tolerancia). Confírmalo abajo.</span></div>`;
   const l = state.remLectura;
   if (l?.clave === x.clave && l.id === x.id && l.d) {
@@ -211,6 +215,13 @@ function subirMedicion(x, a, hay) {
   const t = hay ? 'Cambiar el TXT' : 'Subir el TXT de la medición';
   if (x.tipo === 'reclamo') return hay ? '' : `<button type="button" class="inst-prim" onclick="abrirMedicionFuera(${jsArg(x.id)}, ${x.n})">${ic('subir')} ${t}</button>`;
   return hay && !x.externo ? '' : `<label class="${hay ? 'eqf-link' : 'inst-prim'}">${hay ? '' : ic('subir')} ${t}<input type="file" accept=".txt,text/plain" hidden aria-label="${t}" onchange="subirTXTCasoFT(${a}, this.files); this.value=''"></label>`;
+}
+// La remedición de un caso de antes de la app, a la vista en su paso (en los demás se llega tocando el paso)
+function subirRemedicion(x, a, clase = 'eqf-link') {
+  if (!(x.externo || x.ft.antes) || x.remedicionInstalada || x.ft.remedicion?.analisis) return '';
+  const t = 'Subir el TXT de la remedición';
+  if (x.tipo === 'reclamo') return x.n < 6 ? `<button type="button" class="${clase}" onclick="abrirMedicionFuera(${jsArg(x.id)}, ${x.n + 1})">${t}</button>` : '';
+  return `<label class="${clase}">${t}<input type="file" accept=".txt,text/plain" hidden aria-label="${t}" onchange="subirTXTRemedicionFT(${a}, this.files); this.value=''"></label>`;
 }
 const DIFIERE = { dentro: 'El TXT da dentro de tolerancia y el caso se lleva como FT. Revisa que sea su medición, la instalación y la urbanidad.', error: 'El TXT da error de nivel de tensión. Revisa sus datos en el análisis.' };
 function medicion({ x, inst, a }) {
