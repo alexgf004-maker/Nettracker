@@ -3501,3 +3501,9 @@ button.tra-f { cursor: pointer; } .eqf-t + .tra-f, .eqf-t + .tra-g > .tra-f, .cf
 .rem-analisis > .cft-nota { margin: 10px 0 0; } .rem-analisis > .cft-nota + .cft-par { margin: 8px 0 14px; } .cft-tx label.eqf-link { display: inline-block; cursor: pointer; }
 .rem-analisis > .page-sub + .btn-accion, .rem-analisis > .page-sub + .inst-prim { margin-top: 9px; }
 .rem-otra { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; } .rem-otra small, .rem-cab b small { color: var(--text3); font-size: max(12px, var(--l1)); font-weight: 500; } .rem-cab b small { display: block; } .rem-quitar { vertical-align: middle; } .b + .rem-quitar { margin-left: 10px; }
+
+/* Corregir el código de un reclamo */
+.exped-cod { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .exped-cod small { display: block; font-size: max(12px, var(--l2)); font-weight: 600; color: var(--text2); margin-bottom: 2px; } .exped-cod b { font-size: max(14.5px, var(--l3)); }
+.modal.hoja.cc { display: grid; gap: 14px; } .cc .modal-head, .cc .inst-prim, .cc .cft-nota { margin: 0; } .cc .cc-mal { display: block; margin-top: 5px; font-size: max(12.5px, var(--l2)); color: #b91c1c; } .cc .inst-prim:disabled { opacity: .5; }
+.cc-t { font-size: max(12.5px, var(--l2)); font-weight: 700; color: var(--text2); padding-bottom: 6px; } .cc-f { display: block; padding: 9px 0; border-top: 1px solid var(--border); } .cc-f b { display: block; font-size: max(13.5px, var(--l3)); } .cc-f small { display: block; margin-top: 1px; font-size: max(12px, var(--l2)); color: var(--text2); overflow-wrap: anywhere; }
+.cc-m { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 11px; align-items: center; cursor: pointer; } .modal.cc .cc-m input[type="checkbox"] { width: 19px; height: 19px; min-height: 0; margin: 0; padding: 0; accent-color: var(--primary); }

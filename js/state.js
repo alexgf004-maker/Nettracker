@@ -72,6 +72,7 @@ export const state = {
   datosNegados: null, // rutas que las reglas no dejan leer a esta cuenta
   datosListos: false, // ya llegaron todos los datos de la base al entrar (hasta entonces se ve "Cargando…")
   firmasMemo: null, // { tipo: 'equipos' | 'despacho' | 'danio', id } ventana de firmas de un memo
+  corregirCodigo: null, // { id, codigo, dejar: { instId: true }, guardando } corregir el código de un reclamo
   puntoReclamo: null, // { id, n, nombre } agregar un punto de medición al reclamo
   sinAutorizacion: false, // la cuenta no está en autorizados (reglas nuevas): espera al administrador
   cuentasAut: null, // ventana Cuentas autorizadas (administrador): { autorizados, solicitudes } | { cargando } | { error }
