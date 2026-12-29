@@ -1,5 +1,5 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
-import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, llevaResumen, mesFT, plazoFT, puntosFT } from '../domain/ft.js';
+import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, llevaResumen, mesFT, plazoFT, puntosFT, faltaResumen, faltaSistema } from '../domain/ft.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
 import { todosFT } from '../domain/expedientes.js';
 import { resumenCaso } from '../domain/linea-caso.js';
@@ -39,7 +39,7 @@ export function renderFT() {
   const cerrados = lista.filter(x => x.cerrado);
   // En BT no se avisa a DELSUR: con solo BT a la vista el número es el de los que faltan subir al sistema
   const soloBT = areaVista() === 'CPT BT';
-  const sinAviso = abiertosTodos.filter(x => (soloBT ? !x.ft.sistema : faltaAviso(x))).length;
+  const sinAviso = abiertosTodos.filter(x => (soloBT ? faltaSistema(x) : faltaAviso(x))).length;
   const vencidos = abiertosTodos.filter(x => x.vencido).length;
   const porDespachar = remedicionesPorDespachar(todos, state.records).length;
   let html = '<div class="content">';
@@ -47,6 +47,7 @@ export function renderFT() {
   const opciones = `<details class="ctl-reportes ftk-mas"><summary title="Más opciones" aria-label="Más opciones${porDespachar ? `, ${porDespachar} ${porDespachar === 1 ? 'remedición' : 'remediciones'} por despachar` : ''}">⋯${porDespachar ? `<b class="ftk-aviso">${porDespachar}</b>` : ''}</summary><div class="ctl-reportes-menu">
       <button class="hero-btn" onclick="abrirDespachoRemediciones()" aria-label="Despacho de remediciones${porDespachar ? ` (${porDespachar})` : ''}"><i class="ic ic-despachos"></i> Despachar remediciones${porDespachar ? ` (${porDespachar})` : ''}</button>
       <button class="hero-btn" onclick="abrirCasoExterno()" aria-label="Caso FT que no está en la app"><i class="ic ic-plus"></i> Agregar FT externo</button>
+      <button class="hero-btn" onclick="abrirTraerCasos()"><i class="ic ic-bandeja"></i> Traer del MCI y del Control general</button>
       ${abiertos.length ? '<button class="hero-btn" onclick="bajarKMLFT()" title="Archivo para importar en Google My Maps"><i class="ic ic-descargar"></i> Bajar KML (My Maps)</button>' : ''}</div></details>`;
   // Tarjeta de arriba (rediseño elegido por el equipo): chica, con los números y una barra de plazos de los abiertos
   const tramo = { plazo: 0, porVencer: 0, vencido: 0, sinFecha: 0 };
@@ -84,9 +85,9 @@ export function renderFT() {
     const estado = x.cerrado ? [sig ? 'Normalizado' : 'Cerrado', 've'] : x.vencido ? ['Vencido', 'rj'] : x.dias === null ? ['Sin fecha', 'gr'] : porVencer ? ['Por vencer', 'am'] : ['En plazo', 'az'];
     const rem = x.remedicionInstalada;
     const pasos = [
-      ...(llevaAviso(x) ? [['Aviso', !!x.ft.aviso, x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : 'Falta avisar a DELSUR']] : []),
-      ['Sistema', !!x.ft.sistema || x.cerrado, x.ft.sistema || x.cerrado ? '' : 'Falta subir al sistema'],
-      ...(llevaResumen(x) ? [['Resumen', !!x.ft.resumen || x.cerrado, x.ft.resumen || x.cerrado ? '' : 'Falta enviar Resumen punto medido']] : []),
+      ...(llevaAviso(x) ? [['Aviso', !faltaAviso(x), x.ft.aviso ? `Aviso enviado ${fmtDate(x.ft.aviso.fecha)}` : faltaAviso(x) ? 'Falta avisar a DELSUR' : '']] : []),
+      ['Sistema', !faltaSistema(x) || x.cerrado, !faltaSistema(x) || x.cerrado ? '' : 'Falta subir al sistema'],
+      ...(llevaResumen(x) ? [['Resumen', !faltaResumen(x) || x.cerrado, !faltaResumen(x) || x.cerrado ? '' : 'Falta enviar Resumen punto medido']] : []),
       ['Solución', solucion, solucion ? '' : 'Falta la solución'],
       [x.cerrado ? 'Normalizado' : rem ? (rem.retirado ? 'Retirada' : 'En campo') : 'Remedición', !!x.cerrado, rem ? `Remedición ${esc(rem.codigo)} ${rem.retirado ? 'retirada' : 'en campo'}` : ''],
     ];

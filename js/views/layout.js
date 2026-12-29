@@ -26,8 +26,8 @@ const visibles = items => items.filter(([t]) => (t === 'practica' ? vePractica()
 const todasLasPestanas = () => SECCIONES.flatMap(s => s.items);
 
 export function renderHeader() {
-  const showBack = state.estudio || state.tab === 'telefono' || (state.tab === 'visitas' && state.visita) || (state.tab === 'red' && state.hred?.pila.length > (ladoALado() && !state.hred?.desde ? 1 : 0)) || (state.tab === 'firmar' && state.revMemo) || (state.tab === 'practica' && state.practica?.leccion) || state.analisisReclamo || state.ftEdit || state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
-  const titulo = todasLasPestanas().find(([t]) => t === state.tab)?.[1] || (state.tab === 'telefono' ? 'Guardado en este teléfono' : '');
+  const showBack = state.estudio || state.tab === 'telefono' || state.tab === 'traer' || (state.tab === 'visitas' && state.visita) || (state.tab === 'red' && state.hred?.pila.length > (ladoALado() && !state.hred?.desde ? 1 : 0)) || (state.tab === 'firmar' && state.revMemo) || (state.tab === 'practica' && state.practica?.leccion) || state.analisisReclamo || state.ftEdit || state.view !== 'lista' || (state.tab === 'campanas' && state.campanaClave) || (state.tab === 'reclamos' && state.expedienteId) || (state.tab === 'carga' && state.cargaSubView !== 'historial');
+  const titulo = todasLasPestanas().find(([t]) => t === state.tab)?.[1] || ({ telefono: 'Guardado en este teléfono', traer: 'Traer casos' }[state.tab] || '');
   const nombre = state.sesionUsuario?.nombre || '';
 
   return `<header>

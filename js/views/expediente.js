@@ -1,6 +1,7 @@
 // Pantalla de un reclamo ("Recorrido", elegida por el equipo): plazo, accesos, lo que sigue con sus botones y los pasos
 // de cada medición. En el celular va en tres pestañas (Recorrido, Datos e Inspección); en la compu, el recorrido con los
 // accesos, el usuario y la inspección a la derecha.
+import { cajaAntes } from './antes-app.js';
 import { ETAPAS_MEDICION, instaladaPorContratista, PUNTO_DS } from '../domain/expedientes.js';
 import { inspeccionVacia, normalizarInspeccion, seccionesInspeccion } from '../domain/inspeccion.js';
 import { cumple, pct, recorridoExpediente, textoTension } from '../domain/recorrido.js';
@@ -38,9 +39,9 @@ export function renderExpediente(e, hoy) {
   if (ladoALado()) {
     const pasos = r.mediciones.map((m, i) => medicion(c, i)).join(''); const lado = siguiente(c) + trabajos(c) + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c);
     const cuerpo = forma ? tabs + forma : plazo(c) + otros + (casoAncho() ? `<div class="cft-dos"><div class="cft-hechas">${pasos}</div><div class="cft-faltan">${lado}</div></div>` : siguiente(c) + trabajos(c) + pasos + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c));
-    return `<div class="content cft cft-pc exped"><div class="cft-izq">${cab}${cuerpo}</div><div class="cft-der">${acciones(c)}${vista === 'datos' ? '' : usuario(c)}${vista === 'inspeccion' ? '' : inspeccion(c)}</div></div>`;
+    return `<div class="content cft cft-pc exped"><div class="cft-izq">${cab}${cuerpo}</div><div class="cft-der">${acciones(c)}${vista === 'datos' ? '' : usuario(c)}${vista === 'inspeccion' ? '' : inspeccion(c)}${cajaAntes(c.e.ft?.antes)}</div></div>`;
   }
-  return `<div class="content cft exped">${cab}${forma ? tabs + forma : plazo(c) + otros + acciones(c) + siguiente(c) + trabajos(c) + tabs + r.mediciones.map((m, i) => medicion(c, i)).join('') + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c)}</div>`;
+  return `<div class="content cft exped">${cab}${forma ? tabs + forma : plazo(c) + otros + acciones(c) + siguiente(c) + trabajos(c) + tabs + r.mediciones.map((m, i) => medicion(c, i)).join('') + avisos(c) + r.mediciones.map(m => puntos(c, m)).join('') + remedir(c) + cajaAntes(e.ft?.antes)}</div>`;
 }
 
 // ── Arriba ──
@@ -100,6 +101,7 @@ function siguiente(c) {
     const hecho = c.r.ft ? `marcarHitoFT('reclamo', ${id}, ${jsArg(s.hito)})` : `marcarCorreoCierre(${id})`;
     b = s.hito === 'correoDT' ? [boton('Marcar enviado', hecho, true, 'Marcar el correo de cierre como enviado'), boton('Preparar correo', `abrirCorreoPaso('reclamo', ${id}, 'correoDT')`, false, 'Preparar el correo de cierre')] : [boton('Marcar cargada', hecho, false, 'Marcar la remedición como cargada al sistema')];
   }
+  else if (s.antes) b = [boton('Salió FT', `salioFTAntes(${id})`, true, 'La medición salió fuera de tolerancia'), boton('Marcar entregado', `informeAntes(${id})`, false, 'Marcar el informe como entregado')];
   else if (s.k === 'informe') b = [...(!archivos ? [] : bt ? [boton('Abrir el memo', `estudioReclamo(${id}, 'memo')`, true)] : [boton('Informe Word', `exportarInformeExpediente(${id})`, true)]), boton('Marcar entregado', `marcarInformeEntregado(${jsArg(i.id)})`, false, 'Marcar el informe como entregado')];
   else if (s.ft) b = [boton('Seguir el caso FT', `abrirFT('reclamo', ${id})`)];
   return `<div class="cft-sigue"><small>${s.decidir ? 'Para decidir' : 'Sigue ahora'}</small><h2>${esc(s.titulo)}</h2>${s.detalle ? `<p class="${s.urge ? 'exped-urge' : ''}">${esc(s.detalle)}</p>` : ''}<div class="exped-bot ${b.length > 1 ? 'dos' : ''}">${b.join('')}</div>${pie}</div>`;

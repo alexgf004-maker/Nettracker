@@ -143,6 +143,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.que
 window.goBack = () => {
   if (state.tab === 'visitas' && state.visita && !state.estudio && !state.analisisReclamo) return window.cerrarVisita();
   if (state.tab === 'telefono') return window.switchTab('dashboard');
+  if (state.tab === 'traer') return window.switchTab('control');
   if (state.volverVisita && state.tab === 'reclamos' && state.expedienteId === state.volverVisita.id && !state.estudio && !state.analisisReclamo) { const v = state.volverVisita; window.switchTab('visitas'); return window.abrirVisita(v.clave, v.id); }
   if (state.tab === 'firmar' && state.revMemo && !state.ftEdit && !state.estudio) return cerrarRevisarMemo();
   if (state.estudio) return window.cerrarEstudio();

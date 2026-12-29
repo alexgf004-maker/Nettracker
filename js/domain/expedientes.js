@@ -11,7 +11,7 @@
 // - FT (FebNoPer > 5 % en tensión): mismo tratamiento que un caso regulatorio FT (aviso, 90 días, remedición).
 // - Armónicos o flicker fuera de límite: solo se avisa; le compete al usuario corregirlo.
 import { instalacionesMismoCaso, porReclamo } from './resultados.js';
-import { casosFT, DIAS_SOLUCION_FT } from './ft.js';
+import { casosFT, DIAS_SOLUCION_FT, diasCaso } from './ft.js';
 import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
 import { memoHecho, pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { DIAS_INSPECCION_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
@@ -107,6 +107,12 @@ export function medicionesExpediente(exp, registros, hoy) {
       });
       continue;
     }
+    // Reclamo traído del MCI que no salió FT o no se sabe (domain/traer-casos.js): se midió, sin su resultado en la app
+    const antes = !inst && !puntos.length && n === p.n ? exp.medidoAntes : null;
+    if (antes) {
+      lista.push({ n, codigo, inst: null, etapa: 'externa', externa: antes, retiroSugerido: null, informeLimite: null, informe: antes.informe ? { ...antes.informe, externo: true } : null, resultado: {}, ft: false, avisos: [], puntos: [] });
+      continue;
+    }
     lista.push({
       n, codigo, inst,
       etapa: inst ? etapaInstalacion(inst, hoy) : 'sin_instalar',
@@ -149,7 +155,7 @@ function limitesMedicion(exp, primera, inst) {
 // nivel de tensión o sin analizar (instalada pero sin análisis). Las que no se han instalado no salen.
 export function resultadosMediciones(mediciones) {
   // "Sin analizar" solo cuando ya se retiró (mientras está en campo no hay nada que analizar)
-  return mediciones.filter(m => m.externa || (m.inst && (m.resultado?.tension || m.inst.retirado))).map(m => {
+  return mediciones.filter(m => (m.externa && m.ft) || (m.inst && (m.resultado?.tension || m.inst.retirado))).map(m => {
     const t = m.resultado?.tension;
     if (!t?.estado) return { n: m.n, estado: 'pend', feb: null };
     if (/^ERROR/.test(t.estado)) return { n: m.n, estado: 'error', feb: null };
@@ -189,7 +195,8 @@ export function resumenExpediente(exp, registros, hoy) {
   const avisos = [...new Set(mediciones.flatMap(m => m.avisos))];
   // DT con trabajos mandados: sigue abierto hasta que se hagan y se remida (si la remedición sale FT, manda el caso FT)
   const trabajos = trabajosExpediente(exp, mediciones);
-  const completo = pasos.every(x => x.ok) && (ft ? ft.cerrado : !trabajos || trabajos.terminado);
+  // Medido antes de la app: las coordenadas no hacen falta para darlo por cerrado
+  const completo = pasos.every(x => x.ok || (x.k === 'ubicado' && actual?.externa)) && (ft ? ft.cerrado : !trabajos || trabajos.terminado);
   let estado = 'abierto';
   if (ft && !ft.cerrado) estado = 'ft';
   else if (completo) estado = 'cerrado';
@@ -209,7 +216,7 @@ export function ftExpediente(exp, mediciones, hoy) {
   const rem = mediciones.find(m => m.n > inicial.n && m.inst);
   return {
     medicion: inicial, ft, inicio, limite, cerrado,
-    dias: inicio ? diasEntre(inicio, (cerrado && ft.remedicion?.fecha) || hoy) : null,
+    dias: diasCaso(ft, inicio, hoy),
     vencido: !!limite && !cerrado && hoy > limite,
     remedicionInstalada: rem ? { codigo: rem.codigo, fecha: rem.inst.fechaInstalacion, retirado: !!rem.inst.retirado, fechaRetiro: rem.inst.fechaRetiroReal || null } : null,
   };
@@ -229,7 +236,7 @@ export function ftReclamos(reclamos, registros, hoy) {
     const f = e.resumen.ft;
     const feb = f.medicion.resultado?.tension?.febNoPer;
     return {
-      tipo: 'reclamo', clave: 'reclamo', id: e.id, area: e.area, codigo: f.medicion.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '',
+      tipo: 'reclamo', clave: 'reclamo', externo: !!f.medicion.externa, id: e.id, area: e.area, codigo: f.medicion.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '',
       caso: { nombre: e.nombre, resultado: { febNoPer: typeof feb === 'number' ? Math.round(feb * 10000) / 100 : '' } },
       instId: f.medicion.inst?.id || null,
       ft: f.ft, inicio: f.inicio, limite: f.limite, dias: f.dias, vencido: f.vencido, remedicionInstalada: f.remedicionInstalada, cerrado: f.cerrado,

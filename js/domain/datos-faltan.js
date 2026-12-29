@@ -11,11 +11,12 @@ const recientes = l => l.sort((a, b) => b.mes.localeCompare(a.mes) || a.codigo.l
 // casos: casosConocidos; ft: todosFT; tocados: { [dato]: { 'clave|id': true | [pasos] } } lo que se llenó en esta visita, que
 // sigue en la lista para poder corregirlo. Cada fila: { ...caso, listo } y en fechas, pasos: [{ k, titulo, fecha }]
 export function datosQueFaltan(casos, ft, hoy, tocados = {}) {
-  const P = casos.filter(daProblema); const toco = (d, c) => tocados[d]?.[claveDato(c)];
+  // A los que se trajeron ya cerrados (antes) no se les piden datos: sirven para el historial con lo que tengan
+  const P = casos.filter(c => daProblema(c) && !c.antes); const toco = (d, c) => tocados[d]?.[claveDato(c)];
   const filas = (d, falta) => recientes(P.filter(c => falta(c) || toco(d, c)).map(c => ({ ...c, listo: !falta(c) })));
   const de = new Map(casos.map(c => [claveDato(c), c]));
   const fechas = ft.map(x => {
-    const c = de.get(`${x.tipo === 'reclamo' ? 'reclamo' : x.clave}|${x.id}`); if (!c) return null; const l = lineaCaso(x, hoy); const ya = toco('fechas', c) || [];
+    const c = de.get(`${x.tipo === 'reclamo' ? 'reclamo' : x.clave}|${x.id}`); if (!c || c.antes) return null; const l = lineaCaso(x, hoy); const ya = toco('fechas', c) || [];
     const faltan = new Set(l.sinRegistrar.map(p => p.k)); const pasos = l.etapas.flatMap(e => e.pasos).filter(p => faltan.has(p.k) || ya.includes(p.k)).map(p => ({ k: p.k, titulo: p.titulo, fecha: p.fecha || '' }));
     return pasos.length ? { ...c, inicio: x.inicio || '', pasos, listo: !faltan.size } : null;
   }).filter(Boolean);

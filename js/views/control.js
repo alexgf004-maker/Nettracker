@@ -33,6 +33,7 @@ const dias = n => cuantos(n, 'día', 'días');
 function cuando({ f, t }, hoy) {
   const c = f.x; const a = t.aviso; const conDias = c.dias !== null && c.dias !== undefined && c.limite;
   const par = (b, s, barra = '') => `<b>${b}</b>${barra}${s ? `<small>${s}</small>` : ''}`;
+  if (t.k === 'cierre') return par(f.porCerrar === 'correoDT' ? 'Falta el correo' : 'Falta cargarla', f.porCerrar === 'correoDT' ? 'de cierre' : 'al sistema');
   if (f.cerrado) return par('Cerrado', f.ultimo ? dm(f.ultimo.fecha) : '');
   if (t.k === 'dia90' || (t.k === 'plazo' && conDias)) {
     const q = diasEntre(hoy, c.limite);
@@ -85,7 +86,8 @@ export function renderControl() {
   const pc = controlEnCompu();
   const reportes = `<button type="button" class="hero-btn blanco" onclick="abrirResumenMes()"><i class="ic ic-correo"></i> Resumen del mes (texto para el correo)</button>
       <label class="hero-btn"><i class="ic ic-subir"></i> Generar MCI (sube el de la semana pasada)<input type="file" accept=".xlsx,.xls" data-recibe="mci" hidden onchange="generarMCIDesdeArchivo(this.files); this.value=''"></label>
-      <label class="hero-btn"><i class="ic ic-subir"></i> Llenar cuadro de CPT DELSUR (sube el que mandaron)<input type="file" accept=".xlsx,.xls" data-recibe="cuadro" hidden onchange="llenarCuadroDesdeArchivo(this.files); this.value=''"></label>`;
+      <label class="hero-btn"><i class="ic ic-subir"></i> Llenar cuadro de CPT DELSUR (sube el que mandaron)<input type="file" accept=".xlsx,.xls" data-recibe="cuadro" hidden onchange="llenarCuadroDesdeArchivo(this.files); this.value=''"></label>
+      <button type="button" class="hero-btn" onclick="abrirTraerCasos()"><i class="ic ic-bandeja"></i> Traer casos del MCI y del Control general</button>`;
   let html = '<div class="content control">';
   html += `<div class="hero banda ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Control de casos</h1>${areaHero()}
     <details class="ctl-reportes"><summary title="Resumen del mes, MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div></div>`;
@@ -97,7 +99,7 @@ export function renderControl() {
   if (vista === 'equipo') return html + renderEquipoTrabajo(filas) + '</div>';
   if (vista === 'avisos') return html + renderAvisos(avisos) + '</div>';
   // Filtros: los tres de siempre a la vista y los demás en el botón. Cada uno: [clave, texto, regla]
-  const abiertas = filas.filter(x => !x.cerrado); const reclamo = x => String(x.x.tipo || '').startsWith('reclamo');
+  const abiertas = filas.filter(x => !x.cerrado || x.porCerrar); const reclamo = x => String(x.x.tipo || '').startsWith('reclamo');
   const personas = [...new Set(filas.map(x => x.responsable).filter(Boolean))].filter(n => n !== yo).sort();
   const aLaVista = [['abiertos', 'Todos', () => true], ['mios', 'Míos', x => x.responsable === yo], ['sinAsignar', 'Sin asignar', x => !x.responsable]];
   const otros = [['', [['trabados', 'Sin avance en 7 días', x => x.sinAvance]]], ['Responsable', personas.map(n => [`p:${n}`, n, x => x.responsable === n])],

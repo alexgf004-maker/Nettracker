@@ -62,9 +62,16 @@ export const hitosAplican = trabajo => HITOS_SOLUCION.filter(h => !h.mayor || tr
 // ¿El caso ya pasó de este paso de la solución o del cierre? Sí, si hay uno posterior marcado o, para los de la solución,
 // si ya hay remedición (instalada, anotada o con su respuesta): entonces se hizo aunque no se haya registrado
 const ORDEN_FT = [...HITOS_SOLUCION, ...HITOS_CIERRE].map(h => h.k);
+// Casos traídos del MCI y del Control general (domain/traer-casos.js): ft.antes = { paso, estado, mci, fecha, comentario… } dice
+// hasta dónde iban al entrar. Los pasos hasta ahí ya se hicieron, con fecha o sin ella, y no se piden
+export const ORDEN_ANTES = ['', ...HITOS_SOLUCION.map(h => h.k).filter(k => k !== 'ejecConfirmada'), 'remedicion', 'normalizado', ...HITOS_CIERRE.map(h => h.k)];
+export const hechoAntes = (x, k) => { const a = x.ft?.antes; const i = ORDEN_ANTES.indexOf(k === 'ejecConfirmada' ? 'ejecutado' : k); return !!a && i > 0 && i <= ORDEN_ANTES.indexOf(a.paso || ''); };
+// ¿Ya se movió desde que se trajo? Con un paso más adelante, la remedición en la app o su resultado, manda lo de la app
+const sigueComoEntro = x => { const a = x.ft?.antes; const i = ORDEN_ANTES.indexOf(a?.paso || ''); return !!a?.estado && !x.remedicionInstalada && !x.inst && !x.informe && !ORDEN_ANTES.slice(i + 1).some(k => hitosDe(x)[k]) && !hitosDe(x).informeAprobado; };
 export function pasoSuperado(x, k) {
   const h = hitosDe(x); const rem = x.ft?.remedicion || {}; const i = ORDEN_FT.indexOf(k);
   if (i < 0) return false;
+  if (hechoAntes(x, k)) return true;
   const remidiendo = !!x.remedicionInstalada || !!rem.fecha || typeof rem.normalizado === 'boolean';
   return ORDEN_FT.slice(i + 1).some(q => h[q]) || (i < HITOS_SOLUCION.length && remidiendo);
 }
@@ -84,7 +91,8 @@ export function estadoControl(x) {
 export function estadoAutomatico(x) {
   const h = hitosDe(x); const sol = x.ft?.solucion || {};
   if (x.tipo === 'reclamoDT') {
-    if (h.informeAprobado) return 'Finalizado';
+    if (h.informeAprobado || x.ft?.antes?.estado === 'Finalizado') return 'Finalizado';
+    if (sigueComoEntro(x)) return x.ft.antes.estado;
     if (x.informe) return 'Aprobación de informe DELSUR';
     if (!x.inst || x.etapa === 'programada' || x.etapa === 'sin_instalar') return 'A instalar';
     if (x.etapa === 'en_campo' || x.etapa === 'descarga_pendiente' || !x.retiro) return 'Midiendo';
@@ -92,9 +100,10 @@ export function estadoAutomatico(x) {
   }
   const rem = x.ft?.remedicion || {};
   if (h.correoDT) return 'Finalizado';
-  if (x.cerrado || rem.normalizado === true) return 'Remedición DT';
+  if (x.cerrado || rem.normalizado === true) return x.ft?.antes?.estado === 'Finalizado' ? 'Finalizado' : 'Remedición DT';
   if (x.remedicionInstalada) return 'Remidiendo';
   if (rem.normalizado === false) return 'Remedición FT (penalizado)';
+  if (sigueComoEntro(x)) return x.ft.antes.estado;
   if (h.ejecutado || h.ejecConfirmada || h.ejecSolicitada) return 'Gestión de ejecución';
   if (sol.trabajo === 'mayor' && h.pttoRecibido && !h.pttoAprobado) return 'Aprobación de presupuesto';
   if (sol.trabajo === 'mayor' && h.memoAprobado && !h.pttoAprobado) return 'Elaboración de PTTO';
@@ -120,6 +129,14 @@ export function limiteCarga(retiro) {
   const [a, m] = retiro.split('-').map(Number);
   const sa = m === 12 ? a + 1 : a; const sm = m === 12 ? 1 : m + 1;
   return `${sa}-${String(sm).padStart(2, '0')}-${String(PLAZOS_CONTROL.diaCarga).padStart(2, '0')}`;
+}
+
+// Normalizado al que le falta cargar la remedición o mandar el correo de cierre: 'remCargada', 'correoDT' o ''. Los que se
+// cerraron hace más de 45 días no se arrastran (como los informes de reclamosControl)
+export function faltaCierre(x, hoy) {
+  const h = hitosDe(x); if (!(x.cerrado || x.ft?.remedicion?.normalizado === true) || estadoControl(x) === 'Finalizado') return '';
+  const f = String(x.ft?.remedicion?.fecha || x.remedicionInstalada?.fecha || '').slice(0, 10); if (!x.ft?.antes && (!f || diasEntre(f, hoy) > 45)) return '';
+  return h.remCargada || hechoAntes(x, 'remCargada') ? 'correoDT' : 'remCargada';
 }
 
 // Plazos y avisos del caso: [{ nivel: 'rojo'|'amarillo', texto, k, fecha }] y el semáforo. k: qué es (TAREAS_CONTROL);
@@ -160,15 +177,15 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
     if (x.vencido) rojo('dia90', `Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'}${comp ? `: compensación de ${dolares(comp.total)} (${comp.dias} días a ${dolares(comp.diaria)})` : ''}`, { fecha: x.limite, mas: comp ? `Compensación de ${dolares(comp.total)}` : '' });
     else if (quedan <= P.rojoQuedan) rojo('dia90', `Vence el ${dm(x.limite)}: quedan ${quedan} ${quedan === 1 ? 'día' : 'días'}`, { fecha: x.limite });
     else if (x.dias >= P.avisoDia) amarillo('dia90', `Día ${x.dias} de ${DIAS_SOLUCION_FT}: vence el ${dm(x.limite)}`, { fecha: x.limite });
-    if (!h.ejecutado && !x.remedicionInstalada && limiteEjec) {
+    if (!h.ejecutado && !x.remedicionInstalada && !hechoAntes(x, 'ejecutado') && limiteEjec) {
       if (hoy > limiteEjec) rojo('dia90', `Pasó el día ${P.diaEjecucion} sin ejecutar el trabajo: ya no cabe la remedición antes del día ${DIAS_SOLUCION_FT}`, { fecha: x.limite });
       else if (h.ejecConfirmada?.programada && h.ejecConfirmada.programada > limiteEjec) rojo('dia90', `La ejecución está programada el ${dm(h.ejecConfirmada.programada)}, después del día ${P.diaEjecucion} (${dm(limiteEjec)})`, { fecha: x.limite, mas: `Se ejecuta el ${dm(h.ejecConfirmada.programada)}, después del día ${P.diaEjecucion}` });
     }
-    if (sol.trabajo === 'mayor' && h.pttoSolicitado && !h.pttoRecibido) {
+    if (sol.trabajo === 'mayor' && h.pttoSolicitado?.fecha && !h.pttoRecibido && !hechoAntes(x, 'pttoRecibido')) {
       const d = diasEntre(h.pttoSolicitado.fecha, hoy);
       if (d > P.pttoDias) amarillo('ptto', `Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`, { fecha: h.pttoSolicitado.fecha, tarde: true });
     }
-    if (h.ejecSolicitada && !h.ejecConfirmada && !h.ejecutado) {
+    if (h.ejecSolicitada?.fecha && !h.ejecConfirmada && !h.ejecutado && !hechoAntes(x, 'ejecutado')) {
       const d = diasEntre(h.ejecSolicitada.fecha, hoy);
       if (d >= P.confirmarDias) amarillo('construccion', `Construcción sin fecha confirmada hace ${d} días`, { fecha: h.ejecSolicitada.fecha, tarde: true });
     }
@@ -179,7 +196,7 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const ult = [bitacoraControl(x)[0]?.fecha, x.remedicionInstalada?.fecha, x.inicio].filter(Boolean).sort().pop() || null;
   const sinAvance = !cerrado && ult ? diasEntre(ult, hoy) >= P.sinAvanceDias : false;
   const semaforo = cerrado ? 'cerrado' : !x.inicio ? 'gris' : avisos.some(a => a.nivel === 'rojo') ? 'rojo' : avisos.length ? 'amarillo' : 'verde';
-  return { avisos, semaforo, limiteEjec, sinAvance, ultimoMovimiento: ult, cerrado };
+  return { avisos, semaforo, limiteEjec, sinAvance, ultimoMovimiento: ult, cerrado, porCerrar: faltaCierre(x, hoy) };
 }
 
 // Filas del control: un caso por fila con su estado, último avance, plazos y responsable; lo más urgente primero
@@ -204,6 +221,7 @@ export const TAREAS_CONTROL = [
   { k: 'retirar', titulo: 'Retirar los equipos', falta: 'retirar los equipos' },
   { k: 'ptto', titulo: 'Presupuesto sin respuesta', sub: `No debería tardar más de ${PLAZOS_CONTROL.pttoDias} días`, falta: 'el presupuesto' },
   { k: 'construccion', titulo: 'Construcción sin fecha confirmada', falta: 'la fecha de Construcción' },
+  { k: 'cierre', titulo: 'Cargar la remedición o mandar el cierre', sub: 'Ya se normalizaron, falta cerrarlos', falta: '' },
   { k: 'usuario', titulo: 'Fuera de límite, por revisar', sub: 'Ver si hace falta alguna acción', falta: 'revisar lo que salió fuera de límite' },
   { k: 'plazo', titulo: 'En plazo' },
   { k: 'sin', titulo: 'Sin fecha de inicio' },
@@ -214,7 +232,7 @@ const URGENCIAS = ['penal', 'riesgo', 'tarde', 'pronto', ''];
 const urgenciaDe = a => (a.k === 'dia90' && a.nivel === 'rojo' ? 'penal' : a.k === 'nollega' ? 'riesgo' : a.tarde ? 'tarde' : 'pronto');
 
 export function tareaControl(f) {
-  if (f.cerrado) return { k: 'cerrado', urgencia: '', aviso: null, tambien: [], mas: [] };
+  if (f.cerrado) return { k: f.porCerrar ? 'cierre' : 'cerrado', urgencia: '', aviso: null, tambien: [], mas: [] };
   const avisos = f.pron?.tarde > 0 ? [...f.avisos, { k: 'nollega', nivel: 'amarillo', fecha: f.x.limite }] : f.avisos;
   if (!avisos.length) return { k: f.semaforo === 'gris' ? 'sin' : 'plazo', urgencia: '', aviso: null, tambien: [], mas: [] };
   const [aviso] = [...avisos].sort((a, b) => URGENCIAS.indexOf(urgenciaDe(a)) - URGENCIAS.indexOf(urgenciaDe(b)) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
@@ -237,7 +255,7 @@ export function gruposControl(filas) {
 // tenían el informe entregado antes de usar el control no se arrastran: solo los entregados en los últimos 45 días
 // (o los que ya tienen algo marcado en el control)
 export function reclamosControl(expedientes, hoy) {
-  const reciente = e => { const f = e.resumen.actual?.informe?.fecha; return !f || !hoy || diasEntre(f, hoy) <= 45 || !!e.ft?.solucion; };
+  const reciente = e => { const f = e.resumen.actual?.informe?.fecha; return !f || !hoy || diasEntre(f, hoy) <= 45 || !!e.ft?.solucion || !!e.ft?.antes; };
   return expedientes.filter(e => !e.resumen.ft && reciente(e)).map(e => {
     const m = e.resumen.actual || {}; const inst = m.inst || null;
     return {
