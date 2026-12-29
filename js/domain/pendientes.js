@@ -5,7 +5,8 @@ import {
 } from './trabajo.js';
 import { listaExpedientes, todosFT } from './expedientes.js';
 import { casosDeFecha, fechasDe } from './fechas.js';
-import { faltaAviso, llevaResumen } from './ft.js';
+import { faltaCierre } from './control.js';
+import { faltaAviso, faltaResumen, faltaSistema } from './ft.js';
 import { instalacionDeCaso, margenCR, obligatoriosDe, resultadoCaso, situacionCaso } from './resultados.js';
 
 // Orden de las urgencias en pantalla
@@ -74,11 +75,13 @@ export function calcularPendientes({ registros, campanasGuardadas = {}, reclamos
 
   // Casos fuera de tolerancia (campañas y reclamos): avisar a DELSUR de inmediato (solo MT) y no pasar los 90 días
   for (const x of todosFT(campanasGuardadas, reclamos, registros, hoy)) {
-    if (x.cerrado || (area && x.area !== area)) continue;
-    const ref = { clase: 'ft', tipo: x.tipo, clave: x.clave, id: x.id, caso: x.codigo };
+    if (area && x.area !== area) continue;
+    const ref = { clase: 'ft', tipo: x.tipo, clave: x.clave, id: x.id, caso: x.codigo }; const cierre = x.cerrado && x.ft.antes ? faltaCierre(x, hoy) : '';
+    if (cierre) lista.push({ ...ref, urgencia: 'sin_fecha', fecha: null, titulo: cierre === 'correoDT' ? `Mandar el correo de cierre de ${x.codigo}` : `Cargar al sistema la remedición de ${x.codigo}`, detalle: x.caso.nombre || '' });
+    if (x.cerrado) continue;
     if (faltaAviso(x)) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Avisar a DELSUR del caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
-    if (!x.ft.sistema) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Subir al sistema el caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
-    if (llevaResumen(x) && !x.ft.resumen) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Enviar por correo el Resumen punto medido de ${x.codigo}`, detalle: x.caso.nombre || '' });
+    if (faltaSistema(x)) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Subir al sistema el caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });
+    if (faltaResumen(x)) lista.push({ ...ref, urgencia: 'hoy', fecha: hoy, titulo: `Enviar por correo el Resumen punto medido de ${x.codigo}`, detalle: x.caso.nombre || '' });
     if (x.limite && cuenta(x.limite)) {
       const u = urgencia(x.limite, hoy);
       if (u !== 'ok') lista.push({ ...ref, urgencia: u, fecha: x.limite, titulo: `Plazo de 90 días del caso FT ${x.codigo}`, detalle: x.caso.nombre || '' });

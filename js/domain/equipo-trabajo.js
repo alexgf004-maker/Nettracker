@@ -118,11 +118,11 @@ export function casosConocidos(campanas = {}, expedientes = []) {
   Object.entries(campanas || {}).forEach(([clave, g]) => Object.entries(g?.casos || {}).forEach(([id, c]) => {
     const r = c.resultado || {}; const feb = r.medicion === 'valida' && r.febNoPer !== '' && r.febNoPer !== undefined && r.febNoPer !== null ? Number(r.febNoPer) : null;
     L.push({ clave, id, codigo: c.codigo || c.codigoEnte || id, nombre: c.nombre || '', nc: nc(c.nc), ds: ds(c.ft?.estudio?.trafoCaso) || ds(c.ct), area: g.area, mes: `${g.anio}-${String(g.mes).padStart(2, '0')}`, feb, ft: r.tolerancia === 'fuera', tipo: c.tipo || '',
-      alim: claveAlim(c.alimentador), kva: kva(c.ft?.estudio), tap: tap(c.ft?.estudio), arreglo: c.ft?.solucion?.arreglo || null, ejecutado: f10(c.ft?.solucion?.hitos?.ejecutado?.fecha), listo: !!c.ft?.solucion?.hitos?.ejecutado || c.ft?.remedicion?.normalizado === true });
+      alim: claveAlim(c.alimentador), kva: kva(c.ft?.estudio), tap: tap(c.ft?.estudio), arreglo: c.ft?.solucion?.arreglo || null, ejecutado: f10(c.ft?.solucion?.hitos?.ejecutado?.fecha), listo: !!c.ft?.solucion?.hitos?.ejecutado || c.ft?.remedicion?.normalizado === true, antes: c.ft?.antes?.estado === 'Finalizado' });
   }));
   expedientes.forEach(e => { const m = [...e.resumen.mediciones].reverse().find(x => typeof x.resultado?.tension?.febNoPer === 'number');
     L.push({ clave: 'reclamo', id: e.id, codigo: e.codigo, nombre: e.nombre || '', nc: nc(e.nc), ds: ds(e.estudio?.trafoCaso) || ds(e.corte) || ds(e.ct), area: e.area, mes: f10(e.recibido).slice(0, 7), feb: m ? m.resultado.tension.febNoPer * 100 : null, ft: !!e.resumen.ft, tipo: 'RE',
-      alim: claveAlim(e.alimentador) || claveAlim(e.estudio?.memo?.alimentador) || claveAlim(e.resumen.mediciones.find(x => x.inst?.alimentador)?.inst.alimentador), kva: kva(e.estudio), tap: tap(e.estudio), arreglo: e.ft?.solucion?.arreglo || null, ejecutado: f10(e.ft?.solucion?.hitos?.ejecutado?.fecha), listo: !e.resumen.ft || !!e.ft?.solucion?.hitos?.ejecutado || e.ft?.remedicion?.normalizado === true }); });
+      alim: claveAlim(e.alimentador) || claveAlim(e.estudio?.memo?.alimentador) || claveAlim(e.resumen.mediciones.find(x => x.inst?.alimentador)?.inst.alimentador), kva: kva(e.estudio), tap: tap(e.estudio), arreglo: e.ft?.solucion?.arreglo || null, ejecutado: f10(e.ft?.solucion?.hitos?.ejecutado?.fecha), listo: !e.resumen.ft || !!e.ft?.solucion?.hitos?.ejecutado || e.ft?.remedicion?.normalizado === true, antes: e.ft?.antes?.estado === 'Finalizado' }); });
   return L;
 }
 // repetidos: el mismo NC en casos de meses distintos. transformadores: dos o más usuarios distintos FT en el mismo DS.

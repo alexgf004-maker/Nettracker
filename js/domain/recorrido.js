@@ -35,7 +35,7 @@ export const nombreMedicion = m => (m.n === 1 ? 'Medición inicial' : `Remedici�
 function loQueSigue(e, linea, hoy, leidos) {
   const r = e.resumen; const bt = e.area === 'CPT BT'; const ubicado = r.pasos.find(p => p.k === 'ubicado')?.ok;
   for (const m of r.mediciones) {
-    if (m.externa) continue;
+    if (m.externa) { if (m.ft || m.informe) continue; return { k: 'informe', antes: true, m, titulo: 'Entregar el informe', detalle: 'Se midió antes de que el reclamo estuviera en la app. Si salió FT, márcalo para que lleve su seguimiento' }; }
     const i = m.inst;
     if (!i) return bt ? { k: 'despachado', m, titulo: 'Despachar los equipos', detalle: 'Usuario y DS, los instala Campos y Servicios' }
       : { k: ubicado ? 'instalado' : 'ubicado', m, titulo: ubicado ? 'Instalar el equipo' : 'Ubicar al usuario e instalar', detalle: `Con el código ${m.codigo} se liga solo a este reclamo` };
@@ -77,7 +77,7 @@ function loQueSigue(e, linea, hoy, leidos) {
     return { k: 'cierre', hito, m: t ? t.rem : r.ft.medicion, titulo: t ? 'Enviar el correo de cierre (DT)' : linea.sigue.falta,
       detalle: hito === 'correoDT' ? `Lleva el Resumen punto medido de ${rem}` : `De ahí sale el Resumen punto medido de ${rem}, para el correo de cierre` };
   }
-  if (!ubicado) return { k: 'ubicado', m: r.mediciones[0], titulo: 'Ubicar al usuario', detalle: 'Es lo único que falta para cerrar el reclamo' };
+  if (!ubicado && r.estado !== 'cerrado') return { k: 'ubicado', m: r.mediciones[0], titulo: 'Ubicar al usuario', detalle: 'Es lo único que falta para cerrar el reclamo' };
   return null;
 }
 
@@ -91,7 +91,8 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
   }
   if (m.externa) {
     poner('instalado', 'Instalado', true, m.externa.inicio, 'Se midió antes de que el reclamo estuviera en la app');
-    poner('analizado', 'Analizado', true, null, textoTension(m.resultado?.tension, m.ft), { mal: true });
+    poner('analizado', 'Analizado', true, null, m.ft ? textoTension(m.resultado?.tension, true) : m.externa.noProcede ? 'Dentro de tolerancia, no procedente' : '', { mal: m.ft });
+    if (!m.ft) poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha, '');
   } else {
     const ds = m.puntos.find(p => p.inst.reclamo?.punto === PUNTO_DS)?.inst; const cs = i?.areaInstalacion === 'Campos y Servicios';
     // En BT el despacho cuenta como hecho al existir la instalación del usuario y la del DS, aunque sean a mano (confirmado)
@@ -176,7 +177,7 @@ function plazoExpediente(e, hoy, leidos, sigue) {
   if (r.trabajos && a?.inst?.retirado && a.resultado) {
     const t = r.trabajos; return { chip: `${t.hechos}/${t.lista.length}`, titulo: t.pendientes.length ? 'Trabajos en proceso' : 'Trabajos hechos', detalle: `Reclamo DT${t.motivo ? `, ${t.motivo.charAt(0).toLowerCase()}${t.motivo.slice(1)}` : ''}`, pct: null };
   }
-  const titulo = a?.etapa === 'programada' ? `Se instala ${cuando(a.inst.fechaInstalacion, hoy)}` : a && !a.inst && !a.externa ? 'Sin instalar' : `Falta: ${(r.siguiente?.label || 'revisar').toLowerCase()}`;
+  const titulo = a?.etapa === 'programada' ? `Se instala ${cuando(a.inst.fechaInstalacion, hoy)}` : a && !a.inst && !a.externa ? 'Sin instalar' : a?.externa && e.medidoAntes && !e.medidoAntes.informe ? 'Falta: informe' : `Falta: ${(r.siguiente?.label || 'revisar').toLowerCase()}`;
   return { chip: dia, titulo, detalle: rec ? `Recibido el ${f8(rec)}` : 'Sin fecha de recibido', pct: null };
 }
 

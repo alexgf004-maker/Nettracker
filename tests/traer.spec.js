@@ -1,0 +1,87 @@
+// Traer los casos del equipo desde el MCI y el Control general: qué se entiende de cada archivo, lo que se pregunta, lo que
+// se guarda, cómo se ven los casos traídos y el deshacer. Todos los datos son inventados (tests/libros-traer.js)
+const { test, expect } = require('@playwright/test');
+const { abrirApp, cerrarAlerta, fixture } = require('./helpers'); const { mci, control } = require('./libros-traer');
+
+let app;
+test.afterEach(() => { if (app) expect(app.errores).toEqual([]); app = null; });
+const yaEsta = { codigo: 'CR182026917', codigoEnte: 'CR182026917', tipo: 'CR', nombre: 'YA ESTA EN LA APP', ct: 'DS900999', resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 8.2, fecha: '2026-08-15' } };
+const datos = { ...fixture, analizadores: {}, reclamos: {}, campanas: { '2026-08_CPT-BT': { anio: 2026, mes: 8, area: 'CPT BT', casos: { x17: yaEsta } } } };
+const abrir = async (page, archivos = [mci, control], mas = {}) => {
+  app = await abrirApp(page, { excel: true, datos: { ...datos, ...mas } }); await cerrarAlerta(page); await page.evaluate(async () => { const { state } = await import('/js/state.js'); state.areaFiltro = 'CPT BT'; await abrirTraerCasos(); });
+  await page.setInputFiles('.tra input[type=file]', archivos);
+};
+const estado = page => page.evaluate(async () => { const { state } = await import('/js/state.js'); return { campanas: state.campanas, reclamos: state.reclamos }; });
+const sinVacios = v => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sinVacios(x)]).filter(([, x]) => x !== null && !(typeof x === 'object' && !Object.keys(x).length))) : v); // en Firebase un nodo vacío no existe
+const pregunta = (page, codigo) => page.locator('.tra-q').filter({ hasText: codigo });
+
+test('Lee los dos archivos, une cada caso y pregunta solo lo que no cuadra', async ({ page }) => {
+  await abrir(page, [mci]); await expect(page.locator('.tra-ok.si')).toHaveCount(1); await expect(page.locator('.tra-elegir')).toContainText('Elegir el Control general');
+  await page.setInputFiles('.tra input[type=file]', control); await expect(page.locator('.tra .hero-kpi')).toHaveText(['6activos', '5cerrados, al historial', '1ya estaban, se completan', '6por decidir']);
+  await expect(page.locator('.tra-q')).toHaveCount(5); await page.getByRole('button', { name: /^Ver (el otro|los otros)/ }).click();
+  await expect(pregunta(page, 'CR152026901')).toContainText('Salió del MCI el 07/09/2026 (remidiendo) y el control no tiene fecha de cierre'); await expect(pregunta(page, 'CR152026901').locator('.active')).toHaveText('Falta cargarla');
+  await expect(pregunta(page, 'CR162026913').locator('.active')).toHaveText('Falta cargarla'); await expect(pregunta(page, 'CR132026919').locator('.active')).toHaveText('No traerlo');
+  await expect(pregunta(page, 'CR172026912').locator('.active')).toHaveText(['22/07/2026', 'CPT I-096']); await expect(pregunta(page, 'RE182026915').locator('.active')).toHaveText(['No se sabe', 'CPT I-095']);
+  await expect(page.locator('.tra-g > .tra-f b')).toHaveText(['2 por cargar al sistema o mandar el cierre', '1 en avances de obra', '1 en gestión de ejecución', '1 en aprobación de informe DELSUR', '1 en elaboración de informe', '5 cerrados', '1 que ya estaba']);
+  await expect(page.locator('.tra')).toContainText('No se traen: CR132026919, ELGD-90/2026, RE162026910-v.');
+  // Elegir otra cosa cambia lo que va a entrar
+  await pregunta(page, 'CR162026913').getByRole('button', { name: 'Ya se cargó' }).click(); await expect(page.locator('.tra .hero-kpi b')).toHaveText(['5', '6', '1', '6']);
+  await page.setViewportSize({ width: 340, height: 800 }); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('Guarda cada caso con lo que se sabe, sin cambiar lo que ya estaba', async ({ page }) => {
+  await abrir(page); await page.getByRole('button', { name: 'Traer los 12 casos' }).click(); await expect(page.locator('.tra-listo')).toContainText('Entraron 6 activos y 5 cerrados, y se completó 1 que ya estaba');
+  const { campanas, reclamos } = await estado(page);
+  const obra = reclamos['RE-62026910']; expect(obra).toMatchObject({ codigo: 'RE162026910', area: 'CPT BT', corte: 'DS900100', recibido: '2026-06-05', ftExterno: { inicio: '2026-06-05' }, estudio: { memo: { codigo: 'CPT I-091-2026', traido: { de: 'Control de prueba.xlsx' } } } });
+  expect(obra.ft).toMatchObject({ compensacionDiaria: 0.5, antes: { estado: 'Avances de obra', paso: 'ejecSolicitada', mci: 'AVANCES DE OBRA', trabajo: 'Reforma de la red secundaria' }, notas: [{ fecha: '2026-09-18', por: 'MCI', texto: 'Finaliza en octubre. Ejecución solicitada el 1/08.' }] });
+  expect(obra.ft.solucion).toMatchObject({ trabajo: 'mayor', ri: '01-2026/95 RI00090095', hitos: { memoEnviado: { fecha: '2026-07-01', por: 'Control general' }, pttoAprobado: { fecha: '2026-07-28' }, ejecSolicitada: { fecha: '2026-08-01' }, ejecConfirmada: { programada: '2026-10-05' } } }); expect(obra.ft.solucion.hitos.ejecutado).toBeUndefined();
+  // Cerrado: con su correo en la fecha del control; sin fecha, cerrado igual y sin inventarla
+  expect(campanas['2026-03_CPT-BT']).toMatchObject({ anio: 2026, mes: 3, externa: true }); const c5 = campanas['2026-03_CPT-BT'].casos.CR132026905; expect(c5.ft.solucion.hitos).toMatchObject({ correoDT: { fecha: '2026-05-30' }, ejecutado: { fecha: '2026-05-20' } }); expect(c5.resultado).toMatchObject({ medicion: 'valida', tolerancia: 'fuera', origen: 'externo' }); expect(c5.resultado.febNoPer).toBeUndefined();
+  const c2 = campanas['2026-04_CPT-BT'].casos.CR142026902; expect(c2.ft.remedicion.normalizado).toBe(true); expect(c2.ft.solucion.hitos?.correoDT).toBeUndefined(); expect(c2.ft.antes.estado).toBe('Finalizado');
+  // Los que no son FT no entran como FT
+  expect(reclamos['RE-82026916']).toMatchObject({ medidoAntes: { inicio: '2026-08-02', noProcede: true, informe: { fecha: '2026-09-01' } } }); expect(reclamos['RE-82026916'].ftExterno).toBeUndefined(); expect(reclamos['RE-82026915'].medidoAntes.informe).toBeUndefined(); expect(campanas['2026-03_CPT-BT'].casos.CR132026919).toBeUndefined();
+  // El que ya estaba: solo lo vacío
+  const ya = campanas['2026-08_CPT-BT'].casos.x17; expect(ya).toMatchObject({ ct: 'DS900999', nc: '900917', resultado: { febNoPer: 8.2, fecha: '2026-08-15' } }); expect(ya.externo).toBeUndefined(); expect(ya.ft.solucion.hitos.memoAprobado.fecha).toBe('2026-09-15'); expect(ya.ft.antes.estado).toBe('Gestión de ejecución');
+  expect(await page.evaluate(() => window.__WRITES__.filter(w => /ultimos/.test(w[1])).map(w => [w[1], w[2]]))).toEqual([['config/memoBT/ultimos', { 2026: 98 }]]);
+  // Traerlo otra vez no repite nada
+  await page.evaluate(() => abrirTraerCasos()); await page.setInputFiles('.tra input[type=file]', [mci, control]); await expect(page.getByRole('button', { name: 'Ya está todo en la app' })).toBeDisabled();
+});
+
+test('Los casos traídos siguen desde donde iban', async ({ page }) => {
+  await abrir(page); await page.getByRole('button', { name: 'Traer los 12 casos' }).click(); await expect(page.locator('.tra-listo')).toBeVisible();
+  const v = await page.evaluate(async () => {
+    const { state } = await import('/js/state.js'); const { todosFT } = await import('/js/domain/expedientes.js'); const { filasControl, tareaControl } = await import('/js/domain/control.js'); const { lineaCaso } = await import('/js/domain/linea-caso.js');
+    return Object.fromEntries(filasControl(todosFT(state.campanas, state.reclamos, state.records, '2026-09-23'), '2026-09-23').map(f => [f.x.codigo, [f.estado, lineaCaso(f.x, '2026-09-23').sigue?.falta || '', f.x.dias, tareaControl(f).k]]));
+  });
+  expect(v).toEqual({
+    RE162026910: ['Avances de obra', 'Ejecutar el trabajo', 110, 'dia90'], CR172026911: ['Gestión de ejecución', 'Solicitar la ejecución a INNOVA Construcción', 75, 'dia90'], CR172026912: ['Aprobación de informe DELSUR', 'Aprobación del memo por CPT DELSUR', 63, 'plazo'], CR182026917: ['Gestión de ejecución', 'Solicitar la ejecución a INNOVA Construcción', null, 'sin'],
+    CR152026901: ['Remedición DT', 'Cargar la remedición al sistema CPT DELSUR', null, 'cierre'], CR162026913: ['Remedición DT', 'Cargar la remedición al sistema CPT DELSUR', null, 'cierre'], CR162026914: ['Finalizado', '', 83, 'cerrado'], CR142026902: ['Finalizado', '', null, 'cerrado'], CR132026905: ['Finalizado', '', 86, 'cerrado'],
+  });
+  // Control de casos: los que falta cerrar se ven como tarea; al marcarlo avanzan
+  await page.evaluate(() => switchTab('control')); await expect(page.locator('.ctl-grupo[data-grupo=cierre] .ctl-fila')).toHaveCount(2); await expect(page.locator('.ctl-fila[data-codigo=CR162026913]')).toContainText('Falta cargarla');
+  await page.evaluate(() => marcarHitoFT('2026-06_CPT-BT', 'CR162026913', 'remCargada')); await expect(page.locator('.ctl-fila[data-codigo=CR162026913]')).toContainText('Falta el correo');
+  await page.evaluate(() => marcarHitoFT('2026-06_CPT-BT', 'CR162026913', 'correoDT')); await expect(page.locator('.ctl-grupo[data-grupo=cierre] .ctl-fila')).toHaveCount(1);
+  // Al avanzar un paso manda lo de la app
+  await page.evaluate(() => marcarHitoFT('2026-07_CPT-BT', 'CR172026912', 'memoAprobado')); await page.evaluate(() => abrirFT('2026-07_CPT-BT', 'CR172026912')); await expect(page.locator('#app')).toContainText('¿Necesita presupuesto?');
+  await page.evaluate(() => abrirFT('reclamo', 'RE-62026910')); await expect(page.locator('#app')).toContainText('Antes de la app'); await page.evaluate(() => setFebAntes('reclamo', 'RE-62026910', '7,5')); expect((await estado(page)).reclamos['RE-62026910'].ftExterno.febNoPer).toBe(7.5);
+  // El reclamo que no se sabe si es FT: se decide en su pantalla
+  await page.evaluate(() => { switchTab('reclamos'); abrirExpediente('RE-82026915'); }); await expect(page.locator('.cft-sigue h2')).toHaveText('Entregar el informe'); await expect(page.locator('.cft-plazo b').first()).toHaveText('Falta: informe'); await page.getByRole('button', { name: 'La medición salió fuera de tolerancia' }).click();
+  await expect(page.locator('.cft-sigue h2')).not.toHaveText('Entregar el informe'); expect((await estado(page)).reclamos['RE-82026915']).toMatchObject({ ftExterno: { inicio: '2026-08-25' } });
+  // Los demás no salen como pendientes de subir ni de mandar el resumen
+  const pend = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const { calcularPendientes } = await import('/js/domain/pendientes.js'); return calcularPendientes({ registros: state.records, campanasGuardadas: state.campanas, reclamos: state.reclamos, hoy: '2026-09-23' }).map(p => p.titulo); });
+  expect(pend.filter(t => /Subir al sistema|Resumen punto/.test(t))).toEqual([]); expect(pend).toContain('Cargar al sistema la remedición de CR152026901');
+});
+
+test('Deshacer quita lo que entró y deja lo que ya se trabajó', async ({ page }) => {
+  await abrir(page); await page.getByRole('button', { name: 'Traer los 12 casos' }).click(); await expect(page.locator('.tra-ultimo')).toContainText('12 casos traídos el 23/09/2026');
+  await page.evaluate(() => marcarHitoFT('2026-07_CPT-BT', 'CR172026912', 'memoAprobado')); await page.evaluate(() => abrirTraerCasos()); await page.locator('.tra-ultimo').getByRole('button', { name: 'Deshacer' }).click(); await expect(page.locator('.tra-ultimo')).toHaveCount(0);
+  const { campanas, reclamos } = await estado(page); expect(Object.keys(reclamos || {})).toEqual([]); const quedan = Object.keys(campanas).filter(k => campanas[k].anio || Object.keys(campanas[k].casos || {}).length); expect(quedan.sort()).toEqual(['2026-07_CPT-BT', '2026-08_CPT-BT']); // en Firebase un nodo vacío ya no existe
+  expect(Object.keys(campanas['2026-07_CPT-BT'].casos)).toEqual(['CR172026912']);
+  expect(sinVacios(campanas['2026-08_CPT-BT'].casos.x17)).toEqual(yaEsta);
+});
+
+test('Se sueltan en cualquier pantalla y se avisa si no son esos archivos', async ({ page }) => {
+  await abrir(page, [{ name: 'otro.xlsx', mimeType: mci.mimeType, buffer: Buffer.from('nada') }]); await expect(page.locator('.tra-ok.si')).toHaveCount(0);
+  await page.evaluate(async l => { switchTab('dashboard'); const { recibirArchivos } = await import('/js/actions/archivos-recibidos.js'); await recibirArchivos(l.map(([n, b]) => new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], n))); }, [mci, control].map(f => [f.name, f.buffer.toString('base64')]));
+  await expect(page.locator('.rcb, .modal').first()).toContainText('Casos del equipo'); await expect(page.locator('.rcb, .modal').first()).toContainText('Con el MCI. Se ve todo antes de guardarlo');
+});

@@ -44,6 +44,7 @@ import { renderTelefono, renderVisitas } from './visitas.js';
 import { renderRecibidos } from './archivos-recibidos.js';
 import { renderAsignarFecha } from './asignar-fecha.js';
 import { renderClaseA } from './clase-a.js';
+import { renderTraerCasos } from './traer-casos.js';
 import { renderCodigos, renderHojaCodigo } from './codigos-cpt.js';
 import { renderTrabajoDT } from './trabajo-dt.js';
 import { renderPermisoCerrado, renderPractica } from './practica.js';
@@ -59,6 +60,7 @@ export const TAB_VIEWS = {
   red: renderHistorialRed,
   firmar: renderPorFirmar,
   codigos: renderCodigos,
+  traer: renderTraerCasos, // desde los menús de Control de casos y Seguimiento FT
   agenda: renderAgendaDia,
   visitas: renderVisitas,
   telefono: renderTelefono,

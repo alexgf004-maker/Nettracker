@@ -25,7 +25,15 @@ export const dolares = v => `$${Number(v).toLocaleString('en-US', { minimumFract
 export const llevaAviso = x => x?.area !== 'CPT BT';
 // El Resumen punto medido se manda por correo solo en campaña; en el reclamo no va (confirmado)
 export const llevaResumen = x => x?.tipo !== 'reclamo';
-export const faltaAviso = x => llevaAviso(x) && !x.ft?.aviso;
+export const faltaAviso = x => llevaAviso(x) && !x.ft?.aviso && !x.ft?.antes;
+// Los que se trajeron del MCI (ft.antes) ya se habían subido y reportado
+export const faltaSistema = x => !x.ft?.sistema && !x.ft?.antes;
+export const faltaResumen = x => llevaResumen(x) && !x.ft?.resumen && !x.ft?.antes;
+// Días del caso hasta hoy o, cerrado, hasta la remedición o el correo de cierre. De uno traído que no trae esa fecha no se sabe
+export function diasCaso(ft, inicio, hoy) {
+  if (!inicio) return null; if (ft?.remedicion?.normalizado !== true) return diasEntre(inicio, hoy);
+  const fin = ft.remedicion.fecha || ft.solucion?.hitos?.correoDT?.fecha; return fin ? diasEntre(inicio, fin) : ft.antes ? null : diasEntre(inicio, hoy);
+}
 
 // ── ANÁLISIS DE LA REMEDICIÓN (CR2…) ── Con los mismos criterios de Resultados y los datos del caso (MT: configuración,
 // alimentador y urbanidad; BT: tipo de instalación y urbanidad). Confirmado: la app solo SUGIERE "se normalizó"; lo
@@ -126,7 +134,7 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
       lista.push({
         clave, id, area: g.area, anio: g.anio, mes: g.mes, caso, codigo, ft, inicio, limite, inicioTXT: !!inicioTXT, externo: !!caso.externo,
         retiro: inst?.fechaRetiroReal || inst?.fechaRetiro || null, // para la carga al sistema de DELSUR (día 10 del mes siguiente)
-        dias: inicio ? diasEntre(inicio, (cerrado && ft.remedicion?.fecha) || hoy) : null,
+        dias: diasCaso(ft, inicio, hoy),
         vencido: !!limite && !cerrado && hoy > limite,
         remedicionInstalada: remInst ? { codigo: remInst.caso, fecha: remInst.fechaInstalacion, retirado: !!remInst.retirado, fechaRetiro: remInst.fechaRetiroReal || null } : null,
         cerrado,

@@ -4,6 +4,7 @@
 import { hojaCuadro } from './cuadro.js';
 import { filasDespacho } from './despachos.js';
 import { partesCodigoRE, todosFT } from './expedientes.js';
+import { esControlGeneral } from './traer-casos.js';
 import { fechaDeHoja, ultimaHojaDatos } from './mci.js';
 import { leerProgramacion, planificarFechas } from './fechas.js';
 import { seccionesFotos } from './fotos-memo.js';
@@ -26,6 +27,7 @@ const NO_SERIE = ['NO_SERIE', 'NO SERIE', 'SERIE'];
 const EXCEL = [
   ['cuadro', l => !!hojaCuadro(l.orden.map(nombre => ({ nombre, filas: l.hojas[nombre] || [] })))],
   // La programación también trae una hoja que empieza con DATA: el MCI se conoce por su encabezado
+  ['general', esControlGeneral],
   ['mci', l => cabeza(l.hojas[ultimaHojaDatos(l.orden)]).includes('COD SIGET')],
   // El listado de puntos por validar trae el ESTADO del multiplicador, pero no su configuración ni su TAP
   ['multiplicadores', l => !!hojaMultiplicadores(l) && enAlguna(l, f => conColumna(f, /^(CONFIGURACION|POSICION DE TAP)/))],
@@ -40,7 +42,7 @@ const EXCEL = [
 ];
 export const tipoDeExcel = libro => EXCEL.find(([, es]) => es(libro))?.[0] || null;
 // Para estos no hacen falta todas las filas: basta el principio (la base de coordenadas trae cientos de miles)
-export const SOLO_PRINCIPIO = ['cuadro', 'mci', 'coordenadas'];
+export const SOLO_PRINCIPIO = ['cuadro', 'mci', 'general', 'coordenadas'];
 
 // ── De qué caso es un TXT ──
 // Se llama como el caso; "(1)", "- copia" o "Copia de" se lo agregan el navegador o Windows al repetir un archivo
@@ -149,6 +151,9 @@ const ARMAR = {
     const hay = new Set(ctx.equipos.map(e => serie(e.serie))); const series = filas.map(f => serie(f?.[c])).filter(Boolean); const nuevos = series.filter(s => !hay.has(s)).length;
     return { ...deExcel(x), que: 'Equipos para el inventario', sigue: 'los equipos', listo: true, lineas: [`${cuantos(nuevos, 'nuevo', 'nuevos')}${series.length > nuevos ? ` y ${series.length - nuevos} que ya ${series.length - nuevos === 1 ? 'está' : 'están'}` : ''}`] };
   }),
+  // El Control general trae los casos del equipo; con él, el MCI no es para el de esta semana sino para traerlos
+  general: l => [{ id: 'general', archivos: l.map(x => x.archivo), nombre: nombres(l.map(x => x.archivo), 'archivos de Excel'), que: 'Casos del equipo', sigue: 'los casos del equipo', listo: true,
+    lineas: [l.some(x => x.k === 'mci') ? 'Con el MCI. Se ve todo antes de guardarlo' : 'Falta el MCI para traerlos: se pide al abrirlo'] }],
   mci: l => l.map(x => { const f = fechaDeHoja(ultimaHojaDatos(x.libro.orden)); return { ...deExcel(x), que: 'MCI de la semana pasada', sigue: 'el MCI', listo: true, lineas: [`Se descarga el de hoy con los avances${f ? ` desde el ${fecha(f)}` : ''}`] }; }),
   cuadro: l => l.map(x => ({ ...deExcel(x), que: 'Cuadro de avance de CPT DELSUR', sigue: 'el cuadro', listo: true, lineas: ['Se descarga lleno, con el estado y el avance de cada caso'] })),
 };
@@ -196,15 +201,15 @@ function armarTXT(l, ctx) {
 }
 
 // El orden en que se abren: primero lo que otros necesitan y, al final, lo que solo se mira
-const ORDEN = ['listado', 'multiplicadores', 'programacion', 'control', 'coordenadas', 'despacho', 'planillas', 'medicion', 'remedicion', 'reclamo', 'fuera', 'foto', 'validacion', 'equipos', 'mci', 'cuadro', 'memo', 'suelta'];
+const ORDEN = ['listado', 'multiplicadores', 'programacion', 'control', 'coordenadas', 'despacho', 'planillas', 'medicion', 'remedicion', 'reclamo', 'fuera', 'foto', 'validacion', 'equipos', 'general', 'mci', 'cuadro', 'memo', 'suelta'];
 // todos: [{ archivo, k, libro?, tipo?, memo?, no? }]; elegido: { [id]: { campo: valor } } lo que se eligió en la lista.
 // Devuelve [{ id, k, archivos, nombre, que, lineas, listo, guarda, sigue, pide, … }], con lo que no se reconoce al final
 export function armarLista(todos, ctx, elegido = {}) {
   // Un TXT con el nombre de un caso va a su campaña aunque no se conozca su formato: el análisis dice qué le falta
   const leidos = todos.map(x => (x.k === 'txt' && !x.tipo && !ctx.casos.has(codigoDeArchivo(x.archivo.name)) ? { ...x, no: 'No es un TXT de tensión ni de armónicos' } : x));
-  const de = k => leidos.filter(x => !x.no && x.k === k); const juntos = de('listado').length > 0;
+  const de = k => leidos.filter(x => !x.no && x.k === k); const juntos = de('listado').length > 0; const conGeneral = de('general').length > 0;
   const items = Object.entries(ARMAR).flatMap(([k, armar]) => {
-    const l = k === 'listado' && juntos ? leidos.filter(x => !x.no && ['listado', 'control'].includes(x.k)) : k === 'control' && juntos ? [] : de(k);
+    const l = k === 'listado' && juntos ? leidos.filter(x => !x.no && ['listado', 'control'].includes(x.k)) : (k === 'control' && juntos) || (k === 'mci' && conGeneral) ? [] : k === 'general' && conGeneral ? leidos.filter(x => !x.no && ['general', 'mci'].includes(x.k)) : de(k);
     return l.length ? armar(l, ctx, elegido).map(it => ({ k, ...it })) : [];
   });
   if (de('txt').length) items.push(...armarTXT(de('txt'), ctx));

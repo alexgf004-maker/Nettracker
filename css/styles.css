@@ -3418,3 +3418,19 @@ body:has(.lev-movil, .dib-movil) .toast { top: calc(66px + env(safe-area-inset-t
 .chico .res-av { width: 101px; } @media (max-width: 410px) { .chico .res-av { width: 96px; } .chico button[onclick^="setCasosFiltro"] > span { letter-spacing: -.035em; } }
 .dib-tira-t small { line-height: 1.35; padding-bottom: 2px; }
 .md-sep > span { min-width: 148px; } .md-sep + .md-sep { margin-top: 8px; } /* los dos interruptores, alineados */
+
+/* ── Traer casos del MCI y del Control general ── */
+.tra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } .tra > .banda { margin-bottom: 0; } .tra > .tra-cab.con-n { margin-bottom: var(--monta) !important; }
+.tra-cab > p { margin: 4px 0 0; font-size: max(13px, var(--l2)); color: #c6d3e8; } .tra-cab > p .eqf-link { color: #fff; text-decoration: underline; text-underline-offset: 3px; padding: 2px 4px; }
+.tra .cab-n .hero-kpi span { text-align: center; } .tra .eqf-t { font-size: 16px; margin-bottom: 4px; } .tra .cft-nota { margin: 0 0 4px; }
+.tra-f { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 0; border: 0; border-top: 1px solid #edf1f6; background: none; color: var(--text); font: 500 max(14px, var(--l3))/1.35 var(--font); text-align: left; }
+button.tra-f { cursor: pointer; } .eqf-t + .tra-f, .eqf-t + .tra-g > .tra-f, .cft-nota + .tra-f { border-top: 0; } .tra-f > div:first-of-type { flex: 1; min-width: 0; } .tra-f b { font-weight: 700; } .tra-f small { display: block; font-size: max(12.5px, var(--l2)); color: var(--text2); overflow-wrap: anywhere; } .tra small.mal, .tra-c em.mal { color: #b91c1c; font-weight: 600; }
+.tra-q > div:first-child span { color: var(--text2); } .tra-q .segmento { flex: none; } .tra-mas { padding-top: 10px; border-top: 1px solid #edf1f6; }
+.tra-l { padding: 2px 0 10px; } .tra-c { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; font-size: max(13px, var(--l2)); } .tra-c b { flex: 0 0 104px; font-weight: 700; } .tra-c > span { flex: 1; min-width: 0; color: var(--text2); overflow-wrap: anywhere; } .tra-c small { display: block; font-size: max(12px, var(--l2)); color: #92400e; } .tra-c em { flex: none; font-style: normal; color: var(--text2); } .tra-l .cft-nota { margin-top: 4px; }
+.tra section > .tra-g + .cft-nota, .tra section > .cft-nota + .cft-nota { margin-top: 8px; }
+.tra-ok { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #c3cfdf; display: grid; place-items: center; font-size: 13px; color: #fff; } .tra-ok.si { background: #15803d; border-color: #15803d; }
+.tra-elegir { display: grid; place-items: center; margin: 6px 0 10px; box-sizing: border-box; } .tra-elegir.apagado, .tra .inst-prim:disabled { background: #c3cfdf; color: #334155; cursor: default; filter: none; }
+.tra-pie { display: grid; gap: 10px; text-align: center; font-size: max(13px, var(--l2)); color: var(--text2); } .tra-ultimo { display: flex; align-items: center; gap: 12px; } .tra-ultimo > div { flex: 1; min-width: 0; } .tra-ultimo small { display: block; font-size: max(12.5px, var(--l2)); color: var(--text2); } .tra-ultimo .eqf-link { flex: none; } .tra-listo .eqf-link { color: inherit; text-decoration: underline; }
+@media (max-width: 640px) { .tra-q { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; } .tra-q .segmento { display: flex; } .tra-q .segmento button { flex: 1; } }
+@media (min-width: 1024px) { .tra { max-width: 900px; margin-inline: auto; } .tra-pie { display: flex; align-items: center; justify-content: space-between; gap: 20px; text-align: left; } .tra-pie .inst-prim, .tra-elegir { width: auto; padding: 0 26px; } .tra-elegir { justify-self: start; display: inline-grid; } }
+.antes-app p { margin: 0 0 9px; font-size: max(13px, var(--l2)); line-height: 1.45; overflow-wrap: anywhere; } .antes-app p:last-child { margin: 0; } .antes-app p b { display: block; font-size: max(12px, var(--l2)); font-weight: 600; color: var(--text2); }

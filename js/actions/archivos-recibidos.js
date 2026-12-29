@@ -180,6 +180,7 @@ const ABRIR = {
   },
   validacion: it => { ir('validaciones'); window.abrirNuevaValidacion(); return window.procesarExcelVal({ files: it.archivos }); },
   equipos: it => { ir('inventario'); return window.handleImportEquipos(conInput(it.archivos)); },
+  general: async it => { await window.abrirTraerCasos(); await window.leerTraer(it.archivos); },
   mci: async it => { if (!await window.generarMCIDesdeArchivo(it.archivos)) throw FALLO; },
   cuadro: async it => { if (!await window.llenarCuadroDesdeArchivo(it.archivos)) throw FALLO; },
   memo: it => { ir('firmar'); window.abrirRevisarMemo(); return window.subirMemoRevisar(it.archivos); },
@@ -192,10 +193,10 @@ const ABIERTO = {
   medicion: (it, a) => a.abriendo || state.procesando || state.analisisTXT, remedicion: it => state.ftEdit?.id === it.caso,
   reclamo: it => state.analisisReclamo?.id === it.inst.id, fuera: () => state.medicionFuera || state.abriendoMedicion || state.analisisReclamo,
   foto: it => state.estudio?.id === it.caso, validacion: () => state.showValImport, equipos: () => state.showImportModal,
-  memo: () => state.tab === 'firmar' && state.revMemo, suelta: () => state.tab === 'graficar',
+  memo: () => state.tab === 'firmar' && state.revMemo, general: () => state.tab === 'traer' && !state.traer?.listo, suelta: () => state.tab === 'graficar',
 };
 // Los que ocupan toda la pantalla (los demás son ventanas): mientras tanto, arriba queda cómo volver a la lista
-export const EN_PANTALLA = ['despacho', 'remedicion', 'reclamo', 'fuera', 'foto', 'memo', 'suelta'];
+export const EN_PANTALLA = ['despacho', 'remedicion', 'reclamo', 'fuera', 'foto', 'memo', 'suelta', 'general'];
 
 async function abrir(it) {
   const r = state.recibidos; if (!r || r.leyendo || r.abierto) return;

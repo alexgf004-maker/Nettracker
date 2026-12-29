@@ -1,6 +1,7 @@
 // Pantalla de un caso FT ("línea de vida", elegida por el equipo): plazo, lo que sigue con su botón, todos los pasos con
 // fecha y quién, los datos del caso, cómo sale en los reportes y la bitácora. En el celular van en tres pestañas; en la
 // compu, todo a la vista: a la izquierda la historia y a la derecha la bitácora y los datos.
+import { cajaAntes } from './antes-app.js';
 import { state } from '../state.js';
 import { USUARIOS } from '../config.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
@@ -47,13 +48,13 @@ export function renderCasoFT() {
     const cuerpo = ancha ? `<div class="cft-dos"><div class="cft-hechas">${historia(c, 'antes')}${abajo === 'izq' ? medicion(c) : ''}</div><div class="cft-faltan">${avisos(c)}${siguiente(c)}${porRegistrar(c)}${historia(c, 'despues')}${abajo === 'der' ? medicion(c) : ''}</div></div>`
       : avisos(c) + siguiente(c) + porRegistrar(c) + historia(c) + medicion(c);
     return `<div class="content cft cft-pc"><div class="cft-izq">${cab}${plazo(c)}${otros}${cuerpo}${reportes(c)}</div>
-      <div class="cft-der">${acciones(c)}${cajaArreglo(x)}${bitacora(c)}${solucion(c)}${usuario(c)}</div></div>`;
+      <div class="cft-der">${acciones(c)}${cajaArreglo(x)}${bitacora(c)}${cajaAntes(x.ft?.antes)}${solucion(c)}${usuario(c)}</div></div>`;
   }
   const v = state.ftEdit.vista || 'traza';
   const tab = (k, t) => `<button type="button" role="tab" aria-selected="${v === k}" class="${v === k ? 'on' : ''}" onclick="verCasoFT(${jsArg(k)})">${t}</button>`;
   return `<div class="content cft">${cab}${plazo(c)}${otros}${acciones(c)}${v === 'traza' ? avisos(c) + siguiente(c) + cajaArreglo(x) + porRegistrar(c) : ''}
     <div class="cft-tabs" role="tablist">${tab('traza', 'Trazabilidad')}${tab('datos', 'Datos')}${tab('bitacora', 'Bitácora')}</div>
-    ${v === 'datos' ? medicion(c) + usuario(c) + solucion(c) + reportes(c) : v === 'bitacora' ? bitacora(c) : historia(c)}</div>`;
+    ${v === 'datos' ? medicion(c) + usuario(c) + solucion(c) + reportes(c) : v === 'bitacora' ? bitacora(c) + cajaAntes(x.ft?.antes) : historia(c)}</div>`;
 }
 
 const febTexto = x => { const f = x.caso.resultado?.febNoPer; return f === undefined || f === '' || f === null ? '' : `FebNoPer ${esc(f)} %`; };
@@ -237,7 +238,8 @@ function solucion({ x, a, ui }) {
     ${campo('Estado en los reportes', `<select id="cft-estado" ${guardar('estado')}><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${op(ESTADOS_CONTROL, sol.estado)}</select>`)}
     ${esBT(x) ? '' : campo('Memo (Cód. CPT del MCI)', `<input id="cft-memo" value="${esc(memoDe(x))}" onchange="setMemoFT(${a}, this.value)">`)}
     <div class="cft-par">${campo('PPTO / RI', `<input id="cft-ri" value="${esc(sol.ri || '')}" ${guardar('ri')}>`)}${campo('Código FPE', `<input id="cft-fpe" value="${esc(sol.fpe || '')}" ${guardar('fpe')}>`)}</div>
-    ${campo('Compensación diaria informada ($)', `<input id="cft-compensacion" inputmode="decimal" value="${esc(comp ?? '')}" onchange="setCompensacionFT(${a}, this.value)">`)}</div>`, 'cft-solucion');
+    ${campo('Compensación diaria informada ($)', `<input id="cft-compensacion" inputmode="decimal" value="${esc(comp ?? '')}" onchange="setCompensacionFT(${a}, this.value)">`)}
+    ${x.externo ? campo('FebNoPer de la medición inicial (%)', `<input id="cft-feb" inputmode="decimal" value="${esc(x.caso.resultado?.febNoPer ?? '')}" onchange="setFebAntes(${a}, this.value)">`) : ''}</div>`, 'cft-solucion');
 }
 
 // Lo que se manda en el MCI y en el cuadro de CPT DELSUR

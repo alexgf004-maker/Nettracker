@@ -58,7 +58,8 @@ export function generarMCI({ filas, previas = [], hoy, desde = null }) {
     const memo = x.ft?.estudio?.memo?.codigo || x.memo || '';
     if (memo) r[3] = memo; else if (!prev) r[3] = 'ESPERA';
     if (!prev) r[4] = x.tipo === 'reclamo' || x.tipo === 'reclamoDT' ? 'RECLAMO' : 'CAMPAÑA RT';
-    r[5] = estadoMCI(f.estado);
+    // Traído del MCI y sin moverse: el estado queda como lo escribió el equipo (GENERAR RI, APROBACIÓN DE INFORME, INNOVA…)
+    r[5] = prev && x.ft?.antes?.estado === f.estado && !basura(prev[5]) && String(prev[5]).trim() ? prev[5] : estadoMCI(f.estado);
     if (x.caso?.nombre) r[6] = x.caso.nombre;
     if (x.direccion || x.caso?.direccion) r[7] = x.direccion || x.caso.direccion;
     const nuevos = avancesDesde(x, desde);

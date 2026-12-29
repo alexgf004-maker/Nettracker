@@ -1,7 +1,7 @@
 // Línea de vida de un caso FT (diseño elegido por el equipo): todos sus pasos en orden, desde la medición hasta el
 // correo de cierre, con fecha, quién y día del plazo; las notas de la bitácora van intercaladas por fecha. De aquí sale
 // también lo que sigue y los pasos que quedaron sin registrar aunque el caso ya avanzó. Funciones puras.
-import { bitacoraControl, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { bitacoraControl, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { llevaAviso, llevaResumen } from './ft.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
@@ -43,7 +43,9 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   medicion.push({ k: 'resultado', clase: 'fijo', titulo: `Fuera de tolerancia${feb === undefined || feb === '' || feb === null ? '' : `, ${feb} %`}`, fecha: analizado, hecho: true, mal: true, detalle: '' });
 
   // Pasos con fecha y quién que se guardan en ft/{paso}
-  const paso = (k, titulo, falta, mas = {}) => ({ k, clase: 'paso', titulo, falta, boton: BOTON[k], fecha: ft[k]?.fecha || null, por: ft[k]?.por || '', hecho: !!ft[k], detalle: ft[k]?.por || '', ...mas });
+  // Los de un caso traído del MCI se hicieron antes de la app (las fotos, si ya iba por la remedición)
+  const antes = k => !ft[k] && !!ft.antes && (k !== 'fotos' || hechoAntes(x, 'remedicion'));
+  const paso = (k, titulo, falta, mas = {}) => ({ k, clase: 'paso', titulo, falta, boton: BOTON[k], fecha: ft[k]?.fecha || null, por: ft[k]?.por || '', hecho: !!ft[k], sin: antes(k), antes: antes(k), detalle: antes(k) ? 'Antes de la app' : ft[k]?.por || '', ...mas });
   const reclamo = x.tipo === 'reclamo';
   const registro = [
     ...(llevaAviso(x) ? [paso('aviso', 'Aviso a DELSUR', 'Avisar a DELSUR por correo')] : []),
@@ -59,8 +61,8 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   const limiteHito = { ejecutado: () => (x.inicio ? sumarDias(x.inicio, PLAZOS_CONTROL.diaEjecucion) : null), inspeccion: () => (reclamo && x.retiro ? sumarDias(x.retiro, PLAZOS_CONTROL.inspeccionReclamo) : null) };
   const hito = hh => {
     const v = h[hh.k]; const sin = !v && pasoSuperado(x, hh.k);
-    return { k: hh.k, clase: 'hito', titulo: hh.corto || hh.label, falta: TAREA[hh.k], boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin,
-      detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? 'Sin registrar' : lleva(f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
+    return { k: hh.k, clase: 'hito', titulo: hh.corto || hh.label, falta: TAREA[hh.k], boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin, antes: sin && hechoAntes(x, hh.k),
+      detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? (hechoAntes(x, hh.k) ? 'Antes de la app' : 'Sin registrar') : lleva(f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
   };
   const hitos = hitosAplican(sol.trabajo);
   const solucion = hitos.filter(hh => !EJECUCION.has(hh.k)).map(hito);
@@ -74,7 +76,7 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   const a = rem.analisis; const conRem = !!ri || !!rem.fecha;
   const cierre = [
     paso('fotos', 'Fotos de los trabajos en MEMOS', ri ? 'Tomar fotos de los trabajos y subirlas a MEMOS' : 'Antes de remedir: fotos de los trabajos a MEMOS'),
-    { k: 'remedicion', clase: 'rem', titulo: `Remedición ${codigoRem}`.trim(), falta: 'Programar la remedición', fecha: ri?.fecha || rem.fecha || null, hecho: conRem, detalle: ri ? (ri.retirado ? 'Retirada' : 'En campo') : conRem ? '' : 'Se detecta al instalarla', limite: conRem ? null : limite(x.limite) },
+    { k: 'remedicion', clase: 'rem', titulo: `Remedición ${codigoRem}`.trim(), falta: 'Programar la remedición', fecha: ri?.fecha || rem.fecha || null, hecho: conRem, sin: !conRem && hechoAntes(x, 'remedicion'), antes: true, detalle: ri ? (ri.retirado ? 'Retirada' : 'En campo') : conRem ? '' : hechoAntes(x, 'remedicion') ? 'Antes de la app' : 'Se detecta al instalarla', limite: conRem || hechoAntes(x, 'remedicion') ? null : limite(x.limite) },
     { k: 'normalizado', clase: 'rem', titulo: rem.normalizado === true ? 'Se normalizó' : rem.normalizado === false ? 'No se normalizó' : '¿Se normalizó?', falta: ri?.retirado ? 'Revisar la remedición: ¿se normalizó?' : ri ? 'Remedición en campo' : 'Confirmar si se normalizó', fecha: null, hecho: rem.normalizado === true, mal: rem.normalizado === false,
       detalle: junta(rem.registradoPor, a?.febNoPer !== undefined && a?.febNoPer !== null ? `FebNoPer ${a.febNoPer} %` : '') },
     ...HITOS_CIERRE.map(hito),
@@ -96,7 +98,7 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
     sigue.urgente = sigue.k === 'fotos' && !!ri; // con la remedición instalada, las fotos no esperan
   }
   // Pasos que ya se hicieron (el caso va más adelante) y no tienen fecha; la ejecución confirmada pide otra fecha y va aparte
-  const sinRegistrar = todos.filter(p => p.sin && p.k !== 'ejecConfirmada' && p.clase !== 'presupuesto');
+  const sinRegistrar = todos.filter(p => p.sin && !p.antes && p.k !== 'ejecConfirmada' && p.clase !== 'presupuesto');
 
   // Días que tomó cada etapa
   etapas.forEach(e => {
