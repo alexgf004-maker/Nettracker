@@ -72,6 +72,12 @@ test('Los casos traídos siguen desde donde iban', async ({ page }) => {
   expect(pend.filter(t => /Subir al sistema|Resumen punto/.test(t))).toEqual([]); expect(pend).toContain('Cargar al sistema la remedición de CR152026901');
 });
 
+test('El pronóstico no se cae con un inicio más adelante que hoy ni pide pasos hechos antes de la app', async ({ page }) => {
+  app = await abrirApp(page, { datos }); const v = await page.evaluate(async () => { const { pronostico } = await import('/js/domain/pronostico.js'); const x = (inicio, ft) => ({ tipo: 'campana', area: 'CPT BT', inicio, limite: '2026-12-30', dias: 1, ft }); const r = () => ({ ejecutado: { dias: 5, n: 4 } });
+    return [pronostico(x('2026-10-01', {}), r, '2026-09-23').pasos.length > 0, pronostico(x('2026-09-01', { antes: { paso: 'memoAprobado', estado: 'Gestión de ejecución' }, solucion: { trabajo: 'menor' } }), r, '2026-09-23').pasos.map(p => p.k)]; });
+  expect(v).toEqual([true, ['ejecSolicitada', 'ejecutado']]);
+});
+
 test('Deshacer quita lo que entró y deja lo que ya se trabajó', async ({ page }) => {
   await abrir(page); await page.getByRole('button', { name: 'Traer los 12 casos' }).click(); await expect(page.locator('.tra-ultimo')).toContainText('12 casos traídos el 23/09/2026');
   await page.evaluate(() => marcarHitoFT('2026-07_CPT-BT', 'CR172026912', 'memoAprobado')); await page.evaluate(() => abrirTraerCasos()); await page.locator('.tra-ultimo').getByRole('button', { name: 'Deshacer' }).click(); await expect(page.locator('.tra-ultimo')).toHaveCount(0);
