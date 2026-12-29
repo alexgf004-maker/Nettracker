@@ -51,6 +51,8 @@ export function venceHoy(p, ahora) {
   return `Vence hoy a las ${p.hora}${ahora && ahora <= p.hora ? `: quedan ${lapso(minutos(p.hora) - minutos(ahora))}` : ''}`;
 }
 
+// Lo mismo en corto, para las listas ('' si no se penalizó)
+export const sePenalizo = p => (p?.penalizado ? `Penalizado: remedición el día ${p.dia}${p.puesta.fecha === p.limite ? ', después de la hora' : ''}` : '');
 // Aviso del caso: { nivel, texto } o null. x: caso de todosFT(). dolares: formato del dinero
 export function avisoPlazo90(x, hoy, dolares) {
   const p = x.plazo; if (!p?.limite) return null; const { puesta } = p; const mismo = puesta?.fecha === p.limite;

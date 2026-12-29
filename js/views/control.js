@@ -1,6 +1,7 @@
 // Control de casos (pedido del equipo al asumir la jefatura): todos los casos FT con su estado, último avance, días
 // contra 90, plazos internos y responsable, juntos por lo que toca hacer (propuesta elegida por el equipo). La ficha de cada caso es la de
 // Seguimiento FT (ahí se marcan los pasos de la solución y se escribe la bitácora).
+import { sePenalizo } from '../domain/plazo90.js';
 import { bitacoraControl, coincideBusqueda, ESTADOS_CONTROL, estadoAutomatico, estadoControl, filasControl, gruposControl, HITOS_RECLAMO, ordenarControl, plazosControl, reclamosControl, textoBusquedaControl } from '../domain/control.js';
 import { listaExpedientes } from '../domain/expedientes.js';
 import { USUARIOS } from '../config.js';
@@ -34,7 +35,7 @@ function cuando({ f, t }, hoy) {
   const c = f.x; const a = t.aviso; const conDias = c.dias !== null && c.dias !== undefined && c.limite;
   const par = (b, s, barra = '') => `<b>${b}</b>${barra}${s ? `<small>${s}</small>` : ''}`;
   if (t.k === 'cierre') return par(f.porCerrar === 'correoDT' ? 'Falta el correo' : 'Falta cargarla', f.porCerrar === 'correoDT' ? 'de cierre' : 'al sistema');
-  if (f.cerrado) return par(c.plazo?.penalizado ? 'Se penalizó' : 'Cerrado', f.ultimo ? dm(f.ultimo.fecha) : '');
+  if (f.cerrado) return par('Cerrado', f.ultimo ? dm(f.ultimo.fecha) : '');
   if (c.plazo?.detenido && (t.k === 'dia90' || t.k === 'plazo')) return par('Remedición a tiempo', `puesta el día ${c.plazo.dia}`);
   if (t.k === 'dia90' || (t.k === 'plazo' && conDias)) {
     const q = diasEntre(hoy, c.limite);
@@ -61,7 +62,7 @@ function filaCaso(r, hoy) {
   const abrir = t.k === 'nollega' ? `verPronostico(${jsArg(c.clave)}, ${jsArg(c.id)})` : c.tipo === 'reclamoDT' ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`;
   const dia = t.k !== 'dia90' && t.k !== 'plazo' && c.limite && !f.cerrado && !t.tambien.some(x => x.startsWith('día ')) ? `día ${c.dias} de ${DIAS_SOLUCION_FT}` : '';
   return `<button type="button" class="ctl-fila" data-codigo="${esc(c.codigo)}" onclick="${abrir}">
-    <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span><small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small><small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${t.tambien.length ? `<small class="mas">También: ${esc(t.tambien.join(', '))}</small>` : ''}</span>
+    <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span><small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small><small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${c.plazo?.penalizado ? `<small class="mas penal">${sePenalizo(c.plazo)}</small>` : ''}${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${t.tambien.length ? `<small class="mas">También: ${esc(t.tambien.join(', '))}</small>` : ''}</span>
     <span class="ctl-estado en-pc">${esc(f.estado)}</span>
     <span class="ctl-cuando ${t.urgencia}">${cuando(r, hoy)}</span>
     <span class="ctl-avance en-pc">${u ? `${esc(u.texto)}${detalle ? ` <small>${detalle}</small>` : ''}` : '<small>Sin avances</small>'}</span>
@@ -73,7 +74,8 @@ function filaCaso(r, hoy) {
 const CARA = { penal: ['penal', 'alerta'], riesgo: ['tarde', 'reloj'], tarde: ['tarde', 'reloj'], pronto: ['pronto', 'reloj'], '': ['', 'check'] };
 function grupo(g, hoy, abierto, orden) {
   const [color, icono] = g.k === 'sin' ? ['', 'reloj'] : CARA[g.urgencia]; const l = ordenarControl(g.filas.map(r => r.f), orden).map(f => g.filas.find(r => r.f === f));
-  const nota = g.penal ? `<em class="penal">${g.penal} por penalizarse</em>` : g.tarde ? `<em class="tarde">${cuantos(g.tarde, 'atrasado', 'atrasados')}</em>` : g.pronto ? `<em>${g.pronto} por vencer</em>` : '';
+  const pen = l.filter(r => r.f.x.plazo?.penalizado).length; const por = l.filter(r => r.t.urgencia === 'penal' && !r.f.x.plazo?.penalizado).length;
+  const nota = pen || por ? `<em class="penal">${[pen && cuantos(pen, 'penalizado', 'penalizados'), por && `${por} por penalizarse`].filter(Boolean).join(', ')}</em>` : g.tarde ? `<em class="tarde">${cuantos(g.tarde, 'atrasado', 'atrasados')}</em>` : g.pronto ? `<em>${g.pronto} por vencer</em>` : '';
   return `<section class="ctl-grupo" data-grupo="${g.k}"><button type="button" class="ctl-grupo-t" aria-expanded="${abierto}" onclick="verGrupoControl(${jsArg(g.k)}, ${!abierto})">${circulo(color, icono, g.titulo)}<span><b>${g.titulo}</b>${g.sub ? `<small>${g.sub}</small>` : ''}${nota}</span><strong>${g.filas.length}</strong><i class="ic ic-chevron-${abierto ? 'down' : 'right'}"></i></button>${abierto ? `<div class="ctl-filas">${l.map(r => filaCaso(r, hoy)).join('')}</div>` : ''}</section>`;
 }
 

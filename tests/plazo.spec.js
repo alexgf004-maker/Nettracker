@@ -36,7 +36,7 @@ test('La regla: antes de la hora entra a tiempo, después se penaliza, y sin la 
   const mes = await page.evaluate(async () => { const { state } = await import('/js/state.js'); const { todosFT } = await import('/js/domain/expedientes.js'); const { compensacionFT } = await import('/js/domain/ft.js'); return todosFT(state.campanas, {}, [], '2026-09-23').filter(x => !x.cerrado).map(x => compensacionFT(x)).filter(Boolean).map(c => [c.total, c.fija]); }); expect(mes.sort((a, b) => a[0] - b[0])[0]).toEqual([180, true]); expect(mes.filter(m => m[1])).toHaveLength(1);
   // En la lista, también los cerrados
   await page.evaluate(() => switchTab('ft')); await expect(page.locator('.section-title', { hasText: 'Cerrados' })).toHaveText('Cerrados (4), 2 penalizados');
-  const tarjeta = n => page.locator('.ftc').filter({ hasText: `CR15202695${n}` }); await expect(tarjeta(3).locator('.ftc-estado')).toHaveText('Penalizado'); await expect(tarjeta(3)).toContainText('Se penalizó: remedición el día 90, después de la hora'); await expect(tarjeta(1).locator('.ftc-estado')).toHaveText('A tiempo'); await expect(tarjeta(9).locator('.ftc-estado')).not.toHaveText('Penalizado');
+  const tarjeta = n => page.locator('.ftc').filter({ hasText: `CR15202695${n}` }); await expect(tarjeta(3).locator('.ftc-estado')).toHaveText('Penalizado'); await expect(tarjeta(3)).toContainText('Penalizado: remedición el día 90, después de la hora'); await expect(tarjeta(1).locator('.ftc-estado')).toHaveText('A tiempo'); await expect(tarjeta(9).locator('.ftc-estado')).not.toHaveText('Penalizado');
   await tarjeta(3).evaluate(e => e.scrollIntoView({ block: 'center' })); await foto(page, 'p-lista');
   await page.setViewportSize({ width: 1360, height: 900 }); await avisos(3); await foto(page, 'p-pc');
 });
@@ -71,4 +71,12 @@ test('Manda la hora del TXT sobre la anotada en la instalación, y se dice que n
   await abrir(page, [caso(1, rem(1, '18/08/2026 18:00:00', true)), caso(2, { codigo: 'CR252026952' })], { analizadores: { a: inst, b: { ...inst, caso: 'CR252026952' } } });
   expect(await ve(page, '2026-09-23')).toEqual({ 1: ['tarde', false, true, false], 2: ['aTiempo', false, false, true] });
   await page.evaluate(c => abrirFT(c, 'CR152026951'), mayo); await expect(page.locator('.cft-av').first()).toHaveText('Se penalizó aunque salió DT: la remedición se colocó el 18/8 a las 18:00 (día 90) y el plazo venció a las 12:00: 6 h después de la hora. Es la hora de su TXT; en la instalación se anotó el 18/8 a las 09:30. Compensación hasta ese día: $180.00 (90 días a $2.00).'); await expect(page.locator('.cft-plazo')).toContainText('venció el 18/08/2026, 12:00');
+});
+
+test('Control de casos: se ve en la lista sin abrir el caso, también si solo falta cargarlo o mandar el cierre', async ({ page }) => {
+  const traido = { ft: { antes: { paso: 'normalizado', estado: 'Remedición DT', traido: '2026-09-01' } } };
+  await page.setViewportSize({ width: 340, height: 832 }); await abrir(page, [caso(1, rem(1, '18/08/2026 18:00:00', true), traido), caso(2, rem(2, '18/08/2026 11:00:00', true), traido), caso(3, rem(3, '30/08/2026 08:00:00'))]);
+  await page.evaluate(() => { switchTab('control'); setControlVista('casos'); }); const fila = n => page.locator(`.ctl-fila[data-codigo=CR15202695${n}]`); await expect(page.locator('[data-grupo=cierre] em')).toHaveText('1 penalizado'); await expect(page.locator('[data-grupo=dia90] em')).toHaveText('1 penalizado');
+  await expect(fila(1).locator('.mas.penal')).toHaveText('Penalizado: remedición el día 90, después de la hora'); await expect(fila(1)).toContainText('Falta cargarla'); await expect(fila(2).locator('.mas')).toHaveCount(0); await expect(fila(3).locator('.mas.penal')).toHaveText('Penalizado: remedición el día 102');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await page.setViewportSize({ width: 384, height: 832 }); await foto(page, 'c-cel'); await page.setViewportSize({ width: 1360, height: 860 }); await foto(page, 'c-pc');
 });
