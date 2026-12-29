@@ -143,3 +143,28 @@ test('A un reclamo traído se le sube su medición original sin sacarlo de donde
   await page.evaluate(() => abrirTraerCasos()); await page.locator('.tra-ultimo').getByRole('button', { name: 'Deshacer' }).click(); await expect(page.locator('.tra-ultimo')).toHaveCount(0);
   expect(Object.keys((await estado(page)).reclamos).sort()).toEqual(['RE-62026910', 'RE-82026916']);
 });
+
+test('La remedición original también se sube: CR abiertos, por cargar y cerrados, y RE sin reabrirlos', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 832 }); await traerTodo(page); await page.evaluate(() => { window.__PREG__ = []; window.confirm = t => { window.__PREG__.push(t); return true; }; });
+  const mayo = '2026-05_CPT-BT'; const id = 'CR152026901'; const dt = txt(() => [120, 120, 0]); const antes = await casoFT(page, mayo, id); const cerrado = await casoFT(page, '2026-04_CPT-BT', 'CR142026902');
+  // A la vista en su paso; la instalación y la urbanidad que faltan se eligen ahí y se calcula
+  await page.evaluate(([c, i]) => abrirFT(c, i), [mayo, id]); const paso = page.locator('[data-paso=remedicion]'); await paso.getByLabel('Subir el TXT de la remedición').setInputFiles(archivo('CR252026901.TXT', dt));
+  await expect(paso).toContainText('Para calcular el FebNoPer falta'); expect(await page.evaluate(() => window.__PREG__)).toEqual([]);
+  await paso.getByLabel('Instalación').selectOption('2'); await expect(paso.getByLabel('Instalación')).toHaveCount(0); await paso.getByLabel('Urbanidad').selectOption('U'); await expect(paso.locator('.rem-datos')).toContainText('FebNoPer 0 % DT');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect((await casoFT(page, mayo, id)).slice(0, 4)).toEqual(antes.slice(0, 4));
+  expect((await estado(page)).campanas[mayo].casos[id].ft.remedicion).toMatchObject({ codigo: 'CR252026901', fecha: '2026-07-11', normalizado: true, analisis: { tolerancia: 'dentro' } });
+  // Una con otro nombre se pregunta, y otra remedición no reemplaza a la guardada sin avisar
+  await paso.getByLabel('Subir TXT de la remedición').setInputFiles(archivo('CR352026901.TXT', dt)); await expect.poll(() => page.evaluate(() => window.__PREG__)).toEqual(['Este caso ya tiene guardada la remedición CR252026901. ¿Cambiarla por CR352026901?']);
+  // Con "Subir archivos", la de un caso ya cerrado encuentra su caso
+  const destino = () => page.evaluate(async () => { const { destinoTXT, contexto } = await import('/js/domain/archivos-recibidos.js'); const { state } = await import('/js/state.js'); const d = destinoTXT('CR242026902.TXT', contexto({ ...state, hoy: '2026-09-23' })); return [d.k, d.id]; });
+  expect(await destino()).toEqual(['remedicion', 'CR142026902']); await page.evaluate(b => subirTXTRemedicionFT('2026-04_CPT-BT', 'CR142026902', [new File([b], 'CR242026902.TXT')]), dt); expect(await destino()).toEqual(['suelta', undefined]); expect(await casoFT(page, '2026-04_CPT-BT', 'CR142026902')).toEqual(cerrado);
+  // Los reclamos: el cerrado sigue cerrado y no pide informe de una remedición vieja
+  const ver = i => page.evaluate(async i => { const { state } = await import('/js/state.js'); const { listaExpedientes } = await import('/js/domain/expedientes.js'); const { recorridoExpediente } = await import('/js/domain/recorrido.js'); const e = listaExpedientes(state.reclamos, state.records, '2026-09-23').find(y => y.id === i); return [e.resumen.estado, recorridoExpediente(e, state.records, '2026-09-23').sigue?.k || '', e.resumen.informePendiente.length, e.resumen.mediciones.map(m => m.codigo)]; }, i);
+  for (const [i, dice, sigue] of [['RE-82026916', 'cerrado', ''], ['RE-62026910', 'ft', null]]) {
+    await page.evaluate(x => { switchTab('reclamos'); abrirExpediente(x); }, i); await page.getByRole('button', { name: 'Remedición hecha fuera de la app' }).click(); await page.locator('#mf-archivos').setInputFiles(archivo('m.TXT', dt)); await expect(page.locator('#mf-inicio')).toHaveValue('2026-07-11'); await page.getByRole('button', { name: 'Agregar y analizar' }).click();
+    await expect.poll(() => page.evaluate(async () => { const { state } = await import('/js/state.js'); return !!state.analisisReclamo?.tension; })).toBe(true); const v = await ver(i); expect(v[0]).toBe(dice); expect(v[1]).not.toMatch(/informe|analizado/); if (sigue !== null) expect(v[1]).toBe(sigue); expect(v[2]).toBe(0); expect(v[3]).toHaveLength(2);
+    await page.evaluate(() => guardarAnalisisReclamo()); await expect.poll(async () => (await ver(i)).slice(0, 3)).toEqual(v.slice(0, 3));
+  }
+  // Desde el caso FT de un reclamo se abre la misma ventana, ya en la remedición
+  await page.evaluate(() => { const r = 'RE-82026915'; switchTab('reclamos'); abrirExpediente(r); }); await page.getByRole('button', { name: 'La medición salió fuera de tolerancia' }).click(); await expect.poll(() => casoFT(page, 'reclamo', 'RE-82026915')).not.toBeNull(); await page.evaluate(() => abrirFT('reclamo', 'RE-82026915')); await paso.getByRole('button', { name: 'Subir el TXT de la remedición' }).click(); await expect(page.locator('#mf-n')).toHaveValue('2');
+});

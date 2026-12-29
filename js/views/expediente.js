@@ -211,7 +211,7 @@ function proxima(c) {
 }
 function remedir(c) {
   const q = proxima(c); if (!q || c.sigue?.k === 'remedir') return '';
-  return `${boton('Despachar remedición', `despacharRemedicionReclamo(${c.id})`, true, `Despachar remedición ${q.codigo}`)}<div class="cft-par">${boton('Registrar remedición', `registrarInstalacionReclamo(${c.id}, ${jsArg(q.codigo)})`, true, `Registrar remedición ${q.codigo}`)}${fuera(c, q.n, 'usuario', 'Medida fuera de la app', 'Remedición hecha fuera de la app', 'boton')}</div>`;
+  return `${boton('Despachar remedición', `despacharRemedicionReclamo(${c.id})`, true, `Despachar remedición ${q.codigo}`)}<div class="cft-par">${boton('Registrar remedición', `registrarInstalacionReclamo(${c.id}, ${jsArg(q.codigo)})`, true, `Registrar remedición ${q.codigo}`)}${fuera(c, q.n, 'usuario', c.e.traido || c.e.ft?.antes ? 'Subir su TXT' : 'Medida fuera de la app', 'Remedición hecha fuera de la app', 'boton')}</div>`;
 }
 
 // ── A la derecha, en la compu ──

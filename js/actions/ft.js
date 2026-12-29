@@ -6,7 +6,9 @@ import { flujoBT, hoyLocal } from '../domain/trabajo.js';
 import { leerTension } from '../domain/reclamo.js';
 import { comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
-import { analizarRemedicion, fechaDeInicioTXT, kmlFT, mesFT, puntosFT } from '../domain/ft.js';
+import { codigoDeArchivo } from '../domain/archivos-recibidos.js';
+import { codigoSiguiente } from '../domain/linea-caso.js';
+import { analizarRemedicion, fechaDeInicioTXT, ftDeRemedicion, kmlFT, mesFT, puntosFT } from '../domain/ft.js';
 import { listaFTVista, mesFTElegido } from '../views/ft.js';
 import { bitacoraControl } from '../domain/control.js';
 import { todosFT } from '../domain/expedientes.js';
@@ -167,17 +169,30 @@ export function bajarKMLFT() {
 export async function subirTXTRemedicionFT(clave, id, files) {
   const f = files?.[0]; const caso = state.campanas?.[clave]?.casos?.[id];
   if (!f || !caso) return;
+  const rem = caso.ft?.remedicion || {}; const codigo = caso.codigo || caso.codigoEnte; const suyo = codigoDeArchivo(f.name);
+  // Se guarda una remedición por caso. El nombre dice cuál es: si no es de este caso, o hay otra guardada, se pregunta
+  const deEste = !!ftDeRemedicion(suyo, [{ codigo }]); const cual = deEste ? suyo : rem.codigo || codigoSiguiente(codigo);
+  if (!deEste && !confirm(`El archivo se llama ${f.name} y el caso es ${codigo}. ¿Es la remedición de este caso?`)) return;
+  const hay = rem.analisis?.archivo ? codigoDeArchivo(rem.analisis.archivo) : '';
+  if (hay && hay !== cual && !confirm(`Este caso ya tiene guardada la remedición ${hay}. ¿Cambiarla por ${cual}?`)) return;
   const texto = await f.text();
-  const a = analizarRemedicion(f.name, texto, caso, flujoBT(state.campanas[clave].area));
-  const rem = caso.ft?.remedicion || {};
+  const a = analizarRemedicion(deEste ? f.name : `${cual}.TXT`, texto, caso, flujoBT(state.campanas[clave].area));
   await set(ref(db, `archivosRemedicion/${clave}/${id}`), { nombre: f.name, gz: await comprimir(texto) });
   await update(ref(db, ruta(clave, id) + '/remedicion'), {
     analisis: { ...a, por: state.sesionUsuario?.nombre || '', fecha: hoyLocal() },
-    ...(rem.codigo ? {} : { codigo: a.archivo.toUpperCase() }), ...(rem.fecha || !fechaDeInicioTXT(a.inicio) ? {} : { fecha: fechaDeInicioTXT(a.inicio) }),
+    ...(rem.codigo && (!hay || hay === cual) ? {} : { codigo: cual }), ...((rem.fecha && (!hay || hay === cual)) || !fechaDeInicioTXT(a.inicio) ? {} : { fecha: fechaDeInicioTXT(a.inicio) }),
   });
   state.remLectura = { clave, id, d: leerTension(texto) };
+  if (state.ftEdit?.clave === clave && state.ftEdit.id === id) Object.assign(state.ftEdit, { paso: 'remedicion', vista: 'traza' }); // que se vea lo que dio
   showToast(`${f.name}: ${a.medicion === 'valida' ? `FebNoPer ${a.febNoPer ?? '—'} %` : a.estado.toLowerCase()}`);
   render();
+}
+// La instalación o la urbanidad que el Excel no trae: queda en el caso y se vuelve a calcular la remedición (y la inicial, si está)
+export async function datoRemedicionFT(clave, id, campo, valor) {
+  if (!valor) return; await (campo === 'urbanidad' ? window.corregirDatoMedicion(clave, id, 'urbanidad', valor) : window.corregirInstalacionBT(clave, id, valor));
+  const caso = state.campanas?.[clave]?.casos?.[id]; const antes = caso?.ft?.remedicion?.analisis; const gz = antes && (await get(ref(db, `archivosRemedicion/${clave}/${id}`))).val()?.gz; if (!gz) return;
+  const a = analizarRemedicion(`${antes.archivo}.TXT`, await descomprimir(gz), caso, flujoBT(state.campanas[clave].area));
+  await update(ref(db, ruta(clave, id) + '/remedicion'), { analisis: { ...a, por: state.sesionUsuario?.nombre || '', fecha: hoyLocal() } }); render();
 }
 // Gráfica de la remedición: se lee el TXT guardado al pedirla
 export async function verGraficaRemedicionFT(clave, id) {

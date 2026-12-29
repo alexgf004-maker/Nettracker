@@ -112,6 +112,13 @@ export function medicionesExpediente(exp, registros, hoy) {
       });
       continue;
     }
+    // Remedición de un caso traído que ya se había hecho antes de traerlo (o con la que se cerró): su TXT se sube para la
+    // trazabilidad y no pide informe ni plazos
+    const traido = exp.traido?.fecha || exp.ft?.antes?.traido; const cerradoAntes = exp.ft?.remedicion?.normalizado === true || !!exp.medidoAntes?.informe;
+    if (n > p.n && inst?.fueraDeApp && inst.retirado && traido && (cerradoAntes || (inst.fechaRetiroReal || '9') <= traido)) {
+      lista.push({ n, codigo, inst, etapa: etapaInstalacion(inst, hoy), previa: true, retiroSugerido: null, informeLimite: null, informe: inst.informeEntregado || { fecha: inst.fechaRetiroReal, externo: true }, resultado: res, ft: res?.tension?.estado === 'FUERA DE TOLERANCIA', avisos, puntos });
+      continue;
+    }
     lista.push({
       n, codigo, inst,
       etapa: inst ? etapaInstalacion(inst, hoy) : 'sin_instalar',
@@ -140,7 +147,7 @@ export const subidaReclamo = exp => exp.ft?.sistema || exp.ft?.solucion?.hitos?.
 // Subida que falta de un reclamo abierto (la misma medición que mira Control de casos): su fecha límite, o null
 export function limiteSubida(e) {
   const m = e.resumen.ft?.medicion || e.resumen.actual;
-  return e.resumen.estado === 'cerrado' || m?.externa || subidaReclamo(e) || !m?.inst?.retirado || !m.inst.fechaRetiroReal ? null : sumarDias(m.inst.fechaRetiroReal, PLAZOS_CONTROL.subidaReclamo);
+  return e.resumen.estado === 'cerrado' || m?.externa || m?.previa || subidaReclamo(e) || !m?.inst?.retirado || !m.inst.fechaRetiroReal ? null : sumarDias(m.inst.fechaRetiroReal, PLAZOS_CONTROL.subidaReclamo);
 }
 
 // Límite del informe de una medición retirada; informeTentativo: todavía no está marcada la inspección de la que se cuenta
@@ -185,7 +192,7 @@ export function resumenExpediente(exp, registros, hoy) {
     ubicado: exp.lat != null && exp.lat !== '' && exp.lng != null && exp.lng !== '',
     instalado: (!!inst && actual.etapa !== 'programada') || !!actual?.externa,
     retirado: !!inst?.retirado || !!actual?.externa,
-    analizado: !!actual?.resultado,
+    analizado: !!actual?.resultado || !!actual?.previa,
     informe: !!actual?.informe,
   };
   const pasos = PASOS_RECLAMO.map(([k, label]) => ({ k, label, ok: hecho[k] }));
@@ -195,7 +202,7 @@ export function resumenExpediente(exp, registros, hoy) {
   // DT con trabajos mandados: sigue abierto hasta que se hagan y se remida (si la remedición sale FT, manda el caso FT)
   const trabajos = trabajosExpediente(exp, mediciones);
   // Medido antes de la app: las coordenadas no hacen falta para darlo por cerrado
-  const completo = pasos.every(x => x.ok || (x.k === 'ubicado' && actual?.externa)) && (ft ? ft.cerrado : !trabajos || trabajos.terminado);
+  const completo = pasos.every(x => x.ok || (x.k === 'ubicado' && (actual?.externa || actual?.previa))) && (ft ? ft.cerrado : !trabajos || trabajos.terminado);
   let estado = 'abierto';
   if (ft && !ft.cerrado) estado = 'ft';
   else if (completo) estado = 'cerrado';
@@ -350,7 +357,7 @@ const f10 = f => (f ? String(f).slice(0, 10) : null);
 // Fechas de la medición actual: recibido, instalación, retiro (real o sugerido) y límite del informe (10 días después
 // de la inspección; si aún no se hace o no se retira el equipo, el estimado). hecho: ya pasó; tentativo: aún no es la fecha real.
 export function lineaPlazosExpediente(e, hoy) {
-  const a = e.resumen.actual; const inst = (!a?.externa && a?.inst) || null;
+  const a = e.resumen.actual; const inst = (!a?.externa && !a?.previa && a?.inst) || null;
   const rec = f10(e.recibido);
   const ini = f10(inst?.fechaInstalacion) || f10(a?.externa?.inicio);
   const retReal = inst?.retirado ? f10(inst.fechaRetiroReal || inst.fechaRetiro) : null;
