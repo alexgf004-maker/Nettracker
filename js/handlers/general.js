@@ -177,7 +177,7 @@ window.switchTab = t => {
   if (t === 'carga') { state.cargaSubView = state.cargaView === 'preview' ? 'subir' : 'historial'; state.despachoDetalle = null; state.cargaBusqueda = ''; state.cargaMas = {}; }
   if (t === 'validaciones') { state.valView = 'lista'; state.valCampanaId = null; state.valUsuarioIdx = null; }
   state.showGlobalSearch = false; state.globalSearch = '';
-  render(); if (t === 'ft') horasDelDia90();
+  render(); if (t === 'ft' || t === 'control') horasDelDia90();
 };
 
 // Desde los números de Inicio: las mismas que se contaron ahí (el área elegida)

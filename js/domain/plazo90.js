@@ -42,8 +42,8 @@ export function plazo90({ inicio, puesta = null, resultado = '', cerrado = false
 
 const dm = f => `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`;
 const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-const minutos = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
-const lapso = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+export const minutos = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+export const lapso = m => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 const conHora = (f, h) => `el ${dm(f)}${h ? ` a las ${h}` : ''}`;
 // Lo que queda el último día: 'Vence hoy a las 12:00: quedan 2 h'
 export function venceHoy(p, ahora) {
