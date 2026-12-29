@@ -227,7 +227,7 @@ export function ftExpediente(exp, mediciones, hoy) {
   const rem = mediciones.find(m => m.n > inicial.n && m.inst);
   // La remedición que cuenta para el plazo es la última: si una sale mal se vuelve a medir
   const ult = mediciones.filter(m => m.n > inicial.n && m.inst).at(-1);
-  const plazo = plazo90({ inicio: inicio && momento(inicio, !inicial.externa && !inicial.inst?.fechasDelTXT ? inicial.inst?.horaInstalacion : '', inicial.inst?.analisisReclamo?.desde), puesta: ult ? momentoInst(ult.inst) : momento(ft.remedicion?.fecha),
+  const plazo = plazo90({ inicio: inicio && momento(inicio, inicial.externa ? '' : inicial.inst?.horaInstalacion, inicial.inst?.analisisReclamo?.desde, true), puesta: ult ? momentoInst(ult.inst) : momento(ft.remedicion?.fecha),
     resultado: resultadoRemedicion(analisisDeReclamo(ult), ft.remedicion?.normalizado), cerrado, cierre: ft.solucion?.hitos?.correoDT?.fecha, hoy });
   return {
     medicion: inicial, ft, inicio, limite, cerrado, plazo,

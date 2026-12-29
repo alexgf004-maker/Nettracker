@@ -40,6 +40,14 @@ function avancesDesde(x, desde) {
   return bitacoraControl(x).filter(a => !desde || a.fecha > desde).map(a => String(a.texto).trim().replace(/\.?$/, '.')).join(' ');
 }
 
+// Si el caso se penaliza (regla del equipo, domain/plazo90.js): vencido con la hora, o remedición colocada tarde aunque salga
+// DT. Puesta a tiempo no, aunque siga abierto. Cerrado sin saberse cuándo se colocó, o sin caso FT: por los días, como antes
+function vaConMonto(x, dias) {
+  const p = x.plazo; const porDias = Number(dias) > DIAS_SOLUCION_FT;
+  if (!p?.limite) return porDias; if (p.penalizado || x.vencido) return true;
+  return x.cerrado && p.estado !== 'aTiempo' ? porDias : false;
+}
+
 // filas: las del Control de casos (filasControl); previas: filasPrevias del MCI anterior; desde: fecha de esa hoja
 export function generarMCI({ filas, previas = [], hoy, desde = null }) {
   const porCodigo = new Map(filas.map(f => [norm(f.x.codigo), f]));
@@ -72,10 +80,10 @@ export function generarMCI({ filas, previas = [], hoy, desde = null }) {
     if (inicio) r[14] = fecha(inicio);
     const remIni = x.remedicionInstalada?.fecha || (x.tipo === 'reclamoDT' && x.informe?.fecha) || null;
     if (remIni) r[15] = fecha(remIni); else if (!prev) r[15] = 'PENDIENTE';
-    // Monto a 90 días (confirmado): la compensación diaria por 90. Solo en los vencidos, como en el archivo del equipo; si
+    // Monto a 90 días (confirmado): la compensación diaria por 90. Solo en los que se penalizan (vaConMonto); si
     // el MCI anterior ya trae un monto escrito, se queda ese
     const diaria = Number(x.ft?.compensacionDiaria) || 0; const escrito = prev && String(prev[16]).trim() !== '' && Number(prev[16]) !== 0;
-    if (!escrito && diaria > 0 && Number(r[1]) > DIAS_SOLUCION_FT) r[16] = Math.round(diaria * DIAS_SOLUCION_FT * 100) / 100;
+    if (!escrito && diaria > 0 && vaConMonto(x, r[1])) r[16] = Math.round(diaria * DIAS_SOLUCION_FT * 100) / 100;
     else if (!prev) r[16] = 0;
     return r;
   };
@@ -103,7 +111,14 @@ export function generarMCI({ filas, previas = [], hoy, desde = null }) {
 // Vencidos de la app que salen sin monto porque les falta la compensación diaria. mci: lo que devuelve generarMCI
 export function vencidosSinMonto(mci, filas) {
   const conMonto = new Set(mci.filter(r => String(r[16]).trim() !== '' && Number(r[16]) !== 0).map(r => norm(r[0])));
-  return filas.filter(f => f.x.vencido && !(Number(f.x.ft?.compensacionDiaria) > 0) && ![f.x.codigo, f.x.codigoCaso].some(k => k && conMonto.has(norm(k)))).map(f => f.x.codigoCaso || f.x.codigo);
+  const van = new Set(mci.map(r => norm(r[0])));
+  return filas.filter(f => (f.x.vencido || (f.x.plazo?.penalizado && [f.x.codigo, f.x.codigoCaso].some(k => k && van.has(norm(k))))) && !(Number(f.x.ft?.compensacionDiaria) > 0) && ![f.x.codigo, f.x.codigoCaso].some(k => k && conMonto.has(norm(k)))).map(f => f.x.codigoCaso || f.x.codigo);
+}
+
+// Con monto (venía escrito en el MCI anterior) aunque su remedición se colocó a tiempo: se respeta, y se avisa para revisarlo
+export function montosPorRevisar(mci, filas) {
+  const conMonto = new Set(mci.filter(r => Number(r[16]) > 0).map(r => norm(r[0])));
+  return filas.filter(f => f.x.plazo?.estado === 'aTiempo' && !f.x.vencido && [f.x.codigo, f.x.codigoCaso].some(k => k && conMonto.has(norm(k)))).map(f => f.x.codigoCaso || f.x.codigo);
 }
 
 // Hoja RESUMEN: cuántos casos hay en cada estado (como la tabla dinámica del equipo)

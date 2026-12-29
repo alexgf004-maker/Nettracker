@@ -139,8 +139,8 @@ function plazoCampana(caso, inst, inicio, ft, instaladas, cerrado, hoy) {
   const rem = ft.remedicion || {}; const n = c => Number(/^\D+(\d)/.exec(c || '')?.[1]) || 0; const ultima = instaladas.at(-1) || null; const mia = instaladas.find(i => n(i.caso) === n(rem.codigo));
   const nueva = ultima && !cerrado && n(ultima.caso) > n(rem.codigo) && (rem.codigo || !rem.analisis);
   const i = nueva ? ultima : mia || (rem.codigo ? null : ultima); const r = nueva && rem.codigo ? {} : rem; const txt = r.analisis?.inicio;
-  const puesta = i ? momento(i.fechaInstalacion, i.horaInstalacion, txt) : txt ? momento('', '', txt) : momento(r.fecha);
-  return plazo90({ inicio: inicio && momento(inicio, inst?.fechaInstalacion ? inst.horaInstalacion : '', caso.resultado?.analisis?.inicio), puesta, resultado: resultadoRemedicion(r.analisis, r.normalizado), cerrado, cierre: ft.solucion?.hitos?.correoDT?.fecha, hoy });
+  const puesta = i ? momento(i.fechaInstalacion, i.horaInstalacion, txt) : momento(txt ? '' : r.fecha, '', txt); // con el TXT, su hora
+  return plazo90({ inicio: inicio && momento(inicio, inst?.fechaInstalacion ? inst.horaInstalacion : '', caso.resultado?.analisis?.inicio, true), puesta, resultado: resultadoRemedicion(r.analisis, r.normalizado), cerrado, cierre: ft.solucion?.hitos?.correoDT?.fecha, hoy });
 }
 
 // Todos los casos FT de las campañas guardadas que llevan seguimiento (no las perturbaciones ni los CR que no se

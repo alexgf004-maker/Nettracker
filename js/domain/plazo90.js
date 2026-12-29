@@ -1,6 +1,6 @@
 // El plazo de 90 días con la hora (regla del equipo): vence 90 días después de la medición inicial, a la misma hora, y lo que
 // cuenta es cuándo se COLOCÓ la remedición. Puesta antes de esa hora entra a tiempo; después, el caso se penaliza aunque
-// salga DT. Si sale FT, el plazo nunca se detuvo. Las horas salen de la instalación anotada o del primer registro del TXT;
+// salga DT. Si sale FT, el plazo nunca se detuvo. Las horas salen del primer registro del TXT o, sin él, de la instalación;
 // si falta una, el día 90 no se puede decidir y se avisa. Funciones puras (solo horaDe mira el reloj).
 import { minutosDeFecha } from './analisis.js';
 import { diasEntre, hoyLocal, sumarDias } from './trabajo.js';
@@ -13,12 +13,14 @@ const delTXT = t => { const m = minutosDeFecha(t); return m ? new Date(m * 60000
 // Hora de ahora si hoy es el día de hoy ('' si se mira otra fecha: un reporte de otro día)
 export const horaDe = hoy => { const d = new Date(); return hoyLocal(d) === hoy ? `${dos(d.getHours())}:${dos(d.getMinutes())}` : ''; };
 
-// Cuándo empezó una medición: { fecha, hora } (hora '' si no se sabe) o null. txt: primer registro ('dd/mm/aaaa hh:mm')
-export function momento(fecha, hora, txt) {
-  const t = delTXT(txt); const f = f10(fecha) || t.slice(0, 10); if (!f) return null;
-  return { fecha: f, hora: (f10(fecha) && escrita(hora)) || (t.slice(0, 10) === f ? t.slice(11, 16) : '') };
+// Cuándo empezó una medición: { fecha, hora, anotada } (hora '' si no se sabe) o null. Manda el TXT (txt: su primer registro,
+// 'dd/mm/aaaa hh:mm') sobre lo anotado en la instalación, que a veces lleva la hora en que se llenó. En la inicial la fecha es la
+// que se reporta (fija) y del TXT sale solo la hora. anotada: lo de la instalación cuando no coincide con el TXT
+export function momento(fecha, hora, txt, fija = false) {
+  const t = delTXT(txt); const f = f10(fecha); const h = f ? escrita(hora) : ''; const dia = t.slice(0, 10); if (!t || (fija && f && dia !== f)) return f ? { fecha: f, hora: h, anotada: null } : null;
+  return { fecha: dia, hora: t.slice(11, 16), anotada: f && (f !== dia || (h && h !== t.slice(11, 16))) ? { fecha: f, hora: h } : null };
 }
-export const momentoInst = i => (i ? momento(i.fechaInstalacion, i.fechasDelTXT ? '' : i.horaInstalacion, i.analisisReclamo?.desde) : null);
+export const momentoInst = i => (i ? momento(i.fechaInstalacion, i.horaInstalacion, i.analisisReclamo?.desde) : null);
 
 // inicio y puesta: de momento(). resultado de la remedición: 'dentro' | 'fuera' | 'no' (no sirvió: hay que volver a medir) | ''
 // (todavía no se sabe). cierre: fecha en que se cerró, si no se sabe cuándo se colocó.
@@ -55,8 +57,10 @@ export function avisoPlazo90(x, hoy, dolares) {
   if (p.estado === 'tarde') {
     const tarde = mismo ? `${lapso(minutos(puesta.hora) - minutos(p.hora))} después de la hora` : `${cuantos(diasEntre(p.limite, puesta.fecha), 'día', 'días')} tarde`;
     const como = `la remedición se colocó ${conHora(puesta.fecha, puesta.hora)} (día ${p.dia}) y el plazo venció ${mismo ? `a las ${p.hora}` : conHora(p.limite, p.hora)}: ${tarde}`;
+    // Si lo anotado diría otra cosa, se avisa de dónde sale
+    const an = puesta.anotada; const otra = an && (an.fecha < p.limite || (an.fecha === p.limite && (!an.hora || !p.hora || an.hora <= p.hora))) ? ` Es la hora de su TXT; en la instalación se anotó ${conHora(an.fecha, an.hora)}.` : '';
     const diaria = Number(x.ft?.compensacionDiaria) || 0; const dinero = p.penalizado && diaria > 0 ? ` Compensación hasta ese día: ${dolares(diaria * p.dia)} (${p.dia} días a ${dolares(diaria)}).` : '';
-    return { nivel: 'rojo', texto: `${p.penalizado ? `Se penalizó${p.resultado === 'dentro' ? ' aunque salió DT' : ''}` : 'Ya se penaliza'}: ${como}.${dinero}` };
+    return { nivel: 'rojo', texto: `${p.penalizado ? `Se penalizó${p.resultado === 'dentro' ? ' aunque salió DT' : ''}` : 'Ya se penaliza'}: ${como}.${otra}${dinero}` };
   }
   if (p.estado === 'sinHora') {
     const falta = { ambas: 'la hora de las dos mediciones', inicial: 'la hora de la medición inicial', remedicion: 'la hora de la remedición' }[p.falta];
