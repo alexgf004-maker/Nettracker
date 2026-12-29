@@ -30,6 +30,11 @@ let esperaDatos = null;
 // ── Lo guardado en el teléfono (js/data/boveda.js) ── Cada nodo que llega se guarda cifrado; si al abrir no llegan los
 // datos en 2.5 s (sin señal o muy débil), se muestra lo guardado. Conforme llega lo de verdad, lo reemplaza
 const ESPERA_GUARDADO = 2500; const GUARDAR_CADA = 4000;
+// Al entrar se piden primero los nodos con los que se trabaja; los de después (despachos, memos, levantamientos…) se piden
+// cuando esos ya llegaron, para no hacer esperar por ellos. falta: ese nodo todavía no llega (ni está guardado)
+const DESPUES = new Set(['levantamientos', 'dibujos', 'historialCargas', 'historialAccesorios', 'validaciones', 'memosEquipos']);
+export const falta = ruta => { const n = nodos.get(ruta); return !!n && !n.llego && !n.local; };
+export async function esperarNodo(ruta) { while (falta(ruta)) await new Promise(ok => { setTimeout(ok, 200); }); }
 let nodos = new Map(); let porUnir = null; let esperaGuardado = null; let relojGuardar = null; const porGuardar = new Map();
 export async function guardarYa() {
   clearTimeout(relojGuardar); relojGuardar = null; if (!porGuardar.size) return;
@@ -69,10 +74,15 @@ export function iniciarSync({ soloGuardado = false } = {}) {
   const rutas = []; state.datosFaltan = null; state.datosNegados = null;
   const listos = () => { if (state.datosListos) return; state.datosListos = true; clearTimeout(esperaDatos); render(); };
   let vencio = false;
+  const deDespues = []; const esDespues = n => DESPUES.has(rutas[n]); const primeros = () => registrados && rutas.every((_, n) => esDespues(n) || llegaron.has(n));
   const revisar = () => {
+    if (primeros()) deDespues.splice(0).forEach(f => f());
+    state.progresoDatos = [rutas.filter((_, n) => !esDespues(n) && llegaron.has(n)).length, rutas.filter((_, n) => !esDespues(n)).length];
     if (registrados && llegaron.size === esperados) { clearTimeout(esperaGuardado); state.datosGuardados = null; state.datosFaltan = null; if (state.datosListos) render(); else listos(); return; }
+    if (primeros()) { if (state.datosGuardados) return; state.datosFaltan = null; clearTimeout(esperaGuardado); if (state.datosListos) render(); else listos(); return; }
+    if (!state.datosListos) render(); // el avance en el "Cargando…"
     if (!vencio || !llegaron.size || state.datosGuardados) return;
-    state.datosFaltan = rutas.filter((_, n) => !llegaron.has(n)); if (state.datosListos) render(); else listos();
+    state.datosFaltan = rutas.filter((_, n) => !esDespues(n) && !llegaron.has(n)); if (state.datosListos) render(); else listos();
   };
   esperaDatos = setTimeout(() => { vencio = true; revisar(); }, 8000);
   esperaGuardado = setTimeout(() => { if (!state.datosListos) servirGuardado().catch(e => console.warn(e)); }, ESPERA_GUARDADO);
@@ -81,7 +91,8 @@ export function iniciarSync({ soloGuardado = false } = {}) {
     const llego = () => { if (!llegaron.has(n)) { llegaron.add(n); revisar(); } };
     const ruta = rutas[n]; const nodo = { cb, llego: false, local: false, valor: null }; nodos.set(ruta, nodo);
     const unir = () => activos.push(onValueFb(r, snap => { nodo.llego = true; nodo.valor = null; cb(snap); anotarNodo(ruta, () => snap.val()); llego(); }, e => { console.warn(e); nodo.llego = true; state.datosNegados = [...(state.datosNegados || []), rutas[n]]; llego(); }));
-    if (porUnir) porUnir.push(unir); else unir();
+    const pedir = () => { if (esDespues(n) && !primeros()) deDespues.push(unir); else unir(); };
+    if (porUnir) porUnir.push(pedir); else pedir();
   };
   onValue(installsRef, snap => {
     state.records = [];

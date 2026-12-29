@@ -8,6 +8,8 @@ import { todosFT } from '../domain/expedientes.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { render } from '../views/render.js';
 import { datosEstudio, rutaEstudio } from './estudio.js';
+import { falta } from '../data/sync.js';
+import { showToast } from '../ui.js';
 
 const casoDe = e => (e.tipo === 'reclamo' ? state.reclamos?.[e.id] : state.campanas?.[e.clave]?.casos?.[e.id]) || {};
 export const claveCaso = (e = state.estudio) => { const c = casoDe(e); return { codigo: e.codigo || c.codigo || c.codigoEnte || '', id: e.id, nc: c.nc || '' }; };
@@ -30,6 +32,7 @@ export function puntoRedCaso(campo, id) { const x = redDelCaso(); if (x?.l) guar
 // Ir al levantamiento del caso, o a uno nuevo con su código. vano: para abrir ese tramo en la lista; trafo: sus bajadas
 export function levantarRedCaso(id = '', vano = '', trafo = '', e = state.estudio) {
   if (!e) return;
+  if (!id && falta('levantamientos')) return showToast('Los levantamientos todavía están llegando. Prueba en unos segundos.'); // puede que ya tenga uno
   const c = claveCaso(e); const levCaso = { tipo: e.tipo, clave: e.clave, id: e.id, codigo: c.codigo, trafoCaso: e.trafoCaso || '', tab: e.tab, visita: !!e.visita };
   if (!id) {
     id = push(ref(db, 'levantamientos'), { nombre: `Red ${c.codigo || c.nc || c.id}`, referencia: c.codigo || c.nc || c.id, creado: { fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' } }).key;

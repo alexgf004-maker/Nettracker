@@ -6,6 +6,7 @@ import { agruparDespachos, estadoEnDespacho, motivoNoDeshacer, nombreDespacho, r
 import { hoyLocal } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { cuantos, escapeHtml, fmtDate, jsArg } from '../utils.js';
+import { falta } from '../data/sync.js';
 import { areaHero } from './componentes.js';
 import { areaVista } from './trabajo.js';
 import { segmento } from './ventana.js';
@@ -44,7 +45,7 @@ function lista(hoy) {
     return `<section class="ag-grupo ${g.k}"><h3>${TIT[g.k][0]} <small>${TIT[g.k][1](g.items.length)}</small></h3><div class="ag-caja">${ver.map(d => fila(d, hoy)).join('')}</div>
       ${quedan ? `<button class="eqf-mas" onclick="verMasDespachos('${g.k}')">Ver más (quedan ${quedan})</button>` : ''}</section>`;
   };
-  const memos = state.cargaBusqueda ? [] : state.historialAccesorios; const vacio = !state.historialCargas.length ? 'Todavía no hay despachos. Haz el primero con Despachar.' : state.cargaBusqueda ? 'Ningún despacho coincide con la búsqueda.' : 'No hay despachos de esta área.';
+  const memos = state.cargaBusqueda ? [] : state.historialAccesorios; const vacio = falta('historialCargas') ? 'Trayendo los despachos…' : !state.historialCargas.length ? 'Todavía no hay despachos. Haz el primero con Despachar.' : state.cargaBusqueda ? 'Ningún despacho coincide con la búsqueda.' : 'No hay despachos de esta área.';
   return [`<div class="hero banda con-n eqp-hero"><div class="eqp-hero-t"><h1>Despachos</h1>${areaHero()}</div>
       <div class="cab-n"><div class="des-nums">${ESTADOS.map(([k, c, t]) => `<div><b><i class="${c}"></i>${total[k]}</b><span>${t}</span></div>`).join('')}</div>
       <div class="eqp-flota" aria-hidden="true">${ESTADOS.map(([k, c]) => (total[k] ? `<i class="${c}" style="flex-grow:${total[k]}"></i>` : '')).join('')}</div></div></div>`,

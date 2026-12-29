@@ -8,6 +8,7 @@ import { leerArchivo } from './campanas.js';
 import { hoyLocal, MESES } from '../domain/trabajo.js';
 import { render } from '../views/render.js';
 import { BORDES, COLOR, hojaConEstilo } from '../excel.js';
+import { falta } from '../data/sync.js';
 import { configCartas } from './documentos.js';
 import { conImagen, conImpresionHorizontal, descargarXlsx } from '../excel-graficas.js';
 import { cuantos } from '../utils.js';
@@ -124,6 +125,7 @@ export function crearValidacionTap(clave) {
   const casos = Object.entries(g.casos || {}).map(([cid, c]) => ({ ...c, id: c.id || cid }));
   const usuarios = usuariosParaValidacion(casos);
   if (!usuarios.length) return showToast('No hay casos en Pendiente de validar');
+  if (falta('validaciones')) return showToast('Las validaciones todavía están llegando. Prueba en unos segundos.');
   const nombre = `Validación ${MESES[g.mes - 1]} ${g.anio} · ${g.area}`;
   if ((state.validaciones || []).some(v => v.campana === clave) && !confirm(`Ya hay una validación de TAP de esta campaña. ¿Crear otra con los ${usuarios.length} pendientes de ahora?`)) return;
   push(validacionesRef, { nombre, fecha: hoyLocal(), tipo: 'campana', campana: clave, usuarios, creadoPor: state.sesionUsuario?.nombre || 'Desconocido' }).then(r => {

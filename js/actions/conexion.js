@@ -4,7 +4,8 @@
 // hace más de tres días: esos se preguntan.
 import { bovedaAbierta, guardados, guardar, leer, PENDIENTES, quitar } from '../data/boveda.js';
 import { faltaPin, reconectar } from './auth.js';
-import { agregar, alCambiarEnvios, alPreguntarRed, db, onValue, porEnviar, ref, remove, set, update } from '../firebase.js';
+import { falta } from '../data/sync.js';
+import { agregar, alCambiarEnvios, alPreguntarRed, db, onValue, porEnviar, reconectarBase, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { alRedibujar, render } from '../views/render.js';
@@ -13,6 +14,8 @@ const PREFIJO = 'cpt_por_enviar_';
 const MIA = PREFIJO + Math.random().toString(36).slice(2, 10);
 const NOMBRES = { analizadores: 'instalaciones', equipos: 'equipos', campanas: 'campañas', reclamos: 'reclamos', historialCargas: 'despachos', historialAccesorios: 'accesorios', validaciones: 'validaciones',
   levantamientos: 'levantamientos', dibujos: 'dibujos', memosEquipos: 'memos de equipos', practica: 'práctica', bloqueos: 'permisos', config: 'configuración', fotosMemo: 'fotos' };
+// Lo que se trae después de entrar (js/data/sync.js) y la pantalla que lo usa
+const USA = { carga: ['historialCargas', 'historialAccesorios'], validaciones: ['validaciones'], levantamiento: ['levantamientos'], dibujar: ['dibujos'], inventario: ['memosEquipos'], firmar: ['memosEquipos', 'historialCargas'] };
 const PRINCIPALES = ['analizadores', 'equipos', 'campanas', 'reclamos'];
 const nombreRuta = r => NOMBRES[String(r).split('/')[0]] || 'otros datos';
 const lista = l => { const u = [...new Set(l)]; return u.length < 2 ? u[0] || '' : `${u.slice(0, -1).join(', ')} y ${u.at(-1)}`; };
@@ -37,6 +40,7 @@ export function franjaConexion() {
   const no = (state.datosNegados || []).filter(r => PRINCIPALES.includes(r));
   if (no.length) return f('ro', `<b>Tu cuenta no puede leer ${lista(no.map(nombreRuta))}.</b> Avísale al administrador.`);
   if (state.datosFaltan?.length) return f('am', `<b>Faltan datos por llegar:</b> ${lista(state.datosFaltan.map(nombreRuta))}. Los conteos pueden estar incompletos.`);
+  const trae = (USA[state.tab] || []).filter(falta); if (state.datosListos && trae.length) return `<div class="franja az"><i class="ic ic-reloj"></i><span><b>Trayendo ${lista(trae.map(nombreRuta))}…</b> Lo que ves aquí está incompleto.</span></div>`;
   if (state.versionNueva) return '<div class="franja az"><i class="ic ic-repetir"></i><span>Hay una versión nueva de la app.</span><button type="button" onclick="actualizarApp()">Actualizar</button></div>';
   return '';
 }
@@ -47,7 +51,20 @@ export function cuandoGuardado(t, ahora = new Date()) {
   return `${q === 0 ? 'hoy' : q === 1 ? 'ayer' : `el ${d.getDate()}/${d.getMonth() + 1}`} a la${d.getHours() % 12 === 1 ? '' : 's'} ${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'a. m.' : 'p. m.'}`;
 }
 
+// "Cargando…": en qué va, para saber si es la conexión o que los datos vienen lentos
+export function textoCarga() {
+  const [van, son] = state.progresoDatos || [0, 0];
+  return conectado !== true ? 'Conectando…' : van ? `Trayendo los datos, ${van} de ${son}` : 'Conectado. Trayendo los datos…';
+}
+// Sin conexión con la base aunque haya internet: a los 6 s se prueba la otra vía y después cada 20 s
+const PROBAR = 6000; const PROBAR_CADA = 20000; let probar = 0;
+function vigilarConexion() {
+  if (conectado === true || navigator.onLine === false || document.visibilityState === 'hidden') { probar = 0; return; }
+  if (!probar) probar = Date.now() + PROBAR; else if (Date.now() >= probar) { probar = Date.now() + PROBAR_CADA; reconectarBase(); }
+}
+
 function pintar() {
+  const carga = document.querySelector('#app .loading-text'); if (carga && state.sesionUsuario) carga.textContent = textoCarga();
   const dot = document.getElementById('conn-dot'); const mal = sinSenal() || (conectado === false && !!state.datosGuardados);
   if (dot) { dot.classList.toggle('sin', mal); dot.title = mal ? 'Sin conexión' : 'Conectado'; }
   const solo = document.getElementById('solo-graficar'); if (solo) solo.hidden = !(sinSenal() || navigator.onLine === false);
@@ -152,7 +169,8 @@ export function iniciarConexion() {
     pintar();
   });
   addEventListener('cpt-franja', pintar);
-  setInterval(pintar, 2000);
+  setInterval(pintar, 2000); vigilarConexion(); setInterval(vigilarConexion, 1000);
+  window.cargaConectada = () => conectado === true && textoCarga(); // para js/arranque.js
   alRedibujar(pintar);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarPendientes(); });
   addEventListener('pagehide', guardarPendientes);

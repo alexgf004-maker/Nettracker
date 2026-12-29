@@ -18,10 +18,15 @@
   }
   escala(); if (acostado.addEventListener) acostado.addEventListener('change', escala);
   var desde = 0; var ESPERA = 10000;
+  // Con conexión y los datos en camino no es la señal: se dice cuánto va
+  function texto(d) {
+    var va = window.cargaConectada && window.cargaConectada(); var t = va ? 'La conexión está lenta' : 'No se han podido traer los datos'; var b = d.querySelector('b'); if (b.textContent === t) return; b.textContent = t;
+    d.querySelector('p').textContent = va ? 'Ya se conectó y los datos vienen en camino. Si no avanza, toca Reintentar.' : 'Revisa la señal o el internet. La app sigue intentando; si ya tienes conexión, toca Reintentar.';
+  }
   function ayuda() {
-    var c = document.querySelector('#app .loading'); if (!c || c.querySelector('.loading-ayuda')) return;
+    var c = document.querySelector('#app .loading'); if (!c) return; var ya = c.querySelector('.loading-ayuda'); if (ya) return texto(ya);
     var d = document.createElement('div'); d.className = 'loading-ayuda';
-    d.innerHTML = '<b>No se han podido traer los datos</b><p>Revisa la señal o el internet. La app sigue intentando; si ya tienes conexión, toca Reintentar.</p><button type="button" class="inst-prim">Reintentar</button>';
+    d.innerHTML = '<b></b><p></p><button type="button" class="inst-prim">Reintentar</button>'; texto(d);
     // Con la app ya cargada, un TXT se puede graficar aunque no haya señal (js/actions/solo-graficar.js)
     if (window.puedeSoloGraficar && window.puedeSoloGraficar()) {
       d.innerHTML += '<button type="button" class="inst-prim sec">Graficar un TXT sin señal</button>';

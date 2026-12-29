@@ -1,6 +1,6 @@
 // Conexión a Firebase Realtime Database y referencias a los nodos
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, onValue, push as fbPush, update as fbUpdate, remove as fbRemove, get as fbGet, set as fbSet, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getDatabase, goOffline, goOnline, ref, onValue, push as fbPush, update as fbUpdate, remove as fbRemove, get as fbGet, set as fbSet, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 import { AGREGADO } from './domain/listas.js';
 import { aplicarCambio, cambioPara } from './domain/cambio-local.js';
 import { bovedaAbierta, guardar, leer } from './data/boveda.js';
@@ -20,6 +20,10 @@ export const fbApp = initializeApp(firebaseConfig);
 export const db = getDatabase(fbApp);
 // Inicio de sesión: cada perfil es una cuenta de Firebase (correo interno + PIN). Las reglas de la base solo dejan entrar a esas cuentas.
 export const auth = getAuth(fbApp);
+// Firebase se conecta por websocket y, si la red lo deja colgado (redes de oficina, wifi con filtro), espera 30 s antes de
+// probar la otra vía (consultas largas). Soltar la conexión y volver a pedirla la prueba de una vez: el SDK deja anotado que
+// el websocket no respondió y, si más tarde sirve, vuelve a él solo
+export const reconectarBase = () => { goOffline(db); goOnline(db); };
 export const installsRef = ref(db, 'analizadores');
 export const equiposRef = ref(db, 'equipos');
 export const historialCargasRef = ref(db, 'historialCargas');
