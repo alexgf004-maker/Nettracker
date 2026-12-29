@@ -1,4 +1,5 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
+import { sePenalizo } from '../domain/plazo90.js';
 import { casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, llevaResumen, mesFT, plazoFT, puntosFT, faltaResumen, faltaSistema } from '../domain/ft.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
 import { todosFT } from '../domain/expedientes.js';
@@ -102,7 +103,7 @@ export function renderFT() {
       ${x.cerrado ? '' : x.dias === null ? '<div class="ftc-plazo"><span class="falta">Sin fecha de instalación</span></div>'
         : `<div class="ftc-plazo"><span>Día ${x.dias}</span><div class="ftc-barra"><i class="${estado[1]}" style="width:${pct}%"></i></div><span>${DIAS_SOLUCION_FT}</span></div>`}
       ${x.inicio ? `<div class="ftc-fecha">${x.inicioTXT ? 'Inicio del TXT' : x.externo ? 'Medición inicial (antes de la app)' : 'Instalación'} ${fmtDate(x.inicio)}${x.limite ? ` · plazo ${fmtDate(x.limite)}` : ''}</div>` : ''}
-      ${p90.penalizado ? `<div class="ftc-vencido">Se penalizó: remedición ${p90.puesta.fecha === p90.limite ? `el día ${p90.dia}, después de la hora` : `el día ${p90.dia}`}</div>` : x.vencido ? '<div class="ftc-vencido">Más de 90 días: se penalizan los 90 días y la compensación sigue</div>' : falta90 ? `<div class="ftc-fecha">${p90.estado === 'sinHora' ? 'Remedición el día 90: falta la hora para saber si se penalizó' : 'Cerrado después del día 90: falta cuándo se colocó la remedición'}</div>` : ''}
+      ${p90.penalizado ? `<div class="ftc-vencido">${sePenalizo(p90)}</div>` : x.vencido ? '<div class="ftc-vencido">Más de 90 días: se penalizan los 90 días y la compensación sigue</div>' : falta90 ? `<div class="ftc-fecha">${p90.estado === 'sinHora' ? 'Remedición el día 90: falta la hora para saber si se penalizó' : 'Cerrado después del día 90: falta cuándo se colocó la remedición'}</div>` : ''}
       ${sig ? `<div class="ftc-sigue">Sigue: <b>${esc(sig.falta)}</b></div>` : ''}
       ${x.cerrado && nFotos(x) ? `<button class="b b-l b-chico ft-quitar-fotos" onclick="event.stopPropagation(); quitarFotosCerrado(${jsArg(x.clave)}, ${jsArg(x.id)})">Quitar ${nFotos(x)} ${nFotos(x) === 1 ? 'foto' : 'fotos'} del memo</button>` : ''}
     </div>`;
