@@ -3451,3 +3451,40 @@ button.tra-f { cursor: pointer; } .eqf-t + .tra-f, .eqf-t + .tra-g > .tra-f, .cf
   :is(.cft-izq, .camp) > .cft-sigue { padding: 16px 20px 18px; } :is(.cft-izq, .camp) > .cft-sigue h2 { font-size: 18px; } .cft-izq > .cft-sigue .cft-rem { max-width: 720px; }
   :is(.cft-izq, .camp) > .cft-sigue:not(:has(.cft-rem)) { grid-template: auto auto 1fr / minmax(0, 1fr) auto; column-gap: 28px; } :is(.cft-izq, .camp) > .cft-sigue > :is(.sigue-bot, .exped-bot) { grid-column: 2; grid-row: 1 / span 3; align-self: center; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; max-width: 440px; } :is(.cft-izq, .camp) > .cft-sigue > .sigue-bot { flex-flow: column; align-items: stretch; max-width: 330px; } .cft-izq > .cft-sigue > .sigue-bot .cft-par { min-width: 240px; } .cft-izq > .cft-sigue > .sigue-bot .cft-par .inst-prim { min-width: 0; } :is(.cft-izq, .camp) > .cft-sigue :is(.sigue-bot, .exped-bot) .inst-prim { width: auto; min-width: 150px; padding: 6px 20px; } .cft-izq > .cft-sigue > .eqf-link { grid-column: 1; justify-self: start; }
 }
+
+/* Estructuras del secundario con su dibujo: una fila por estructura y su ficha (Dibujar y Levantamiento) */
+.dib-estr-lista[data-g="sec"], .dib-sec .dib-estr-lista[data-g="sec"], .lev-elegir .dib-estr-lista[data-g="sec"] { max-height: none; padding: 0 6px; gap: 0; }
+.estr-ayuda { margin: 0 0 6px; }
+.estr-fila { display: flex; align-items: center; gap: 8px; padding: 3px 2px; border-top: 1px solid var(--border); }
+.estr-fila:first-child, .dib-estr-op + .estr-fila { border-top: 0; }
+.estr-fila[hidden] { display: none; }
+.estr-fila.puesta { background: var(--primary-light); margin: 0 -6px; padding: 3px 8px; }
+.estr-ver { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.estr-ver .estr-dib { width: 62px; flex: none; }
+.estr-ver b { display: block; font: 800 15px/1.25 var(--titulo); color: var(--primary); }
+.estr-ver small { display: block; font-size: max(13px, var(--l2)); font-weight: 600; line-height: 1.25; color: var(--text); }
+.estr-num { display: flex; flex: none; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--white); }
+.estr-num button { flex: 1; min-width: 34px; min-height: 36px; padding: 0 4px; border: 0; border-left: 1px solid var(--border); background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--primary); cursor: pointer; }
+.estr-num button:first-child { border-left: 0; }
+.estr-num .on { background: #0f1f3d; color: #fff; }
+.estr-fila .estr-num { width: 104px; }
+.dib-sec .estr-fila .estr-num { width: 88px; }
+.dib-sec .estr-fila .estr-num button { min-width: 0; }
+.dib-sec .estr-ver { gap: 7px; } .dib-sec .estr-ver .estr-dib { width: 52px; }
+.estr-dib { display: block; width: 100%; fill: none; stroke-linecap: round; }
+.estr-dib .poste { fill: #e6ebf3; stroke: #94a3b8; stroke-width: 1.6; }
+.estr-dib path { stroke: var(--primary); stroke-width: 3.6; } .estr-dib .p { stroke-width: 2.8; }
+.estr-dib .sep { stroke: #c2410c; } .estr-dib .otro { stroke: #7da2f3; }
+.estr-dib .n { stroke: #64748b; stroke-width: 2; stroke-dasharray: 6 5; }
+.estr-dib circle { fill: #fff; stroke: #0f1f3d; stroke-width: 2.6; } .estr-dib .k { fill: #0f1f3d; }
+.estr-ver .estr-dib .l { stroke-width: 5.2; } .estr-ver .estr-dib .p { stroke-width: 4; } .estr-ver .estr-dib circle { stroke-width: 3.4; }
+.estr-ficha > .estr-dib { width: min(66%, 260px); margin: 0 auto; }
+.estr-ficha .estr-num button { min-height: 40px; }
+.estr-volver { display: inline-flex; align-items: center; gap: 4px; padding: 8px 0; }
+.estr-nom { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 8px; }
+.estr-nom b { font: 800 19px/1.2 var(--titulo); color: var(--primary); } .estr-nom span { font-size: 16px; font-weight: 700; }
+.estr-ficha dl { margin: 12px 0 0; } .estr-ficha dt, .estr-ficha h5 { margin: 0; font-size: max(13.5px, var(--l3)); font-weight: 700; color: var(--text); }
+.estr-ficha dd { margin: 1px 0 9px; font-size: max(14px, var(--l3)); line-height: 1.4; color: var(--text2); }
+.estr-otras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 7px 0 4px; }
+.estr-otras button { padding: 6px 9px 9px; border: 1px solid var(--border); border-radius: 12px; background: var(--white); font: inherit; text-align: left; cursor: pointer; }
+.estr-otras small { display: block; font-size: max(13px, var(--l2)); line-height: 1.3; color: var(--text2); } .estr-otras b { color: var(--primary); }

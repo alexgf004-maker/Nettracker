@@ -318,7 +318,7 @@ function alTocarPunto(id) {
 // ── Barra y panel ──
 // Ventanas para elegir un dato (tipo de punto, de vano, vano de las acometidas, altura, estructuras, tipo, nombre, nota)
 export function abrirPickerLev(t) { const u = ui(); if (!u) return; u.picker = t; render(); }
-export function cerrarPickerLev() { const u = ui(); if (!u) return; u.picker = null; render(); }
+export function cerrarPickerLev() { const u = ui(); if (!u) return; u.picker = null; state.estrFicha = null; render(); }
 export function elegirLev(campo, valor) {
   const u = ui(); if (!u) return;
   if (campo === 'vanoAcom') u.vanoAcom = valor || null; else u[campo] = valor;
