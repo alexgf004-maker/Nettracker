@@ -77,19 +77,20 @@ export function mesFT(x) {
 // Código de la remedición: el mismo caso con el número de medición siguiente (CR1… → CR2…)
 export function codigoRemedicion(codigo) {
   const m = /^(CR|DA|DF)(\d)(.*)$/.exec(codigo || '');
-  return m ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : '';
+  return m && Number(m[2]) < 9 ? `${m[1]}${Number(m[2]) + 1}${m[3]}` : '';
 }
 
 // ¿Este código es la remedición de un caso FT abierto? Mismo caso con un número de medición mayor
 // (CR1… → CR2…, RE1… → RE2…). Devuelve el caso FT o null.
-// cerrados: también los cerrados a los que les falta el TXT de su remedición (los traídos del Excel)
+// cerrados: también los cerrados a los que les falta el TXT de esa remedición (los traídos del Excel)
 export function ftDeRemedicion(codigo, listaFT, { cerrados = false } = {}) {
   const partes = c => /^(CR|DA|DF|RE)(\d)(.+)$/.exec(String(c || '').trim().replace(/^[[#]+|\]+$/g, '').replace(/\s+/g, '').toUpperCase());
   const r = partes(codigo);
   if (!r) return null;
+  const yaEsta = x => !!x.ft?.remediciones?.[r[0]] || (!!x.ft?.remedicion?.analisis && [x.ft.remedicion.codigo, x.ft.remedicion.analisis.archivo].some(c => partes(c)?.[0] === r[0]));
   return listaFT.find(x => {
     const f = partes(x.codigo);
-    return (!x.cerrado || (cerrados && !x.ft?.remedicion?.analisis)) && f && f[1] === r[1] && f[3] === r[3] && Number(r[2]) > Number(f[2]);
+    return (!x.cerrado || (cerrados && !yaEsta(x))) && f && f[1] === r[1] && f[3] === r[3] && Number(r[2]) > Number(f[2]);
   }) || null;
 }
 
@@ -142,7 +143,8 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
       const limite = inicio ? sumarDias(inicio, DIAS_SOLUCION_FT) : null;
       const ft = caso.ft || {};
       const codigo = caso.codigo || caso.codigoEnte;
-      const remInst = instalacionDeCaso({ codigo: codigoRemedicion(codigo) }, registros);
+      // La última instalada: si con la CR2 no se normalizó, se vuelve a medir (CR3…)
+      let remInst = null; for (let c = codigoRemedicion(codigo), n = 0; c && n < 8; c = codigoRemedicion(c), n++) remInst = instalacionDeCaso({ codigo: c }, registros) || remInst;
       const cerrado = ft.remedicion?.normalizado === true;
       lista.push({
         clave, id, area: g.area, anio: g.anio, mes: g.mes, caso, codigo, ft, inicio, limite, inicioTXT: !!inicioTXT, externo: !!caso.externo,

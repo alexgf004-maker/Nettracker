@@ -11,6 +11,7 @@ import { instaladaPorContratista, todosFT } from '../domain/expedientes.js';
 import { bitacoraControl, ESTADOS_CONTROL, estadoAutomatico, estadoControl, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
 import { analisisDeReclamo, DIAS_SOLUCION_FT, gpsFT, instalacionFT, sugerenciaNormalizado } from '../domain/ft.js';
 import { lineaCaso } from '../domain/linea-caso.js';
+import { codigoQueSigue, remedicionesCaso } from '../domain/remediciones-caso.js';
 import { estadoMCI } from '../domain/mci.js';
 import { TIPOS_RED } from '../domain/reclamo.js';
 import { UMBRAL_FT } from '../domain/analisis.js';
@@ -193,26 +194,35 @@ function remedicionReclamo(m, sug) {
   if (!i.retirado && !instaladaPorContratista(i)) return `${html}<div class="page-sub">La app la tiene en campo. Registra el retiro para subir su TXT.</div><button type="button" class="inst-prim sec" onclick="openRetiroModal(${id})">Registrar retiro</button></div>`;
   return `${html}<div class="page-sub">Todavía no tiene su análisis guardado.</div><label class="btn-accion">${ic('subir')} Subir su TXT<input type="file" accept=".txt,text/plain" multiple hidden aria-label="Subir el TXT de la ${esc(m.codigo)}" onchange="subirTXTRemedicionRE(${id}, this.files); this.value=''"></label></div>`;
 }
-// Casos de campaña: subir el TXT, su resultado (mismos criterios de Resultados) y su gráfica. Solo sugiere la respuesta
-function analisisRemedicion({ x, a: args }, a, sug) {
-  let html = `<div class="rem-analisis"><div class="rem-cab"><b>Análisis de la remedición</b>
-    <label class="btn-accion">${ic('subir')} ${a ? 'Cambiar TXT' : 'Subir TXT'}<input type="file" accept=".txt,text/plain" data-recibe="remedicion suelta" data-clave="${esc(x.clave)}" data-caso="${esc(x.id)}" aria-label="Subir TXT de la remedición" hidden onchange="subirTXTRemedicionFT(${args}, this.files); this.value=''"></label></div>`;
-  if (!a) return html + '<div class="page-sub">Sube el TXT de la remedición (CR2…) para calcular su FebNoPer con los datos del caso.</div></div>';
+// Casos de campaña: cada remedición con su TXT, su resultado (mismos criterios de Resultados) y su gráfica. La última es la
+// que decide; solo sugiere la respuesta
+function analisisRemedicion(c, ultimo, sug) {
+  const { x, a: args } = c; const todas = remedicionesCaso(x.codigo, x.ft);
+  const subir = (t, nombre, para, varios) => `<label class="btn-accion">${ic('subir')} ${t}<input type="file" accept=".txt,text/plain" ${varios ? 'multiple ' : ''}data-recibe="remedicion suelta" data-clave="${esc(x.clave)}" data-caso="${esc(x.id)}" aria-label="${nombre}" hidden onchange="subirTXTRemedicionFT(${args}, this.files${para ? `, ${jsArg(para)}` : ''}); this.value=''"></label>`;
+  if (!todas.length) return `<div class="rem-analisis"><div class="rem-cab"><b>Análisis de la remedición</b>${subir('Subir TXT', 'Subir TXT de la remedición', '', true)}</div><div class="page-sub">Sube el TXT de la remedición (CR2…) para calcular su FebNoPer con los datos del caso. Si se midió más de una vez, súbelos todos.</div></div>`;
+  const sigue = codigoQueSigue(x.codigo, x.ft); const varias = todas.length > 1;
+  return todas.map(r => unaRemedicion(c, r, r.ultima ? sug : null, varias, subir)).join('') + (sigue ? `<div class="rem-otra">${subir('Subir otra remedición', 'Subir otra remedición', '', true)}<small>Cada una se guarda con el número de su nombre. La que sigue es la ${esc(sigue)}.</small></div>` : '');
+}
+function unaRemedicion({ x, a: args }, r, sug, varias, subir) {
+  const a = r.analisis; const cod = jsArg(r.codigo);
+  let html = `<div class="rem-analisis" data-rem="${esc(r.codigo)}"><div class="rem-cab"><b>${varias ? esc(r.codigo) : 'Análisis de la remedición'}${varias && r.ultima ? ' <small>La última: decide el caso</small>' : ''}</b>${subir('Cambiar TXT', varias ? `Cambiar el TXT de la ${r.codigo}` : 'Subir TXT de la remedición', r.codigo)}</div>`;
   const dt = a.medicion === 'valida' && a.tolerancia ? (a.tolerancia === 'dentro' ? '<span class="tg verde">DT</span>' : '<span class="tg rojo">FT</span>') : '';
   const est = { valida: 'Válida', fallida: 'Fallida', revisar: 'Por revisar' }[a.medicion] || a.estado;
-  html += `<div class="rem-datos"><span>Archivo <b>${esc(a.archivo)}</b></span><span>Registros <b>${a.registros ?? '—'}</b></span><span>Válidos <b>${a.validos ?? '—'}</b></span><span>FT <b>${a.ft ?? '—'}</b></span>
-    <span>FebNoPer <b>${a.febNoPer !== null && a.febNoPer !== undefined ? `${esc(a.febNoPer)} %` : '—'}</b> ${dt}</span><span>Medición <b>${esc(est)}</b></span></div>`;
-  if (esBT(x) && (!x.caso.urbanidad || !x.caso.tipoInstalacion)) {
+  html += `<div class="rem-datos"><span>Archivo <b>${esc(a.archivo)}</b></span>${varias && r.fecha ? `<span>Medida el <b>${fmtDate(r.fecha)}</b></span>` : ''}<span>Registros <b>${a.registros ?? '—'}</b></span><span>Válidos <b>${a.validos ?? '—'}</b></span><span>FT <b>${a.ft ?? '—'}</b></span>
+    <span>FebNoPer <b>${a.febNoPer !== null && a.febNoPer !== undefined ? `${esc(a.febNoPer)} %` : '—'}</b> ${dt}</span><span>Medición <b>${esc(est)}</b></span>${!r.ultima && r.normalizado === false ? '<span>Se respondió <b>No se normalizó</b></span>' : ''}</div>`;
+  const faltan = esBT(x) && (!x.caso.urbanidad || !x.caso.tipoInstalacion);
+  if (faltan && r.ultima) {
     const elegir = (campo, t, l) => `<label class="cft-campo"><span>${t}</span><select onchange="datoRemedicionFT(${args}, '${campo}', this.value)"><option value="">Elegir</option>${l.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>`;
     html += `<p class="cft-nota">Para calcular el FebNoPer falta:</p><div class="cft-par">${x.caso.tipoInstalacion ? '' : elegir('instalacion', 'Instalación', Object.entries(INSTALACIONES_BT))}${x.caso.urbanidad ? '' : elegir('urbanidad', 'Urbanidad', [['U', 'Urbano'], ['R', 'Rural']])}</div>`;
-  } else if (a.medicion !== 'valida' && a.detalle) html += `<div class="cft-av amarillo">${ic('alerta')}<span>${esc(a.detalle)}</span></div>`;
+  } else if (!faltan && a.medicion !== 'valida' && a.detalle) html += `<div class="cft-av amarillo">${ic('alerta')}<span>${esc(a.detalle)}</span></div>`;
   if (sug !== null) html += sugerencia(sug);
   const l = state.remLectura;
-  if (l?.clave === x.clave && l.id === x.id && l.d) {
+  if (l?.clave === x.clave && l.id === x.id && l.codigo === r.codigo && l.d) {
     const fases = Object.keys(l.d.U || {}).filter(p => l.d.U[p]?.v?.some(v => v > 0));
     const banda = a.nominal && a.tol ? { nominal: a.nominal, tol: a.tol, sup: a.nominal * (1 + a.tol), inf: a.nominal * (1 - a.tol) } : null;
     html += graficaLinea({ id: 'rem-' + x.id, titulo: `Tensión de la remedición ${a.archivo}`, unidad: 'V', t: l.d.t, fechas: l.d.fechas, series: fases.map(p => ({ nombre: `U${p}`, color: COLOR_FASE[p], v: l.d.U[p].v })), banda, piso: banda ? banda.nominal * 0.7 : null });
-  } else html += `<button class="b b-g b-chico" onclick="verGraficaRemedicionFT(${args})">${ic('grafica')} Ver gráfica de tensión</button>`;
+  } else html += `<button class="b b-g b-chico" onclick="verGraficaRemedicionFT(${args}, ${cod})">${ic('grafica')} Ver gráfica de tensión</button>`;
+  if (varias) html += `<button type="button" class="eqf-link rem-quitar" aria-label="Quitar la remedición ${esc(r.codigo)}" onclick="quitarRemedicionFT(${args}, ${cod})">Quitar</button>`;
   return html + '</div>';
 }
 
@@ -232,7 +242,7 @@ function subirRemedicion(x, a, clase = 'eqf-link') {
   if (!(x.externo || x.ft.antes) || x.remedicionInstalada || x.ft.remedicion?.analisis) return '';
   const t = 'Subir el TXT de la remedición';
   if (x.tipo === 'reclamo') return x.n < 6 ? `<button type="button" class="${clase}" onclick="abrirMedicionFuera(${jsArg(x.id)}, ${x.n + 1})">${t}</button>` : '';
-  return `<label class="${clase}">${t}<input type="file" accept=".txt,text/plain" hidden aria-label="${t}" onchange="subirTXTRemedicionFT(${a}, this.files); this.value=''"></label>`;
+  return `<label class="${clase}">${t}<input type="file" accept=".txt,text/plain" multiple hidden aria-label="${t}" onchange="subirTXTRemedicionFT(${a}, this.files); this.value=''"></label>`;
 }
 const DIFIERE = { dentro: 'El TXT da dentro de tolerancia y el caso se lleva como FT. Revisa que sea su medición, la instalación y la urbanidad.', error: 'El TXT da error de nivel de tensión. Revisa sus datos en el análisis.' };
 function medicion({ x, inst, a }) {

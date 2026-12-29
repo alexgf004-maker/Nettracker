@@ -78,11 +78,11 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   const ejecucion = hitos.filter(hh => EJECUCION.has(hh.k)).map(hito);
 
   // Remedición y cierre
-  const codigoRem = ri?.codigo || rem.codigo || codigoSiguiente(x.codigo);
+  const codigoRem = (ft.remediciones && rem.codigo) || ri?.codigo || rem.codigo || codigoSiguiente(x.codigo);
   const a = rem.analisis; const conRem = !!ri || !!rem.fecha;
   const cierre = [
     paso('fotos', 'Fotos de los trabajos en MEMOS', ri ? 'Tomar fotos de los trabajos y subirlas a MEMOS' : 'Antes de remedir: fotos de los trabajos a MEMOS'),
-    { k: 'remedicion', clase: 'rem', titulo: `Remedición ${codigoRem}`.trim(), falta: 'Programar la remedición', fecha: ri?.fecha || rem.fecha || null, hecho: conRem, sin: !conRem && hechoAntes(x, 'remedicion'), antes: true, detalle: ri ? (ri.retirado ? `Retirada${deRE(x)}` : 'En campo') : conRem ? '' : hechoAntes(x, 'remedicion') ? 'Antes de la app' : 'Se detecta al instalarla', limite: conRem || hechoAntes(x, 'remedicion') ? null : limite(x.limite) },
+    { k: 'remedicion', clase: 'rem', titulo: `Remedición ${codigoRem}`.trim(), falta: 'Programar la remedición', fecha: (ft.remediciones && rem.fecha) || ri?.fecha || rem.fecha || null, hecho: conRem, sin: !conRem && hechoAntes(x, 'remedicion'), antes: true, detalle: ri ? (ri.retirado ? `Retirada${deRE(x)}` : 'En campo') : conRem ? '' : hechoAntes(x, 'remedicion') ? 'Antes de la app' : 'Se detecta al instalarla', limite: conRem || hechoAntes(x, 'remedicion') ? null : limite(x.limite) },
     { k: 'normalizado', clase: 'rem', titulo: rem.normalizado === true ? 'Se normalizó' : rem.normalizado === false ? 'No se normalizó' : '¿Se normalizó?', falta: ri?.retirado ? 'Revisar la remedición: ¿se normalizó?' : ri ? 'Remedición en campo' : 'Confirmar si se normalizó', fecha: null, hecho: rem.normalizado === true, mal: rem.normalizado === false,
       detalle: junta(rem.registradoPor, a?.febNoPer !== undefined && a?.febNoPer !== null ? `FebNoPer ${a.febNoPer} %` : '') },
     ...HITOS_CIERRE.map(hito),

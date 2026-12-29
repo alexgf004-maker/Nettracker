@@ -43,7 +43,7 @@ export function paraElTelefono({ campanas, reclamos, records, dibujos }, hoy) {
     const reclamo = x.tipo !== 'campana'; const e = reclamo ? { ...(reclamos?.[x.id] || {}), id: x.id } : null;
     if (reclamo) medicionesExpediente(e, records, hoy).forEach(k => { deInst(k.inst); k.puntos.forEach(p => deInst(p.inst)); });
     else if (x.caso.resultado?.graficas) m.set(`series/${x.clave}/${x.id}`, marcaCampana(x.caso));
-    const rem = x.ft?.remedicion; if (rem?.analisis && !rem.instId) m.set(`archivosRemedicion/${x.clave}/${x.id}`, `${rem.fecha || ''}|${rem.codigo || ''}`); else if (rem?.instId) deInst(inst.get(rem.instId));
+    const rem = x.ft?.remedicion; if (rem?.analisis && !rem.instId) m.set(`archivosRemedicion/${x.clave}/${x.id}`, [rem.fecha || '', rem.codigo || '', ...Object.entries(x.ft.remediciones || {}).map(([c, r]) => `${c} ${r.analisis?.fecha || ''}`)].join('|')); else if (rem?.instId) deInst(inst.get(rem.instId));
     const est = (reclamo ? e.estudio : x.ft?.estudio) || {};
     Object.entries(est.puntos || {}).forEach(([pid, p]) => { if (p?.instId) deInst(inst.get(p.instId)); else if (p?.archivo) m.set(`archivosEstudio/${reclamo ? 'reclamo' : x.clave}/${x.id}/${pid}`, String(p.archivo)); });
     const dib = est.memo?.dibujo?.id || est.dibujo?.id; if (dib && dibujos?.[dib]) m.set(`dibujosDatos/${dib}`, JSON.stringify(dibujos[dib].editado || dibujos[dib].creado || ''));
