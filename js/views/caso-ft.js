@@ -68,9 +68,9 @@ function plazo({ x, pz }) {
   if (x.dias === null || x.dias === undefined) return `<div class="cft-plazo"><div class="caso-pl"><b>Sin fecha de inicio</b></div><div class="caso-pie">${estado}<span>No se puede contar el plazo de ${DIAS_SOLUCION_FT} días</span></div></div>`;
   const pct = n => Math.min(100, Math.max(0, (n * 100) / DIAS_SOLUCION_FT)).toFixed(1);
   const ejec = !cerrado && !x.vencido && pz.limiteEjec && !x.ft?.solucion?.hitos?.ejecutado && !x.remedicionInstalada && !x.plazo?.puesta;
-  const p90 = x.plazo || {}; const dia = p90.detenido ? p90.dia : x.dias; const mal = x.vencido || p90.penalizado;
+  const p90 = x.plazo || {}; const puesta = p90.detenido || p90.penalizado; const dia = puesta ? p90.dia : x.dias; const mal = x.vencido || p90.penalizado;
   const tono = mal ? 'ro' : cerrado || p90.detenido ? 've' : x.dias >= PLAZOS_CONTROL.avisoDia ? 'am' : '';
-  return `<div class="cft-plazo"><div class="caso-pl"><b>${p90.detenido ? `Remedición el día ${dia}` : `Día ${dia} de ${DIAS_SOLUCION_FT}`}</b><span class="${mal ? 'tarde' : ''}">${mal ? 'venció' : cerrado || p90.detenido ? 'vencía' : 'vence'} el ${fmtDate(x.limite)}${p90.hora ? `, ${p90.hora}` : ''}</span></div>
+  return `<div class="cft-plazo"><div class="caso-pl"><b>${puesta ? `Remedición el día ${dia}` : `Día ${dia} de ${DIAS_SOLUCION_FT}`}</b><span class="${mal ? 'tarde' : ''}">${mal ? 'venció' : cerrado || p90.detenido ? 'vencía' : 'vence'} el ${fmtDate(x.limite)}${p90.hora ? `, ${p90.hora}` : ''}</span></div>
     <div class="cft-regla"><i class="f ${tono}" style="width:${pct(dia)}%"></i>${x.vencido || cerrado || p90.detenido ? '' : `<i class="m" style="left:${pct(PLAZOS_CONTROL.avisoDia)}%" title="Día ${PLAZOS_CONTROL.avisoDia}: por vencer"></i><i class="m z" style="left:${pct(PLAZOS_CONTROL.diaEjecucion)}%" title="Día ${PLAZOS_CONTROL.diaEjecucion}: límite para ejecutar"></i>`}</div>
     <div class="caso-pie">${estado}${ejec ? `<span>ejecutar antes del ${dm(pz.limiteEjec)}</span>` : ''}</div></div>`;
 }

@@ -55,7 +55,7 @@ export function avisoPlazo90(x, hoy, dolares) {
   if (p.estado === 'tarde') {
     const tarde = mismo ? `${lapso(minutos(puesta.hora) - minutos(p.hora))} después de la hora` : `${cuantos(diasEntre(p.limite, puesta.fecha), 'día', 'días')} tarde`;
     const como = `la remedición se colocó ${conHora(puesta.fecha, puesta.hora)} (día ${p.dia}) y el plazo venció ${mismo ? `a las ${p.hora}` : conHora(p.limite, p.hora)}: ${tarde}`;
-    const diaria = Number(x.ft?.compensacionDiaria) || 0; const dinero = x.cerrado && diaria > 0 ? ` Compensación hasta ese día: ${dolares(diaria * p.dia)} (${p.dia} días a ${dolares(diaria)}).` : '';
+    const diaria = Number(x.ft?.compensacionDiaria) || 0; const dinero = p.penalizado && diaria > 0 ? ` Compensación hasta ese día: ${dolares(diaria * p.dia)} (${p.dia} días a ${dolares(diaria)}).` : '';
     return { nivel: 'rojo', texto: `${p.penalizado ? `Se penalizó${p.resultado === 'dentro' ? ' aunque salió DT' : ''}` : 'Ya se penaliza'}: ${como}.${dinero}` };
   }
   if (p.estado === 'sinHora') {
