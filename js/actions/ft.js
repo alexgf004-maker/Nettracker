@@ -2,7 +2,8 @@
 import { db, get, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
-import { flujoBT, hoyLocal } from '../domain/trabajo.js';
+import { flujoBT, hoyLocal, nombreCampana } from '../domain/trabajo.js';
+import { fmtDate } from '../utils.js';
 import { leerTension } from '../domain/reclamo.js';
 import { completarHorasFT, comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
@@ -135,6 +136,21 @@ export function setCompensacionFT(clave, id, valor) {
   const v = String(valor || '').trim().replace(',', '.');
   if (v && Number.isNaN(Number(v))) return showToast('La compensación debe ser un número');
   update(ref(db, ruta(clave, id)), { compensacionDiaria: v ? Number(v) : null });
+}
+
+// Desde cuándo corren los 90 días de un caso traído (medido antes de la app): su fecha solo está en el caso
+export function setInicioFT(clave, id, valor) {
+  const r = clave === 'reclamo'; const c = r ? state.reclamos?.[id]?.ftExterno : state.campanas?.[clave]?.casos?.[id]?.externo; const f = String(valor || '').slice(0, 10); if (!c || f === c.inicio) return;
+  if (!/^20\d{2}-\d{2}-\d{2}$/.test(f) || f > hoyLocal()) { render(); return showToast('Escribe una fecha que ya haya pasado', { error: true }); }
+  if (c.inicio && !confirm(`¿Cambiar el inicio de los 90 días del ${fmtDate(c.inicio)} al ${fmtDate(f)}? Cambian el plazo y la compensación.`)) return render();
+  update(ref(db, `${ruta(clave, id).replace(/\/ft$/, '')}/${r ? 'ftExterno' : 'externo'}`), { inicio: f }).then(() => showToast('Fecha de inicio cambiada'));
+}
+// Un caso traído que está repetido, o uno que quedó a medias (Control de casos, Cuadre). Queda copia en Eliminados
+export function quitarDeCuadre(clave, id) {
+  const r = clave === 'reclamo'; const c = r ? state.reclamos?.[id] : state.campanas?.[clave]?.casos?.[id]; if (!c) return; const g = state.campanas?.[clave];
+  const cual = `${c.codigo || c.codigoEnte || id}${r || !g?.mes ? '' : ` de la campaña de ${nombreCampana(g)}`}`;
+  if (!confirm(`¿Quitar ${cual}? Se va con sus pasos y sus notas. Queda una copia en Eliminados.`)) return;
+  eliminarConCopia(r ? 'Reclamo' : 'Caso', [c.codigo || c.codigoEnte || id, c.nombre].filter(Boolean).join(', '), [r ? `reclamos/${id}` : `campanas/${clave}/casos/${id}`]).then(() => showToast('Quitado. Hay copia en Eliminados'));
 }
 
 export function agregarNotaFT(clave, id) {

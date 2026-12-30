@@ -85,7 +85,7 @@ test('Control de casos, Penalizados: los que siguen subiendo, los que ya no y lo
   const hitos = { solucion: { hitos: { correoDT: { fecha: '2026-09-10' } } } }; const fuera = { ...rem(6, '17/08/2026 23:00:00', false) };
   await page.setViewportSize({ width: 340, height: 832 });
   await abrir(page, [caso(1, rem(1, '18/08/2026 11:00:00')), caso(2, rem(2, '18/08/2026 12:15:00', true)), caso(3, rem(3, '30/08/2026 09:00:00')), caso(4, null, { ft: { compensacionDiaria: 3.5 } }), caso(5, null, { ft: { compensacionDiaria: null } }), caso(6, fuera), caso(7, rem(7, '18/08/2026 11:00:00', true), { sinHora: true }), caso(8, { normalizado: true }, { ft: hitos })]);
-  await page.evaluate(() => { switchTab('control'); }); await expect(page.locator('.inv-vistas button').nth(1)).toHaveText('Penalizados 5'); await page.locator('.inv-vistas button').nth(1).click();
+  await page.evaluate(() => { switchTab('control'); }); await expect(page.getByRole('tab', { name: /^Penalizados/ })).toHaveText('Penalizados 5'); await page.getByRole('tab', { name: /^Penalizados/ }).click();
   // Hoy es 23/9: 126 días desde la medición inicial
   await expect(page.locator('.pen-res')).toHaveText(/5\s*penalizados\s*\$1,077\.00\s*compensación\s*\$5\.50\s*sube cada día/); const g = k => page.locator(`.pen-g[data-grupo=${k}]`); const codigos = k => g(k).locator('.pen-f').evaluateAll(l => l.map(e => e.dataset.codigo.slice(-1)).join(''));
   expect([await codigos('siguen'), (await codigos('fijos')).split('').sort().join(''), (await codigos('dudas')).split('').sort().join('')]).toEqual(['465', '23', '78']); const fila = n => page.locator(`.pen-f[data-codigo=CR15202695${n}]`);

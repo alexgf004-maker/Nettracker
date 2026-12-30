@@ -281,6 +281,7 @@ function solucion({ x, a, ui }) {
     ${esBT(x) ? '' : campo('Memo (Cód. CPT del MCI)', `<input id="cft-memo" value="${esc(memoDe(x))}" onchange="setMemoFT(${a}, this.value)">`)}
     <div class="cft-par">${campo('PPTO / RI', `<input id="cft-ri" value="${esc(sol.ri || '')}" ${guardar('ri')}>`)}${campo('Código FPE', `<input id="cft-fpe" value="${esc(sol.fpe || '')}" ${guardar('fpe')}>`)}</div>
     ${campo('Compensación diaria informada ($)', `<input id="cft-compensacion" inputmode="decimal" value="${esc(comp ?? '')}" onchange="setCompensacionFT(${a}, this.value)">`)}
+    ${x.externo ? campo('Inicio de los 90 días (medición inicial)', `<input id="cft-inicio" type="date" max="${hoyLocal()}" value="${esc(x.inicio || '')}" onchange="setInicioFT(${a}, this.value)">`) : ''}
     ${x.externo && !(x.tipo === 'reclamo' ? x.instId && !x.sinAnalizar : typeof x.caso.resultado?.analisis?.febNoPer === 'number') ? campo('FebNoPer de la medición inicial (%)', `<input id="cft-feb" inputmode="decimal" value="${esc(x.caso.resultado?.febNoPer ?? '')}" onchange="setFebAntes(${a}, this.value)">`) : ''}</div>`, 'cft-solucion');
 }
 
