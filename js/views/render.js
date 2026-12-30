@@ -213,8 +213,9 @@ export function render() {
   ultimaPantalla = pantalla;
   // Campo en el que se está escribiendo: se conserva lo escrito (aún sin guardar), el foco y el cursor
   const activo = document.activeElement;
-  const enEdicion = activo && activo.id && el.contains(activo) && /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName) && !activo.classList.contains('search-input')
-    ? { id: activo.id, valor: activo.value, sucio: 'defaultValue' in activo && activo.value !== activo.defaultValue, ini: activo.selectionStart, fin: activo.selectionEnd } : null;
+  const lugar = activo && el.contains(activo) && (activo.id ? { id: activo.id } : mismaPantalla ? lugarCampo(el, activo) : null);
+  const enEdicion = lugar && /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName) && !activo.classList.contains('search-input')
+    ? { valor: activo.value, antes: activo.defaultValue, sucio: 'defaultValue' in activo && activo.value !== activo.defaultValue, ini: activo.selectionStart, fin: activo.selectionEnd } : null;
   // Las ventanas y tablas con su propio desplazamiento (p. ej. el análisis del reclamo) volvían al inicio con cada
   // cambio (pedido del equipo): se guarda dónde estaban y, si es la misma pantalla, se devuelven ahí
   const desplazados = mismaPantalla ? posicionesDesplazamiento(el) : [];
@@ -225,9 +226,9 @@ export function render() {
   if (menus.length) clavesMenus(el).forEach(([k, d]) => { if (menus.includes(k)) d.open = true; });
   restaurarDesplazamiento(el, desplazados);
   if (enEdicion) {
-    const nuevo = document.getElementById(enEdicion.id);
+    const nuevo = lugar.id ? document.getElementById(lugar.id) : camposComo(el, lugar.clave)[lugar.n];
     if (nuevo && el.contains(nuevo)) {
-      if (enEdicion.sucio && nuevo.tagName !== 'SELECT') nuevo.value = enEdicion.valor;
+      if (enEdicion.sucio && nuevo.tagName !== 'SELECT' && (lugar.id || nuevo.defaultValue === enEdicion.antes)) nuevo.value = enEdicion.valor;
       nuevo.focus({ preventScroll: true });
       try { if (enEdicion.ini !== null && enEdicion.ini !== undefined) nuevo.setSelectionRange(enEdicion.ini, enEdicion.fin); } catch { /* fecha, número… no tienen cursor */ }
     }
@@ -244,6 +245,13 @@ export function render() {
     activeSearch.setSelectionRange(len, len);
   }
 }
+
+// Un campo sin id se reconoce por lo que hace (su oninput u onchange dice de qué dato es) y cuál es entre los iguales: sin
+// esto, si llegaban datos de otra persona mientras se escribía en él, se perdían el cursor y lo escrito. Si su dato cambió (la
+// app lo corrigió: sn-103 → SN-103), manda el dato
+const claveCampo = c => [c.getAttribute('oninput'), c.getAttribute('onchange'), c.placeholder, c.type].join('|');
+const camposComo = (el, clave) => [...el.querySelectorAll('input, textarea, select')].filter(c => !c.id && claveCampo(c) === clave);
+function lugarCampo(el, c) { if (!c.getAttribute('oninput') && !c.getAttribute('onchange')) return null; const clave = claveCampo(c); return { clave, n: camposComo(el, clave).indexOf(c) }; }
 
 const clavesMenus = el => [...el.querySelectorAll('details.ctl-reportes, details.menu-sale')].map((d, i) => [`${d.className}#${i}`, d]);
 // Clave de un elemento con desplazamiento: sus clases y cuántos iguales hay antes (estable entre un dibujo y el siguiente)

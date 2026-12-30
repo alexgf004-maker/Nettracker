@@ -85,3 +85,9 @@ test('Una poda con balanceo marcada sin presupuesto: avisa y no pide la RI', asy
   await page.evaluate(() => setSolucionFT('2026-08_CPT-BT', 'p', 'ri', 'RI00090008')); await expect(sigue.locator('h2')).toHaveText('¿Necesita presupuesto?'); // también si ya tenía RI
   await sigue.getByRole('button', { name: 'Sí', exact: true }).click(); await expect(sigue.locator('h2')).toHaveText('Solicitar el presupuesto a INNOVA'); expect((await base(page)).p.ft.solucion.trabajo).toBe('mayor');
 });
+
+test('Si llegan datos mientras se escribe, no se pierde lo escrito ni el cursor (también en campos sin id)', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 832 }); await abrir(page); await page.evaluate(() => { switchTab('control'); setControlVista('fne'); }); const redibujar = () => page.evaluate(async () => (await import('/js/views/render.js')).render());
+  const ri = page.getByLabel('RI de CR182026901'); await ri.pressSequentially('900'); await redibujar(); await expect(ri).toBeFocused(); await expect(ri).toHaveValue('900'); await page.keyboard.type('01'); await page.keyboard.press('Tab'); await expect.poll(async () => (await base(page)).a.ft.solucion.ri).toBe('RI00090001');
+  await page.evaluate(() => { switchTab('inventario'); newEquipo(); }); const serie = page.getByPlaceholder('Ej: 1333S2311'); await serie.pressSequentially('MT-'); await redibujar(); await page.keyboard.type('07'); await expect(serie).toHaveValue('MT-07');
+});
