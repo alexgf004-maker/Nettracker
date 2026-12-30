@@ -22,7 +22,7 @@ export function leerRI(t) { const m = /^(?:RI)?(\d{4,8})$/.exec(norm(t).replace(
 // '01-2026/900 RI00090001' → ['01-2026/900', 'RI00090001']
 const numeros = t => [...norm(t).matchAll(/(\d{2})-(\d{4})[/-](\d+)|RI\s?(\d+)/g)].map(m => (m[4] ? `RI${m[4]}` : `${m[1]}-${m[2]}/${m[3]}`));
 
-// Cuándo hay que tenerlo ejecutado: 15 o 30 días desde la aprobación, sin pasar del día 82
+// Cuándo hay que tenerlo ejecutado: 15 o 30 días desde la aprobación, sin pasar del día 82 (confirmado por el equipo)
 export function limiteFNE(x) {
   const sol = x.ft?.solucion || {}; const h = sol.hitos || {}; const penal = x.inicio ? sumarDias(f10(x.inicio), DIA_PENALIZA) : '';
   const aprobado = f10((sol.trabajo === 'mayor' ? h.pttoAprobado : h.memoAprobado)?.fecha); const plazo = aprobado && sol.trabajo ? sumarDias(aprobado, DIAS_EJECUTAR[sol.trabajo]) : '';
