@@ -50,5 +50,21 @@ test('versión nueva: se abre de una vez con la de antes, sin esperarla ni mezcl
 test('si la versión nueva no baja completa se queda la de antes; el botón Actualizar la pide otra vez', async ({ page }) => {
   await instalar(page); publicar(2, 'Tue, 08 Sep 2026 10:00:00 GMT'); sitio.modo = 'falla'; await page.reload(); expect(await texto(page)).toBe('main 1 b 1');
   sitio.modo = 'bien'; const r = await page.evaluate(() => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = e => ok(e.data); navigator.serviceWorker.controller.postMessage({ tipo: 'actualizar' }, [c.port2]); }));
-  expect(r).toEqual({ ok: true }); await page.reload(); expect(await texto(page)).toBe('main 2 b 2');
+  expect(r).toEqual({ ok: true, nueva: true }); await page.reload(); expect(await texto(page)).toBe('main 2 b 2');
+});
+
+// Lo que contesta el service worker cuando la app pregunta si hay algo nuevo (js/actions/version.js)
+const revisar = page => page.evaluate(() => new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = e => ok(e.data); navigator.serviceWorker.controller.postMessage({ tipo: 'revisar' }, [c.port2]); }));
+const juegos = page => page.evaluate(async () => (await caches.keys()).filter(k => k.startsWith('cpt-app-')).length);
+test('la fecha del servidor cambia pero los archivos son los mismos: no hay nada que actualizar', async ({ page }) => {
+  await instalar(page); await page.addInitScript(() => { window.avisos = []; navigator.serviceWorker.addEventListener('message', e => window.avisos.push(e.data.tipo)); }); await page.reload(); expect(await texto(page)).toBe('main 1 b 1');
+  for (const f of ['Mon, 07 Sep 2026 10:00:09 GMT', 'Mon, 07 Sep 2026 10:00:00 GMT', 'Tue, 08 Sep 2026 10:00:00 GMT', 'Mon, 07 Sep 2026 10:00:09 GMT']) {
+    sitio.fecha = f; expect(await revisar(page)).toEqual({ ok: true, nueva: false }); await page.reload(); expect(await texto(page)).toBe('main 1 b 1'); await page.waitForTimeout(400); expect(await page.evaluate(() => window.avisos)).toEqual([]);
+  }
+  expect(await juegos(page)).toBe(1); publicar(2, 'Wed, 09 Sep 2026 10:00:00 GMT'); expect(await revisar(page)).toEqual({ ok: true, nueva: true });
+});
+test('una copia vieja del servidor no regresa la app a la versión de antes, y si la nueva no baja no se avisa', async ({ page }) => {
+  await instalar(page); await page.reload(); publicar(2, 'Tue, 08 Sep 2026 10:00:00 GMT'); sitio.modo = 'falla'; expect(await revisar(page)).toEqual({ ok: false, nueva: false });
+  sitio.modo = 'bien'; expect(await revisar(page)).toEqual({ ok: true, nueva: true }); await page.reload(); expect(await texto(page)).toBe('main 2 b 2');
+  publicar(1, 'Mon, 07 Sep 2026 10:00:00 GMT'); expect(await revisar(page)).toEqual({ ok: true, nueva: false }); await page.reload(); expect(await texto(page)).toBe('main 2 b 2');
 });
