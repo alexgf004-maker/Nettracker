@@ -72,6 +72,7 @@ const coincideTexto = (texto, q) => q.normalize('NFD').replace(/[\u0300-\u036f]/
 // Estado del reclamo en la esquina de la tarjeta
 function insigniaReclamo(e, hoy) {
   const r = e.resumen;
+  if (r.mismo) return `<span class="rec-bd gris">Se sigue en ${esc(r.mismo)}</span>`;
   if (r.estado === 'ft') return '<span class="rec-bd ft">Fuera de tolerancia</span>';
   if (r.estado === 'cerrado' && r.ft && !r.ft.ft.solucion?.hitos?.correoDT) return '<span class="rec-bd azul">Falta el correo de cierre</span>'; // normalizado
   if (r.estado === 'cerrado') return '<span class="rec-bd ok">Cerrado</span>';

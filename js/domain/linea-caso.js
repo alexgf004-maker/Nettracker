@@ -62,13 +62,12 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   // Pasos de la solución y del cierre (ft/solucion/hitos)
   const f = k => h[k]?.fecha || null;
   const detalleHito = { memoFirmado: () => (memo ? `memo ${memo}` : ''), memoAprobado: () => tardo(f('memoEnviado'), f('memoAprobado')), pttoSolicitado: () => (sol.ri ? `RI ${sol.ri}` : ''),
-    pttoRecibido: () => tardo(f('pttoSolicitado'), f('pttoRecibido')), ejecSolicitada: () => (aConstruccion(sol) && sol.fne ? `en el FNE desde el ${dm(sol.fne.fecha)}` : !aConstruccion(sol) && sol.ri ? sol.ri : ''), ejecConfirmada: () => (h.ejecConfirmada?.programada ? `programada para el ${dm(h.ejecConfirmada.programada)}` : '') };
+    pttoRecibido: () => tardo(f('pttoSolicitado'), f('pttoRecibido')), ejecSolicitada: () => (aConstruccion(sol) && sol.fne ? `en el FNE desde el ${dm(sol.fne.fecha)}` : ''), ejecConfirmada: () => (h.ejecConfirmada?.programada ? `programada para el ${dm(h.ejecConfirmada.programada)}` : '') };
   const espera = { memoAprobado: 'memoEnviado', pttoRecibido: 'pttoSolicitado', pttoAprobado: 'pttoRecibido', ejecConfirmada: 'ejecSolicitada' };
   const limiteHito = { ejecutado: () => (x.inicio ? sumarDias(x.inicio, PLAZOS_CONTROL.diaEjecucion) : null), inspeccion: () => (reclamo && x.retiro ? sumarDias(x.retiro, PLAZOS_CONTROL.inspeccionReclamo) : null) };
-  const faltaRI = sol.trabajo === 'menor' && !String(sol.ri || '').trim(); // un trabajo menor entra al FNE con su RI
   const hito = hh => {
     const v = h[hh.k]; const sin = !v && pasoSuperado(x, hh.k);
-    return { k: hh.k, clase: 'hito', titulo: hh.k === 'ejecSolicitada' && (aConstruccion(sol) || sin) ? `Ejecución solicitada${sin ? '' : ' a INNOVA Construcción'}` : hh.corto || hh.label, falta: hh.k === 'ejecSolicitada' && faltaRI ? 'Generar la RI' : TAREA[hh.k], pideRI: hh.k === 'ejecSolicitada' && faltaRI, boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin, antes: sin && hechoAntes(x, hh.k),
+    return { k: hh.k, clase: 'hito', titulo: hh.k === 'ejecSolicitada' && (aConstruccion(sol) || sin) ? `Ejecución solicitada${sin ? '' : ' a INNOVA Construcción'}` : hh.corto || hh.label, falta: TAREA[hh.k], boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin, antes: sin && hechoAntes(x, hh.k),
       detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? (hechoAntes(x, hh.k) ? 'Antes de la app' : 'Sin registrar') : lleva(hh.k === 'ejecConfirmada' && sol.fne ? sol.fne.fecha : f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
   };
   const hitos = hitosAplican(sol.trabajo);
@@ -76,6 +75,10 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   // Con el memo aprobado se decide si el trabajo necesita presupuesto (trabajo: 'mayor' = sí, agrega sus tres pasos; 'menor' = no)
   solucion.splice(solucion.findIndex(p => p.k === 'memoAprobado') + 1, 0, { k: 'presupuesto', clase: 'presupuesto', titulo: '¿Necesita presupuesto?', falta: '¿Necesita presupuesto?', fecha: null, hecho: !!sol.trabajo,
     sin: !sol.trabajo && (!!h.pttoSolicitado || pasoSuperado(x, 'pttoSolicitado')), detalle: { mayor: 'Sí', menor: 'No' }[sol.trabajo] || '' });
+  // Un trabajo menor no lleva presupuesto sino una RI, que genera el equipo y va en el FNE
+  const numRI = String(sol.ri || '').trim();
+  if (sol.trabajo === 'menor' && (numRI || !(h.ejecSolicitada || pasoSuperado(x, 'ejecSolicitada')))) solucion.splice(solucion.findIndex(p => p.k === 'presupuesto') + 1, 0,
+    { k: 'ri', clase: 'ri', titulo: numRI ? 'RI generada' : 'Generar la RI', falta: 'Generar la RI', fecha: (numRI && sol.riFecha) || null, hecho: !!numRI, detalle: numRI });
   const ejecucion = hitos.filter(hh => EJECUCION.has(hh.k)).map(hito);
 
   // Remedición y cierre
@@ -100,7 +103,7 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   if (sigue) {
     sigue.actual = true;
     // Explicación corta para el Inicio, las tarjetas y el caso
-    sigue.ayuda = { aviso: 'Lo antes posible', resumen: 'Es la gráfica que genera el sistema al subir el caso', presupuesto: 'Si es que sí, se agregan los pasos: solicitado, recibido y aprobado por DELSUR',
+    sigue.ayuda = { aviso: 'Lo antes posible', resumen: 'Es la gráfica que genera el sistema al subir el caso', presupuesto: 'Una poda con balanceo sí lleva; un cambio de TAP no', ri: 'No lleva presupuesto: con la RI entra al FNE',
       fotos: ri ? `La remedición ${ri.codigo} ya está ${ri.retirado ? 'retirada' : 'en campo'}` : 'Lo que se hizo para mejorar el voltaje' }[sigue.k] || (sigue.clase === 'rem' && ri ? `${ri.codigo} desde el ${dm(ri.fecha)}` : sigue.detalle);
     sigue.urgente = sigue.k === 'fotos' && !!ri; // con la remedición instalada, las fotos no esperan
   }

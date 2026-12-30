@@ -37,11 +37,13 @@ export function revisarCodigoNuevo(id, escrito, { reclamos, records, levantamien
 
 // Las rutas que cambian. e: el expediente recién leído; dejar: ids de instalaciones que se quedan con el código viejo;
 // datosDibujos: { id: texto guardado }. Devuelve { copiar: [[de, a]], cambios: { ruta: valor } }
-export function planCorregirCodigo(id, r, { e, dejar = {}, equipos, libro, datosDibujos = {}, firma }) {
+export function planCorregirCodigo(id, r, { e, dejar = {}, equipos, libro, datosDibujos = {}, firma, reclamos = {} }) {
   const viejo = normalizarCodigo(e.codigo);
-  if (r.soloNumero) return { copiar: [], cambios: { [`reclamos/${id}/codigo`]: r.nuevo, [`reclamos/${id}/codigosAntes/${viejo}`]: firma } };
+  // Los que dicen ser el mismo caso que este
+  const mismos = Object.fromEntries(Object.entries(reclamos).filter(([k, x]) => k !== id && x?.mismoCaso?.codigo && normalizarCodigo(x.mismoCaso.codigo) === viejo).map(([k]) => [`reclamos/${k}/mismoCaso/codigo`, r.nuevo]));
+  if (r.soloNumero) return { copiar: [], cambios: { [`reclamos/${id}/codigo`]: r.nuevo, [`reclamos/${id}/codigosAntes/${viejo}`]: firma, ...mismos } };
   const { resto } = partesCodigoRE(r.nuevo); const cambiar = cambiadorDeCodigo(id.slice(3), resto);
-  const cambios = { [`reclamos/${id}`]: null, [`reclamos/${r.idNuevo}`]: { ...cambiar({ ...e, codigosAntes: null }), codigo: r.nuevo, codigosAntes: { ...(e.codigosAntes || {}), [viejo]: firma } } };
+  const cambios = { ...mismos, [`reclamos/${id}`]: null, [`reclamos/${r.idNuevo}`]: { ...cambiar({ ...e, codigosAntes: null }), codigo: r.nuevo, codigosAntes: { ...(e.codigosAntes || {}), [viejo]: firma } } };
   r.instalaciones.filter(x => x.ligada || !dejar[x.inst.id]).forEach(({ inst, ligada }) => {
     const p = partesCodigoRE(inst.caso);
     if (p && claveExpediente(inst.caso) === id) cambios[`analizadores/${inst.id}/caso`] = codigoMedicion(resto, p.n);

@@ -3,7 +3,7 @@
 // accesos, el usuario y la inspección a la derecha.
 import { cajaAntes } from './antes-app.js';
 import { cabezaCaso } from './componentes.js';
-import { ETAPAS_MEDICION, instaladaPorContratista, PUNTO_DS } from '../domain/expedientes.js';
+import { casoPorCodigo, ETAPAS_MEDICION, instaladaPorContratista, PUNTO_DS } from '../domain/expedientes.js';
 import { inspeccionVacia, normalizarInspeccion, seccionesInspeccion } from '../domain/inspeccion.js';
 import { cumple, pct, recorridoExpediente, textoTension } from '../domain/recorrido.js';
 import { minimoBajo, minimosMedicion, voltios } from '../domain/trabajos-dt.js';
@@ -29,10 +29,11 @@ const mapa = e => `https://www.google.com/maps?q=${encodeURIComponent(`${e.lat},
 
 export function renderExpediente(e, hoy) {
   const r = e.resumen; const c = { e, hoy, r, id: jsArg(e.id), bt: e.area === 'CPT BT', ...recorridoExpediente(e, state.records, hoy, state.minimosReclamo) };
+  if (r.mismo) { c.sigue = null; c.plazo = { titulo: `Se sigue en ${r.mismo}`, pct: null, detalle: '' }; }
   c.archivos = r.mediciones.some(m => [m.inst, ...m.puntos.map(x => x.inst)].some(i => i?.analisisReclamo?.archivos));
   const vista = ['datos', 'inspeccion'].includes(state.expedienteVista) ? state.expedienteVista : 'recorrido';
   const codigo = r.actual?.codigo || e.codigo;
-  const sigue = vista === 'recorrido' ? siguiente(c) : '';
+  const sigue = vista !== 'recorrido' ? '' : r.mismo ? mismoCaso(c) : siguiente(c);
   const cab = cabezaCaso({ titulo: e.nombre || codigo, sub: [e.nombre ? `<b>${esc(codigo)}</b>` : '', esc(e.area), esc(e.motivo)].filter(Boolean).join(', '), plazo: plazo(c), sigue: !!sigue });
   const tab = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'on' : ''}" onclick="setExpedienteVista(${jsArg(k)})">${t}</button>`;
   const tabs = `<div class="cft-tabs" role="tablist">${tab('recorrido', 'Recorrido')}${tab('datos', 'Datos')}${tab('inspeccion', 'Inspección')}</div>`;
@@ -77,6 +78,12 @@ function marcarInspeccion({ e, id, hoy }, m) {
 }
 
 const fuera = (c, m, punto, texto, nombre, clase = 'link') => { const f = `abrirMedicionFuera(${c.id}, ${m}, ${jsArg(punto)})`; return clase === 'link' ? link(texto, f, nombre) : boton(texto, f, true, nombre); };
+
+// Es el mismo caso que otro: no pide nada, lleva al otro
+function mismoCaso({ e, r }) {
+  const y = casoPorCodigo(r.mismo, state); const ir = y && (y.clave === 'reclamo' ? `irAReclamo(${jsArg(y.id)})` : `abrirFT(${jsArg(y.clave)}, ${jsArg(y.id)})`);
+  return `<div class="cft-sigue"><small>Sin seguimiento aparte</small><h2>Es el mismo caso que ${esc(r.mismo)}</h2><p>Los 90 días y la solución se llevan ahí${e.mismoCaso.por ? `. Lo marcó ${esc(e.mismoCaso.por)} el ${dm(e.mismoCaso.fecha)}` : ''}.</p><div class="exped-bot ${ir ? 'dos' : ''}">${boton('Llevarlo aparte', `guardarMismoCaso(${jsArg(e.id)}, '')`, true)}${ir ? boton(`Abrir ${esc(r.mismo)}`, ir) : ''}</div></div>`;
+}
 
 // "Sigue ahora": lo que toca, con todo lo necesario para hacerlo
 function siguiente(c) {
@@ -168,7 +175,7 @@ function paso(c, m, p, ultimo) {
     if (i.analisisParcial ? i.retirado || aqui !== 'retirado' : m.etapa === 'en_campo' && !cs && aqui !== 'retirado') mas += abrir(i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)', ', { parcial: true }');
   }
   // Mandar trabajos aunque los mínimos no se hayan podido leer
-  if (p.k === 'analizado' && m.resultado?.tension && !c.r.ft && !c.r.trabajos && m === c.r.actual && sigue?.k !== 'decidir') mas += link('Mandar a hacer trabajos', `abrirTrabajoDT(${id})`);
+  if (p.k === 'analizado' && m.resultado?.tension && !c.r.ft && !c.r.mismo && !c.r.trabajos && m === c.r.actual && sigue?.k !== 'decidir') mas += link('Mandar a hacer trabajos', `abrirTrabajoDT(${id})`);
   if (p.k === 'estudio' && sigue?.k !== 'estudio') lado = link('Abrir', `estudioReclamo(${id})`, 'Abrir el estudio');
   // En un reclamo FT es el paso "sistema" del caso; en los demás, el de Control de casos
   if (p.k === 'subida' && i?.retirado) {
@@ -210,7 +217,7 @@ function proxima(c) {
   return { n: u.n + 1, codigo: `RE${u.n + 1}${u.codigo.slice(3)}` };
 }
 function remedir(c) {
-  const q = proxima(c); if (!q || c.sigue?.k === 'remedir') return '';
+  const q = proxima(c); if (!q || c.r.mismo || c.sigue?.k === 'remedir') return '';
   // Con una remedición ya instalada y sin analizar, su TXT va en esa, no en la siguiente. El botón dice en cuál queda
   const u = c.r.mediciones[c.r.mediciones.length - 1]; const falta = u.n > 1 && u.inst && !u.resultado;
   const txt = falta ? boton(`Subir TXT de la RE${u.n}`, `abrirAnalisisReclamo(${jsArg(u.inst.id)}, { parcial: false })`, true, `Subir el TXT de la remedición ${u.codigo}`)
@@ -234,6 +241,7 @@ function vistaDatos(e) {
   const antes = Object.entries(e.codigosAntes || {}).filter(([c]) => c !== e.codigo);
   return `${caja('Datos del reclamo', '<span>Se guarda solo</span>', `<div class="cft-form"><div class="exped-cod"><div><small>Código</small><b>${esc(e.codigo)}</b></div>${link('Corregir', `abrirCorregirCodigo(${id})`, 'Corregir código')}</div>${campo('nombre', 'Nombre del usuario')}<div class="cft-par exped-campos">${campo('nc', 'NC (ID de usuario)')}${campo('medidor', 'Medidor')}${campo('wo', 'Orden de trabajo (WO)')}${campo('ct', 'CT')}${campo('corte', 'Centro MT/BT o corte')}${campo('alimentador', 'Alimentador')}${campo('recibido', 'Recibido', 'type="date"')}
       <label class="cft-campo"><span>Área</span><select id="exp-area" ${guardar('area')}>${['CPT MT', 'CPT BT'].map(a => `<option ${e.area === a ? 'selected' : ''}>${a}</option>`).join('')}</select></label></div>
+      <label class="cft-campo"><span>Es el mismo caso que</span><input id="exp-mismo" placeholder="Código del otro caso, si lo hay" autocomplete="off" value="${esc(e.mismoCaso?.codigo ?? '')}" onchange="guardarMismoCaso(${id}, this.value)"></label>
       ${campo('direccion', 'Dirección')}${campo('motivo', 'Motivo')}${campo('zona', 'Zona')}</div>`)}
     ${caja('Ubicación', ubicado(e) ? pil('dis', 'Ubicado') : pil('man e-ojo', 'Sin coordenadas'), `<div class="cft-form"><div class="cft-par">${campo('lat', 'Latitud', 'inputmode="decimal"')}${campo('lng', 'Longitud', 'inputmode="decimal"')}</div>
       <div class="exped-bot ${ubicado(e) ? 'dos' : ''}">${boton('Buscar por NC', `completarCoordenadasReclamo(${id})`, true, 'Buscar ubicación por NC')}${ubicado(e) ? `<a class="inst-prim sec" href="${mapa(e)}" target="_blank" rel="noopener">Cómo llegar</a>` : ''}</div></div>`)}

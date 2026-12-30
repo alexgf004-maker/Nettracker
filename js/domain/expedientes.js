@@ -188,6 +188,13 @@ export const PASOS_RECLAMO = [
   ['recibido', 'Recibido'], ['ubicado', 'Ubicado'], ['instalado', 'Instalado'], ['retirado', 'Retirado'], ['analizado', 'Analizado'], ['informe', 'Informe entregado'],
 ];
 
+// El mismo problema llegó con otro reclamo (exp.mismoCaso = { codigo, fecha, por }): se lleva en aquel caso, así que este no
+// cuenta sus 90 días aparte, no sale en el control y no pide nada más. Un caso por su código, de reclamo o de campaña
+export function casoPorCodigo(codigo, { campanas = {}, reclamos = {} }) {
+  const c = normalizarCodigo(codigo); const id = claveExpediente(c); if (id && reclamos?.[id]) return { clave: 'reclamo', id, caso: reclamos[id] };
+  for (const [clave, g] of Object.entries(campanas || {})) { const y = c && Object.entries(g?.casos || {}).find(([, x]) => [x?.codigo, x?.codigoEnte].some(z => z && normalizarCodigo(z) === c)); if (y) return { clave, id: y[0], caso: y[1] }; }
+  return null;
+}
 export function resumenExpediente(exp, registros, hoy) {
   const mediciones = medicionesExpediente(exp, registros, hoy);
   const actual = mediciones[mediciones.length - 1] || null;
@@ -212,6 +219,7 @@ export function resumenExpediente(exp, registros, hoy) {
   if (ft && !ft.cerrado) estado = 'ft';
   else if (completo) estado = 'cerrado';
   const siguiente = pasos.find(x => !x.ok) || null;
+  if (exp.mismoCaso?.codigo) return { mediciones, actual, pasos, siguiente: null, ft: null, informePendiente: [], avisos, trabajos: null, estado: 'cerrado', mismo: exp.mismoCaso.codigo };
   return { mediciones, actual, pasos, siguiente, ft, informePendiente, avisos, trabajos, estado };
 }
 

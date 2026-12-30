@@ -29,6 +29,8 @@ export function limiteFNE(x) {
   return { penal, limite: [penal, plazo].filter(Boolean).sort()[0] || '' };
 }
 
+// Una poda con balanceo lleva presupuesto (regla del equipo): si se marcó que no, se avisa en vez de pedirle la RI
+export function faltaPresupuesto(x) { const sol = x.ft?.solucion || {}; const t = norm(sol.fneFila?.descripcion || x.ft?.antes?.trabajo); return sol.trabajo === 'menor' && /\bPODA/.test(t) && /BALANCE/.test(t); }
 // En qué va cada caso FT con el FNE: 'ri' (falta generarla), 'dato' (falta otro dato), 'agregar', 'espera' (ya está, sin fecha),
 // 'fecha' (DELSUR ya puso fecha), 'construccion' (se había pedido a INNOVA Construcción) o null (todavía no le toca o ya pasó).
 // c: { nombre, direccion, ds, memo } del caso
@@ -44,11 +46,12 @@ export function filaFNE(x, c = {}) {
   if (hecho('ejecSolicitada')) return { ...r, k: 'construccion' };
   if (!hecho('memoAprobado') || (sol.trabajo === 'mayor' && !hecho('pttoAprobado'))) return null;
   if (!sol.trabajo) return { ...r, k: 'dato', faltan: ['trabajo'] };
+  if (faltaPresupuesto(x)) return { ...r, k: 'dato', faltan: ['presupuesto'] };
   if (!r.ppto && sol.trabajo === 'menor') return { ...r, k: 'ri', faltan: ['ri'] };
   r.faltan = [!r.ppto && 'ppto', !r.descripcion && 'descripcion', !r.tipo && 'tipo', !r.recurso && 'recurso', !r.ds && 'ds'].filter(Boolean);
   return { ...r, k: r.faltan.length ? 'dato' : 'agregar' };
 }
-export const FALTA_FNE = { trabajo: 'decir si necesita presupuesto', ri: 'la RI', ppto: 'el número del presupuesto', descripcion: 'la descripción de la obra', tipo: 'el tipo de trabajo', recurso: 'el recurso', ds: 'el transformador' };
+export const FALTA_FNE = { presupuesto: 'el presupuesto: una poda con balanceo sí lleva', trabajo: 'decir si necesita presupuesto', ri: 'la RI', ppto: 'el número del presupuesto', descripcion: 'la descripción de la obra', tipo: 'el tipo de trabajo', recurso: 'el recurso', ds: 'el transformador' };
 
 // Todos por grupo, lo que vence primero arriba. datosDe(x) → { nombre, direccion, ds, memo }
 export function gruposFNE(lista, datosDe) {
