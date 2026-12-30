@@ -1,18 +1,22 @@
-// Lo que queda guardado en el teléfono para trabajar sin señal, cifrado y por perfil (IndexedDB).
+// Lo que queda guardado en el dispositivo para abrir rápido y trabajar sin señal, cifrado y por perfil (IndexedDB).
 // - Cada perfil tiene una llave al azar (AES-GCM). Con la sesión abierta queda en el teléfono sin que se pueda sacar
 //   (CryptoKey no exportable); al cerrarse la sesión por inactividad se quita y solo queda su copia envuelta con el PIN
 //   (PBKDF2). Por eso el PIN abre lo guardado aunque no haya señal, y sin él no se puede leer.
-// - Solo en teléfonos y tabletas: en las compus no queda nada guardado.
+// - En teléfonos, tabletas y compus (las compus, decisión del equipo: con la red de la oficina costaba entrar). Las mediciones
+//   de los casos abiertos se bajan por adelantado solo en el teléfono (js/actions/telefono.js).
 // - "Cambiar de perfil" borra lo del perfil. Diez PIN equivocados seguidos sin señal también (revisarIntentos).
 const BASE = 'cpt-boveda'; const VUELTAS = 600000; const MAX_FALLOS = 10; const FALLOS = 'cpt_pin_fallos';
 export const PENDIENTES = '_pend/'; // cambios sin enviar (js/actions/conexion.js)
-export const hayBoveda = () => typeof indexedDB !== 'undefined' && !!globalThis.crypto?.subtle && !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+export const hayBoveda = () => typeof indexedDB !== 'undefined' && !!globalThis.crypto?.subtle;
+export const esTelefono = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches; // o tableta
 
 let abierta = null; // { perfil, uid, llave, local }
 export const bovedaAbierta = () => abierta;
-// Una operación de llaves a la vez (entrar con PIN y el aviso de Firebase llegan casi juntos)
+// Una operación de llaves a la vez (entrar con PIN y el aviso de Firebase llegan casi juntos), también entre pestañas: dos que
+// abren a la vez por primera vez harían dos llaves, y lo guardado con una no se leería con la otra
 let cola = Promise.resolve();
-const enFila = fn => { const p = cola.then(fn, fn); cola = p.catch(() => {}); return p; };
+const sola = fn => (globalThis.navigator?.locks ? navigator.locks.request('cpt-boveda', fn) : fn());
+const enFila = fn => { const p = cola.then(() => sola(fn), () => sola(fn)); cola = p.catch(() => {}); return p; };
 export const bovedaLista = () => cola;
 
 let bd = null;

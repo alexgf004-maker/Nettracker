@@ -121,7 +121,7 @@ const ESPERA_LECTURA = 6000;
 async function get(r) {
   const ruta = rutaDe(r); if (!bovedaAbierta() || !GUARDABLES.test(ruta)) return fbGet(r);
   const g = await deGuardado(ruta);
-  if (puerta || !hayRed()) { if (g) return copiaDe(g.valor); throw new Error('no hay señal y esto no quedó guardado en el teléfono'); }
+  if (puerta || !hayRed()) { if (g) return copiaDe(g.valor); throw new Error('no hay señal y esto no quedó guardado en este dispositivo'); }
   const nuevo = fbGet(r).then(s => { guardar(ruta, s.val()).catch(() => {}); return s; });
   if (!g) return nuevo;
   return Promise.race([nuevo.catch(() => copiaDe(g.valor)), new Promise(ok => { setTimeout(() => ok(copiaDe(g.valor)), ESPERA_LECTURA); })]);

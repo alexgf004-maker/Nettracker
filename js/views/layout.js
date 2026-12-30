@@ -7,7 +7,7 @@ import { iniciales } from './login.js';
 import { LOGO_CHICO } from './logo.js';
 import { mostrarInstalar } from '../actions/instalar.js';
 import { ladoALado } from '../handlers/ficha-lado.js';
-import { hayBoveda as guardaEnTelefono } from '../data/boveda.js';
+import { guardaEnTelefono } from '../actions/telefono.js';
 import { vePractica } from '../actions/practica.js';
 import { jsArg } from '../utils.js';
 

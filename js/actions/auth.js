@@ -94,7 +94,7 @@ async function entrarFirebase(l, guardado) {
 }
 async function entrarSinSenal(l) {
   const r = await abrirSinRed(l.nombre, l.pin);
-  if (!r) { if (await falloSinRed(l.nombre)) throw { mensaje: 'Demasiados PIN equivocados: se borró lo guardado en este teléfono. Entra cuando haya señal.' }; throw { code: 'auth/invalid-credential' }; }
+  if (!r) { if (await falloSinRed(l.nombre)) throw { mensaje: 'Demasiados PIN equivocados: se borró lo guardado en este dispositivo. Entra cuando haya señal.' }; throw { code: 'auth/invalid-credential' }; }
   pinPuesto = l.pin; await entrarLocal(l.nombre, r.uid);
 }
 
@@ -106,8 +106,9 @@ async function confirmarPin() {
     if (l.paso === 'confirmar') {
       if (l.pin2 !== l.pin) { Object.assign(l, { cargando: false, paso: 'crear', pin: '', pin2: '', error: 'Los PIN no coinciden. Vuelve a crearlo.' }); render(); return; }
       const cred = await createUserWithEmailAndPassword(auth, correoPerfil(l.nombre), l.pin);
-      l.uid = cred?.user?.uid || null; await abrirConPin(l.nombre, l.uid, l.pin).catch(e => console.warn(e));
-      await set(ref(db, 'cuentas/' + clavePerfil(l.nombre)), { creado: today() });
+      // Primero la marca de que el perfil ya tiene cuenta: preparar lo guardado tarda, y si se cierra antes, volvería a pedir crear el PIN
+      l.uid = cred?.user?.uid || null; const marca = set(ref(db, 'cuentas/' + clavePerfil(l.nombre)), { creado: today() }); marca.catch(() => {});
+      await abrirConPin(l.nombre, l.uid, l.pin).catch(e => console.warn(e)); await marca;
       remove(ref(db, 'pines/' + clavePerfil(l.nombre))).catch(() => {}); // PIN viejo de 4 dígitos (ya no se usa)
       showToast('PIN creado');
     } else {
@@ -201,6 +202,7 @@ async function entrar(nombre, uid = null) {
   if (uid) state.uidSesion = uid;
   if (uid && !entrandoConPin) abrirConSesion(user.nombre, uid).catch(e => console.warn(e));
   state.revisandoCuenta = true;
+  if (entrandoConPin) setTimeout(() => abrirSinEsperar().catch(e => console.warn(e)), ESPERA_ABRIR); // la cuenta entró, pero la base no contesta: se abre lo guardado
   const autorizada = await revisarAutorizacion(uid, user.nombre); state.revisandoCuenta = false;
   if (state.sesionUsuario?.nombre !== user.nombre) return;
   state.sinAutorizacion = !autorizada; state.sesionLocal = false;

@@ -1,7 +1,7 @@
 // Lo que se guarda en el teléfono para trabajar sin señal. Los datos que la app trae al abrir los guarda js/data/sync.js; aquí
 // se bajan además, solos y de uno en uno, las mediciones, TXT y dibujos de los casos abiertos (domain/visitas.js), y se
 // lleva la cuenta para "Guardado en este teléfono" y "Para visitar".
-import { bovedaAbierta, guardar, guardados, hayBoveda, leer, podar } from '../data/boveda.js';
+import { bovedaAbierta, esTelefono, guardar, guardados, hayBoveda, leer, podar } from '../data/boveda.js';
 import { guardarYa } from '../data/sync.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { paraElTelefono } from '../domain/visitas.js';
@@ -13,7 +13,7 @@ import { hayConexion } from './conexion.js';
 
 const PREFIJOS = ['series/', 'archivosReclamo/', 'archivosRemedicion/', 'archivosEstudio/', 'dibujosDatos/', 'fotosMemo/']; const DIAS = 7; // lo que se abrió y no es de un caso abierto
 const CADA = 3 * 60000;
-export const guardaEnTelefono = hayBoveda;
+export const guardaEnTelefono = () => hayBoveda() && esTelefono();
 
 let indice = null; let deQuien = ''; // ruta → marca de lo que ya está guardado
 async function leerIndice() {
@@ -40,7 +40,7 @@ export async function guardarParaSalir(pedido = false) {
     if (state.datosGuardados || !hayConexion()) return; // sin señal solo se cuenta
     for (const [ruta, marca] of faltan) {
       if (!hayConexion() || !bovedaAbierta() || deQuien !== bovedaAbierta().perfil) break;
-      try { await leerYGuardar(ref(db, ruta)); ix[ruta] = marca; } catch (e) { mal++; console.warn(e); if (e?.name === 'QuotaExceededError') { state.errorGuardar = 'El teléfono no tiene espacio.'; break; } if (mal > 3) break; }
+      try { await leerYGuardar(ref(db, ruta)); ix[ruta] = marca; } catch (e) { mal++; console.warn(e); if (e?.name === 'QuotaExceededError') { state.errorGuardar = 'El dispositivo no tiene espacio.'; break; } if (mal > 3) break; }
       apuntar({ faltan: [...quiere].filter(([r, m]) => ix[r] !== m).length });
     }
     for (const r of Object.keys(ix)) if (!quiere.has(r)) delete ix[r];
@@ -52,6 +52,8 @@ export async function guardarParaSalir(pedido = false) {
 }
 export function iniciarTelefono() {
   if (!hayBoveda()) return;
+  // En la compu no se baja nada por adelantado (la red de la oficina es lenta); solo se quita lo que se abrió hace días
+  if (!esTelefono()) { let hecho = false; alRedibujar(() => { if (hecho || !state.datosListos || !bovedaAbierta()) return; hecho = true; podar(PREFIJOS, new Set(), DIAS).catch(e => console.warn(e)); }); return; }
   alRedibujar(() => { if (!state.datosListos || reloj || corriendo) return; const falta = Math.max(state.datosGuardados ? 300 : 3000, ultima ? ultima + CADA - Date.now() : 0); reloj = setTimeout(() => { reloj = null; guardarParaSalir(); }, falta); });
 }
 // "Actualizar ahora"

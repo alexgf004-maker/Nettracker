@@ -79,7 +79,7 @@ const clavePend = n => `${PENDIENTES}${MIA.slice(PREFIJO.length)}/${String(n).pa
 const guardarEnTelefono = () => { turno = turno.then(async () => {
   for (const n of [...MIOS]) if (!porEnviar.has(n)) { await quitar(clavePend(n)); MIOS.delete(n); }
   for (const [n, x] of [...porEnviar]) if (!MIOS.has(n) && await guardar(clavePend(n), x)) MIOS.add(n);
-}).catch(e => { console.warn(e); if (!avisoEspacio) { avisoEspacio = true; showToast('No se pudo guardar en el teléfono lo que falta enviar. No cierres la app hasta que vuelva la señal.', { error: true }); } }); return turno; };
+}).catch(e => { console.warn(e); if (!avisoEspacio) { avisoEspacio = true; showToast('No se pudo guardar en este dispositivo lo que falta enviar. No cierres la app hasta que vuelva la señal.', { error: true }); } }); return turno; };
 let avisoEspacio = false;
 export const olvidarPendientes = () => { porEnviar.clear(); MIOS.clear(); };
 export const guardarPendientesYa = () => { clearTimeout(relojPend); return guardarEnTelefono(); };

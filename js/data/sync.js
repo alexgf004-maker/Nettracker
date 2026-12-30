@@ -41,9 +41,10 @@ export async function guardarYa() {
   await bovedaLista(); if (!bovedaAbierta()) return; const l = [...porGuardar]; porGuardar.clear();
   try {
     for (const [ruta, val] of l) await guardar(ruta, val()); state.errorGuardar = '';
-    // la hora es la de lo último que llegó completo de la base
-    if (nodos.size && [...nodos.values()].every(n => n.llego)) { state.guardadoT = Date.now(); await guardar('_t', state.guardadoT); if (['telefono', 'visitas'].includes(state.tab)) render(); }
-  } catch (e) { console.warn(e); state.errorGuardar = e?.name === 'QuotaExceededError' ? 'El teléfono no tiene espacio.' : 'No se pudo guardar en el teléfono.'; }
+    // la hora es la de lo último que llegó completo de la base. Los de después no cuentan: con internet lento tardan, y si
+    // alguno falta al abrir, su pantalla dice que viene en camino
+    if (nodos.size && [...nodos].every(([r, n]) => n.llego || DESPUES.has(r))) { state.guardadoT = Date.now(); await guardar('_t', state.guardadoT); if (['telefono', 'visitas'].includes(state.tab)) render(); }
+  } catch (e) { console.warn(e); state.errorGuardar = e?.name === 'QuotaExceededError' ? 'El dispositivo no tiene espacio.' : 'No se pudo guardar en el dispositivo.'; }
 }
 function anotarNodo(ruta, val) { if (!hayBoveda()) return; porGuardar.set(ruta, val); relojGuardar ??= setTimeout(guardarYa, GUARDAR_CADA); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarYa(); });

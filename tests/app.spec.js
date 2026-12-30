@@ -745,9 +745,10 @@ test.describe('Conexión y avisos', () => {
     await page.evaluate(() => window.__CONECTAR__(false)); await page.clock.setFixedTime(new Date('2026-09-23T12:00:30'));
     await expect(franja).toContainText('Sin conexión'); await expect(page.locator('#conn-dot')).toHaveClass(/sin/);
     await app.ejecutar(() => { openRetiroModal('r2'); setRetiroEstado(true); setRetiroDescarga(true); doRetiro(); });
-    await expect(franja).toContainText('Falta enviar 1 cambio');
-    const guardados = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith('cpt_por_enviar_')).flatMap(([, v]) => JSON.parse(v)));
-    expect((await guardados()).map(x => [x.op, x.ruta])).toEqual([['update', 'analizadores/r2']]);
+    await expect(franja).toContainText('Faltan enviar 2 cambios'); // el retiro y su anotación
+    const guardados = () => page.evaluate(async () => { const b = await import('/js/data/boveda.js'); return Promise.all((await b.guardados('_pend/')).map(async k => (await b.leer(k)).valor)); });
+    await expect.poll(async () => (await guardados()).map(x => [x.op, x.ruta])).toContainEqual(['update', 'analizadores/r2']); expect((await guardados()).length).toBe(2);
+    expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('cpt_por_enviar_')))).toEqual([]); // sin cifrar no queda nada
     await page.evaluate(() => window.__CONECTAR__(true));
     await expect(franja).toBeEmpty(); await expect.poll(async () => (await guardados()).length).toBe(0);
   });
