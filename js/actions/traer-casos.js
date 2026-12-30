@@ -49,7 +49,7 @@ export function planVista() {
   const u = interfazTraer(); if (!u.casos) return null; const hoy = hoyLocal();
   const expedientes = new Map(listaExpedientes(state.reclamos, state.records, hoy).map(e => [e.id, e])); const ft = new Map(todosFT(state.campanas, state.reclamos, state.records, hoy).map(x => [`${x.clave}|${x.id}`, x])); const de = ya => ft.get(`${ya.clave}|${ya.id}`);
   return planTraerCasos(u.casos, { campanas: state.campanas || {}, reclamos: state.reclamos || {}, elegido: u.elegido, archivo: u.control.archivo, firma: firma(), hoy,
-    medidoAqui: ya => (ya.clave === 'reclamo' ? !!expedientes.get(ya.id)?.resumen.mediciones.some(m => m.inst) : !!instalacionDeCaso(ya.c, state.records)), esFT: ya => !!de(ya), abierto: ya => !!de(ya) && !de(ya).cerrado });
+    medidoAqui: ya => (ya.clave === 'reclamo' ? !!expedientes.get(ya.id)?.resumen.mediciones.some(m => m.inst) : !!instalacionDeCaso(ya.c, state.records)), esFT: ya => !!de(ya), casoFT: ya => de(ya) || null, abierto: ya => !!de(ya) && !de(ya).cerrado });
 }
 
 // Una sola escritura por campaña y otra para los reclamos

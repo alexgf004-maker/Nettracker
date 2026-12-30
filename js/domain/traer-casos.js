@@ -8,6 +8,7 @@ import { claveExpediente, partesCodigoRE } from './expedientes.js';
 import { normalizar } from './listados.js';
 import { codigoCPTI, leerCodigoCPTI } from './memo-bt.js';
 import { claveCasoExterno, tipoCasoExterno } from './remediciones.js';
+import { diferencias } from './cuadre.js';
 import { DEL_CONTROL, DIAS_SOLUCION_FT, fechaRemedicion } from './ft.js';
 import { diasEntre, normalizarCodigo, periodoCampana, sumarDias } from './trabajo.js';
 
@@ -66,6 +67,7 @@ export function leerMCI(libro) {
     ['pttoSolicitado', 'pttoRecibido', 'ejecSolicitada', 'inicio', 'remedicion'].forEach(k => { x[k] = leerFecha(r[k]) || antes[k] || ''; });
     x.monto = dinero(r.monto) || antes.monto || '';
     x.dice = String(r.estado ?? '').replace(/\s+/g, ' ').trim(); x.estado = normalizar(x.dice); x.comentario = texto(r.comentario) || antes.comentario || '';
+    if (!x.dice && antes.fecha === f) { x.dice = antes.dice; x.estado = antes.estado; } // repetido en la misma hoja, sin estado
     if (REMEDIDO.test(x.estado)) { x.ya = antes.ya || f; x.sinRemedir = antes.sinRemedir || ''; } else { x.ya = ''; x.sinRemedir = f; }
     casos.set(codigo, x); });
   }));
@@ -261,8 +263,9 @@ function completar(c, ya, ctx) {
   return out;
 }
 
-// ── Lo que va a entrar ── app: { campanas, reclamos }; medidoAqui(ya) y esFT(ya) los contesta quien tiene las mediciones
-export function planTraerCasos(casos, { campanas = {}, reclamos = {}, elegido = {}, archivo = '', firma = {}, hoy, medidoAqui = () => false, esFT = () => false, abierto = () => false }) {
+// ── Lo que va a entrar ── app: { campanas, reclamos }; medidoAqui(ya), esFT(ya) y casoFT(ya) (su fila de todosFT, para ver en
+// qué no coincide con los archivos) los contesta quien tiene las mediciones
+export function planTraerCasos(casos, { campanas = {}, reclamos = {}, elegido = {}, archivo = '', firma = {}, hoy, medidoAqui = () => false, esFT = () => false, abierto = () => false, casoFT = null }) {
   const indice = indiceApp({ campanas, reclamos }); const ctx = { archivo, firma, medidoAqui, esFT }; const filas = []; const escribir = {};
   casos.forEach(x => {
     const c = resolver(x, elegido[x.codigo]); const ya = buscarEnApp(c, { campanas, reclamos }, indice); let que; let cambios = {};
@@ -273,10 +276,10 @@ export function planTraerCasos(casos, { campanas = {}, reclamos = {}, elegido = 
       if (clave && !campanas[clave]) { const p = periodoCampana(c.codigo); Object.assign(cambios, { [`campanas/${clave}/anio`]: p.anio, [`campanas/${clave}/mes`]: p.mes, [`campanas/${clave}/area`]: AREA, [`campanas/${clave}/externa`]: true }); }
     }
     Object.assign(escribir, cambios); const limite = c.ft && c.inicio ? sumarDias(c.inicio, DIAS_SOLUCION_FT) : null;
-    filas.push({ ...c, que, dudas: ya ? [] : x.dudas, abiertoAqui: !!ya && c.fase === 'cerrado' && abierto(ya), limite, vencido: !!limite && hoy > limite, dia: c.inicio ? diasEntre(c.inicio, hoy) : null });
+    filas.push({ ...c, que, dudas: ya ? [] : x.dudas, difiere: ya && casoFT ? diferencias(c, ya, casoFT(ya), { medido: medidoAqui(ya) }) : [], abiertoAqui: !!ya && c.fase === 'cerrado' && abierto(ya), limite, vencido: !!limite && hoy > limite, dia: c.inicio ? diasEntre(c.inicio, hoy) : null });
   });
   const de = q => filas.filter(f => f.que === q); const porDecidir = filas.filter(f => f.dudas.some(d => d.opciones));
-  return { filas, escribir, activos: de('activo'), cerrados: de('cerrado'), completan: de('completa'), iguales: de('igual'), fuera: de('fuera'), porDecidir, ultimos: ultimosCodigos(filas), total: de('activo').length + de('cerrado').length + de('completa').length, grupos: gruposActivos(de('activo'), hoy) };
+  return { filas, escribir, enApp: c => buscarEnApp(c, { campanas, reclamos }, indice), activos: de('activo'), cerrados: de('cerrado'), completan: de('completa'), iguales: de('igual'), difieren: filas.filter(f => f.difiere.length), fuera: de('fuera'), porDecidir, ultimos: ultimosCodigos(filas), total: de('activo').length + de('cerrado').length + de('completa').length, grupos: gruposActivos(de('activo'), hoy) };
 }
 
 // El último número de memo que se dio cada año, para que el libro de códigos siga desde ahí: { 2026: 138 }

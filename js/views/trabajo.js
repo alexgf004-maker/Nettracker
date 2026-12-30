@@ -22,6 +22,8 @@ const esc = s => escapeHtml(s ?? '');
 
 // Área que se está viendo: la del usuario o todas
 export const areaVista = () => (areaElegida() === 'todas' ? null : areaElegida());
+// Un caso o reclamo sin área se ve con cualquiera de las dos: mejor de más que perdido
+export const enAreaVista = x => !areaVista() || !x.area || x.area === areaVista();
 const delArea = r => !areaVista() || areaDeInstalacion(r) === areaVista();
 
 // "faltan 3 días", "vence hoy", "venció hace 2 días"
