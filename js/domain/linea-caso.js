@@ -1,7 +1,7 @@
 // Línea de vida de un caso FT (diseño elegido por el equipo): todos sus pasos en orden, desde la medición hasta el
 // correo de cierre, con fecha, quién y día del plazo; las notas de la bitácora van intercaladas por fecha. De aquí sale
 // también lo que sigue y los pasos que quedaron sin registrar aunque el caso ya avanzó. Funciones puras.
-import { bitacoraControl, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { aConstruccion, bitacoraControl, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { analisisDeReclamo, llevaAviso, llevaResumen } from './ft.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
@@ -10,7 +10,7 @@ const EJECUCION = new Set(['ejecSolicitada', 'ejecConfirmada', 'ejecutado']);
 const BOTON = {
   inspeccion: 'Marcar inspección realizada', memoFirmado: 'Marcar memo firmado', memoEnviado: 'Marcar memo enviado', memoAprobado: 'Marcar memo aprobado',
   pttoSolicitado: 'Marcar presupuesto solicitado', pttoRecibido: 'Marcar presupuesto recibido', pttoAprobado: 'Marcar presupuesto aprobado',
-  ejecSolicitada: 'Marcar ejecución solicitada', ejecConfirmada: 'Guardar fecha de ejecución', ejecutado: 'Marcar trabajo ejecutado',
+  ejecSolicitada: 'Marcar agregado al FNE', ejecConfirmada: 'Guardar fecha de ejecución', ejecutado: 'Marcar trabajo ejecutado',
   remCargada: 'Marcar remedición cargada', correoDT: 'Marcar correo de cierre enviado',
   sistema: 'Marcar caso subido al sistema', resumen: 'Marcar Resumen punto medido enviado', fotos: 'Marcar fotos subidas a MEMOS', aviso: 'Marcar aviso enviado por correo',
 };
@@ -18,7 +18,7 @@ const BOTON = {
 const TAREA = {
   inspeccion: 'Hacer la inspección', memoFirmado: 'Firmar el memo', memoEnviado: 'Enviar el memo a CPT DELSUR', memoAprobado: 'Aprobación del memo por CPT DELSUR',
   pttoSolicitado: 'Solicitar el presupuesto a INNOVA', pttoRecibido: 'Recibir el presupuesto de INNOVA', pttoAprobado: 'Aprobación del presupuesto por DELSUR',
-  ejecSolicitada: 'Solicitar la ejecución a INNOVA Construcción', ejecConfirmada: 'Confirmar la fecha de ejecución', ejecutado: 'Ejecutar el trabajo',
+  ejecSolicitada: 'Agregar al FNE', ejecConfirmada: 'Confirmar la fecha de ejecución', ejecutado: 'Ejecutar el trabajo',
   remCargada: 'Cargar la remedición al sistema CPT DELSUR', correoDT: 'Enviar el correo de cierre (DT)',
 };
 const dias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
@@ -62,13 +62,14 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   // Pasos de la solución y del cierre (ft/solucion/hitos)
   const f = k => h[k]?.fecha || null;
   const detalleHito = { memoFirmado: () => (memo ? `memo ${memo}` : ''), memoAprobado: () => tardo(f('memoEnviado'), f('memoAprobado')), pttoSolicitado: () => (sol.ri ? `RI ${sol.ri}` : ''),
-    pttoRecibido: () => tardo(f('pttoSolicitado'), f('pttoRecibido')), ejecConfirmada: () => (h.ejecConfirmada?.programada ? `programada para el ${dm(h.ejecConfirmada.programada)}` : '') };
+    pttoRecibido: () => tardo(f('pttoSolicitado'), f('pttoRecibido')), ejecSolicitada: () => (aConstruccion(sol) && sol.fne ? `en el FNE desde el ${dm(sol.fne.fecha)}` : !aConstruccion(sol) && sol.ri ? sol.ri : ''), ejecConfirmada: () => (h.ejecConfirmada?.programada ? `programada para el ${dm(h.ejecConfirmada.programada)}` : '') };
   const espera = { memoAprobado: 'memoEnviado', pttoRecibido: 'pttoSolicitado', pttoAprobado: 'pttoRecibido', ejecConfirmada: 'ejecSolicitada' };
   const limiteHito = { ejecutado: () => (x.inicio ? sumarDias(x.inicio, PLAZOS_CONTROL.diaEjecucion) : null), inspeccion: () => (reclamo && x.retiro ? sumarDias(x.retiro, PLAZOS_CONTROL.inspeccionReclamo) : null) };
+  const faltaRI = sol.trabajo === 'menor' && !String(sol.ri || '').trim(); // un trabajo menor entra al FNE con su RI
   const hito = hh => {
     const v = h[hh.k]; const sin = !v && pasoSuperado(x, hh.k);
-    return { k: hh.k, clase: 'hito', titulo: hh.corto || hh.label, falta: TAREA[hh.k], boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin, antes: sin && hechoAntes(x, hh.k),
-      detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? (hechoAntes(x, hh.k) ? 'Antes de la app' : 'Sin registrar') : lleva(f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
+    return { k: hh.k, clase: 'hito', titulo: hh.k === 'ejecSolicitada' && (aConstruccion(sol) || sin) ? `Ejecución solicitada${sin ? '' : ' a INNOVA Construcción'}` : hh.corto || hh.label, falta: hh.k === 'ejecSolicitada' && faltaRI ? 'Generar la RI' : TAREA[hh.k], pideRI: hh.k === 'ejecSolicitada' && faltaRI, boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin, antes: sin && hechoAntes(x, hh.k),
+      detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? (hechoAntes(x, hh.k) ? 'Antes de la app' : 'Sin registrar') : lleva(hh.k === 'ejecConfirmada' && sol.fne ? sol.fne.fecha : f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
   };
   const hitos = hitosAplican(sol.trabajo);
   const solucion = hitos.filter(hh => !EJECUCION.has(hh.k)).map(hito);

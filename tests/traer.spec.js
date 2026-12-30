@@ -54,7 +54,7 @@ test('Los casos traídos siguen desde donde iban', async ({ page }) => {
     return Object.fromEntries(filasControl(todosFT(state.campanas, state.reclamos, state.records, '2026-09-23'), '2026-09-23').map(f => [f.x.codigo, [f.estado, lineaCaso(f.x, '2026-09-23').sigue?.falta || '', f.x.dias, tareaControl(f).k]]));
   });
   expect(v).toEqual({
-    RE162026910: ['Avances de obra', 'Ejecutar el trabajo', 110, 'dia90'], CR172026911: ['Gestión de ejecución', 'Solicitar la ejecución a INNOVA Construcción', 75, 'dia90'], CR172026912: ['Aprobación de informe DELSUR', 'Aprobación del memo por CPT DELSUR', 63, 'plazo'], CR182026917: ['Gestión de ejecución', 'Solicitar la ejecución a INNOVA Construcción', null, 'sin'],
+    RE162026910: ['Avances de obra', 'Ejecutar el trabajo', 110, 'dia90'], CR172026911: ['Gestión de ejecución', 'Generar la RI', 75, 'dia90'], CR172026912: ['Aprobación de informe DELSUR', 'Aprobación del memo por CPT DELSUR', 63, 'plazo'], CR182026917: ['Gestión de ejecución', 'Generar la RI', null, 'sin'],
     CR152026901: ['Remedición DT', 'Cargar la remedición al sistema CPT DELSUR', null, 'cierre'], CR162026913: ['Remedición DT', 'Cargar la remedición al sistema CPT DELSUR', null, 'cierre'], CR162026914: ['Finalizado', '', 83, 'cerrado'], CR142026902: ['Finalizado', '', null, 'cerrado'], CR132026905: ['Finalizado', '', 86, 'cerrado'],
   });
   // Control de casos: los que falta cerrar se ven como tarea; al marcarlo avanzan

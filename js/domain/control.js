@@ -4,8 +4,8 @@
 // CPT DELSUR y el MCI), los plazos y el semáforo.
 // Flujo de la solución (contado por el equipo): inspección → trabajo menor (cambio de TAP, de fase en el secundario,
 // de acometida…) o mayor (con muestras y presupuesto) → memo firmado por la revisión → enviado a CPT DELSUR →
-// aprobado → (mayor: presupuesto solicitado a INNOVA, recibido, aprobado por DELSUR) → ejecución solicitada a INNOVA
-// Construcción con fecha límite → fecha confirmada → ejecutado → remedición (la cierra si se normaliza) → remedición
+// aprobado → (mayor: presupuesto solicitado a INNOVA, recibido, aprobado por DELSUR; menor: RI) → agregado al FNE, el archivo
+// compartido con DELSUR, que ejecuta (domain/fne.js; antes se pedía a INNOVA Construcción) → fecha confirmada → ejecutado → remedición (la cierra si se normaliza) → remedición
 // cargada al sistema CPT DELSUR con su resumen de punto medido → correo de cierre (DT).
 // Se guarda en el seguimiento FT del caso: ft.solucion = { trabajo: 'menor'|'mayor', responsable, ri, fpe,
 //   hitos: { clave: { fecha, por, programada? } } }; la bitácora es ft.notas y la compensación ft.compensacionDiaria.
@@ -23,7 +23,7 @@ export const PLAZOS_CONTROL = {
   avisoDia: 72,         // amarillo desde el día 72 de 90 (como la barra de Seguimiento FT)
   rojoQuedan: 7,        // rojo cuando quedan 7 días o menos
   pttoDias: 7,          // el presupuesto no debería tardar más de una semana
-  confirmarDias: 10,    // Construcción sin fecha confirmada: aviso a los 10 días de la solicitud
+  confirmarDias: 10,    // sin fecha de ejecución: aviso a los 10 días de pedirla (en el FNE o a Construcción)
   sinAvanceDias: 7,     // caso sin ningún movimiento en 7 días: "trabado"
   diaCarga: 10,         // carga al sistema de DELSUR: el día 10 del mes siguiente al retiro
   subidaReclamo: 5,     // reclamo: la medición subida al sistema a más tardar 5 días después del retiro
@@ -39,7 +39,7 @@ export const HITOS_SOLUCION = [
   { k: 'pttoSolicitado', label: 'Presupuesto solicitado a INNOVA', avance: 'PTTO solicitado', mayor: true },
   { k: 'pttoRecibido', label: 'Presupuesto recibido', avance: 'PTTO recibido', mayor: true },
   { k: 'pttoAprobado', label: 'Presupuesto aprobado por DELSUR', avance: 'PTTO aprobado por DELSUR', mayor: true },
-  { k: 'ejecSolicitada', label: 'Ejecución solicitada a INNOVA Construcción', avance: 'Ejecución solicitada' },
+  { k: 'ejecSolicitada', label: 'Agregado al FNE', avance: 'Ejecución agregada al FNE' },
   { k: 'ejecConfirmada', label: 'Fecha de ejecución confirmada', avance: 'A ejecutar', programada: true },
   { k: 'ejecutado', label: 'Trabajo ejecutado', avance: 'Ejecutado' },
 ];
@@ -56,6 +56,8 @@ export const HITOS_RECLAMO = [
 ];
 const TODOS_HITOS = [...HITOS_RECLAMO.filter(h => h.k !== 'inspeccion'), ...HITOS_SOLUCION, ...HITOS_CIERRE];
 
+// ¿Se pidió a INNOVA Construcción, antes del FNE? Si después pasó al FNE, el paso conserva la fecha en que se pidió
+export const aConstruccion = sol => !!sol?.hitos?.ejecSolicitada && sol.fne?.fecha !== sol.hitos.ejecSolicitada.fecha;
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const hitosDe = x => x.ft?.solucion?.hitos || {};
 export const hitosAplican = trabajo => HITOS_SOLUCION.filter(h => !h.mayor || trabajo === 'mayor');
@@ -117,7 +119,9 @@ export function estadoAutomatico(x) {
 // Bitácora completa: las notas escritas y los pasos marcados, lo más reciente primero
 export function bitacoraControl(x) {
   const h = hitosDe(x);
-  const pasos = TODOS_HITOS.filter(p => h[p.k]?.fecha).map(p => ({ fecha: h[p.k].fecha, por: h[p.k].por || '', texto: `${p.avance}${p.programada && h[p.k].programada ? ` ${dm(h[p.k].programada)}` : ` ${dm(h[p.k].fecha)}`}`, paso: p.k }));
+  const sol = x.ft?.solucion; const avance = p => (p.k === 'ejecSolicitada' && aConstruccion(sol) ? 'Ejecución solicitada' : p.avance);
+  const pasos = TODOS_HITOS.filter(p => h[p.k]?.fecha).map(p => ({ fecha: h[p.k].fecha, por: h[p.k].por || '', texto: `${avance(p)}${p.programada && h[p.k].programada ? ` ${dm(h[p.k].programada)}` : ` ${dm(h[p.k].fecha)}`}`, paso: p.k }));
+  if (sol?.fne && aConstruccion(sol)) pasos.push({ fecha: sol.fne.fecha, por: sol.fne.por || '', texto: `Ejecución agregada al FNE ${dm(sol.fne.fecha)}`, paso: 'fne' });
   if (x.tipo === 'reclamoDT' && x.informe?.fecha) pasos.push({ fecha: x.informe.fecha, por: x.informe.por || '', texto: `Informe enviado ${dm(x.informe.fecha)}`, paso: 'informe' });
   const notas = (x.ft?.notas || []).map((n, i) => ({ fecha: n.fecha, por: n.por || '', texto: n.texto, nota: i }));
   // A igual fecha la nota escrita va primero (es lo que el equipo quiso decir ese día)
@@ -193,8 +197,8 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
       if (d > P.pttoDias) amarillo('ptto', `Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`, { fecha: h.pttoSolicitado.fecha, tarde: true });
     }
     if (h.ejecSolicitada?.fecha && !h.ejecConfirmada && !h.ejecutado && !hechoAntes(x, 'ejecutado')) {
-      const d = diasEntre(h.ejecSolicitada.fecha, hoy);
-      if (d >= P.confirmarDias) amarillo('construccion', `Construcción sin fecha confirmada hace ${d} días`, { fecha: h.ejecSolicitada.fecha, tarde: true });
+      const desde = sol.fne?.fecha || h.ejecSolicitada.fecha; const d = diasEntre(desde, hoy);
+      if (d >= P.confirmarDias) amarillo('construccion', sol.fne ? `En el FNE sin fecha de ejecución hace ${d} días` : `Construcción sin fecha confirmada hace ${d} días`, { fecha: desde, tarde: true });
     }
     const lc = x.tipo !== 'reclamo' ? limiteCarga(x.retiro) : null;
     if (lc && !h.inspeccion && !pasoSuperado(x, 'inspeccion') && hoy <= lc && diasEntre(hoy, lc) <= 7) amarillo('inspeccion', `Inspección pendiente antes de la carga al sistema de DELSUR (${dm(lc)})`, { fecha: lc });
@@ -227,7 +231,7 @@ export const TAREAS_CONTROL = [
   { k: 'informe', titulo: 'Entregar el informe', falta: 'entregar el informe' },
   { k: 'retirar', titulo: 'Retirar los equipos', falta: 'retirar los equipos' },
   { k: 'ptto', titulo: 'Presupuesto sin respuesta', sub: `No debería tardar más de ${PLAZOS_CONTROL.pttoDias} días`, falta: 'el presupuesto' },
-  { k: 'construccion', titulo: 'Construcción sin fecha confirmada', falta: 'la fecha de Construcción' },
+  { k: 'construccion', titulo: 'Ejecución sin fecha confirmada', falta: 'la fecha de ejecución' },
   { k: 'cierre', titulo: 'Cargar la remedición o mandar el cierre', sub: 'Ya se normalizaron, falta cerrarlos', falta: '' },
   { k: 'usuario', titulo: 'Fuera de límite, por revisar', sub: 'Ver si hace falta alguna acción', falta: 'revisar lo que salió fuera de límite' },
   { k: 'plazo', titulo: 'En plazo' },

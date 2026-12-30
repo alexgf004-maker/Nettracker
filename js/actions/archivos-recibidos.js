@@ -183,6 +183,7 @@ const ABRIR = {
   general: async it => { await window.abrirTraerCasos(); await window.leerTraer(it.archivos); },
   mci: async it => { if (!await window.generarMCIDesdeArchivo(it.archivos)) throw FALLO; },
   cuadro: async it => { if (!await window.llenarCuadroDesdeArchivo(it.archivos)) throw FALLO; },
+  fne: it => window.subirFNE(it.archivos),
   memo: it => { ir('firmar'); window.abrirRevisarMemo(); return window.subirMemoRevisar(it.archivos); },
   suelta: async it => { ir('graficar'); if (state.tab === 'graficar') await window.subirTXTReclamo(it.archivos); },
 };
