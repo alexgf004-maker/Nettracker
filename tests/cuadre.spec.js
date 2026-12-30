@@ -40,10 +40,37 @@ test('Lo guardado que no cuadra: repetidos, sin código, en otra campaña, fecha
     return [g.map(y => [y.k, y.casos.map(z => [z.codigo, z.texto])]), diferencias(c, { clave: k, c: {} }, x), diferencias(c, { clave: k, c: {} }, null), diferencias({ ...c, fase: 'fuera' }, { clave: k, c: {} }, x), revisarDatos({ hoy })];
   }, [k, { ok: cr(1, ft, { externo: { inicio: '2026-07-01' } }), fin: cr(2, ft, { externo: { inicio: '2026-07-01' }, ft: { solucion: { estado: 'Finalizado' } } }), tarde: cr(3, ft, { externo: { inicio: '2026-12-01' } }), sin: cr(4, ft), antes: cr(5, ft, { externo: { inicio: '2026-07-01' }, ft: { remedicion: { normalizado: true, fecha: '2026-06-01' } } }) }]);
   expect(r[0]).toEqual([
-    ['oculto', [['a', 'No tiene código']]], ['repetido', [['CR152026901', 'CR152026901 está 2 veces'], ['CR152026901', 'CR152026901 está 2 veces']]], ['campana', [['CR152026901', 'Su código es de Mayo 2026 y está en Junio 2026']]],
+    ['oculto', [['a', 'No tiene código']]], ['repetido', [['CR152026901', 'Este está en Mayo 2026, traído del Excel'], ['CR152026901', 'Este está en Junio 2026, traído del Excel']]], ['campana', [['CR152026901', 'Su código es de Mayo 2026 y está en Junio 2026']]],
     ['cierre', [['CR152026902', 'Se marcó Finalizado y falta decir si la remedición se normalizó']]],
     ['fecha', [['CR152026903', 'Los 90 días empiezan el 01/12/2026, que todavía no llega'], ['CR152026904', 'No tiene fecha de inicio: no se cuentan los 90 días'], ['CR152026905', 'La remedición (01/06/2026) es de antes del inicio (01/07/2026)']]],
     ['suelta', [['CR152026999', 'Equipo S1, instalado el 09/05/2026'], ['RE152026950', 'Equipo S5, instalado el 09/08/2026']]],
   ]);
   expect(r[1]).toEqual(['En los archivos sigue abierto y en la app ya cerró', 'Los 90 días empiezan el 01/05/2026 en los archivos y el 02/05/2026 en la app', 'La compensación diaria es $3.00 en los archivos y $2.00 en la app']); expect(r.slice(2)).toEqual([[], [], []]);
+});
+
+test('Cuadre: los FT de cada mes contra el control, lo que hay que corregir, y se corrige desde ahí', async ({ page }) => {
+  const foto = async n => { if (process.env.FOTOS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.FOTOS}/${n}.png`, fullPage: true }); } };
+  const ext = inicio => ({ externo: { inicio } }); const c5 = cr(5, ft, ext('2026-07-20')); await page.setViewportSize({ width: 384, height: 832 });
+  app = await abrirApp(page, { datos: { ...base, campanas: { [k]: { anio: 2026, mes: 5, area: 'CPT BT', casos: { a: cr(1, ft, ext('2026-07-20')), b: cr(2, { medicion: 'valida', tolerancia: 'dentro' }), c: cr(3, { medicion: 'fallida' }), d: cr(4, ft, { externo: { inicio: '2026-12-20' } }) } },
+    '2026-06_CPT-BT': { anio: 2026, mes: 6, area: 'CPT BT', externa: true, casos: { CR152026901: cr(1, ft, ext('2026-07-21')), CR162026905: { ...c5, codigo: 'CR162026905', codigoEnte: 'CR162026905' } } }, '2026-05_CPT-MT': { anio: 2026, mes: 5, area: 'CPT MT', casos: { m: cr(9, ft, ext('2026-07-20')) } } },
+  reclamos: { 'RE-52026906': { codigo: 'RE152026906', nombre: 'USUARIO 6', area: 'CPT BT', ftExterno: { inicio: '2026-07-20' } }, 'RE-52026907': { ft: { notas: [{ fecha: '2026-09-01', texto: 'x' }] } } } } });
+  await cerrarAlerta(page); await bt(page); await page.evaluate(() => { window.confirm = t => { window.__PREG__ = t; return true; }; switchTab('control'); }); const pest = page.getByRole('tab', { name: /^Cuadre/ }); await expect(pest).toHaveText('Cuadre 4'); await pest.click();
+  const filas = () => page.locator('.cua-t tbody tr').evaluateAll(l => l.map(t => [...t.children].slice(0, 4).map(x => x.innerText.replace(/\s+/g, ' ').trim()).concat(t.children[4].innerText.trim())));
+  expect(await filas()).toEqual([['Junio', '–', '2', '2', 'Cuadra'], ['Mayo', '3', '2', '2', 'Cuadra'], ['Reclamos', '1', '1', '1', 'Cuadra']]); await expect(page.locator('.cua')).toContainText('Los 5 casos FT están en el control');
+  expect(await page.locator('.cua [data-grupo]').evaluateAll(l => l.map(g => [g.dataset.grupo, g.querySelectorAll('.cua-c').length]))).toEqual([['oculto', 1], ['repetido', 2], ['campana', 1], ['fecha', 1]]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await foto('cuadre-cel'); await page.setViewportSize({ width: 1366, height: 860 }); await foto('cuadre-pc'); await page.setViewportSize({ width: 384, height: 832 });
+  // El que quedó a medias no se puede abrir, pero sí quitar; el repetido traído también. Queda copia
+  const db = r => page.evaluate(x => x.split('/').reduce((o, y) => o?.[y], window.__DB__), r); const oculto = page.locator('[data-grupo=oculto]'); await expect(oculto.locator('.ic-chevron-right')).toHaveCount(0); await oculto.getByRole('button', { name: 'Quitar' }).click(); await expect(oculto).toHaveCount(0); expect(await db('reclamos/RE-52026907') ?? null).toBeNull();
+  await page.locator('[data-grupo=repetido] .cua-c').last().getByRole('button', { name: 'Quitar CR152026901' }).click(); expect(await page.evaluate(() => window.__PREG__)).toBe('¿Quitar CR152026901 de la campaña de Junio 2026? Se va con sus pasos y sus notas. Queda una copia en Eliminados.'); await expect(page.locator('[data-grupo=repetido]')).toHaveCount(0); expect(await db(`campanas/${k}/casos/a/codigo`)).toBe('CR152026901'); expect(Object.values(await db('papelera')).map(x => x.tipo).sort()).toEqual(['Caso', 'Reclamo']);
+  // La fecha imposible se corrige en el caso y deja de salir
+  await page.locator('[data-grupo=fecha]').getByRole('button').click(); await page.evaluate(() => { verCasoFT('datos'); editarSolucionFT(true); }); await page.locator('#cft-inicio').fill('2026-07-19'); await page.locator('#cft-inicio').blur(); await expect.poll(() => db(`campanas/${k}/casos/d/externo/inicio`)).toBe('2026-07-19'); expect(await page.evaluate(() => window.__PREG__)).toContain('del 20/12/2026 al 19/07/2026');
+  await page.evaluate(() => { switchTab('control'); setControlVista('cuadre'); }); await expect(pest).toHaveText('Cuadre 0'); await expect(page.locator('.cua')).toContainText('No hay nada por corregir');
+});
+
+test('La cuenta del mes avisa si un FT no sale en el control, y separa los que no se suben', async ({ page }) => {
+  app = await abrirApp(page, { datos: base }); const r = await page.evaluate(async ([k, casos]) => {
+    const { cuentaMeses } = await import('/js/domain/cuadre.js'); const uno = (g, l, area = 'CPT BT') => cuentaMeses({ campanas: { [k]: g } }, new Set(l), area).map(m => [m.k, m.medidos, m.ft, m.control, m.noSube, m.faltan.map(c => c.codigo)]);
+    return [uno({ casos, externa: true }, [`${k}|a`]), uno({ anio: 2026, mes: 5, area: 'CPT BT', obligatorios: 1, casos }, [`${k}|a`]), uno({ anio: 2026, mes: 5, area: 'CPT MT', casos }, [])]; // la primera, sin mes ni área: como el error que hubo
+  }, [k, { a: cr(1, ft), b: cr(2, ft), c: cr(3, { medicion: 'valida', tolerancia: 'dentro' }) }]);
+  expect(r).toEqual([[['2026-05', null, 2, 1, 0, ['CR152026902']]], [['2026-05', 3, 2, 1, 1, []]], []]);
 });

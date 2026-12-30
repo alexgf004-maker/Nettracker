@@ -3,7 +3,7 @@
 // archivos del equipo (MCI y Control general) con lo que ya hay en la app. revisarDatos: lo guardado que no cuadra.
 import { analisisDeReclamo, esPerturbacion, fechaRemedicion, noSeSuben, sugerenciaNormalizado } from './ft.js';
 import { partesCodigoRE, todosFT } from './expedientes.js';
-import { claveCampana, nombreCampana, normalizarCodigo, periodoCampana, sumarDias } from './trabajo.js';
+import { areaDeInstalacion, claveCampana, nombreCampana, normalizarCodigo, periodoCampana, sumarDias } from './trabajo.js';
 
 const dma = f => String(f || '').slice(0, 10).split('-').reverse().join('/');
 const codigoDe = (c, id) => c?.codigo || c?.codigoEnte || id;
@@ -34,6 +34,28 @@ export function fueraDelControl({ campanas = {}, expedientes = [] }, enControl, 
     L.push({ clave: 'reclamo', id: e.id, codigo: e.codigo, nombre: e.nombre || '', caso: e, motivo: otra(e.area) || (f ? `Su informe se entregó el ${dma(f)}: ya terminó` : 'No lleva control') });
   });
   return L;
+}
+
+// ── La cuenta de cada mes ── Los FT se cuentan directo de lo guardado, sin pasar por las listas, para que un error en ellas se
+// note: ft = control + noSube + faltan. [{ k, anio, mes, medidos (null si no está su listado), ft, control, noSube, faltan }],
+// el más reciente primero y al final los reclamos
+export function cuentaMeses({ campanas = {}, expedientes = [] }, enControl, area = '') {
+  const M = new Map(); const de = (k, mas) => M.get(k) || (M.set(k, { k, ...mas, medidos: 0, ft: 0, control: 0, noSube: 0, faltan: [] }), M.get(k)); const esta = (clave, id) => enControl.has(`${clave}|${id}`);
+  const contar = (m, clave, id, c, noSube) => { m.ft++; if (esta(clave, id)) m.control++; else if (noSube) m.noSube++; else m.faltan.push({ clave, id, codigo: codigoDe(c, id), nombre: c.nombre || '' }); };
+  Object.entries(campanas || {}).forEach(([clave, g]) => {
+    if (area && g?.area && g.area !== area) return; const no = noSeSuben(g || {}); const conListado = !g?.externa || !!g.importado;
+    Object.entries(g?.casos || {}).forEach(([id, c]) => {
+      const r = c?.resultado || {}; if (esPerturbacion(c) || r.medicion !== 'valida') return;
+      const p = g.anio && g.mes ? g : periodoCampana(codigoDe(c, id)) || { anio: 0, mes: 1 }; const m = de(claveCampana(p), { anio: Number(p.anio), mes: Number(p.mes) }); m.medidos++; if (conListado) m.listado = true;
+      if (r.tolerancia === 'fuera') contar(m, clave, id, c, no.has(id) && !c.externo);
+    });
+  });
+  const L = [...M.values()].sort((a, b) => b.k.localeCompare(a.k)).map(({ listado, ...m }) => ({ ...m, medidos: listado ? m.medidos : null }));
+  M.clear(); expedientes.filter(e => !area || !e.area || e.area === area).forEach(e => {
+    const l = e.resumen.mediciones; const ft = !!e.ftExterno || l.some(m => m.ft); if (!ft && !l.some(m => m.externa || m.resultado?.tension)) return;
+    const m = de('reclamos'); m.medidos++; if (ft) contar(m, 'reclamo', e.id, e, false);
+  });
+  return [...L, ...M.values()];
 }
 
 // ── Los archivos contra la app ── c: el caso como quedó de los archivos (domain/traer-casos.js); ya: { clave, c } en la app;
@@ -73,7 +95,8 @@ const GRUPOS = [
 const inicial = codigo => normalizarCodigo(codigo).replace(/^(CR|DA|DF|RE)\d/, '$11');
 export function revisarDatos({ campanas = {}, reclamos = {}, records = [], hoy }) {
   const g = Object.fromEntries(GRUPOS.map(([k]) => [k, []])); const vistos = new Map(); const listados = new Set();
-  const poner = (k, clave, id, c, texto) => g[k].push({ clave, id, codigo: codigoDe(c, id), nombre: c?.nombre || '', texto });
+  // quitable: traído o a medias, se puede quitar desde aquí. sinAbrir: no tiene pantalla propia
+  const poner = (k, clave, id, c, texto) => { const r = clave === 'reclamo'; g[k].push({ clave, id, codigo: codigoDe(c, id), nombre: c?.nombre || '', texto, area: (r ? c?.area : campanas[clave]?.area) || '', quitable: r ? !c?.codigo : !!c?.externo || !codigoDe(c, ''), sinAbrir: r && !c?.codigo }); };
   const anotar = (clave, id, c) => new Set([c?.codigo, c?.codigoEnte].filter(Boolean).map(inicial)).forEach(k => vistos.set(k, [...(vistos.get(k) || []), { clave, id, c }]));
   Object.entries(campanas || {}).forEach(([clave, x]) => {
     if (x?.casos && !x.externa && x.anio) listados.add(claveCampana(x));
@@ -92,7 +115,7 @@ export function revisarDatos({ campanas = {}, reclamos = {}, records = [], hoy }
     anotar('reclamo', id, c);
     const falta = !c?.codigo ? 'No tiene código' : !partesCodigoRE(c.codigo) ? 'Su código no se entiende' : !c.area ? 'No tiene área' : ''; if (falta) poner('oculto', 'reclamo', id, c, falta);
   });
-  vistos.forEach((l, k) => { if (l.length > 1) l.forEach(x => poner('repetido', x.clave, x.id, x.c, `${k} está ${l.length} veces`)); });
+  vistos.forEach((l, k) => { if (l.length > 1) l.forEach(x => poner('repetido', x.clave, x.id, x.c, `${x.clave === 'reclamo' ? 'Este está en Reclamos' : `Este está en ${campanas[x.clave]?.mes ? nombreCampana(campanas[x.clave]) : 'una campaña sin mes'}`}${x.c?.externo || x.c?.ftExterno ? ', traído del Excel' : ''}`)); });
   todosFT(campanas, reclamos, records, hoy).forEach(x => {
     const p = (k, t) => poner(k, x.clave, x.id, { ...x.caso, codigo: x.codigo }, t);
     if (x.ft?.solucion?.estado === 'Finalizado' && !x.cerrado) p('cierre', 'Se marcó Finalizado y falta decir si la remedición se normalizó');
@@ -108,7 +131,7 @@ export function revisarDatos({ campanas = {}, reclamos = {}, records = [], hoy }
   records.forEach(r => {
     const c = normalizarCodigo(r.caso); if ((r.fechaInstalacion || '') < desde || (r.reclamo?.id ? reclamos?.[r.reclamo.id] : vistos.has(inicial(c)))) return;
     const p = periodoCampana(c);
-    if (p ? listados.has(claveCampana(p)) : r.reclamo?.id || /^RE\d/.test(c)) g.suelta.push({ clave: 'instalacion', id: r.id, codigo: r.caso, nombre: r.lugar || '', texto: `Equipo ${r.serie || 'sin serie'}, instalado el ${dma(r.fechaInstalacion)}` });
+    if (p ? listados.has(claveCampana(p)) : r.reclamo?.id || /^RE\d/.test(c)) g.suelta.push({ clave: 'instalacion', id: r.id, codigo: r.caso, nombre: r.lugar || '', area: areaDeInstalacion(r), texto: `Equipo ${r.serie || 'sin serie'}, instalado el ${dma(r.fechaInstalacion)}` });
   });
   return GRUPOS.map(([k, titulo, nota]) => ({ k, titulo, nota, casos: g[k] })).filter(x => x.casos.length);
 }
