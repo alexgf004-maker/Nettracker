@@ -4,7 +4,7 @@
 // antes del informe, salga DT o FT: de la visita salen las fotos y las soluciones. Si es FT: aviso (solo MT), solución,
 // remedición, si se normalizó y el correo de cierre con el Resumen punto medido (MT y BT). Funciones puras.
 import { remedicionDeReclamo } from './cierre-caso.js';
-import { ftReclamos, inspeccionReclamo, instaladaPorContratista, lineaPlazosExpediente, plazoPendiente, PUNTO_DS, subidaReclamo } from './expedientes.js';
+import { ftReclamos, inspeccionReclamo, instaladaPorContratista, lineaPlazosExpediente, nombreMedicion, plazoPendiente, PUNTO_DS, remidiendo, subidaReclamo } from './expedientes.js';
 import { memoHecho, PLAZOS_CONTROL } from './control.js';
 import { DIAS_SOLUCION_FT, llevaAviso } from './ft.js';
 import { lineaCaso } from './linea-caso.js';
@@ -28,25 +28,34 @@ export function textoTension(t, ft) {
   if (/^ERROR/.test(t.estado || '')) return 'Error de nivel de tensión';
   return `FebNoPer ${pct(t.febNoPer)}, ${ft ? 'fuera de tolerancia' : 'dentro de tolerancia'}`;
 }
-export const nombreMedicion = m => (m.n === 1 ? 'Medición inicial' : `Remedición ${m.n - 1}`);
 
-// Lo que falta hacer primero. Va en orden por mediciones: con la remedición en campo, un informe pendiente de la
-// medición inicial sigue primero. Devuelve { k, m, titulo, detalle, urge } o null si no falta nada
+// Lo que falta hacer primero, en orden por mediciones. Devuelve { k, m, titulo, detalle, urge, tambien } o null si no falta
+// nada. Con la remedición puesta manda lo que vence antes: retirarla o el informe (o la inspección) de la medición inicial; el
+// que no va primero queda en tambien, para que no se olvide
 function loQueSigue(e, linea, hoy, leidos) {
+  const debe = informeQueEspera(e.resumen, hoy); const s = primero(e, linea, hoy, leidos, debe);
+  return s && debe && s.m !== debe ? { ...s, tambien: { m: debe, k: debe.plazo.k, fecha: debe.plazo.fecha, urge: debe.plazo.fecha < hoy, texto: `Falta ${debe.plazo.k === 'inspeccion' ? 'la inspección' : 'el informe'} de la ${nombreMedicion(debe).toLowerCase()}: ${vence(debe.plazo.fecha, hoy).toLowerCase()}, el ${f8(debe.plazo.fecha)}` } } : s;
+}
+// Medición anterior con su informe pendiente que puede esperar a la remedición ya puesta, o null
+function informeQueEspera(r, hoy) {
+  const m = r.actual; const debe = remidiendo(r) ? r.informePendiente.find(x => x !== m && x.resultado && x.plazo) : null;
+  return debe && debe.plazo.fecha > (m.inst.retirado ? hoy : m.retiroSugerido || hoy) ? debe : null;
+}
+function primero(e, linea, hoy, leidos, debe) {
   const r = e.resumen; const bt = e.area === 'CPT BT'; const ubicado = r.pasos.find(p => p.k === 'ubicado')?.ok;
   for (const m of r.mediciones) {
     if (m.externa) { if (m.ft || m.informe) continue; return { k: 'informe', antes: true, m, titulo: 'Entregar el informe', detalle: m.resultado?.tension && !m.difiere ? `Se midió antes de la app. ${textoTension(m.resultado.tension, false)}` : 'Se midió antes de que el reclamo estuviera en la app. Si salió FT, márcalo para que lleve su seguimiento' }; }
-    if (m.previa) continue;
-    const i = m.inst;
+    if (m.previa || m === debe) continue;
+    const i = m.inst; const rem = m !== r.mediciones[0]; const deRem = rem ? ' de la remedición' : '';
     if (!i) return bt ? { k: 'despachado', m, titulo: 'Despachar los equipos', detalle: 'Usuario y DS, los instala Campos y Servicios' }
       : { k: ubicado ? 'instalado' : 'ubicado', m, titulo: ubicado ? 'Instalar el equipo' : 'Ubicar al usuario e instalar', detalle: `Con el código ${m.codigo} se liga solo a este reclamo` };
-    if (instaladaPorContratista(i)) return { k: 'analizado', m, titulo: 'Analizar el TXT', detalle: `${m.etapa === 'programada' ? `Campos y Servicios la instala el ${f8(i.fechaInstalacion)}` : 'La instaló Campos y Servicios'}: el TXT pone las fechas reales y la deja retirada` };
-    if (m.etapa === 'programada') return { k: 'instalado', m, titulo: 'Instalar el equipo', detalle: `Programado para el ${f8(i.fechaInstalacion)}` };
+    if (instaladaPorContratista(i)) return { k: 'analizado', m, titulo: `Analizar el TXT${deRem}`, detalle: `${m.etapa === 'programada' ? `Campos y Servicios la instala el ${f8(i.fechaInstalacion)}` : 'La instaló Campos y Servicios'}: el TXT pone las fechas reales y la deja retirada` };
+    if (m.etapa === 'programada') return { k: 'instalado', m, titulo: rem ? 'Instalar la remedición' : 'Instalar el equipo', detalle: `${rem ? `${m.codigo}, programada` : 'Programado'} para el ${f8(i.fechaInstalacion)}` };
     if (!i.retirado) {
       const f = m.retiroSugerido;
-      return { k: 'retirado', m, titulo: 'Retirar el equipo', detalle: f ? `${f < hoy ? 'El 8.º día fue' : 'El 8.º día es'} el ${f8(f)}, ${cuando(f, hoy)}` : '', urge: !!f && f < hoy };
+      return { k: 'retirado', m, titulo: rem ? 'Retirar la remedición' : 'Retirar el equipo', detalle: [rem ? `${m.codigo} está en campo desde el ${f8(f10(i.fechaInstalacion))}` : '', f ? `${f < hoy ? 'El 8.º día fue' : 'El 8.º día es'} el ${f8(f)}, ${cuando(f, hoy)}` : ''].filter(Boolean).join('. '), urge: !!f && f < hoy };
     }
-    if (!m.resultado) return { k: 'analizado', m, titulo: 'Analizar la medición', detalle: i.descargaPendiente ? 'Falta la descarga del equipo' : m.plazo ? `${m.plazo.k === 'inspeccion' ? 'Inspección' : 'Informe'} para el ${f8(m.plazo.fecha)}, ${cuando(m.plazo.fecha, hoy)}` : '' };
+    if (!m.resultado) return { k: 'analizado', m, titulo: rem ? 'Analizar la remedición' : 'Analizar la medición', detalle: i.descargaPendiente ? 'Falta la descarga del equipo' : m.plazo ? `${m.plazo.k === 'inspeccion' ? 'Inspección' : 'Informe'} para el ${f8(m.plazo.fecha)}, ${cuando(m.plazo.fecha, hoy)}` : '' };
     const faltan = m.puntos.filter(p => !p.resultado).map(p => p.nombre);
     const lim = m.plazo?.fecha || m.informeLimite; const nota = [lim ? `${vence(lim, hoy)}, el ${f8(lim)}` : '', faltan.length ? `Falta analizar: ${faltan.join(', ')}` : ''].filter(Boolean).join('. ');
     const urge = !!lim && lim < hoy;
@@ -153,7 +162,7 @@ function plazoExpediente(e, hoy, leidos, sigue) {
   const dia = rec ? `Día ${Math.max(0, diasEntre(rec, hoy))}` : '';
   if (r.ft && !r.ft.cerrado) {
     const f = r.ft; const n = f.dias;
-    return { chip: 'FT', chipTono: 'ro', titulo: pct(f.medicion.resultado?.tension?.febNoPer), detalle: n === null ? 'Sin fecha de instalación' : f.plazo.detenido ? `Remedición puesta a tiempo, el día ${f.plazo.dia}` : f.vencido ? `El plazo de ${DIAS_SOLUCION_FT} días venció el ${f8(f.limite)}` : `Día ${n} de ${DIAS_SOLUCION_FT} para solucionarlo`,
+    return { chip: 'FT', chipTono: 'ro', titulo: `${pct(f.medicion.resultado?.tension?.febNoPer)}${remidiendo(r) ? ', remidiendo' : ''}`, detalle: n === null ? 'Sin fecha de instalación' : f.plazo.detenido ? `Remedición puesta a tiempo, el día ${f.plazo.dia}` : f.vencido ? `El plazo de ${DIAS_SOLUCION_FT} días venció el ${f8(f.limite)}` : `Día ${n} de ${DIAS_SOLUCION_FT} para solucionarlo`,
       pct: n === null ? null : barra(f.inicio, f.limite, f.plazo.detenido ? f.plazo.puesta.fecha : hoy), tono: f.vencido ? 'ro' : 'am', desde: ['Instalado', f.inicio], hasta: ['Límite', f.limite] };
   }
   if (r.estado === 'cerrado') {

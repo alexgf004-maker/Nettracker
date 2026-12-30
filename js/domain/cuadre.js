@@ -4,6 +4,7 @@
 import { situacionCaso } from './resultados.js';
 import { analisisDeReclamo, esPerturbacion, fechaRemedicion, noSeSuben, sugerenciaNormalizado } from './ft.js';
 import { partesCodigoRE, todosFT } from './expedientes.js';
+import { deOtroCaso } from './remediciones-caso.js';
 import { areaDeInstalacion, claveCampana, nombreCampana, normalizarCodigo, periodoCampana, sumarDias } from './trabajo.js';
 
 const dma = f => String(f || '').slice(0, 10).split('-').reverse().join('/');
@@ -90,6 +91,7 @@ const GRUPOS = [
   ['repetido', 'Están más de una vez', 'El mismo código en dos casos: cada uno puede decir algo distinto'],
   ['campana', 'Están en otra campaña', 'El mes de su código no es el de la campaña'],
   ['cierre', 'El cierre no coincide', 'Una parte del caso dice que terminó y otra que no'],
+  ['remedicion', 'Con la remedición de otro caso', 'Mientras la tengan, la app los da por remedidos'],
   ['fecha', 'Fechas por corregir', 'De ellas salen los 90 días y la compensación'],
   ['seguia', 'Se quedaron sin seguimiento', 'Ya se trabajaban y quedaron después de los que se suben al sistema'],
   ['suelta', 'Mediciones sin caso', 'La instalación está, pero su código no es de ningún caso'],
@@ -124,6 +126,7 @@ export function revisarDatos({ campanas = {}, reclamos = {}, records = [], hoy }
     if (x.ft?.solucion?.estado === 'Finalizado' && !x.cerrado) p('cierre', 'Se marcó Finalizado y falta decir si la remedición se normalizó');
     const a = x.tipo === 'reclamo' ? analisisDeReclamo(x.remediciones?.at(-1)) : x.ft?.remedicion?.analisis;
     if (x.cerrado && a && sugerenciaNormalizado(a) === false) p('cierre', 'Está cerrado como normalizado y el TXT de su remedición salió fuera de tolerancia');
+    const otro = deOtroCaso(x.ft?.remedicion?.codigo || x.ft?.remedicion?.analisis?.archivo, x.codigo, x.codigoCaso, x.caso?.codigoEnte); if (otro) p('remedicion', otro);
     if (x.inicio && x.inicio > hoy) p('fecha', `Los 90 días empiezan el ${dma(x.inicio)}, que todavía no llega`);
     if (!x.inicio && !x.cerrado) p('fecha', 'No tiene fecha de inicio: no se cuentan los 90 días');
     const antes = [[fechaRemedicion(x.ft), 'La remedición'], [x.ft?.solucion?.hitos?.correoDT?.fecha, 'El cierre']].find(([f]) => f && x.inicio && f < x.inicio);

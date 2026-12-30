@@ -7732,9 +7732,9 @@ test.describe('Expedientes de reclamo', () => {
     await app.ejecutar(() => setAreaFiltro('todas'));
     const fuera = page.locator('.exp-card', { hasText: 'USUARIO FUERA' });
     await expect(fuera.locator('.exp-res')).toHaveCount(2);
-    await expect(fuera.locator('.exp-res.ft')).toContainText('M1 FT 7.52 %');
+    await expect(fuera.locator('.exp-res.ft')).toContainText('Inicial FT 7.52 %');
     await expect(fuera.locator('.exp-res.ft .exp-res-barra i')).toHaveAttribute('style', /left:\s*75\.2%/);
-    await expect(fuera.locator('.exp-res.pend')).toContainText('M2 Sin analizar');
+    await expect(fuera.locator('.exp-res.pend')).toContainText('Remedición 1 sin analizar');
     const dentro = page.locator('.exp-card', { hasText: 'USUARIO DENTRO' });
     await expect(dentro.locator('.exp-res.dt')).toHaveText('DT 1.85 %');
     await expect(dentro.locator('.exp-res.dt .exp-res-barra i')).toHaveAttribute('style', /left:\s*18\.5%/);
