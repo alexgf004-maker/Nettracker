@@ -61,6 +61,9 @@ window.irACaso = (clave, id) => {
   switchTab('campanas'); verArea(g.area); window.abrirCampanaTrabajo(clave); window.abrirCaso(clave, id);
 };
 
+// Desde Cuadre: los resultados de esa campaña
+window.verSinResultado = clave => { switchTab('campanas'); verArea(state.campanas?.[clave]?.area); window.abrirCampanaTrabajo(clave); state.resultadosFiltro = 'todos'; window.setCampanaVista('resultados'); };
+
 // Por firmar, agenda del día, equipo y avisos
 Object.assign(window, { subirMemoRevisar, abrirRevisarMemo, cerrarRevisarMemo, copiarObservaciones });
 // Al caso de un memo: en BT, a su memo en el estudio; en MT, al caso

@@ -1,6 +1,7 @@
 // Que ningún caso se pierda sin decirlo (pedido del equipo: el control tiene que cuadrar). Funciones puras.
 // fueraDelControl: los casos de la app que no salen en Control de casos y por qué. diferencias: en qué no coinciden los
 // archivos del equipo (MCI y Control general) con lo que ya hay en la app. revisarDatos: lo guardado que no cuadra.
+import { situacionCaso } from './resultados.js';
 import { analisisDeReclamo, esPerturbacion, fechaRemedicion, noSeSuben, sugerenciaNormalizado } from './ft.js';
 import { partesCodigoRE, todosFT } from './expedientes.js';
 import { areaDeInstalacion, claveCampana, nombreCampana, normalizarCodigo, periodoCampana, sumarDias } from './trabajo.js';
@@ -37,23 +38,25 @@ export function fueraDelControl({ campanas = {}, expedientes = [] }, enControl, 
 }
 
 // ── La cuenta de cada mes ── Los FT se cuentan directo de lo guardado, sin pasar por las listas, para que un error en ellas se
-// note: ft = control + noSube + faltan. [{ k, anio, mes, medidos (null si no está su listado), ft, control, noSube, faltan }],
+// note: ft = control + noSube + faltan. sin: los que siguen sin resultado (de campañas de meses anteriores al de hoy, y reclamos
+// ya retirados): puede haber un FT entre ellos. [{ k, anio, mes, clave, medidos (null si no está su listado), ft, control, noSube, sin, faltan }],
 // el más reciente primero y al final los reclamos
-export function cuentaMeses({ campanas = {}, expedientes = [] }, enControl, area = '') {
-  const M = new Map(); const de = (k, mas) => M.get(k) || (M.set(k, { k, ...mas, medidos: 0, ft: 0, control: 0, noSube: 0, faltan: [] }), M.get(k)); const esta = (clave, id) => enControl.has(`${clave}|${id}`);
+export function cuentaMeses({ campanas = {}, expedientes = [], hoy = '' }, enControl, area = '') {
+  const M = new Map(); const de = (k, mas) => M.get(k) || (M.set(k, { k, ...mas, medidos: 0, ft: 0, control: 0, noSube: 0, sin: 0, faltan: [] }), M.get(k)); const esta = (clave, id) => enControl.has(`${clave}|${id}`);
   const contar = (m, clave, id, c, noSube) => { m.ft++; if (esta(clave, id)) m.control++; else if (noSube) m.noSube++; else m.faltan.push({ clave, id, codigo: codigoDe(c, id), nombre: c.nombre || '' }); };
   Object.entries(campanas || {}).forEach(([clave, g]) => {
     if (area && g?.area && g.area !== area) return; const no = noSeSuben(g || {}); const conListado = !g?.externa || !!g.importado;
     Object.entries(g?.casos || {}).forEach(([id, c]) => {
-      const r = c?.resultado || {}; if (esPerturbacion(c) || r.medicion !== 'valida') return;
-      const p = g.anio && g.mes ? g : periodoCampana(codigoDe(c, id)) || { anio: 0, mes: 1 }; const m = de(claveCampana(p), { anio: Number(p.anio), mes: Number(p.mes) }); m.medidos++; if (conListado) m.listado = true;
+      const r = c?.resultado || {}; const espera = !r.medicion || r.medicion === 'revisar'; if (esPerturbacion(c) || !(espera || r.medicion === 'valida')) return;
+      const p = g.anio && g.mes ? g : periodoCampana(codigoDe(c, id)) || { anio: 0, mes: 1 }; const k = claveCampana(p); if (espera && (!(hoy && k < hoy.slice(0, 7)) || situacionCaso(c, null, hoy).clave === 'sin_medir')) return;
+      const m = de(k, { anio: Number(p.anio), mes: Number(p.mes) }); if (conListado) { m.listado = true; m.clave = clave; } if (espera) { m.sin++; return; } m.medidos++;
       if (r.tolerancia === 'fuera') contar(m, clave, id, c, no.has(id) && !c.externo);
     });
   });
   const L = [...M.values()].sort((a, b) => b.k.localeCompare(a.k)).map(({ listado, ...m }) => ({ ...m, medidos: listado ? m.medidos : null }));
   M.clear(); expedientes.filter(e => !area || !e.area || e.area === area).forEach(e => {
-    const l = e.resumen.mediciones; const ft = !!e.ftExterno || l.some(m => m.ft); if (!ft && !l.some(m => m.externa || m.resultado?.tension)) return;
-    const m = de('reclamos'); m.medidos++; if (ft) contar(m, 'reclamo', e.id, e, false);
+    const l = e.resumen.mediciones; const ft = !!e.ftExterno || l.some(m => m.ft); const medido = l.some(m => m.externa || m.resultado?.tension); if (!ft && !medido && !l.some(m => m.inst?.retirado)) return;
+    const m = de('reclamos'); if (!ft && !medido) { m.sin++; return; } m.medidos++; if (ft) contar(m, 'reclamo', e.id, e, false);
   });
   return [...L, ...M.values()];
 }
@@ -87,7 +90,7 @@ const GRUPOS = [
   ['repetido', 'Están más de una vez', 'El mismo código en dos casos: cada uno puede decir algo distinto'],
   ['campana', 'Están en otra campaña', 'El mes de su código no es el de la campaña'],
   ['cierre', 'El cierre no coincide', 'Una parte del caso dice que terminó y otra que no'],
-  ['fecha', 'Fechas que no pueden ser', 'De ellas salen los 90 días y la compensación'],
+  ['fecha', 'Fechas por corregir', 'De ellas salen los 90 días y la compensación'],
   ['seguia', 'Se quedaron sin seguimiento', 'Ya se trabajaban y quedaron después de los que se suben al sistema'],
   ['suelta', 'Mediciones sin caso', 'La instalación está, pero su código no es de ningún caso'],
 ];
