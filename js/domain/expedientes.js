@@ -10,6 +10,7 @@
 //   (campo reclamo: { id, n, punto } en la instalación). Cada punto tiene su análisis; el informe es uno solo.
 // - FT (FebNoPer > 5 % en tensión): mismo tratamiento que un caso regulatorio FT (aviso, 90 días, remedición).
 // - Armónicos o flicker fuera de límite: solo se avisa; le compete al usuario corregirlo.
+import { recordada } from './memoria.js';
 import { instalacionesMismoCaso, porReclamo } from './resultados.js';
 import { cierreFT, fechaRemedicion, analisisDeReclamo, casosFT, DIAS_SOLUCION_FT, diasCaso, mesFT, resultadoRemedicion } from './ft.js';
 import { momento, momentoInst, plazo90 } from './plazo90.js';
@@ -246,12 +247,12 @@ export function ftExpediente(exp, mediciones, hoy) {
 }
 
 // Expedientes guardados con su resumen, del más reciente al más antiguo
-export function listaExpedientes(reclamos, registros, hoy) {
+export const listaExpedientes = recordada((reclamos, registros, hoy) => {
   return Object.entries(reclamos || {})
     .filter(([, e]) => e?.codigo)
     .map(([id, e]) => ({ id, ...e, resumen: resumenExpediente({ id, ...e }, registros, hoy) }))
     .sort((a, b) => (b.recibido || '').localeCompare(a.recibido || '') || b.codigo.localeCompare(a.codigo));
-}
+});
 
 // Casos FT de los reclamos con la misma forma que los de campaña (para Seguimiento FT, Inicio y pendientes)
 export function ftReclamos(reclamos, registros, hoy) {
@@ -270,10 +271,10 @@ export function ftReclamos(reclamos, registros, hoy) {
 }
 
 // Todos los casos FT (campañas y reclamos), abiertos primero y por plazo
-export function todosFT(campanas, reclamos, registros, hoy) {
+export const todosFT = recordada((campanas, reclamos, registros, hoy) => {
   return [...casosFT(campanas, registros, hoy).map(x => ({ tipo: 'campana', ...x })), ...ftReclamos(reclamos, registros, hoy)]
     .sort((a, b) => Number(a.cerrado) - Number(b.cerrado) || (a.limite || '9').localeCompare(b.limite || '9'));
-}
+});
 
 // Inspecciones e informes de reclamo por hacer: lo que sigue de cada medición retirada, con su plazo (FT o no). Los casos FT de
 // campaña no llevan informe: solo su plazo de 90 días. Ordenados por fecha límite (lo más urgente primero).

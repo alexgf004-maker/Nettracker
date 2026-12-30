@@ -4,6 +4,7 @@
 // - el caso solo se cierra con una remedición que demuestre que el voltaje se normalizó
 // - pasados los 90 días se penalizan los 90 días y la compensación diaria sigue hasta solucionarlo
 //   (confirmado: es diaria y se sigue sumando hasta que el caso se solvente)
+import { recordada } from './memoria.js';
 import { momento, plazo90 } from './plazo90.js';
 import { corteSubida, instalacionDeCaso, obligatoriosDe } from './resultados.js';
 import { ordenarCasos } from './listados.js';
@@ -160,7 +161,7 @@ function plazoCampana(caso, inst, inicio, ft, instaladas, cerrado, hoy) {
 
 // Todos los casos FT de las campañas guardadas que llevan seguimiento (no las perturbaciones ni los CR que no se
 // suben al sistema). Con { noSuben: true } devuelve solo los CR FT que quedaron después del corte (sin seguimiento).
-export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
+export const casosFT = recordada((campanas, registros, hoy, { noSuben = false } = {}) => {
   const lista = [];
   for (const [clave, g] of Object.entries(campanas || {})) {
     const fuera = noSeSuben(g);
@@ -189,7 +190,7 @@ export function casosFT(campanas, registros, hoy, { noSuben = false } = {}) {
     }
   }
   return lista.sort((a, b) => Number(a.cerrado) - Number(b.cerrado) || (a.limite || '9').localeCompare(b.limite || '9'));
-}
+});
 
 // ── MAPA DE LOS FT ── (abiertos, con color por plazo; también como KML para Google My Maps)
 // Plazo: vencido (rojo), por vencer (naranja: desde el día 72 de 90, como la barra), en plazo (azul), sin fecha (gris)

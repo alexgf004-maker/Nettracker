@@ -1,4 +1,5 @@
 // Utilidades puras: fechas, formularios vacíos y cálculo de estados
+import { enMemoria, recordada } from './domain/memoria.js';
 import { state } from './state.js';
 
 export function areaToSede(area) {
@@ -34,13 +35,14 @@ export function calcSt(r) {
   return d <= 3 ? 'PROXIMO' : 'ACTIVO';
 }
 
+const idsEnCampo = recordada(registros => new Set(registros.filter(r => !r.retirado).map(r => r.equipoId)));
+export function eqEnCampo(eq) { return enMemoria() ? idsEnCampo(state.records).has(eq.id) : state.records.some(r => r.equipoId === eq.id && !r.retirado); }
 export function eqSt(eq) {
-  if (state.records.find(r => r.equipoId === eq.id && !r.retirado)) return 'instalado';
+  if (eqEnCampo(eq)) return 'instalado';
   if (eq.prestado) return 'prestado';
   return 'disponible';
 }
 
-export function eqEnCampo(eq) { return !!state.records.find(r => r.equipoId === eq.id && !r.retirado); }
 export function eqPrestado(eq) { return !!eq.prestado; }
 
 // Escapa texto escrito por el usuario antes de meterlo en HTML

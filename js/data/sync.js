@@ -11,14 +11,15 @@ import { render as renderAhora } from '../views/render.js';
 // Así, si al salir de un campo se guarda y llega el dato, el foco ya pasó al campo siguiente y render() lo conserva.
 // Si llegan con el dedo o el ratón todavía abajo (se escribe en un campo y se toca un botón), se espera a que se suelte:
 // al redibujar en ese momento el botón se reemplaza y el toque se pierde. Como mucho, segundo y medio.
-let pendiente = false; let abajo = false; let alSoltar = null;
+const JUNTAR = 400; let pendiente = false; let abajo = false; let alSoltar = null;
 const dibujar = () => { alSoltar = null; pendiente = false; renderAhora(); };
 window.addEventListener('pointerdown', () => { abajo = true; }, true);
 ['pointerup', 'pointercancel'].forEach(e => window.addEventListener(e, () => { abajo = false; if (alSoltar) { clearTimeout(alSoltar); alSoltar = setTimeout(dibujar, 30); } }, true));
 function render() {
   if (pendiente) return;
   pendiente = true;
-  setTimeout(() => { if (abajo) alSoltar = setTimeout(dibujar, 1500); else dibujar(); }, 0);
+  // Viendo lo guardado, lo nuevo llega nodo por nodo: se junta para no redibujar la pantalla una vez por cada uno
+  setTimeout(() => { if (abajo) alSoltar = setTimeout(dibujar, 1500); else dibujar(); }, state.datosGuardados ? JUNTAR : 0);
 }
 
 // Cada listener actualiza su arreglo en el estado y vuelve a renderizar.
@@ -28,15 +29,17 @@ function render() {
 // lo que llegó y la franja de arriba dice qué falta; si no llegó nada, sigue el "Cargando…" (antes salía todo en cero).
 let activos = null;
 let esperaDatos = null;
-// ── Lo guardado en el teléfono (js/data/boveda.js) ── Cada nodo que llega se guarda cifrado; si al abrir no llegan los
-// datos en 2.5 s (sin señal o muy débil), se muestra lo guardado. Conforme llega lo de verdad, lo reemplaza
-const ESPERA_GUARDADO = 2500; const GUARDAR_CADA = 4000;
+// ── Lo guardado en el teléfono (js/data/boveda.js) ── Cada nodo que llega se guarda cifrado y al abrir se muestra
+// de una vez lo guardado, sin esperar a la red (en la oficina hacía esperar varios segundos). Conforme llega lo de verdad, lo
+// reemplaza; lo que llega igual a lo guardado no redibuja nada
+const GUARDAR_CADA = 4000;
 // Al entrar se piden primero los nodos con los que se trabaja; los de después (despachos, memos, levantamientos…) se piden
 // cuando esos ya llegaron, para no hacer esperar por ellos. falta: ese nodo todavía no llega (ni está guardado)
 const DESPUES = new Set(['levantamientos', 'dibujos', 'historialCargas', 'historialAccesorios', 'validaciones', 'memosEquipos']);
 export const falta = ruta => { const n = nodos.get(ruta); return !!n && !n.llego && !n.local; };
+export const enCamino = ruta => { const n = nodos.get(ruta); return !!n && !n.llego; }; // aunque se esté viendo lo guardado
 export async function esperarNodo(ruta) { while (falta(ruta)) await new Promise(ok => { setTimeout(ok, 200); }); }
-let nodos = new Map(); let porUnir = null; let esperaGuardado = null; let relojGuardar = null; const porGuardar = new Map();
+let nodos = new Map(); let porUnir = null; let relojGuardar = null; const porGuardar = new Map();
 export async function guardarYa() {
   clearTimeout(relojGuardar); relojGuardar = null; if (!porGuardar.size) return;
   await bovedaLista(); if (!bovedaAbierta()) return; const l = [...porGuardar]; porGuardar.clear();
@@ -53,8 +56,9 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 export async function servirGuardado() {
   await bovedaLista(); const a = bovedaAbierta(); if (!a || !activos || a.perfil !== state.sesionUsuario?.nombre) return false;
   const t = await leer('_t'); if (!t) return false; let hubo = false;
-  for (const [ruta, n] of nodos) {
-    if (n.llego || n.local) continue; const g = await leer(ruta); if (n.llego || !g) continue;
+  const copias = await Promise.all([...nodos].map(async ([ruta, n]) => [n, n.llego || n.local ? null : await leer(ruta)]));
+  for (const [n, g] of copias) {
+    if (n.llego || n.local || !g) continue;
     n.local = true; n.valor = g.valor; n.cb(copiaDe(n.valor)); hubo = true;
   }
   if (!hubo || [...nodos.values()].every(n => n.llego)) return hubo;
@@ -65,7 +69,7 @@ alCambiarLocal(cambio => nodos.forEach((n, ruta) => {
   if (!n.local || n.llego) return; const c = cambioPara(ruta, cambio); if (!c) return;
   n.valor = aplicarCambio(n.valor, c) ?? null; n.cb(copiaDe(n.valor)); const v = n.valor; anotarNodo(ruta, () => v);
 }));
-export function detenerSync() { (activos || []).forEach(off => off()); activos = null; clearTimeout(esperaDatos); clearTimeout(esperaGuardado); clearTimeout(relojGuardar); relojGuardar = null; porGuardar.clear(); nodos = new Map(); porUnir = null; state.datosGuardados = null; }
+export function detenerSync() { (activos || []).forEach(off => off()); activos = null; clearTimeout(esperaDatos); clearTimeout(relojGuardar); relojGuardar = null; porGuardar.clear(); nodos = new Map(); porUnir = null; state.datosGuardados = null; }
 // soloGuardado: se entró sin señal y todavía no hay cuenta en Firebase; al reconocerla se llama otra vez y se conecta
 export function iniciarSync({ soloGuardado = false } = {}) {
   if (activos) { if (!soloGuardado && porUnir) { const l = porUnir; porUnir = null; l.forEach(f => f()); } return; }
@@ -80,19 +84,19 @@ export function iniciarSync({ soloGuardado = false } = {}) {
   const revisar = () => {
     if (primeros()) deDespues.splice(0).forEach(f => f());
     state.progresoDatos = [rutas.filter((_, n) => !esDespues(n) && llegaron.has(n)).length, rutas.filter((_, n) => !esDespues(n)).length];
-    if (registrados && llegaron.size === esperados) { clearTimeout(esperaGuardado); state.datosGuardados = null; state.datosFaltan = null; if (state.datosListos) render(); else listos(); return; }
-    if (primeros()) { if (state.datosGuardados) return; state.datosFaltan = null; clearTimeout(esperaGuardado); if (state.datosListos) render(); else listos(); return; }
+    if (registrados && llegaron.size === esperados) { state.datosGuardados = null; state.datosFaltan = null; if (state.datosListos) render(); else listos(); return; }
+    if (primeros()) { state.datosGuardados = null; state.datosFaltan = null; // lo de después que se ve guardado lo dice su pantalla (enCamino)
+      if (state.datosListos) render(); else listos(); return; }
     if (!state.datosListos) render(); // el avance en el "Cargando…"
     if (!vencio || !llegaron.size || state.datosGuardados) return;
     state.datosFaltan = rutas.filter((_, n) => !esDespues(n) && !llegaron.has(n)); if (state.datosListos) render(); else listos();
   };
   esperaDatos = setTimeout(() => { vencio = true; revisar(); }, 8000);
-  esperaGuardado = setTimeout(() => { if (!state.datosListos) servirGuardado().catch(e => console.warn(e)); }, ESPERA_GUARDADO);
   const onValue = (r, cb) => {
     const n = esperados++; rutas.push(rutaDe(r));
     const llego = () => { if (!llegaron.has(n)) { llegaron.add(n); revisar(); } };
     const ruta = rutas[n]; const nodo = { cb, llego: false, local: false, valor: null }; nodos.set(ruta, nodo);
-    const unir = () => activos.push(onValueFb(r, snap => { nodo.llego = true; nodo.valor = null; cb(snap); anotarNodo(ruta, () => snap.val()); llego(); }, e => { console.warn(e); nodo.llego = true; state.datosNegados = [...(state.datosNegados || []), rutas[n]]; llego(); }));
+    const unir = () => activos.push(onValueFb(r, snap => { const igual = nodo.local && !nodo.llego && JSON.stringify(nodo.valor ?? null) === JSON.stringify(snap.val()); nodo.llego = true; nodo.valor = null; if (!igual) cb(snap); anotarNodo(ruta, () => snap.val()); llego(); }, e => { console.warn(e); nodo.llego = true; state.datosNegados = [...(state.datosNegados || []), rutas[n]]; llego(); }));
     const pedir = () => { if (esDespues(n) && !primeros()) deDespues.push(unir); else unir(); };
     if (porUnir) porUnir.push(pedir); else pedir();
   };
@@ -195,5 +199,5 @@ export function iniciarSync({ soloGuardado = false } = {}) {
     render();
   });
   registrados = true;
-  revisar();
+  revisar(); if (!state.datosListos && !soloGuardado) servirGuardado().catch(e => console.warn(e)); // si se entró sin cuenta lo pide quien llama
 }

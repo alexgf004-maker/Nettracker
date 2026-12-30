@@ -9,8 +9,8 @@
 //   público, para saber si pedir el PIN o crearlo). El PIN no se guarda en la base.
 // - Firebase bloquea los intentos repetidos; además la app espera un minuto después de 5 PIN equivocados.
 // - La sesión la recuerda Firebase en el dispositivo hasta "Cambiar de perfil".
-// - Sin señal (js/data/boveda.js): si al abrir Firebase no responde, se entra con lo guardado en el teléfono; si la sesión
-//   ya se había cerrado por inactividad, el mismo PIN lo abre. Mientras no haya cuenta en Firebase (state.sesionLocal) los
+// - Lo guardado en el dispositivo (js/data/boveda.js) se abre de una vez, sin esperar a Firebase, haya señal o no; si la sesión
+//   ya se había cerrado por inactividad, lo abre el mismo PIN. La cuenta se revisa mientras tanto: si ya no vale, se sale. Mientras no haya cuenta en Firebase (state.sesionLocal) los
 //   cambios esperan; al volver la señal se entra solo con el PIN escrito o, si la app se volvió a abrir, se pide.
 import { ADMIN, isAdmin, USUARIOS } from '../config.js';
 import { marcarActividad, sesionVencida, vigilarInactividad, HORAS_INACTIVIDAD } from './inactividad.js';
@@ -103,6 +103,13 @@ async function entrarSinSenal(l) {
   pinPuesto = l.pin; await entrarLocal(l.nombre, r.uid);
 }
 
+// Con el PIN correcto se ve de una vez lo guardado y la cuenta entra por detrás. Si no lo abre (PIN equivocado o cambiado en otro
+// aparato) decide Firebase, como siempre
+async function entrarConGuardado(l) {
+  const r = await abrirSinRed(l.nombre, l.pin); if (!r) return false;
+  pinPuesto = l.pin; await entrarLocal(l.nombre, r.uid); saliendo.then(reconectar); return true;
+}
+
 async function confirmarPin() {
   const l = state.login;
   if (l.paso === 'crear') { l.paso = 'confirmar'; l.pin2 = ''; render(); return; }
@@ -118,6 +125,8 @@ async function confirmarPin() {
       showToast('PIN creado');
     } else {
       const guardado = await tieneBoveda(l.nombre); let cred;
+      if (guardado && await entrarConGuardado(l)) return;
+      await saliendo; // la sesión vencida termina de cerrarse antes de abrir la nueva
       try { cred = await entrarFirebase(l, guardado); } catch (e) { if (guardado && sinRed(e)) return await entrarSinSenal(l); throw e; }
       l.uid = cred?.user?.uid || null; await abrirConPin(l.nombre, l.uid, l.pin).catch(e => console.warn(e));
     }
@@ -144,20 +153,29 @@ async function entrarLocal(nombre, uid) {
   marcarActividad(); iniciarSync({ soloGuardado: true }); render();
   return servirGuardado();
 }
-// Al abrir la app, si en 2.5 s no se sabe nada de Firebase (sin señal o muy débil)
-const ESPERA_ABRIR = 2500;
+// Al abrir la app no se espera a Firebase: se ve lo guardado mientras contesta
+const ESPERA_ABRIR = 2500; let sinCuenta = false; // sinCuenta: Firebase ya dijo que aquí no hay sesión
 async function abrirSinEsperar(yaSinCuenta = false) {
   if (state.datosListos || state.login || (state.sesionUsuario && !state.revisandoCuenta)) return;
   if (sesionVencida()) return cerrarBoveda();
   const a = await abrirGuardada(); if (!a || state.datosListos || state.login) return;
-  if (yaSinCuenta && !a.local) return cerrarBoveda(); // Firebase dice que la sesión ya no vale: lo guardado queda con su PIN
+  if (state.sesionUsuario && !state.revisandoCuenta) return; // la cuenta entró mientras tanto: ya lo muestra iniciarSync
+  if ((yaSinCuenta || sinCuenta) && !a.local) return cerrarBoveda(); // Firebase dice que la sesión ya no vale: lo guardado queda con su PIN
   await entrarLocal(a.perfil, a.uid);
 }
 // Volvió la señal con la sesión abierta solo en el teléfono: con el PIN que se escribió entra solo; si no, se pide
+let entrandoAtras = false; const REINTENTAR = 5000;
 export async function reconectar() {
-  if (!state.sesionLocal || auth.currentUser || !pinPuesto || !state.sesionUsuario) return;
-  const { nombre } = state.sesionUsuario; const pin = pinPuesto;
-  try { await signInWithEmailAndPassword(auth, correoPerfil(nombre), pin); } catch (e) { if (!sinRed(e)) { pinPuesto = ''; render(); } }
+  if (entrandoAtras || !state.sesionLocal || auth.currentUser || !pinPuesto || !state.sesionUsuario) return;
+  const { nombre } = state.sesionUsuario; const pin = pinPuesto; entrandoAtras = true;
+  try { await signInWithEmailAndPassword(auth, correoPerfil(nombre), pin); } catch (e) {
+    if (sinRed(e)) { if (navigator.onLine !== false) setTimeout(reconectar, REINTENTAR); } else if (state.sesionUsuario?.nombre === nombre) {
+      pinPuesto = '';
+      // El PIN ya no es ese (se cambió) y no hay nada por enviar: fuera, y que entre con el nuevo. Si hay algo escrito, se pide en la franja
+      if (mensajeError(e) === 'PIN incorrecto' && !faltaEnviar()) { pedirPin(); state.login.error = 'PIN incorrecto'; await cerrarBoveda().catch(() => {}); }
+      render();
+    }
+  } finally { entrandoAtras = false; }
 }
 // Solo si Firebase no tiene la sesión (se cerró por inactividad); si la tiene, entra sola
 export const faltaPin = () => !!state.sesionLocal && !!bovedaAbierta()?.local && !pinPuesto && !auth.currentUser;
@@ -221,19 +239,27 @@ async function entrar(nombre, uid = null) {
 export function reintentarAutorizacion() { const u = auth.currentUser; if (state.sesionUsuario) entrar(state.sesionUsuario.nombre, u?.uid || state.uidSesion); }
 
 // Al abrir la app: Firebase dice si hay sesión guardada en el dispositivo
+let saliendo = Promise.resolve(); let cerrandoVieja = false;
 export function iniciarAuth() {
   try { localStorage.removeItem('cpt_session'); } catch (e) { /* sesión del sistema anterior */ }
   vigilarInactividad(cerrarPorInactividad);
-  setTimeout(() => abrirSinEsperar().catch(e => console.warn(e)), ESPERA_ABRIR);
+  // Vencida por no usarse (lo de cada mañana): los perfiles salen de una vez, sin esperar a que Firebase diga de quién era
+  if (sesionVencida()) {
+    state.authListo = true; cerrandoVieja = true; cerrarBoveda().catch(() => {}); avisarInactividad();
+    const salida = signOut(auth).catch(() => {}).then(() => { cerrandoVieja = false; }); saliendo = Promise.race([salida, new Promise(ok => { setTimeout(ok, ESPERA_ENTRAR); })]);
+    render();
+  } else abrirSinEsperar().catch(e => console.warn(e));
   setTimeout(() => { if (!state.authListo) { state.authListo = true; render(); } }, 2 * ESPERA_ABRIR); // sin respuesta de Firebase: que al menos deje poner el PIN
   onAuthStateChanged(auth, user => {
-    state.authListo = true;
+    if (cerrandoVieja && user) return; // la sesión vencida que se está cerrando
+    state.authListo = true; sinCuenta = !user;
     const perfil = user && USUARIOS.find(u => correoPerfil(u.nombre) === user.email);
     if (perfil && !state.sesionUsuario && sesionVencida()) return cerrarPorInactividad();
     if (perfil) { state.uidSesion = user.uid; return entrar(perfil.nombre, user.uid); }
     if (user) signOut(auth); // cuenta que no es de un perfil de la app
     if (state.sesionUsuario && !(state.sesionLocal && bovedaAbierta()?.local)) { limpiarSesion(); cerrarBoveda().catch(() => {}); }
     render();
+    if (!user) reconectar(); // terminó de salir la sesión vencida y ya se había puesto el PIN
     if (!user && !state.sesionUsuario) abrirSinEsperar(true).catch(e => console.warn(e)); // se había entrado sin señal y la app se volvió a abrir
   });
 }
@@ -252,8 +278,9 @@ async function cerrarPorInactividad() {
   if (falta) { await guardarYa(); await guardarPendientesYa(); }
   limpiarSesion(!!falta); signOut(auth).catch(() => {}); render(); await cerrarBoveda().catch(() => {});
   if (falta) return location.reload(); // lo que falta enviar ya está guardado: que no salga sin cuenta
-  showToast(`La sesión se cerró por no usarse en ${HORAS_INACTIVIDAD} horas. Vuelve a entrar con tu PIN.`);
+  avisarInactividad();
 }
+const avisarInactividad = () => showToast(`La sesión se cerró por no usarse en ${HORAS_INACTIVIDAD} horas. Vuelve a entrar con tu PIN.`);
 
 // Volver a la pantalla de perfiles
 export function cerrarSesion() {

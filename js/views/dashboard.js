@@ -234,7 +234,7 @@ function accionPendiente(p) {
 }
 
 function renderEquipos() {
-  const activos = state.records.filter(r => calcSt(r) === 'ACTIVO' || calcSt(r) === 'PROXIMO' || calcSt(r) === 'VENCIDO');
+  const activos = state.records.filter(r => ['ACTIVO', 'PROXIMO', 'VENCIDO'].includes(calcSt(r)));
   const cond = e => e.condicion || 'bueno';
   const items = [
     [state.equipos.filter(e => eqSt(e) === 'disponible').length, 'Disponibles', 'verde'],

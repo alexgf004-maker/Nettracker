@@ -1,5 +1,6 @@
 // Organización del trabajo (ideas de la revisión general): lo que espera firma, carga de cada quien, tiempos por etapa,
 // agenda del día en campo y avisos de casos. Todo sale de lo que ya se registra. Funciones puras.
+import { recordada } from './memoria.js';
 import { esperaFirma, filasControl, HITOS_SOLUCION, pasoSuperado, reclamosControl, tareaControl } from './control.js';
 import { inspeccionReclamo, listaExpedientes, todosFT } from './expedientes.js';
 import { claveAlim } from './historial-red.js';
@@ -34,10 +35,10 @@ export function porFirmar({ ft = [], expedientes = [], memosEquipos = [], despac
 }
 
 // ── Carga del equipo ──
-export function filasTrabajo(campanas, reclamos, registros, hoy) {
+export const filasTrabajo = recordada((campanas, reclamos, registros, hoy) => {
   const exp = listaExpedientes(reclamos, registros, hoy);
   return filasControl([...todosFT(campanas, reclamos, registros, hoy), ...reclamosControl(exp, hoy)], hoy);
-}
+});
 export function cargaEquipo(filas, personas) {
   const cero = () => ({ total: 0, penal: 0, riesgo: 0, tarde: 0, pronto: 0, ft: 0, reclamos: 0, sinAvance: 0, casos: [] });
   const m = new Map([...personas, ''].map(p => [p, cero()]));

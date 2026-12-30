@@ -4,7 +4,7 @@
 // hace más de tres días: esos se preguntan.
 import { bovedaAbierta, guardados, guardar, leer, PENDIENTES, quitar } from '../data/boveda.js';
 import { faltaPin, reconectar } from './auth.js';
-import { falta } from '../data/sync.js';
+import { enCamino, falta } from '../data/sync.js';
 import { agregar, alCambiarEnvios, alPreguntarRed, db, onValue, porEnviar, reconectarBase, ref, remove, set, update } from '../firebase.js';
 import { state } from '../state.js';
 import { showToast } from '../ui.js';
@@ -21,7 +21,7 @@ const nombreRuta = r => NOMBRES[String(r).split('/')[0]] || 'otros datos';
 const lista = l => { const u = [...new Set(l)]; return u.length < 2 ? u[0] || '' : `${u.slice(0, -1).join(', ')} y ${u.at(-1)}`; };
 const cambios = n => `${n} ${n === 1 ? 'cambio' : 'cambios'}`;
 
-let conectado = null; let desde = 0; let guardado = false; let hubo = false;
+let conectado = null; let desde = 0; const SIN_AVISAR = 5000; let guardado = false; let hubo = false;
 // Sin señal de verdad: al abrir y al volver del segundo plano la conexión tarda un momento
 const sinSenal = () => conectado === false && Date.now() - desde > 5000;
 export const sinConexion = () => conectado === false; // para lo que solo se puede hacer con señal (tomar un código)
@@ -34,13 +34,15 @@ export function franjaConexion() {
   const f = (clase, texto) => `<div class="franja ${clase}"><i class="ic ic-alerta"></i><span>${texto}</span></div>`;
   const n = porEnviar.size; const g = state.datosGuardados;
   if (state.sesionUsuario && faltaPin() && hayConexion()) return `<div class="franja az"><i class="ic ic-candado"></i><span><b>Volvió la señal.</b> Pon tu PIN para ${n ? `enviar ${cambios(n)} y ` : ''}traer lo nuevo.</span><button type="button" onclick="pedirPin()">Poner PIN</button></div>`;
-  if (g) return `<div class="franja gu"><i class="ic ic-reloj"></i><span>${sinSenal() || !hayConexion() ? '<b>Sin señal.</b>' : '<b>Señal débil.</b>'} Ves lo guardado ${cuandoGuardado(g.t)} ${n ? `${n === 1 ? 'Falta enviar 1 cambio; sale solo' : `Faltan enviar ${n} cambios; salen solos`} al volver la señal.` : 'Lo que anotes se envía solo al volver la señal.'}</span></div>`;
+  // Al abrir se ve lo guardado mientras llega lo nuevo: los primeros segundos no se avisa, para que la pantalla no brinque
+  const hay = !sinSenal() && hayConexion(); if (g && !n && hay && performance.now() < SIN_AVISAR) return '';
+  if (g) return `<div class="franja gu"><i class="ic ic-reloj"></i><span>${!hay ? '<b>Sin señal.</b>' : conectado ? '<b>Trayendo lo nuevo…</b>' : '<b>Señal débil.</b>'} Ves lo guardado ${cuandoGuardado(g.t)} ${n ? `${n === 1 ? 'Falta enviar 1 cambio; sale solo' : `Faltan enviar ${n} cambios; salen solos`} al volver la señal.` : 'Lo que anotes se envía solo al volver la señal.'}</span></div>`;
   if (sinSenal()) return f('am', n ? `<b>Sin conexión.</b> ${n === 1 ? 'Falta enviar 1 cambio; sale solo' : `Faltan enviar ${n} cambios; salen solos`} al volver la señal.` : '<b>Sin conexión.</b> Ves lo último que llegó; lo que guardes se envía al volver la señal.');
   if (atorados()) return f('am', `Enviando ${cambios(n)}…`);
   const no = (state.datosNegados || []).filter(r => PRINCIPALES.includes(r));
   if (no.length) return f('ro', `<b>Tu cuenta no puede leer ${lista(no.map(nombreRuta))}.</b> Avísale al administrador.`);
   if (state.datosFaltan?.length) return f('am', `<b>Faltan datos por llegar:</b> ${lista(state.datosFaltan.map(nombreRuta))}. Los conteos pueden estar incompletos.`);
-  const trae = (USA[state.tab] || []).filter(falta); if (state.datosListos && trae.length) return `<div class="franja az"><i class="ic ic-reloj"></i><span><b>Trayendo ${lista(trae.map(nombreRuta))}…</b> Lo que ves aquí está incompleto.</span></div>`;
+  const trae = (USA[state.tab] || []).filter(enCamino); if (state.datosListos && trae.length) return `<div class="franja az"><i class="ic ic-reloj"></i><span><b>Trayendo ${lista(trae.map(nombreRuta))}…</b> ${trae.some(falta) ? 'Lo que ves aquí está incompleto.' : 'Mientras, ves lo guardado.'}</span></div>`;
   if (state.versionNueva) return '<div class="franja az"><i class="ic ic-repetir"></i><span>Hay una versión nueva de la app.</span><button type="button" onclick="actualizarApp()">Actualizar</button></div>';
   return '';
 }

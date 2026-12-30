@@ -44,3 +44,21 @@ test('Si la conexión se queda colgada, prueba la otra vía a los 6 segundos y d
   await page.evaluate(() => { window.__CONECTAR__(true); window.__SOLTAR__(); }); await expect(page.locator('#app')).toContainText('Hola, David');
   await page.clock.setFixedTime(new Date('2026-09-23T12:01:28')); await page.waitForTimeout(1200); expect(await veces()).toBe(2); // conectada no se toca
 });
+
+test('Versión nueva recién bajada: entra sola si nadie ha tocado nada; si ya se está usando, solo avisa, y nunca se queda recargando', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 }); app = await abrirApp(page); await page.reload(); await expect(page.locator('#app')).toContainText('Hola, David');
+  const llega = juego => page.evaluate(j => { window.estaVentana = true; navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { tipo: 'version-nueva', juego: j } })); }, juego); const sigue = () => page.evaluate(() => !!window.estaVentana).catch(() => null);
+  await llega('cpt-app-1'); await expect.poll(sigue).toBe(false); await expect(page.locator('#app')).toContainText('Hola, David');
+  await llega('cpt-app-1'); await expect(page.locator('#franja-conexion')).toContainText('Hay una versión nueva'); expect(await sigue()).toBe(true); // la misma otra vez: ya no recarga
+  await page.reload(); await expect(page.locator('#app')).toContainText('Hola, David'); await page.keyboard.press('Shift'); await llega('cpt-app-2'); await expect(page.locator('#franja-conexion')).toContainText('Hay una versión nueva'); expect(await sigue()).toBe(true);
+});
+
+test('Lo que se calcula varias veces en un mismo dibujo se recuerda solo durante ese dibujo', async ({ page }) => {
+  app = await abrirApp(page);
+  const r = await page.evaluate(async () => {
+    const { conMemoria, recordada } = await import('/js/domain/memoria.js'); let n = 0; const lista = recordada((a, b) => { n++; return [a.v, b]; }); const o = { v: 1 }; const r = {};
+    r.igual = conMemoria(() => { const x = lista(o, 2); x.push('mío'); return lista(o, 2); }); r.una = n; conMemoria(() => { lista(o, 2); lista(o, 3); lista({ v: 1 }, 2); }); r.distintas = n; o.v = 9; r.despues = conMemoria(() => lista(o, 2)); lista(o, 2); lista(o, 2); r.fuera = n;
+    try { conMemoria(() => { throw new Error('x'); }); } catch (e) { /* se suelta aunque falle */ } o.v = 5; r.trasFallo = lista(o, 1); return r;
+  });
+  expect(r).toEqual({ igual: [1, 2], una: 1, distintas: 4, despues: [9, 2], fuera: 7, trasFallo: [5, 1] });
+});

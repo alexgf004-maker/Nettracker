@@ -1,12 +1,13 @@
 // Service worker: la app abre completa sin señal o con señal muy débil.
 // - Los archivos se guardan por juegos completos (index, css, js, íconos): nunca se mezclan los de dos versiones. La
 //   versión es la fecha (o la huella) de index.html, que cambia con cada publicación.
-// - Al abrir se pregunta si hay versión nueva. Si la hay se espera un momento a tenerla completa; si no alcanza, se abre
-//   la guardada y la nueva termina de bajar por detrás (js/actions/version.js avisa y con "Actualizar" entra).
+// - Al abrir sale de una vez la versión guardada, sin esperar a la red: se publica seguido y esperar la nueva (hasta 6.5 s)
+//   retrasaba casi todas las entradas. Si hay una nueva, baja completa por detrás y se le avisa a la ventana
+//   (js/actions/version.js: entra sola si todavía no se ha tocado nada; si no, sale "Actualizar").
 // - Si aún no hay nada guardado, o el servidor no dice la versión, todo va directo a internet como cualquier página.
 // - Las librerías de versión fija (Firebase, Excel, mapas) y la letra se guardan aparte. Los datos no pasan por aquí.
 const META = 'cpt-meta-v1'; const LIBRERIAS = 'cpt-librerias-v1'; const JUEGO = 'cpt-app-';
-const ESPERA_AVISO = 2500; const ESPERA_NUEVA = 4000; const REPASO = 12 * 60000;
+const REPASO = 12 * 60000;
 const BASE = new URL('./', self.location.href).href;
 const EXTRAS = ['js/lib/lector-codigos.min.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'];
 const esLibreria = u => /^(www\.gstatic\.com|cdn\.jsdelivr\.net|unpkg\.com)$/.test(u.hostname) && /[@/]\d+\.\d+\.\d+\//.test(u.pathname);
@@ -18,7 +19,6 @@ const leerMeta = async () => { if (!apuntes) { const r = await (await caches.ope
 let turno = Promise.resolve();
 const cambiarMeta = fn => { turno = turno.then(async () => { const m = await leerMeta(); fn(m); await (await caches.open(META)).put(BASE + '_meta', new Response(JSON.stringify(m))); return m; }); return turno; };
 
-const conLimite = (p, ms) => Promise.race([p, new Promise((_, mal) => { setTimeout(() => mal(new Error('tarde')), ms); })]);
 const versionDe = r => r.headers.get('last-modified') || r.headers.get('etag') || '';
 const pedirIndex = () => fetch(BASE, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('index'); return r; });
 
@@ -77,21 +77,20 @@ async function limpiar() {
 }
 
 // ── Abrir la app ──
+async function buscarNueva(m, juego, id) {
+  const v = versionDe(await pedirIndex()); if (!v) return;
+  // El servidor puede tardar unos minutos en repartir una publicación: se repasa una vez que todo sea de la misma
+  if (v === m.version && (m.repasado || Date.now() - m.t <= REPASO)) return;
+  const nuevo = await bajar(); if (!nuevo || nuevo === juego) return;
+  (id ? [await self.clients.get(id)] : await self.clients.matchAll()).forEach(c => c?.postMessage({ tipo: 'version-nueva', juego: nuevo }));
+}
 async function abrirApp(e) {
   const m = await leerMeta(); const juego = m.juego && await caches.has(m.juego) ? m.juego : null;
   const detras = p => e.waitUntil(p.catch(() => {}));
   if (!juego) { detras(bajar()); return fetch(e.request); }
-  let usar = juego;
-  try {
-    if (navigator.onLine === false) throw new Error('sin señal');
-    const v = versionDe(await conLimite(pedirIndex(), ESPERA_AVISO));
-    if (v && v !== m.version) { const p = bajar(); detras(p); usar = await conLimite(p, ESPERA_NUEVA) || juego; }
-    // El servidor puede tardar unos minutos en repartir una publicación: se repasa una vez que todo sea de la misma
-    else if (v && !m.repasado && Date.now() - m.t > REPASO) detras(bajar());
-  } catch (x) { /* sin señal, muy débil o la nueva aún no termina: la guardada */ }
-  const r = await (await caches.open(usar)).match(BASE); if (!r) return fetch(e.request);
-  await cambiarMeta(x => { (x.clientes ??= {})[e.resultingClientId || 'sin-id'] = { juego: usar, t: Date.now() }; }); // hay navegadores que no dicen la ventana
-  detras(limpiar());
+  const r = await (await caches.open(juego)).match(BASE); if (!r) return fetch(e.request);
+  await cambiarMeta(x => { (x.clientes ??= {})[e.resultingClientId || 'sin-id'] = { juego, t: Date.now() }; }); // hay navegadores que no dicen la ventana
+  detras(limpiar().catch(() => {}).then(() => (navigator.onLine === false ? null : buscarNueva(m, juego, e.resultingClientId))));
   return r;
 }
 async function archivo(e) {

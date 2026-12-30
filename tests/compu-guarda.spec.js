@@ -29,6 +29,32 @@ test('Entró con el PIN pero la base no contesta: abre lo guardado', async ({ pa
   await page.waitForTimeout(3000); await teclear(page, PIN); await expect(page.locator('#app')).toContainText('Hola, David', { timeout: 8000 });
 });
 
+test('Lo guardado se ve de una vez, aunque Firebase y la base todavía no contesten; lo nuevo entra después sin avisos', async ({ page }) => {
+  app = await abrirApp(page); await cerrarAlerta(page); await guardado(page);
+  await page.addInitScript(() => { window.__AUTH_MUDO__ = true; window.__RETENER__ = ['*']; let desde = 0; document.addEventListener('DOMContentLoaded', () => { desde = performance.now(); // ya cargaron los archivos
+    new MutationObserver(() => { if (!window.tardo && document.getElementById('app').textContent.includes('Hola, David')) window.tardo = performance.now() - desde; }).observe(document.getElementById('app'), { childList: true }); }); });
+  await page.goto('/'); await expect(page.locator('#app')).toContainText('Hola, David'); expect(await page.evaluate(() => window.tardo)).toBeLessThan(2000); // antes esperaba 2.5 s antes de empezar
+  await expect(page.locator('#franja-conexion')).not.toContainText('Señal débil'); await page.evaluate(() => window.__SOLTAR__());
+});
+
+test('En la mañana: los perfiles salen sin esperar a Firebase y con el PIN se ve lo guardado mientras entra la cuenta', async ({ page }) => {
+  app = await abrirApp(page, { usuario: null, cuentas: { 'David García': PIN } }); await page.getByText('David García').first().click(); await teclear(page, PIN);
+  await expect(page.locator('#app')).toContainText('Hola, David'); await guardado(page); const hace9h = () => localStorage.setItem('cpt_actividad', String(new Date('2026-09-23T03:00:00').getTime()));
+  await page.evaluate(hace9h); await page.addInitScript(() => { window.__AUTH_MUDO__ = true; }); await page.goto('/'); await expect(page.locator('#app')).toContainText('Selecciona tu perfil', { timeout: 2000 });
+  await expect(page.locator('#toast')).toContainText('se cerró por no usarse en 8 horas'); await page.getByText('David García').first().click(); await expect(page.locator('.pin-tecla').first()).toBeVisible();
+  await teclear(page, '111111'); await page.waitForTimeout(1500); await expect(page.locator('#app')).not.toContainText('Hola, David'); // un PIN equivocado no abre nada
+  await page.evaluate(hace9h); await page.goto('/'); await page.getByText('David García').first().click(); await expect(page.locator('.pin-tecla').first()).toBeVisible(); await teclear(page, PIN);
+  await expect(page.locator('#app')).toContainText('Hola, David', { timeout: 3000 }); // la cuenta sigue sin contestar
+});
+
+test('Si el PIN se cambió en otro aparato, el de antes muestra lo guardado solo hasta que Firebase dice que no: se sale y se pide el nuevo', async ({ page }) => {
+  app = await abrirApp(page, { usuario: null, cuentas: { 'David García': PIN } }); await page.getByText('David García').first().click(); await teclear(page, PIN);
+  await expect(page.locator('#app')).toContainText('Hola, David'); await guardado(page); await page.evaluate(() => localStorage.setItem('cpt_actividad', String(new Date('2026-09-23T03:00:00').getTime())));
+  await page.addInitScript(() => { window.__AUTH__.cuentas['david-garcia@usuarios.nettracker.app'] = '735190'; }); await page.goto('/'); await page.getByText('David García').first().click(); await expect(page.locator('.pin-tecla').first()).toBeVisible();
+  await teclear(page, PIN); await expect(page.locator('#app')).toContainText('PIN incorrecto', { timeout: 6000 }); await expect(page.locator('#app')).not.toContainText('Hola, David');
+  await teclear(page, '735190'); await expect(page.locator('#app')).toContainText('Hola, David', { timeout: 6000 }); expect(await page.evaluate(async () => (await import('/js/state.js')).state.sesionLocal)).toBe(false);
+});
+
 test('Dos pestañas que abren a la vez usan la misma llave', async ({ page, context }) => {
   app = await abrirApp(page, { usuario: null }); const otra = await context.newPage(); await otra.route(/gstatic|cdnjs|jsdelivr|unpkg|googleapis/, r => r.abort()); await otra.goto('/js/arranque.js');
   const abrir = p => p.evaluate(async () => { const b = await import('/js/data/boveda.js'); await b.abrirConSesion('David García', 'u1'); });
