@@ -7,11 +7,11 @@ import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../doma
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg, tonoArea } from '../utils.js';
 import { areaHero } from './componentes.js';
-import { areaVista, textoPlazo } from './trabajo.js';
+import { enAreaVista, textoPlazo } from './trabajo.js';
 
 const esc = s => escapeHtml(s ?? '');
 const ETIQUETA = { codigo: 'Código', wo: 'Orden de trabajo (WO)', ct: 'CT', motivo: 'Motivo', zona: 'Zona', nc: 'ID de usuario (NC)', nombre: 'Nombre del usuario', direccion: 'Dirección', corte: 'Centro MT/BT o corte', medidor: 'Medidor' };
-const delArea = e => !areaVista() || !e.area || e.area === areaVista();
+const delArea = e => enAreaVista(e);
 
 // Barra del FebNoPer de cada medición contra el límite de 5 % (la marca del medio); escala de 0 a 10 %
 function barrasResultado(r) {

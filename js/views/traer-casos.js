@@ -31,7 +31,7 @@ function resumen(u, p) {
   const n = (v, t) => `<div class="hero-kpi"><b>${v}</b><span>${t}</span></div>`;
   const boton = `<button type="button" class="inst-prim" ${p.total && !u.guardando ? '' : 'disabled'} onclick="guardarTraer()">${u.guardando ? 'Guardando…' : p.total ? `Traer ${p.total === 1 ? 'el caso' : `los ${p.total} casos`}` : 'Ya está todo en la app'}</button>`;
   return `${cabeza(`MCI del ${dma(u.mci.fecha)} y Control general. ${link('Cambiar archivos', 'otrosArchivosTraer()')}`, `<div class="hero-kpis">${n(p.activos.length, 'activos')}${n(p.cerrados.length, 'cerrados, al historial')}${n(p.completan.length, 'ya estaban, se completan')}${n(p.porDecidir.length, 'por decidir')}</div>`)}
-    ${decidir(u, p)}${entran(u, p)}<div class="tra-pie"><span>Lo que ya está en la app no se cambia. Se puede deshacer.</span>${boton}</div>`;
+    ${noCoinciden(p)}${decidir(u, p)}${entran(u, p)}<div class="tra-pie"><span>Lo que ya está en la app no se cambia. Se puede deshacer.</span>${boton}</div>`;
 }
 
 function decidir(u, p) {
@@ -40,6 +40,13 @@ function decidir(u, p) {
     return `<div class="tra-f tra-q"><div><b>${esc(c.codigo)}</b>${c.nombre ? ` <span>${esc(c.nombre)}</span>` : ''}<small>${esc(d.porque)}</small></div><div class="segmento" role="group" aria-label="${esc(c.codigo)}: ${esc(d.porque)}">${d.opciones.map(([k, t]) => `<button type="button" class="${k === v ? 'active' : ''}" aria-pressed="${k === v}" onclick="elegirTraer(${jsArg(c.codigo)}, ${jsArg(d.k)}, ${jsArg(k)})">${esc(t)}</button>`).join('')}</div></div>`; };
   const resto = l.length - VISTAS;
   return `<section class="eqf-caja"><div class="eqf-t">Por decidir</div><p class="cft-nota">Los dos archivos no dicen lo mismo o falta un dato. Ya viene marcado lo más probable.</p>${(u.todas ? l : l.slice(0, VISTAS)).map(fila).join('')}${resto > 0 ? `<div class="tra-mas">${link(u.todas ? 'Ver menos' : resto === 1 ? 'Ver el otro' : `Ver los otros ${resto}`, 'verTodasTraer()')}</div>` : ''}</section>`;
+}
+
+// Los que ya están en la app y los archivos dicen otra cosa: no se cambia nada solo, se corrige en el que esté mal
+function noCoinciden(p) {
+  if (!p.difieren.length) return '';
+  const fila = c => { const ya = p.enApp(c); return `<div class="tra-f tra-dif" data-codigo="${esc(c.codigo)}"><div><b>${esc(c.codigo)}</b>${c.nombre ? ` <span>${esc(c.nombre)}</span>` : ''}${c.difiere.map(t => `<small>${esc(t)}</small>`).join('')}</div>${link('Abrir', ya.clave === 'reclamo' ? `irAReclamo(${jsArg(ya.id)})` : `irACaso(${jsArg(ya.clave)}, ${jsArg(ya.id)})`)}</div>`; };
+  return `<section class="eqf-caja"><div class="eqf-t">No coinciden con la app (${p.difieren.length})</div><p class="cft-nota">Ya están en la app y los archivos dicen otra cosa. Aquí no se cambia nada: abre cada uno y corrige el que esté mal.</p>${p.difieren.map(fila).join('')}</section>`;
 }
 
 function entran(u, p) {

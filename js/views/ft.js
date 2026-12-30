@@ -7,14 +7,14 @@ import { resumenCaso } from '../domain/linea-caso.js';
 import { hoyLocal, nombreCampana } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg } from '../utils.js';
-import { areaVista } from './trabajo.js';
+import { areaVista, enAreaVista } from './trabajo.js';
 import { areaHero } from './componentes.js';
 import { PLAZOS_CONTROL } from '../domain/control.js';
 
 const esc = s => escapeHtml(s ?? '');
 
 // Casos FT que se ven en Seguimiento FT (según el área elegida)
-export const listaFTVista = (hoy = hoyLocal()) => todosFT(state.campanas, state.reclamos, state.records, hoy).filter(x => !areaVista() || x.area === areaVista());
+export const listaFTVista = (hoy = hoyLocal()) => todosFT(state.campanas, state.reclamos, state.records, hoy).filter(enAreaVista);
 
 // Mes elegido en Seguimiento FT (vacío: todos); si ya no hay casos de ese mes se ven todos
 export const mesFTElegido = lista => (state.ftMes && lista.some(x => mesFT(x) === state.ftMes) ? state.ftMes : '');
@@ -35,7 +35,7 @@ export function renderFT() {
   const mes = mesFTElegido(todos);
   const lista = todos.filter(x => !mes || mesFT(x) === mes);
   const abiertosTodos = todos.filter(x => !x.cerrado);
-  const noSuben = casosFT(state.campanas, state.records, hoy, { noSuben: true }).filter(x => !areaVista() || x.area === areaVista());
+  const noSuben = casosFT(state.campanas, state.records, hoy, { noSuben: true }).filter(enAreaVista);
   const abiertos = lista.filter(x => !x.cerrado);
   const cerrados = lista.filter(x => x.cerrado);
   // En BT no se avisa a DELSUR: con solo BT a la vista el número es el de los que faltan subir al sistema

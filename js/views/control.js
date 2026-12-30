@@ -5,7 +5,7 @@ import { sePenalizo } from '../domain/plazo90.js';
 import { bitacoraControl, coincideBusqueda, ESTADOS_CONTROL, estadoAutomatico, estadoControl, filasControl, gruposControl, HITOS_RECLAMO, ordenarControl, plazosControl, reclamosControl, textoBusquedaControl } from '../domain/control.js';
 import { listaExpedientes } from '../domain/expedientes.js';
 import { USUARIOS } from '../config.js';
-import { areaVista } from './trabajo.js';
+import { areaVista, enAreaVista } from './trabajo.js';
 import { areaHero } from './componentes.js';
 import { filaHito } from './ft.js';
 import { DIAS_SOLUCION_FT } from '../domain/ft.js';
@@ -19,6 +19,7 @@ import { renderMarcador } from './previsto.js';
 import { renderCosto } from './costo.js';
 import { renderPenalizados } from './penalizados.js';
 import { penalizados } from '../domain/penalizados.js';
+import { fueraDelControl } from '../domain/cuadre.js';
 import { conPronostico } from '../domain/pronostico.js';
 import { filasTrabajo } from '../domain/equipo-trabajo.js';
 import { loQueMasTarda } from './pronostico.js';
@@ -124,16 +125,26 @@ export function renderControl() {
       <div class="segmento ctl-filtros">${aLaVista.map(x => `<button type="button" class="${x === puesto ? 'active' : ''}" aria-pressed="${x === puesto}" onclick="setControlFiltro(${jsArg(x[0])})">${x[1]} <b>${de(x).length}</b></button>`).join('')}</div>`;
   }
   html += `</div>${deLosOtros && !q ? `<p class="ctl-viendo"><span>${esc(puesto[1])}: ${cuantos(lista.length, 'caso', 'casos')}</span><button class="eqf-link" onclick="setControlFiltro('abiertos')">Ver todos</button></p>` : ''}`;
+  // Lo que está en la app y no sale aquí se dice con su motivo: un caso no puede faltar sin explicación
+  const fuera = q.length > 1 ? fueraDe(q, filas, datos, hoy) : ''; if (!lista.length && fuera) return `${html}${fuera}</div>`;
   if (!lista.length) return html + `<div class="empty"><i class="empty-icon ic ic-ft"></i><div class="empty-text">${q ? 'Ningún caso coincide con la búsqueda.' : 'No hay casos en este filtro.'}</div></div></div>`;
   const grupos = gruposControl(lista); const o = state.controlOrden || { col: 'plazo', dir: 1 };
   const col = (k, t) => `<button type="button" class="${o.col === k ? 'orden' : ''}" title="Ordenar los casos de cada grupo" onclick="ordenarControlPor(${jsArg(k)})">${t}${o.col === k ? (o.dir === 1 ? ' ▾' : ' ▴') : ''}</button>`;
   html += `<div class="ctl-cols en-pc">${col('caso', 'Caso')}${col('estado', 'Estado')}${col('plazo', 'Plazo')}${col('avance', 'Último avance')}${col('resp', 'Responsable')}</div>`;
   const abierto = g => state.controlGrupos?.[g.k] ?? (!!q || grupos.length === 1 || !['plazo', 'cerrado'].includes(g.k));
-  return `${html}<div class="ctl-grupos">${grupos.map(g => grupo(g, hoy, abierto(g), pc ? o : undefined)).join('')}</div></div>`;
+  return `${html}<div class="ctl-grupos">${grupos.map(g => grupo(g, hoy, abierto(g), pc ? o : undefined)).join('')}</div>${fuera}</div>`;
+}
+
+const MAX_FUERA = 20;
+function fueraDe(q, filas, datos, hoy) {
+  const l = fueraDelControl({ campanas: state.campanas, expedientes: listaExpedientes(state.reclamos, state.records, hoy) }, new Set(filas.map(f => `${f.x.clave}|${f.x.id}`)), areaVista() || '')
+    .filter(c => coincideBusqueda(textoBusquedaControl(c, datos), q)); if (!l.length) return '';
+  const fila = c => `<button type="button" class="avs-c" data-codigo="${esc(c.codigo)}" onclick="${c.clave === 'reclamo' ? `irAReclamo(${jsArg(c.id)})` : `irACaso(${jsArg(c.clave)}, ${jsArg(c.id)})`}"><span><b>${esc(c.codigo)}</b><small>${esc([c.nombre, c.motivo].filter(Boolean).join('. '))}</small></span><i class="ic ic-chevron-right"></i></button>`;
+  return `<section class="eqf-caja ctl-fuera"><div class="eqf-t">Está${l.length === 1 ? '' : 'n'} en la app, pero no en el control (${l.length})</div>${l.slice(0, MAX_FUERA).map(fila).join('')}${l.length > MAX_FUERA ? `<p class="cft-nota">Y ${l.length - MAX_FUERA} más: escribe el código completo.</p>` : ''}</section>`;
 }
 
 // Reclamos en curso que no salieron FT (según el área elegida)
-const reclamosDelControl = hoy => reclamosControl(listaExpedientes(state.reclamos, state.records, hoy), hoy).filter(x => !areaVista() || x.area === areaVista());
+const reclamosDelControl = hoy => reclamosControl(listaExpedientes(state.reclamos, state.records, hoy), hoy).filter(enAreaVista);
 
 // Ficha de un reclamo que no salió FT: plazos desde el retiro, pasos, responsable y bitácora (la del caso)
 export function renderControlReclamo() {
