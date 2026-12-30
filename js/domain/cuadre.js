@@ -32,7 +32,7 @@ export function fueraDelControl({ campanas = {}, expedientes = [] }, enControl, 
   });
   expedientes.forEach(e => {
     if (enControl.has(`reclamo|${e.id}`)) return; const f = e.resumen.actual?.informe?.fecha;
-    L.push({ clave: 'reclamo', id: e.id, codigo: e.codigo, nombre: e.nombre || '', caso: e, motivo: otra(e.area) || (f ? `Su informe se entregó el ${dma(f)}: ya terminó` : 'No lleva control') });
+    L.push({ clave: 'reclamo', id: e.id, codigo: e.codigo, nombre: e.nombre || '', caso: e, motivo: otra(e.area) || (e.resumen.mismo ? `Es el mismo caso que ${e.resumen.mismo}: se sigue ahí` : f ? `Su informe se entregó el ${dma(f)}: ya terminó` : 'No lleva control') });
   });
   return L;
 }
@@ -54,7 +54,7 @@ export function cuentaMeses({ campanas = {}, expedientes = [], hoy = '' }, enCon
     });
   });
   const L = [...M.values()].sort((a, b) => b.k.localeCompare(a.k)).map(({ listado, ...m }) => ({ ...m, medidos: listado ? m.medidos : null }));
-  M.clear(); expedientes.filter(e => !area || !e.area || e.area === area).forEach(e => {
+  M.clear(); expedientes.filter(e => !e.resumen.mismo).filter(e => !area || !e.area || e.area === area).forEach(e => {
     const l = e.resumen.mediciones; const ft = !!e.ftExterno || l.some(m => m.ft); const medido = l.some(m => m.externa || m.resultado?.tension); if (!ft && !medido && !l.some(m => m.inst?.retirado)) return;
     const m = de('reclamos'); if (!ft && !medido) { m.sin++; return; } m.medidos++; if (ft) contar(m, 'reclamo', e.id, e, false);
   });
@@ -64,7 +64,7 @@ export function cuentaMeses({ campanas = {}, expedientes = [], hoy = '' }, enCon
 // ── Los archivos contra la app ── c: el caso como quedó de los archivos (domain/traer-casos.js); ya: { clave, c } en la app;
 // x: su fila de todosFT (null si en la app no lleva seguimiento); medido: la app tiene su medición. Devuelve los textos
 export function diferencias(c, ya, x, { medido = false } = {}) {
-  const out = []; if (c.fase === 'fuera') return out;
+  const out = []; if (c.fase === 'fuera' || ya.c?.mismoCaso) return out;
   if (c.ft && !x) {
     const r = ya.c.resultado || {};
     if (ya.clave === 'reclamo') { if (medido) out.push('En los archivos es FT y en la app no salió FT'); else if (ya.c.medidoAntes) out.push('En los archivos es FT y en la app no está marcado como FT'); }

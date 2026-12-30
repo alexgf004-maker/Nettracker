@@ -53,8 +53,10 @@ test('La pestaña: con la RI entra a los que se agregan, se copian las filas en 
 
 test('En el caso: un trabajo menor pide la RI, luego se agrega al FNE, y al deshacerlo se quita de los dos lados', async ({ page }) => {
   await page.setViewportSize({ width: 384, height: 832 }); await abrir(page); await page.evaluate(() => { switchTab('ft'); abrirFT('2026-08_CPT-BT', 'a'); });
-  const sigue = page.locator('.cft-sigue'); await expect(sigue.locator('h2')).toHaveText('Generar la RI'); await expect(sigue).toContainText('No lleva presupuesto'); await foto(page, 'fne-ri', false);
+  const sigue = page.locator('.cft-sigue'); await expect(sigue.locator('h2')).toHaveText('Generar la RI'); await expect(sigue).toContainText('No lleva presupuesto'); await foto(page, 'fne-ri', false); await expect(page.locator('[data-paso=ri]')).toContainText('Generar la RI');
   await sigue.getByLabel('Número de RI').fill('ri 90001'); await sigue.getByRole('button', { name: 'Guardar la RI' }).click(); await expect(sigue.locator('h2')).toHaveText('Agregar al FNE'); await expect(sigue).toContainText('Su límite en el FNE es el 25/9'); await foto(page, 'fne-paso', false);
+  const ri = page.locator('[data-paso=ri]'); await expect(ri).toContainText('RI generada'); await expect(ri).toContainText('RI00090001'); await ri.scrollIntoViewIfNeeded(); await foto(page, 'fne-linea', false);
+  await ri.getByRole('button', { name: 'RI generada' }).click(); await ri.getByLabel('Número de RI').fill('90011'); await ri.getByLabel('Número de RI').press('Tab'); await expect(ri).toContainText('RI00090011');
   await sigue.getByRole('button', { name: 'Marcar agregado al FNE' }).click(); const s = async () => (await base(page)).a.ft.solucion; expect([(await s()).fne.fecha, (await s()).hitos.ejecSolicitada.fecha]).toEqual(['2026-09-23', '2026-09-23']);
   await expect(page.locator('[data-paso=ejecSolicitada]')).toContainText('Agregado al FNE'); await expect(sigue.getByRole('button', { name: /correo|recordatorio/ })).toHaveCount(0);
   await page.evaluate(() => fechaHitoFT('2026-08_CPT-BT', 'a', 'ejecSolicitada', 'fecha', '2026-09-20')); expect([(await s()).fne.fecha, (await s()).hitos.ejecSolicitada.fecha]).toEqual(['2026-09-20', '2026-09-20']);
@@ -74,4 +76,12 @@ test('Comparar con el archivo: qué casos ya están, qué fechas puso DELSUR y q
   await expect(page.locator('[data-grupo=fecha]')).toContainText('CR182026902');
   // Soltado en cualquier pantalla se reconoce, aunque también lleve COD SIGET como el MCI
   expect(await page.evaluate(async cab => { const { tipoDeExcel } = await import('/js/domain/archivos-recibidos.js'); return tipoDeExcel({ orden: ['PROPUESTAS'], hojas: { PROPUESTAS: [cab] } }); }, cab)).toBe('fne');
+});
+
+test('Una poda con balanceo marcada sin presupuesto: avisa y no pide la RI', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 832 }); await abrir(page, { p: caso(8, '2026-08-12', { trabajo: 'menor', hitos: memo }, 'Balanceo de cargas y poda en el vano 3') });
+  await page.evaluate(() => { switchTab('control'); setControlVista('fne'); }); const fila = page.locator('[data-grupo=dato] .fne-c[data-codigo=CR182026908]'); await expect(fila).toContainText('una poda con balanceo sí lleva'); await expect(page.getByLabel('RI de CR182026908')).toHaveCount(0);
+  await page.evaluate(() => abrirFT('2026-08_CPT-BT', 'p')); const sigue = page.locator('.cft-sigue'); await expect(sigue.locator('h2')).toHaveText('¿Necesita presupuesto?'); await expect(sigue).toContainText('una poda con balanceo lleva presupuesto'); await foto(page, 'fne-poda', false);
+  await page.evaluate(() => setSolucionFT('2026-08_CPT-BT', 'p', 'ri', 'RI00090008')); await expect(sigue.locator('h2')).toHaveText('¿Necesita presupuesto?'); // también si ya tenía RI
+  await sigue.getByRole('button', { name: 'Sí', exact: true }).click(); await expect(sigue.locator('h2')).toHaveText('Solicitar el presupuesto a INNOVA'); expect((await base(page)).p.ft.solucion.trabajo).toBe('mayor');
 });

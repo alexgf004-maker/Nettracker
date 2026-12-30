@@ -20,7 +20,7 @@ const todos = () => todosFT(state.campanas, state.reclamos, state.records, hoyLo
 export function guardarRI(clave, id, valor) {
   if (!String(valor || '').trim()) return showToast('Escribe el número de la RI'); const ri = leerRI(valor);
   if (!ri) return showToast('Una RI lleva 8 números, como RI00000000. Con los últimos basta', { error: true });
-  update(ref(db, solucion(clave, id)), { ri }).then(() => showToast(`${ri} guardada. Ya puede ir al FNE`));
+  update(ref(db, solucion(clave, id)), { ri, ...(actual(clave, id).riFecha ? {} : { riFecha: hoyLocal() }) }).then(() => showToast(`${ri} guardada. Ya puede ir al FNE`));
 }
 // Lo que se corrige de la fila, solo para el FNE
 export function setFilaFNE(clave, id, campo, valor) { update(ref(db, `${solucion(clave, id)}/fneFila`), { [campo]: String(valor ?? '').replace(/\s+/g, ' ').trim() || null }); }

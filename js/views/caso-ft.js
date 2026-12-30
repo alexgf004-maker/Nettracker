@@ -21,7 +21,7 @@ import { avisoFotos } from './ft.js';
 import { graficaLinea } from './grafica-tiempo.js';
 import { COLOR_FASE } from './medicion-bloques.js';
 import { avisosDelCaso } from './equipo-avisos.js';
-import { limiteFNE } from '../domain/fne.js';
+import { faltaPresupuesto, limiteFNE } from '../domain/fne.js';
 import { CORREOS_PASO, esRecordatorio } from '../domain/correos-caso.js';
 import { cajaArreglo } from './historial-red.js';
 
@@ -103,11 +103,12 @@ const pedirRI = a => `<label class="cft-campo cft-ri"><span>Número de RI</span>
 function siguiente(c) {
   const { x, a, linea } = c; const p = linea.sigue;
   if (!p) return '';
+  const conPpto = ['ri', 'ejecSolicitada'].includes(p.k) && faltaPresupuesto(x); // se marcó que no lleva y es una poda con balanceo
   let cuerpo = ''; const texto = p.clase === 'rem' || p.k === 'fotos' ? p.detalle : p.ayuda;
   if (p.k === 'aviso') cuerpo = `<button type="button" class="inst-prim" onclick="abrirCorreoFT(${a})">${ic('correo')} Preparar correo a DELSUR</button><button type="button" class="inst-prim sec" onclick="${marcar(p, a)}">${p.boton}</button>`;
-  else if (p.clase === 'presupuesto') cuerpo = elegirPresupuesto(x, a);
+  else if (p.clase === 'presupuesto' || conPpto) cuerpo = elegirPresupuesto(x, a);
   else if (p.clase === 'rem') cuerpo = remedicion(c, p);
-  else if (p.pideRI) cuerpo = pedirRI(a);
+  else if (p.clase === 'ri') cuerpo = pedirRI(a);
   else if (p.k === 'ejecSolicitada') cuerpo = `<button type="button" class="inst-prim" onclick="copiarFilaFNE(${a})">${ic('copiar')} Copiar la fila para el FNE</button><button type="button" class="inst-prim sec" onclick="${marcar(p, a)}">${p.boton}</button>`;
   else {
     if (p.programada !== undefined) cuerpo = fechaProg('cft-prog-sigue');
@@ -117,9 +118,9 @@ function siguiente(c) {
     cuerpo += rec ? hecho + abrir : abrir + hecho;
   }
   const resp = x.ft?.solucion?.responsable;
-  const lim = p.k === 'ejecSolicitada' ? limiteFNE(x).limite : '';
-  const detalle = [esc(p.pideRI ? 'No lleva presupuesto: con la RI entra al FNE' : texto), lim ? `Su límite en el FNE ${c.hoy > lim ? 'venció' : 'es'} el ${dm(lim)}` : '', p.limite ? `${p.limite.vencido ? 'Venció' : 'A más tardar'} el ${dm(p.limite.fecha)}` : '', resp ? `Responsable: ${esc(resp)}` : ''].filter(Boolean).join('. ');
-  return `<div class="cft-sigue"><small>Sigue ahora</small><h2>${esc(p.falta)}</h2>${detalle ? `<p>${detalle}</p>` : ''}${p.k === 'fotos' ? avisoFotos(false) : ''}${p.clase === 'rem' ? cuerpo : `<div class="sigue-bot">${cuerpo}</div>`}</div>`;
+  const lim = ['ri', 'ejecSolicitada'].includes(p.k) ? limiteFNE(x).limite : '';
+  const detalle = [esc(conPpto ? 'Está marcado que no, pero una poda con balanceo lleva presupuesto' : texto), lim ? `Su límite en el FNE ${c.hoy > lim ? 'venció' : 'es'} el ${dm(lim)}` : '', p.limite ? `${p.limite.vencido ? 'Venció' : 'A más tardar'} el ${dm(p.limite.fecha)}` : '', resp ? `Responsable: ${esc(resp)}` : ''].filter(Boolean).join('. ');
+  return `<div class="cft-sigue"><small>Sigue ahora</small><h2>${esc(conPpto ? '¿Necesita presupuesto?' : p.falta)}</h2>${detalle ? `<p>${detalle}</p>` : ''}${p.k === 'fotos' ? avisoFotos(false) : ''}${p.clase === 'rem' ? cuerpo : `<div class="sigue-bot">${cuerpo}</div>`}</div>`;
 }
 
 // Pasos que ya se hicieron pero no quedaron registrados: se les pone la fecha de una vez
@@ -152,7 +153,7 @@ function pasoHTML(c, p, ultimo) {
   const seAbre = !['fijo', 'nota'].includes(p.clase) && !(p.clase === 'rem' && linea.sigue?.clase === 'rem');
   const abierto = seAbre && ui.paso === p.k;
   const titulo = seAbre ? `<button type="button" class="cft-pt" aria-expanded="${abierto}" onclick="verPasoFT(${jsArg(p.k)})">${esc(p.titulo)}</button>` : `<b class="cft-pt">${esc(p.titulo)}</b>`;
-  const rapido = p.actual && (p.clase === 'paso' || (p.clase === 'hito' && p.programada === undefined)) && !abierto && !p.pideRI;
+  const rapido = p.actual && (p.clase === 'paso' || (p.clase === 'hito' && p.programada === undefined)) && !abierto;
   const lado = rapido ? `<button type="button" class="eqf-link" aria-label="Marcar hoy: ${esc(p.titulo)}" onclick="${marcar(p, a)}">Marcar</button>` : p.limite ? `<span class="cft-lim ${p.limite.vencido ? 'ro' : ''}">${p.limite.vencido ? 'venció el' : 'antes del'} ${dm(p.limite.fecha)}</span>` : p.dia !== null && p.dia !== undefined ? `<span class="cft-dia">día ${p.dia}</span>` : '';
   const analisis = p.k === 'resultado' && abrirAnalisis(c.x) ? `<button type="button" class="eqf-link" onclick="${abrirAnalisis(c.x)}">Ver análisis y gráficas</button>` : p.k === 'resultado' ? '<button type="button" class="eqf-link" onclick="irASubirMedicionFT()">Subir su TXT</button>' : p.k === 'remedicion' && !abierto && seAbre ? subirRemedicion(c.x, a) : '';
   return `<div class="cft-p ${clase} ${ultimo ? 'fin' : ''}" data-paso="${p.k}"><span class="cft-f">${p.actual ? 'hoy' : dm(p.fecha)}</span><span class="cft-c">${icono ? ic(icono) : ''}</span><div class="cft-tx">${titulo}${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}${analisis}</div>${lado}
@@ -164,7 +165,7 @@ function editarPaso(c, p) {
   const { x, a, hoy } = c; const k = jsArg(p.k);
   if (p.clase === 'presupuesto') return elegirPresupuesto(x, a);
   if (p.clase === 'rem') return remedicion(c, p);
-  if (p.pideRI && !p.hecho && !p.sin) return p.actual ? '<p class="cft-nota">Primero guarda la RI, arriba.</p>' : pedirRI(a);
+  if (p.clase === 'ri') return p.hecho ? `<label class="cft-campo"><span>Número de RI</span><input id="cft-ri-paso" autocomplete="off" value="${esc(p.detalle)}" onchange="guardarRI(${a}, this.value)"></label>` : p.actual ? '<p class="cft-nota">Se guarda arriba, en «Sigue ahora».</p>' : pedirRI(a);
   const id = `cft-f-${p.k}`; const campo = (v, cambio) => `<label class="cft-campo"><span>Fecha</span><input type="date" id="${id}" title="Fecha" value="${esc(v)}" ${cambio ? `onchange="${cambio}"` : ''}></label>`;
   if (p.hecho) {
     const hito = p.clase === 'hito';

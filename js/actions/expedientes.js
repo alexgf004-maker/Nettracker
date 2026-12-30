@@ -8,7 +8,7 @@ import { state } from '../state.js';
 import { showToast } from '../ui.js';
 import { userArea } from '../config.js';
 import { emptyForm } from '../utils.js';
-import { CAMPOS_RECLAMO, claveExpediente, codigoDS, codigoMedicion, DIAS_RETIRO_RECLAMO, filasDespachoReclamo, ftReclamos, leerCorreoReclamo, listaExpedientes, partesCodigoRE, PUNTO_DS, reclamosParaDespacho } from '../domain/expedientes.js';
+import { CAMPOS_RECLAMO, casoPorCodigo, claveExpediente, codigoDS, codigoMedicion, DIAS_RETIRO_RECLAMO, filasDespachoReclamo, ftReclamos, leerCorreoReclamo, listaExpedientes, partesCodigoRE, PUNTO_DS, reclamosParaDespacho } from '../domain/expedientes.js';
 import { leerTension, tipoDeTXT } from '../domain/reclamo.js';
 import { abrirAnalisisReclamo, cargarTXTReclamo, completarHorasFT, leerMinimosReclamo } from './analisis-reclamo.js';
 import { validarFilaCarga } from './carga.js';
@@ -92,6 +92,18 @@ export function guardarDatoExpediente(id, campo, valor) {
   update(ref(db, 'reclamos/' + id), { [campo]: v === '' ? null : v });
 }
 
+// "Es el mismo caso que…": se sigue en aquel. Lo que ya tenía este no se borra; al quitarlo vuelve a como estaba
+export function guardarMismoCaso(id, valor) {
+  const e = state.reclamos?.[id]; if (!e) return; const no = t => { render(); showToast(t, { error: true }); };
+  if (!String(valor || '').trim()) return e.mismoCaso ? update(ref(db, 'reclamos/' + id), { mismoCaso: null }).then(() => showToast('Vuelve a llevarse aparte')) : null;
+  const y = casoPorCodigo(valor, state); if (!y) return no('Ese código no está en la app');
+  if (y.clave === 'reclamo' && y.id === id) return no('Es este mismo reclamo');
+  const codigo = y.caso.codigo || y.caso.codigoEnte; if (y.caso.mismoCaso) return no(`${codigo} ya se sigue en ${y.caso.mismoCaso.codigo}: escribe ese`);
+  const otro = Object.values(state.reclamos || {}).find(x => x?.mismoCaso && normalizarCodigo(x.mismoCaso.codigo) === normalizarCodigo(e.codigo)); if (otro) return no(`${otro.codigo} se sigue en este: cámbialo primero`);
+  if (!confirm(`¿${e.codigo} es el mismo caso que ${codigo}? Se sigue ahí y este deja de contar sus 90 días aparte.`)) return render();
+  update(ref(db, 'reclamos/' + id), { mismoCaso: { codigo, ...firma() } }).then(() => showToast(`Se sigue en ${codigo}`));
+}
+
 // Coordenadas desde la base cargada en la app (nodo coordenadas, por NC)
 export async function completarCoordenadasReclamo(id, { silencioso = false } = {}) {
   const e = state.reclamos?.[id]; if (!e?.nc) return silencioso || showToast('Escribe el NC (ID de usuario) para buscar sus coordenadas');
@@ -142,7 +154,7 @@ export async function guardarCodigoCorregido() {
     const e = await leerDeLaBase(`reclamos/${c.id}`); if (!e) throw new Error('el reclamo ya no está');
     if (!r.soloNumero && await leerDeLaBase(`reclamos/${r.idNuevo}`)) throw new Error(`ya hay un reclamo con el código ${r.nuevo}`);
     const datosDibujos = {}; for (const [k] of r.dibujos) datosDibujos[k] = await leerDeLaBase(`dibujosDatos/${k}/datos`);
-    await mudar(planCorregirCodigo(c.id, r, { e, dejar: c.dejar, equipos: state.equipos, libro: state.configMemoBT?.codigos, datosDibujos, firma: firma() }), { ruta: `reclamos/${r.idNuevo}`, valor: { codigo: r.nuevo, antes: e.codigo } });
+    await mudar(planCorregirCodigo(c.id, r, { e, dejar: c.dejar, equipos: state.equipos, libro: state.configMemoBT?.codigos, datosDibujos, firma: firma(), reclamos: state.reclamos }), { ruta: `reclamos/${r.idNuevo}`, valor: { codigo: r.nuevo, antes: e.codigo } });
     state.corregirCodigo = null; if (state.expedienteId === c.id) state.expedienteId = r.idNuevo;
     showToast(`Código corregido: ${r.nuevo}`);
   } catch (err) { console.warn(err); c.guardando = false; showToast(`No se cambió nada: ${err.message}`, { error: true }); }
