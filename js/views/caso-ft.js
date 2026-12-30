@@ -39,7 +39,7 @@ export function renderCasoFT() {
   const x = todosFT(clave === 'reclamo' ? {} : { [clave]: state.campanas?.[clave] }, clave === 'reclamo' ? state.reclamos : {}, state.records, hoy).find(f => f.id === id);
   if (!x) { state.ftEdit = null; return null; }
   const inst = instalacionFT(x, state.records);
-  const analizado = x.tipo === 'reclamo' ? inst?.analisisReclamo?.fecha : x.caso.resultado?.fecha;
+  const analizado = x.tipo === 'reclamo' ? inst?.analisisReclamo?.fecha : x.caso.resultado?.origen === 'externo' && !x.caso.resultado.analisis ? null : x.caso.resultado?.fecha; // de un caso traído, esa es la fecha en que se trajo
   const c = { x, hoy, inst, a: `${jsArg(clave)}, ${jsArg(id)}`, pz: plazosControl(x, hoy), linea: lineaCaso(x, hoy, { inst, memo: memoDe(x), analizado: analizado || null }), ui: state.ftEdit };
   const v = state.ftEdit.vista || 'traza'; const lado = ladoALado(); const sigue = lado || v === 'traza' ? siguiente(c) : '';
   const cab = cabezaCaso({ titulo: x.caso.nombre || x.codigo, sub: [x.caso.nombre ? `<b>${esc(x.codigo)}</b>` : '', febTexto(x), esc(x.area)].filter(Boolean).join(', '), plazo: plazo(c), sigue: !!sigue });

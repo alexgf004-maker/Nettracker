@@ -75,6 +75,16 @@ export function claveCampana({ anio, mes }) {
   return `${anio}-${String(mes).padStart(2, '0')}`;
 }
 
+// Las campañas como las usa la app. Una a la que solo se le había marcado algo (la entrega, una fecha…) antes de traerle casos
+// no tiene guardados su mes ni su área, y sus casos no salían en ninguna lista: se toman de su clave (2026-08_CPT-BT). Sin
+// listado del ente es una campaña externa
+export function campanasCompletas(guardadas) {
+  return Object.fromEntries(Object.entries(guardadas || {}).map(([clave, g]) => {
+    const m = /^(\d{4})-(\d{2})_(CPT-[MB]T)$/.exec(clave); if (!m || !Object.keys(g?.casos || {}).length || (g.anio && g.mes && g.area)) return [clave, g];
+    return [clave, { ...g, anio: g.anio || Number(m[1]), mes: g.mes || Number(m[2]), area: g.area || m[3].replace('-', ' '), ...(!g.importado ? { externa: true } : {}) }];
+  }));
+}
+
 export function nombreCampana({ anio, mes }) {
   return `${MESES[mes - 1]} ${anio}`;
 }
@@ -157,8 +167,8 @@ export function agruparCampanas(registros, hoy, guardadas = {}) {
     return campanas.get(clave);
   };
   for (const [clave, g] of Object.entries(guardadas || {})) {
-    // Las campañas creadas solo para casos FT externos (de antes de la app) no se listan como campañas
-    if (g?.casos && g.anio && g.mes && g.area && !g.externa) nueva(clave, { anio: g.anio, mes: g.mes }, g.area);
+    // Las campañas creadas solo para casos FT externos (de antes de la app) no se listan como campañas, hasta que llega su listado
+    if (g?.casos && g.anio && g.mes && g.area && (!g.externa || g.importado)) nueva(clave, { anio: g.anio, mes: g.mes }, g.area);
   }
   for (const r of registros) {
     if (tipoDeTrabajo(r.caso) !== 'campana') continue;
