@@ -1,6 +1,7 @@
 // Service worker: la app abre completa sin señal o con señal muy débil.
 // - Los archivos se guardan por juegos completos (index, css, js, íconos): nunca se mezclan los de dos versiones. La
-//   versión es la fecha (o la huella) de index.html, que cambia con cada publicación.
+//   fecha de index.html solo dice si conviene revisar: cambia en cada publicación (y de un servidor a otro) aunque los archivos
+//   sean los mismos. Hay versión nueva solo si el contenido de algún archivo cambió: se compara la huella de todos.
 // - Al abrir sale de una vez la versión guardada, sin esperar a la red: se publica seguido y esperar la nueva (hasta 6.5 s)
 //   retrasaba casi todas las entradas. Si hay una nueva, baja completa por detrás y se le avisa a la ventana
 //   (js/actions/version.js: entra sola si todavía no se ha tocado nada; si no, sale "Actualizar").
@@ -20,6 +21,11 @@ let turno = Promise.resolve();
 const cambiarMeta = fn => { turno = turno.then(async () => { const m = await leerMeta(); fn(m); await (await caches.open(META)).put(BASE + '_meta', new Response(JSON.stringify(m))); return m; }); return turno; };
 
 const versionDe = r => r.headers.get('last-modified') || r.headers.get('etag') || '';
+// El servidor reparte copias: una más vieja que la de aquí no es noticia, y dos copias de la misma publicación traen fechas
+// con segundos de diferencia
+const fecha = v => Date.parse(v); const MISMA = 60000;
+const esVieja = (v, m) => fecha(v) < fecha(m.version); const otra = (a, b) => (fecha(a) && fecha(b) ? Math.abs(fecha(a) - fecha(b)) > MISMA : a !== b);
+const huellaDe = async datos => [...new Uint8Array(await crypto.subtle.digest('SHA-256', datos))].map(b => b.toString(16).padStart(2, '0')).join('');
 const pedirIndex = () => fetch(BASE, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('index'); return r; });
 
 // ── Bajar un juego completo siguiendo lo que cada archivo pide ──
@@ -43,10 +49,11 @@ let bajando = null; // una descarga a la vez
 const bajar = () => { bajando ??= bajarJuego().finally(() => { bajando = null; }); return bajando; };
 async function bajarJuego() {
   const index = await pedirIndex(); const version = versionDe(index); if (!version) return null;
+  const previa = await leerMeta(); if (previa.juego && esVieja(version, previa)) return previa.juego;
   const nombre = JUEGO + Date.now(); const c = await caches.open(nombre); const huellas = {};
   try {
     const vistos = new Set([BASE]); const cola = []; const pedir = href => { const u = href.split('#')[0]; if (!vistos.has(u)) { vistos.add(u); cola.push(u); } };
-    await c.put(BASE, sinReuso(index.clone())); piden(BASE, await index.text()).forEach(pedir); EXTRAS.forEach(x => pedir(new URL(x, BASE).href));
+    await c.put(BASE, sinReuso(index.clone())); const portada = await index.text(); huellas[''] = await huellaDe(new TextEncoder().encode(portada)); piden(BASE, portada).forEach(pedir); EXTRAS.forEach(x => pedir(new URL(x, BASE).href));
     const uno = async href => {
       const u = new URL(href);
       if (u.origin !== self.location.origin) {
@@ -56,16 +63,19 @@ async function bajarJuego() {
       }
       if (!href.startsWith(BASE)) return;
       const r = await fetch(href, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${r.status} ${href}`);
-      huellas[href.slice(BASE.length)] = r.headers.get('etag') || r.headers.get('last-modified') || ''; await c.put(href, sinReuso(r.clone()));
-      if (/\.(js|css|webmanifest)$/.test(u.pathname) && !u.pathname.includes('/lib/')) piden(href, await r.text()).forEach(pedir);
+      const datos = await r.clone().arrayBuffer(); huellas[href.slice(BASE.length)] = await huellaDe(datos); await c.put(href, sinReuso(r));
+      if (/\.(js|css|webmanifest)$/.test(u.pathname) && !u.pathname.includes('/lib/')) piden(href, new TextDecoder().decode(datos)).forEach(pedir);
     };
     const mano = async activo => { while (cola.length || activo.n) { const x = cola.shift(); if (!x) { await new Promise(ok => { setTimeout(ok, 5); }); continue; } activo.n++; try { await uno(x); } finally { activo.n--; } } };
     const activo = { n: 0 }; await Promise.all(Array.from({ length: 8 }, () => mano(activo)));
     // Si publicaron a media descarga, pueden venir archivos de las dos versiones: no sirve
-    if (versionDe(await pedirIndex()) !== version) throw new Error('cambió la versión');
+    if (otra(versionDe(await pedirIndex()), version)) throw new Error('cambió la versión');
   } catch (e) { await caches.delete(nombre); throw e; }
   const huella = JSON.stringify(Object.entries(huellas).sort()); const antes = await leerMeta();
-  if (antes.version === version && antes.huella === huella && antes.juego) { await caches.delete(nombre); await cambiarMeta(m => { m.repasado = true; }); return antes.juego; }
+  // Los mismos archivos con otra fecha: sigue el juego de antes y no se avisa nada
+  if (antes.huella === huella && antes.juego && await caches.has(antes.juego)) {
+    await caches.delete(nombre); await cambiarMeta(m => { if (m.version === version) m.repasado = true; else Object.assign(m, { version, t: Date.now(), repasado: false }); }); return antes.juego;
+  }
   await cambiarMeta(m => { Object.assign(m, { juego: nombre, version, huella, t: Date.now(), repasado: false }); }); await limpiar(); return nombre;
 }
 // Se quitan los juegos que ya nadie usa: ni es el de ahora ni lo tiene una ventana abierta
@@ -77,11 +87,15 @@ async function limpiar() {
 }
 
 // ── Abrir la app ──
-async function buscarNueva(m, juego, id) {
-  const v = versionDe(await pedirIndex()); if (!v) return;
+// El juego que toca: el de aquí, o el nuevo ya completo si algo cambió
+async function revisar() {
+  const v = versionDe(await pedirIndex()); const m = await leerMeta(); if (!v) return m.juego;
   // El servidor puede tardar unos minutos en repartir una publicación: se repasa una vez que todo sea de la misma
-  if (v === m.version && (m.repasado || Date.now() - m.t <= REPASO)) return;
-  const nuevo = await bajar(); if (!nuevo || nuevo === juego) return;
+  if (m.juego && (esVieja(v, m) || v === m.version && (m.repasado || Date.now() - m.t <= REPASO))) return m.juego;
+  return bajar();
+}
+async function buscarNueva(juego, id) {
+  const nuevo = await revisar(); if (!nuevo || nuevo === juego) return;
   (id ? [await self.clients.get(id)] : await self.clients.matchAll()).forEach(c => c?.postMessage({ tipo: 'version-nueva', juego: nuevo }));
 }
 async function abrirApp(e) {
@@ -90,7 +104,7 @@ async function abrirApp(e) {
   if (!juego) { detras(bajar()); return fetch(e.request); }
   const r = await (await caches.open(juego)).match(BASE); if (!r) return fetch(e.request);
   await cambiarMeta(x => { (x.clientes ??= {})[e.resultingClientId || 'sin-id'] = { juego, t: Date.now() }; }); // hay navegadores que no dicen la ventana
-  detras(limpiar().catch(() => {}).then(() => (navigator.onLine === false ? null : buscarNueva(m, juego, e.resultingClientId))));
+  detras(limpiar().catch(() => {}).then(() => (navigator.onLine === false ? null : buscarNueva(juego, e.resultingClientId))));
   return r;
 }
 async function archivo(e) {
@@ -111,7 +125,12 @@ async function deOtroSitio(e) {
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(bajar().catch(() => {})); });
 self.addEventListener('activate', e => { e.waitUntil(caches.delete('cpt-innova-v1').then(() => self.clients.claim())); });
 self.addEventListener('message', e => {
-  if (e.data?.tipo === 'actualizar') e.waitUntil(bajar().then(() => true, () => false).then(ok => e.ports[0]?.postMessage({ ok })));
+  // 'actualizar': el botón, baja sin preguntar. 'revisar': solo si parece haber algo. nueva: la ventana que pregunta tiene otro juego
+  const pedido = { actualizar: bajar, revisar }[e.data?.tipo]; if (!pedido) return;
+  e.waitUntil((async () => {
+    const m = await leerMeta(); const tiene = (m.clientes?.[e.source?.id] || m.clientes?.['sin-id'])?.juego || m.juego;
+    const r = await pedido().then(j => ({ ok: true, nueva: !!j && !!tiene && j !== tiene }), () => ({ ok: false, nueva: false })); e.ports[0]?.postMessage(r);
+  })());
 });
 self.addEventListener('fetch', e => {
   const req = e.request; const url = new URL(req.url); if (req.method !== 'GET') return;
