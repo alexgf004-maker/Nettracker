@@ -2879,6 +2879,9 @@ button.hero-kpi:hover span { color: #fff; } .ctl-cab .hero-kpi.elegido { outline
 .rec-pt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-p small { font-size: max(11px, var(--l1)); color: var(--text3); white-space: nowrap; }
 .rec-p small.tent { font-style: italic; }
+.rec-de { font-size: max(13px, var(--l2)); color: var(--text2); margin-top: 9px; } .rec-de span { white-space: nowrap; } .rec-de + .rec-pasos { margin-top: 9px; }
+.rec-falta { color: var(--text2); font-weight: 600; } .rec-falta.rojo { color: #d42020; } .rec-falta.ambar { color: #a94d08; }
+.exped-tambien { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #edf1f6; font-size: max(13px, var(--l2)); color: var(--text2); line-height: 1.4; } .exped-tambien .eqf-link { flex: none; }
 .rec-plazo { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: max(11.5px, var(--l1)); color: var(--text2); white-space: nowrap; }
 .rec-barra { flex: 1; min-width: 30px; height: 5px; border-radius: 3px; background: #e2e8f0; overflow: hidden; }
 .rec-barra i { display: block; height: 100%; background: #3b82f6; }

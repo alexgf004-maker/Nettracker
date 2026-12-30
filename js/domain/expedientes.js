@@ -11,7 +11,7 @@
 // - FT (FebNoPer > 5 % en tensión): mismo tratamiento que un caso regulatorio FT (aviso, 90 días, remedición).
 // - Armónicos o flicker fuera de límite: solo se avisa; le compete al usuario corregirlo.
 import { instalacionesMismoCaso, porReclamo } from './resultados.js';
-import { cierreFT, fechaRemedicion, analisisDeReclamo, casosFT, DIAS_SOLUCION_FT, diasCaso, resultadoRemedicion } from './ft.js';
+import { cierreFT, fechaRemedicion, analisisDeReclamo, casosFT, DIAS_SOLUCION_FT, diasCaso, mesFT, resultadoRemedicion } from './ft.js';
 import { momento, momentoInst, plazo90 } from './plazo90.js';
 import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
 import { memoHecho, pasoSuperado, PLAZOS_CONTROL } from './control.js';
@@ -394,6 +394,13 @@ export function lineaPlazosExpediente(e, hoy) {
   const pos = f => Math.round((diasEntre(desde, f) / span) * 1000) / 10;
   return { hitos: hitos.map(h => ({ ...h, pos: pos(h.fecha) })), hoy: pos(hoy) };
 }
+
+// Remedición que se lleva ahora (la última, si no es la primera medición); remidiendo: ya está puesta y falta su resultado
+export const remedicionActual = r => (r.actual?.inst && r.actual !== r.mediciones[0] ? r.actual : null);
+export const remidiendo = r => { const m = r.estado === 'cerrado' ? null : remedicionActual(r); return !!m && !m.resultado && m.etapa !== 'programada'; };
+export const nombreMedicion = m => (m.n === 1 ? 'Medición inicial' : `Remedición ${m.n - 1}`);
+// Mes del reclamo ('AAAA-MM'): el de la fecha en que se recibió; sin ella, el de su código (RE1D2026… es de diciembre)
+export const mesReclamo = e => (f10(e.recibido) || '').slice(0, 7) || mesFT({ tipo: 'reclamo', codigo: e.codigo });
 
 // Retiro atrasado: el equipo sigue en campo después del retiro sugerido (8.º día)
 export const retiroAtrasado = (e, hoy) => { const a = e.resumen.actual; return a?.etapa === 'en_campo' && !!a.retiroSugerido && hoy > a.retiroSugerido; };

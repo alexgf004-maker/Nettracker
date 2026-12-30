@@ -3,9 +3,17 @@
 // quedan en ft/remediciones/{codigo} con su análisis y su respuesta, y su TXT en archivosRemedicion/…/otras/{codigo}.
 import { codigoDeArchivo } from './archivos-recibidos.js';
 import { ftDeRemedicion } from './ft.js';
+import { normalizarCodigo } from './trabajo.js';
 
 export const esRemedicionDe = (codigo, caso) => !!ftDeRemedicion(codigo, [{ codigo: caso }]);
 export const numeroRemedicion = codigo => Number(/^\D+(\d)/.exec(codigo || '')?.[1]) || 0;
+
+// Un código que se entiende y no es de una remedición de este caso (suyos: sus códigos): dice de quién es; '' si es suyo o si no
+// es un código (usuario.txt). Una remedición ajena da el caso por remedido y se salta la RI y la ejecución
+export function deOtroCaso(codigo, ...suyos) {
+  const c = normalizarCodigo(codigo); if (!/^(CR|DA|DF|RE)\d[1-9OND]20\d{2}\d+$/.test(c) || suyos.some(s => s && esRemedicionDe(c, normalizarCodigo(s)))) return '';
+  return numeroRemedicion(c) === 1 ? `${c} es una medición inicial` : `${c} es la remedición de ${c.replace(/^(\D+)\d/, (_, t) => `${t}1`)}`;
+}
 
 // Código de la que está en ft/remedicion con su análisis ('' si no hay). Manda el nombre del TXT; si no lo dice, el escrito
 export function codigoUltima(caso, ft) {
@@ -42,10 +50,11 @@ export function ponerRemedicion(caso, ft, nueva) {
   return { ultima: true, pasa: otra ? hay : '', cambios };
 }
 
-// Quitar una que se subió por error. Si era la última, la anterior vuelve a su lugar; no se quita la única que hay.
-// Devuelve { vuelve, cambios } o null. Un caso cerrado sigue cerrado
+// Quitar una que se subió por error. Si era la última, la anterior vuelve a su lugar. Devuelve { vuelve, cambios } o null.
+// Un caso cerrado sigue cerrado, salvo que fuera la única: ahí se va también si se normalizó (sola) y el caso sigue donde iba
 export function sacarRemedicion(caso, ft, codigo) {
-  const todas = remedicionesCaso(caso, ft); const r = todas.find(x => x.codigo === codigo); if (!r || todas.length < 2) return null;
+  const todas = remedicionesCaso(caso, ft); if (todas.length < 2 && ft?.remedicion) return { vuelve: '', sola: true, cambios: { remedicion: null } };
+  const r = todas.find(x => x.codigo === codigo); if (!r || todas.length < 2) return null;
   if (!r.ultima) return { vuelve: '', cambios: { [`remediciones/${codigo}`]: null } };
   const v = todas[todas.length - 2]; const cerrado = ft.remedicion.normalizado === true;
   return { vuelve: v.codigo, cambios: { remedicion: { ...deRem(v), codigo: v.codigo, ...(cerrado ? { normalizado: true, registradoPor: ft.remedicion.registradoPor || '' } : {}) }, [`remediciones/${v.codigo}`]: null } };

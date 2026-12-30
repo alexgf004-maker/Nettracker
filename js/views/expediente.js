@@ -32,7 +32,7 @@ export function renderExpediente(e, hoy) {
   if (r.mismo) { c.sigue = null; c.plazo = { titulo: `Se sigue en ${r.mismo}`, pct: null, detalle: '' }; }
   c.archivos = r.mediciones.some(m => [m.inst, ...m.puntos.map(x => x.inst)].some(i => i?.analisisReclamo?.archivos));
   const vista = ['datos', 'inspeccion'].includes(state.expedienteVista) ? state.expedienteVista : 'recorrido';
-  const codigo = r.actual?.codigo || e.codigo;
+  const codigo = e.codigo; // el del reclamo; el de cada remedición va en su recorrido
   const sigue = vista !== 'recorrido' ? '' : r.mismo ? mismoCaso(c) : siguiente(c);
   const cab = cabezaCaso({ titulo: e.nombre || codigo, sub: [e.nombre ? `<b>${esc(codigo)}</b>` : '', esc(e.area), esc(e.motivo)].filter(Boolean).join(', '), plazo: plazo(c), sigue: !!sigue });
   const tab = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'on' : ''}" onclick="setExpedienteVista(${jsArg(k)})">${t}</button>`;
@@ -116,7 +116,13 @@ function siguiente(c) {
   else if (s.antes) b = [boton('Salió FT', `salioFTAntes(${id})`, true, 'La medición salió fuera de tolerancia'), boton('Marcar entregado', `informeAntes(${id})`, false, 'Marcar el informe como entregado')];
   else if (s.k === 'informe') b = [...(!archivos ? [] : bt ? [boton('Abrir el memo', `estudioReclamo(${id}, 'memo')`, true)] : [boton('Informe Word', `exportarInformeExpediente(${id})`, true)]), boton('Marcar entregado', `marcarInformeEntregado(${jsArg(i.id)})`, false, 'Marcar el informe como entregado')];
   else if (s.ft) b = [boton('Seguir el caso FT', `abrirFT('reclamo', ${id})`)];
-  return `<div class="cft-sigue"><small>${s.decidir ? 'Para decidir' : 'Sigue ahora'}</small><h2>${esc(s.titulo)}</h2>${s.detalle ? `<p class="${s.urge ? 'exped-urge' : ''}">${esc(s.detalle)}</p>` : ''}<div class="exped-bot ${b.length > 1 ? 'dos' : ''}">${b.join('')}</div>${pie}</div>`;
+  return `<div class="cft-sigue"><small>${s.decidir ? 'Para decidir' : 'Sigue ahora'}</small><h2>${esc(s.titulo)}</h2>${s.detalle ? `<p class="${s.urge ? 'exped-urge' : ''}">${esc(s.detalle)}</p>` : ''}<div class="exped-bot ${b.length > 1 ? 'dos' : ''}">${b.join('')}</div>${pie}${tambien(c, s.tambien)}</div>`;
+}
+// Con la remedición puesta, el informe o la inspección de la medición inicial que todavía falta
+function tambien(c, t) {
+  if (!t) return '';
+  const ir = t.k === 'inspeccion' ? link('Marcar hecha', marcarInspeccion(c, t.m), 'Marcar la inspección de la medición inicial como hecha') : link('Marcar entregado', `marcarInformeEntregado(${jsArg(t.m.inst.id)})`, `Marcar entregado el informe de ${t.m.codigo}`);
+  return `<div class="exped-tambien"><span class="${t.urge ? 'exped-urge' : ''}">${esc(t.texto)}</span>${ir}</div>`;
 }
 
 // ── Trabajos de un reclamo DT ── los mínimos de antes y después y cada trabajo (son los mismos del estudio)

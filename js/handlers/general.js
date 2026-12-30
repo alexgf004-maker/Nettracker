@@ -207,8 +207,10 @@ window.guardarSeguimientoDesde = fecha => {
 };
 window.setAreaFiltro = f => { state.areaFiltro = f; render(); };
 // Reclamos: filtro de arriba (conteos y chips) y buscador
-window.setRecFiltro = f => { state.recFiltro = f; state.recBuscar = ''; render(); };
-window.setRecBuscar = v => { state.recBuscar = v; render(); };
+// Los conteos de arriba y una búsqueda nueva son de todos los meses: quitan el mes elegido para no esconder nada
+window.setRecFiltro = (f, todos) => { state.recFiltro = f; state.recBuscar = ''; if (todos) state.recMes = ''; render(); };
+window.setRecBuscar = v => { if (v && !state.recBuscar) state.recMes = ''; state.recBuscar = v; render(); };
+window.setRecMes = k => { state.recMes = k; render(); };
 window.abrirCampanaTrabajo = clave => { state.campanaVista = 'precampana'; state.multFiltro = 'todos'; state.resultadosFiltro = 'todos'; state.resultadosTipo = 'CR'; state.casosFiltro = 'todos'; state.casosTipo = 'todos'; state.medFiltro = 'todos'; state.casosBusqueda = ''; state.campArchivos = ''; state.fechaCampos = ''; state.fechaAvisos = ''; state.tab = 'campanas'; state.view = 'lista'; state.campanaClave = clave; state.showMas = false; render(); };
 Object.assign(window, { marcarCampanaEntregada, desmarcarCampanaEntregada, marcarInformeEntregado, desmarcarInformeEntregado, setEntregaLimite, marcarRequerimientoEntregado, desmarcarRequerimientoEntregado });
 window.cerrarSesion = cerrarSesion;

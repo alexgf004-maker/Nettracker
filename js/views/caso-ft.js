@@ -11,7 +11,7 @@ import { instaladaPorContratista, todosFT } from '../domain/expedientes.js';
 import { bitacoraControl, ESTADOS_CONTROL, estadoAutomatico, estadoControl, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
 import { compensa, analisisDeReclamo, DIAS_SOLUCION_FT, gpsFT, instalacionFT, sugerenciaNormalizado } from '../domain/ft.js';
 import { lineaCaso } from '../domain/linea-caso.js';
-import { codigoQueSigue, remedicionesCaso } from '../domain/remediciones-caso.js';
+import { codigoQueSigue, deOtroCaso, remedicionesCaso } from '../domain/remediciones-caso.js';
 import { estadoMCI } from '../domain/mci.js';
 import { TIPOS_RED } from '../domain/reclamo.js';
 import { UMBRAL_FT } from '../domain/analisis.js';
@@ -186,6 +186,10 @@ function remedicion(c) {
   else html += `<button type="button" class="inst-prim sec" onclick="abrirDespachoRemediciones()">${ic('despachos')} Despachar remediciones</button>`;
   html += `<div class="cft-par"><label class="cft-campo"><span>Código</span><input id="cft-rem-codigo" value="${esc(rem.codigo || ri?.codigo || '')}" onchange="setRemedicionFT(${a}, 'codigo', this.value)"></label>
     <label class="cft-campo"><span>Fecha</span><input type="date" id="cft-rem-fecha" value="${esc(rem.fecha || '')}" onchange="setRemedicionFT(${a}, 'fecha', this.value)"></label></div>`;
+  // Quitar la que se puso por error (con varias, cada una lleva el suyo); si es de otro caso, se avisa
+  const unica = Object.values(rem).some(v => v !== undefined && v !== null && v !== '') && remedicionesCaso(x.codigo, x.ft).length < 2; const cod = rem.codigo || rem.analisis?.archivo || ''; const otro = deOtroCaso(cod, x.codigo, x.codigoCaso, x.caso?.codigoEnte);
+  const quitar = unica ? `<button type="button" class="eqf-link rem-quitar" aria-label="Quitar la remedición${cod ? ` ${esc(cod)}` : ''}" onclick="quitarRemedicionFT(${a}, ${jsArg(cod)})">Quitar esta remedición</button>` : '';
+  html += otro ? `<div class="cft-av amarillo">${ic('alerta')}<span>${esc(otro)}, no es de este caso. ${unica ? `Al quitarla, el caso sigue donde iba.<br>${quitar}` : ''}</span></div>` : quitar;
   html += x.tipo === 'reclamo' ? `${hechas.map(m => remedicionReclamo(m, m === hechas[hechas.length - 1] && rem.normalizado === undefined ? sug : null)).join('')}<p class="cft-nota">${hechas.length ? 'Es la misma que está en el expediente del reclamo.' : 'La remedición del reclamo se analiza en su expediente, como las demás mediciones.'} <button type="button" class="eqf-link" onclick="expedienteCasoFT(${jsArg(x.id)}, 'recorrido')">Abrir el expediente</button></p>${subirRemedicion(x, a, 'inst-prim sec')}` : analisisRemedicion(c, an, sug);
   html += `<div class="cft-preg"><span>¿La remedición demuestra que el voltaje se normalizó?</span><div class="cft-par">
     <button type="button" class="inst-prim sec ${rem.normalizado === true ? 'on' : ''} ${marca(true)}" aria-pressed="${rem.normalizado === true}" onclick="setRemedicionFT(${a}, 'normalizado', true)">Sí, se normalizó</button>

@@ -1,9 +1,10 @@
 // Pestaña Reclamos: expedientes creados a mano desde el correo de DELSUR.
 // La lista y sus ventanas; la pantalla de cada reclamo está en expediente.js.
-import { conPlazoVencido, limiteSubida, plazoPendiente, indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
+import { mesReclamo, nombreMedicion, remedicionActual, remidiendo, conPlazoVencido, limiteSubida, plazoPendiente, indicadoresReclamos, lineaPlazosExpediente, ordenReclamos, retiroAtrasado, textoBusquedaExpediente, resultadosMediciones, CAMPOS_RECLAMO, DIAS_RETIRO_RECLAMO, codigoDS, listaExpedientes, reclamosParaDespacho } from '../domain/expedientes.js';
 import { renderExpediente } from './expediente.js';
 import { equiposLibres } from './fechas.js';
-import { diasEntre, hoyLocal, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
+import { DIAS_SOLUCION_FT } from '../domain/ft.js';
+import { diasEntre, hoyLocal, nombreCampana, sumarDias, tipoDeTrabajo, urgencia } from '../domain/trabajo.js';
 import { state } from '../state.js';
 import { escapeHtml, fmtDate, jsArg, tonoArea } from '../utils.js';
 import { areaHero } from './componentes.js';
@@ -18,9 +19,9 @@ function barrasResultado(r) {
   const res = resultadosMediciones(r.mediciones);
   const varias = res.length > 1;
   return res.map(x => {
-    const pre = varias ? `M${x.n} ` : '';
-    if (x.estado === 'pend') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}Sin analizar</small></div>`;
-    if (x.estado === 'error') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}Error de nivel de tensión</small></div>`;
+    const pre = !varias && !remedicionActual(r) ? '' : x.n === 1 ? 'Inicial ' : `Remedición ${x.n - 1} `; const sin = pre ? 'sin analizar' : 'Sin analizar'; const err = pre ? 'con error de nivel de tensión' : 'Error de nivel de tensión';
+    if (x.estado === 'pend') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}${sin}</small></div>`;
+    if (x.estado === 'error') return `<div class="exp-res pend" data-n="${x.n}"><small>${pre}${err}</small></div>`;
     const v = x.feb === null ? null : x.feb * 100;
     const marca = v === null ? '' : `<i style="left:${Math.max(1, Math.min(99, v * 10))}%"></i>`;
     return `<div class="exp-res ${x.estado}" data-n="${x.n}" title="FebNoPer ${v === null ? '—' : v.toFixed(2) + ' %'} (límite 5 %)"><span class="exp-res-barra"><u></u>${marca}</span><b>${pre}${x.estado.toUpperCase()} ${v === null ? '' : v.toFixed(2) + ' %'}</b></div>`;
@@ -37,7 +38,7 @@ export function renderReclamos() {
   const f = state.recFiltro || 'abiertos';
   const q = (state.recBuscar || '').trim();
   const despacho = reclamosParaDespacho(todos).length;
-  const kpi = (k, n, t, alerta) => `<button class="hero-kpi ${alerta ? 'alerta' : ''} ${f === k && !q ? 'elegido' : ''}" onclick="setRecFiltro(${jsArg(k)})"><b>${n}</b><span>${t}</span></button>`;
+  const kpi = (k, n, t, alerta) => `<button class="hero-kpi ${alerta ? 'alerta' : ''} ${f === k && !q ? 'elegido' : ''}" onclick="setRecFiltro(${jsArg(k)}, true)"><b>${n}</b><span>${t}</span></button>`;
   let html = '<div class="content rec">';
   html += `<div class="hero banda con-n ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Reclamos</h1>${areaHero()}
     ${despacho ? `<details class="ctl-reportes"><summary title="Más opciones" aria-label="Más opciones">⋯</summary><div class="ctl-reportes-menu"><button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button></div></details>` : ''}</div>
@@ -57,13 +58,25 @@ export function renderReclamos() {
     if (f === 'ft') return e.resumen.estado === 'ft';
     return true;
   };
-  const lista = q ? ordenReclamos(todos.filter(e => coincideTexto(textoBusquedaExpediente(e), q))).sort((x, y) => (x.resumen.estado === 'cerrado') - (y.resumen.estado === 'cerrado')) : ordenReclamos(todos.filter(pasa));
+  const sinMes = q ? ordenReclamos(todos.filter(e => coincideTexto(textoBusquedaExpediente(e), q))).sort((x, y) => (x.resumen.estado === 'cerrado') - (y.resumen.estado === 'cerrado')) : ordenReclamos(todos.filter(pasa));
+  const meses = [...new Set(sinMes.map(mesReclamo))].sort().reverse(); const mes = meses.includes(state.recMes) ? state.recMes : '';
+  const lista = mes ? sinMes.filter(e => mesReclamo(e) === mes) : sinMes;
   html += q ? `<div class="ctl-resultados">${lista.length} reclamo${lista.length === 1 ? '' : 's'} con "${esc(q)}" (abiertos y cerrados)</div>`
     : `<div class="memo-chips ctl-filtros">${chip('abiertos', `Abiertos <b>${ind.abiertos}</b>`)}${chip('ft', `Fuera de tolerancia <b>${ind.ft}</b>`)}${chip('cerrados', `Cerrados <b>${ind.cerrados}</b>`)}</div>`;
+  html += filaMeses(sinMes, meses, mes, hoy);
   html += '</div>';
   if (!lista.length) return html + `<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">${q ? 'Ningún reclamo coincide con la búsqueda.' : 'No hay reclamos en este filtro.'}</div></div></div>`;
   html += `<div class="rec-lista">${lista.map(e => tarjetaReclamo(e, hoy)).join('')}</div>`;
   return html + '</div>';
+}
+
+// Meses de los reclamos de la lista, del más reciente al más antiguo, con cuántos hay en cada uno (elegido por el equipo). Se
+// entra viéndolos todos: un reclamo viejo que sigue abierto no se esconde solo
+function filaMeses(lista, meses, elegido, hoy) {
+  if (meses.length < 2) return '';
+  const nombre = k => { if (!k) return 'Sin mes'; const t = nombreCampana({ anio: Number(k.slice(0, 4)), mes: Number(k.slice(5)) }); return k.slice(0, 4) === hoy.slice(0, 4) ? t.replace(/ (de )?\d{4}$/, '') : t; };
+  const boton = (k, t, n) => `<button type="button" class="${elegido === k ? 'active' : ''}" aria-pressed="${elegido === k}" onclick="setRecMes(${jsArg(k)})">${t} <b>${n}</b></button>`;
+  return `<div class="memo-chips ctl-filtros rec-meses" role="group" aria-label="Mes en que se recibió">${boton('', 'Todos', lista.length)}${meses.filter(Boolean).map(k => boton(k, nombre(k), lista.filter(e => mesReclamo(e) === k).length)).join('')}</div>`;
 }
 
 // Búsqueda: todas las palabras, sin tildes ni mayúsculas
@@ -73,6 +86,10 @@ const coincideTexto = (texto, q) => q.normalize('NFD').replace(/[\u0300-\u036f]/
 function insigniaReclamo(e, hoy) {
   const r = e.resumen;
   if (r.mismo) return `<span class="rec-bd gris">Se sigue en ${esc(r.mismo)}</span>`;
+  // Con una remedición: que está en campo, o cómo salió
+  const rem = remedicionActual(r);
+  if (rem && r.estado !== 'cerrado' && !rem.resultado) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(rem.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">${remidiendo(r) ? 'Remidiendo' : 'Remedición programada'}</span>`;
+  if (rem && r.estado === 'ft' && !rem.ft && !/^ERROR/.test(rem.resultado.tension?.estado || '')) return '<span class="rec-bd ok">Remedición DT</span>';
   if (r.estado === 'ft') return '<span class="rec-bd ft">Fuera de tolerancia</span>';
   if (r.estado === 'cerrado' && r.ft && !r.ft.ft.solucion?.hitos?.correoDT) return '<span class="rec-bd azul">Falta el correo de cierre</span>'; // normalizado
   if (r.estado === 'cerrado') return '<span class="rec-bd ok">Cerrado</span>';
@@ -92,36 +109,49 @@ const fmtCorta = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` 
 // (las estimadas en gris); barra de días desde que se recibió hasta el límite del informe; resultado y avisos.
 // Cada paso tiene su propio espacio, así que las fechas nunca se enciman.
 function tarjetaReclamo(e, hoy) {
-  const r = e.resumen; const l = lineaPlazosExpediente(e, hoy);
+  const r = e.resumen; const l = lineaPlazosExpediente(e, hoy); const rem = remedicionActual(r); const f = r.ft;
   const med = r.mediciones.filter(m => m.inst || m.externa).length;
   const hito = k => l.hitos.find(h => h.k === k) || null;
   const ok = k => !!r.pasos.find(p => p.k === k)?.ok;
   const lim = hito('lim');
   const analizado = String(r.actual?.inst?.analisisReclamo?.fecha || '').slice(0, 10);
+  const gen = rem ? 'a' : 'o'; const conInforme = !rem || (!rem.sinInforme && !rem.previa);
+  // Con una remedición los pasos son los de ella (va su nombre y su código encima) y, si es FT, termina en si se normalizó
   const pasos = [
-    ['rec', 'Recibido', ok('recibido'), hito('rec')],
-    ['inst', 'Instalado', ok('instalado'), hito('inst')],
-    ['ret', 'Retirado', ok('retirado'), hito('ret')],
-    ['ana', 'Analizado', ok('analizado'), analizado ? { fecha: analizado } : null],
-    ['inf', 'Informe', ok('informe'), lim],
-  ];
-  const actual = r.estado === 'cerrado' ? -1 : pasos.findIndex(p => !p[2]);
-  const fecha = (k, h, hecho) => (!h ? '—' : `${k === 'inf' && !hecho ? 'límite ' : ''}${fmtCorta(h.fecha)}`);
-  const linea = `<div class="rec-pasos">${pasos.map(([k, t, hecho, h], i) => `<div class="rec-p p-${k} ${hecho ? 'ok' : i === actual ? 'act' : ''}"><span class="rec-c">${hecho ? '<i class="ic ic-check"></i>' : ''}</span><span class="rec-pt">${t}</span><small class="${h?.tentativo ? 'tent' : ''}" title="${h?.tentativo ? 'Estimado' : ''}">${fecha(k, h, hecho)}</small></div>`).join('')}</div>`;
-  // Barra: días desde que se recibió hasta el plazo que corre (inspección o informe), con el color de su urgencia
-  let barra = '';
-  if (e.recibido && lim && !ok('informe') && r.estado !== 'cerrado') {
+    !rem && ['rec', 'Recibido', ok('recibido'), hito('rec')],
+    ['inst', `Instalad${gen}`, ok('instalado'), hito('inst')],
+    ['ret', `Retirad${gen}`, ok('retirado'), hito('ret')],
+    ['ana', `Analizad${gen}`, ok('analizado'), analizado ? { fecha: analizado } : null],
+    conInforme && ['inf', 'Informe', ok('informe'), lim],
+    rem && f && ['nor', f.cerrado ? 'Se normalizó' : rem.resultado && rem.ft ? 'No se normalizó' : '¿Se normalizó?', f.cerrado, null],
+  ].filter(Boolean);
+  const actual = r.estado === 'cerrado' || (rem?.ft && !f?.cerrado && ok('informe')) ? -1 : pasos.findIndex(p => !p[2]);
+  const fecha = (k, h, hecho) => (!h ? (k === 'nor' ? '' : '—') : `${k === 'inf' && !hecho ? 'límite ' : ''}${fmtCorta(h.fecha)}`);
+  const linea = `${rem ? `<div class="rec-de">${nombreMedicion(rem)}, código <span>${esc(rem.codigo)}</span></div>` : ''}<div class="rec-pasos">${pasos.map(([k, t, hecho, h], i) => `<div class="rec-p p-${k} ${hecho ? 'ok' : i === actual ? 'act' : ''}"><span class="rec-c">${hecho ? '<i class="ic ic-check"></i>' : ''}</span><span class="rec-pt">${t}</span><small class="${h?.tentativo ? 'tent' : ''}" title="${h?.tentativo ? 'Estimado' : ''}">${fecha(k, h, hecho)}</small></div>`).join('')}</div>`;
+  // Barra: días desde que se recibió hasta el plazo que corre (inspección o informe), con el color de su urgencia; en la
+  // remedición de un FT, los 90 días para solucionarlo
+  let barra = ''; const tira = (texto, tono, pct) => `<div class="rec-plazo"><span>${texto}</span><div class="rec-barra"><i class="${tono}" style="width:${Math.min(100, Math.max(0, Math.round(pct)))}%"></i></div></div>`;
+  if (rem && f && !f.cerrado && f.dias !== null) {
+    const n = f.plazo.detenido ? f.plazo.dia : f.dias; const u = f.limite && !f.plazo.detenido ? urgencia(f.limite, hoy) : 'ok';
+    barra = tira(f.plazo.detenido ? `Puesta el día ${n} de ${DIAS_SOLUCION_FT}` : `Día ${n} de ${DIAS_SOLUCION_FT}`, f.vencido ? 'rj' : { vencido: 'rj', hoy: 'rj', proximo: 'am' }[u] || 'az', n * 100 / DIAS_SOLUCION_FT);
+  } else if (e.recibido && lim && !ok('informe') && r.estado !== 'cerrado') {
     const meta = plazoPendiente(e)?.fecha || lim.fecha; const total = Math.max(1, diasEntre(e.recibido, meta)); const van = Math.max(0, diasEntre(e.recibido, hoy));
     const u = urgencia(meta, hoy);
-    barra = `<div class="rec-plazo"><span>${van > total ? `${van - total} ${van - total === 1 ? 'día' : 'días'} de atraso` : `Día ${van} de ${total}`}</span><div class="rec-barra"><i class="${{ vencido: 'rj', hoy: 'rj', proximo: 'am', ok: 'az' }[u] || 'az'}" style="width:${Math.min(100, Math.round(van * 100 / total))}%"></i></div></div>`;
+    barra = tira(van > total ? `${van - total} ${van - total === 1 ? 'día' : 'días'} de atraso` : `Día ${van} de ${total}`, { vencido: 'rj', hoy: 'rj', proximo: 'am', ok: 'az' }[u] || 'az', van * 100 / total);
   }
+  // El informe (o la inspección) de la medición inicial se sigue avisando aunque ya se esté remidiendo
+  const debe = rem && r.estado !== 'cerrado' ? r.informePendiente.find(m => m !== rem && m.plazo) : null; const u = debe && urgencia(debe.plazo.fecha, hoy);
+  const falta = debe ? `<span class="rec-falta ${['vencido', 'hoy'].includes(u) ? 'rojo' : u === 'proximo' ? 'ambar' : ''}">Falta ${debe.plazo.k === 'inspeccion' ? 'la inspección' : 'el informe'} de la medición inicial, ${debe.plazo.fecha < hoy ? 'venció el' : 'límite'} ${fmtCorta(debe.plazo.fecha)}</span>` : '';
+  const cuantas = rem ? '' : `${med} de ${r.mediciones.length} ${r.mediciones.length === 1 ? 'medición' : 'mediciones'}`;
+  const pie = [cuantas, e.recibido ? '' : 'sin fecha de recibido'].filter(Boolean).join(' · ');
+  const aviso = r.avisos.length ? `<div class="rec-aviso"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</div>` : '';
   return `<div class="exp-card rec-card ${r.estado}" onclick="abrirExpediente(${jsArg(e.id)})">
-    <div class="rec-l1"><b class="mono">${esc(r.actual?.codigo || e.codigo)}</b><span class="rec-area-chip ${tonoArea(e.area)}">${esc((e.area || '').replace('CPT ', ''))}</span>${insigniaReclamo(e, hoy)}</div>
+    <div class="rec-l1"><b class="mono">${esc(e.codigo)}</b><span class="rec-area-chip ${tonoArea(e.area)}">${esc((e.area || '').replace('CPT ', ''))}</span>${insigniaReclamo(e, hoy)}</div>
     <div class="rec-nom">${esc(e.nombre) || 'Sin nombre'}</div>
     ${linea}
     ${barra}
     <div class="rec-res">${barrasResultado(r)}</div>
-    <div class="rec-pie"><span>${med} de ${r.mediciones.length} ${r.mediciones.length === 1 ? 'medición' : 'mediciones'}${e.recibido ? '' : ' · sin fecha de recibido'}</span>${r.avisos.length ? `<div class="rec-aviso"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</div>` : ''}</div>
+    ${falta || pie || aviso ? `<div class="rec-pie">${falta}${pie ? `<span>${pie}</span>` : ''}${aviso}</div>` : ''}
   </div>`;
 }
 

@@ -78,7 +78,7 @@ export function verSeccionInspeccion(k) { state.inspAbiertas = { ...state.inspAb
 // Estudio del reclamo; ir: 'memo' o 'informe' lo abre ahí
 export function estudioReclamo(id, ir = '') {
   const e = listaExpedientes({ [id]: state.reclamos?.[id] }, state.records, hoyLocal())[0]; if (!e) return;
-  return abrirEstudio('reclamo', 'reclamo', id, { codigo: e.resumen.actual?.codigo || e.codigo, trafoCaso: e.ct || e.corte || '', ir });
+  return abrirEstudio('reclamo', 'reclamo', id, { codigo: e.codigo, trafoCaso: e.ct || e.corte || '', ir });
 }
 // En la compu el reclamo va en columnas: al cambiar el ancho de la ventana se vuelve a acomodar
 ['(min-width: 1024px)', '(min-width: 1380px)'].forEach(q => window.matchMedia?.(q).addEventListener?.('change', () => { if ((state.tab === 'reclamos' && state.expedienteId) || state.estudio) render(); }));

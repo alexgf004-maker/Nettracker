@@ -8,7 +8,7 @@ import { leerTension } from '../domain/reclamo.js';
 import { completarHorasFT, comprimir, descomprimir } from './analisis-reclamo.js';
 import { render } from '../views/render.js';
 import { codigoDeArchivo } from '../domain/archivos-recibidos.js';
-import { codigoQueSigue, codigoUltima, esRemedicionDe, ponerRemedicion, remedicionesCaso, sacarRemedicion } from '../domain/remediciones-caso.js';
+import { deOtroCaso, codigoQueSigue, codigoUltima, esRemedicionDe, ponerRemedicion, remedicionesCaso, sacarRemedicion } from '../domain/remediciones-caso.js';
 import { eliminarConCopia } from './papelera.js';
 import { aplicarCambio } from '../domain/cambio-local.js';
 import { analizarRemedicion, DIAS_SOLUCION_FT, fechaDeInicioTXT, kmlFT, mesFT, puntosFT } from '../domain/ft.js';
@@ -169,6 +169,7 @@ export function agregarNotaFT(clave, id) {
 
 // Resultado de la remedición: solo "normalizado" cierra el caso
 export function setRemedicionFT(clave, id, campo, valor) {
+  if (campo === 'codigo' && valor) { const c = casoDe(clave, id); const otro = deOtroCaso(valor, c?.codigo, c?.codigoEnte); if (otro) { render(); return showToast(`${otro}, no es de este caso`, { error: true }); } }
   update(ref(db, ruta(clave, id) + '/remedicion'), { [campo]: valor === '' ? null : valor, ...(campo === 'normalizado' ? { registradoPor: state.sesionUsuario?.nombre || '' } : {}) });
   // Al cerrar el caso se ofrece quitar las fotos del memo (pedido del equipo); si no, queda el botón en Cerrados
   if (campo === 'normalizado' && valor === true && fotosGuardadasCaso(clave, id)) setTimeout(() => quitarFotosCaso(clave, id, { alCerrar: true }), 300);
@@ -192,6 +193,7 @@ export function bajarKMLFT() {
 // Se guardan todas (domain/remediciones-caso.js): el resultado en ft/remedicion (la última) o ft/remediciones/{codigo}, y el
 // TXT comprimido en archivosRemedicion/{clave}/{id}, con los de las anteriores en otras/{codigo}. Si la fecha está vacía se
 // llena con el inicio del TXT. Solo se SUGIERE la respuesta de "¿Se normalizó?" (confirmado).
+const casoDe = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id] : state.campanas?.[clave]?.casos?.[id]);
 const rutaTXT = (clave, id) => `archivosRemedicion/${clave}/${id}`;
 const firmado = a => ({ ...a, por: state.sesionUsuario?.nombre || '', fecha: hoyLocal() });
 // para: código que se espera (al cambiar el TXT de una); si el nombre del archivo dice otro del mismo caso, manda el nombre
@@ -201,7 +203,8 @@ export async function subirTXTRemedicionFT(clave, id, files, para = '') {
   for (const f of lista.sort((a, b) => a.name.localeCompare(b.name))) {
     const caso = state.campanas?.[clave]?.casos?.[id]; if (!caso) return;
     const codigo = caso.codigo || caso.codigoEnte; const suyo = codigoDeArchivo(f.name); const deEste = esRemedicionDe(suyo, codigo);
-    const cual = deEste ? suyo : (!para && !codigoUltima(codigo, ft) && codigoDeArchivo(ft?.remedicion?.codigo)) || para || codigoQueSigue(codigo, ft);
+    const otro = deEste ? '' : deOtroCaso(suyo, codigo, caso.codigoEnte); if (otro) { showToast(`${otro}, no es de este caso (${codigo}). Si el nombre está mal, corrígeselo al archivo`, { error: true }); continue; }
+    const escrito = ft?.remedicion?.codigo; const cual = deEste ? suyo : (!para && !codigoUltima(codigo, ft) && !deOtroCaso(escrito, codigo, caso.codigoEnte) && codigoDeArchivo(escrito)) || (para && !deOtroCaso(para, codigo, caso.codigoEnte) && para) || codigoQueSigue(codigo, ft);
     if (!cual) { showToast('Ya no caben más remediciones en este caso'); continue; }
     if (!deEste && !confirm(`El archivo se llama ${f.name} y el caso es ${codigo}. ¿Guardarlo como su remedición ${cual}?`)) continue;
     const texto = await f.text(); const a = analizarRemedicion(`${cual}.TXT`, texto, caso, flujoBT(state.campanas[clave].area));
@@ -242,9 +245,15 @@ export async function verGraficaRemedicionFT(clave, id, codigo) {
 }
 // Quitar una que se subió por error (queda en Eliminados y cambios). Si era la última, la anterior vuelve a ser la que decide
 export async function quitarRemedicionFT(clave, id, codigo) {
-  const caso = state.campanas?.[clave]?.casos?.[id]; const de = caso?.codigo || caso?.codigoEnte; const p = caso && sacarRemedicion(de, caso.ft, codigo); if (!p) return;
-  if (!confirm(`¿Quitar la remedición ${codigo} de este caso?${p.vuelve ? ` La ${p.vuelve} vuelve a ser la que decide.` : ''}`)) return;
-  const base = rutaTXT(clave, id); const txt = (await get(ref(db, base))).val() || {};
+  const caso = casoDe(clave, id); const de = caso?.codigo || caso?.codigoEnte; const p = caso && sacarRemedicion(de, caso.ft, codigo); if (!p) return;
+  const abre = p.sola && caso.ft.remedicion.normalizado === true ? ' El caso vuelve a quedar abierto.' : '';
+  if (!confirm(`¿Quitar la remedición${codigo ? ` ${codigo}` : ''} de este caso?${p.sola ? ` Se van su fecha, su TXT y lo que se respondió, con copia en Eliminados.${abre}` : ''}${p.vuelve ? ` La ${p.vuelve} vuelve a ser la que decide.` : ''}`)) return;
+  const base = rutaTXT(clave, id);
+  if (p.sola) {
+    await eliminarConCopia('Remedición', [codigo, caso.nombre].filter(Boolean).join(', '), [`${ruta(clave, id)}/remedicion`, ...(clave === 'reclamo' ? [] : [base])]);
+    state.remLectura = null; showToast('Remedición quitada. Hay copia en Eliminados'); return render();
+  }
+  const txt = (await get(ref(db, base))).val() || {};
   if (p.vuelve) { // primero pasa a las anteriores, y de ahí se borra con su copia
     const { codigo: _, ...r } = remedicionesCaso(de, caso.ft).find(x => x.codigo === codigo); delete r.ultima; const v = txt.otras?.[p.vuelve];
     await update(ref(db, base), { nombre: v?.nombre || null, gz: v?.gz || null, [`otras/${p.vuelve}`]: null, ...(txt.gz ? { [`otras/${codigo}`]: { nombre: txt.nombre || codigo, gz: txt.gz } } : {}) });
