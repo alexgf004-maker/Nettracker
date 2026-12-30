@@ -1,4 +1,5 @@
 // Sincronización en tiempo real con Firebase
+import { campanasCompletas } from '../domain/trabajo.js';
 import { alCambiarLocal, campanasRef, copiaDe, reclamosRef, configCartasRef, levantamientosRef, seguimientoDesdeRef, equiposRef, historialAccesoriosRef, historialCargasRef, installsRef, mantenimientoRef, onValue as onValueFb, rutaDe, validacionesRef, db, ref } from '../firebase.js';
 import { aplicarCambio, cambioPara } from '../domain/cambio-local.js';
 import { conWP } from '../domain/red.js';
@@ -128,7 +129,7 @@ export function iniciarSync({ soloGuardado = false } = {}) {
   });
 
   onValue(campanasRef, snap => {
-    state.campanas = snap.exists() ? snap.val() : {};
+    state.campanas = campanasCompletas(snap.val());
     render();
   });
 
