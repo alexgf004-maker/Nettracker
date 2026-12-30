@@ -35,10 +35,15 @@ test('señal muy débil (nada contesta): abre con lo guardado en segundos', asyn
   await instalar(page); sitio.modo = 'colgado'; const t = Date.now(); await page.goto(url(), { waitUntil: 'commit' });
   expect(await texto(page)).toBe('main 1 b 1'); expect(Date.now() - t).toBeLessThan(6000);
 });
-test('versión nueva: con buena señal entra completa al abrir; si tarda, abre la de antes sin mezclar y la siguiente vez entra la nueva', async ({ page }) => {
-  await instalar(page); publicar(2, 'Tue, 08 Sep 2026 10:00:00 GMT'); await page.reload(); expect(await texto(page)).toBe('main 2 b 2');
+// La versión que ya quedó completa para la próxima vez
+const lista = (page, fecha) => expect.poll(() => page.evaluate(async () => { const m = await (await caches.open('cpt-meta-v1')).match(new URL('_meta', location.href).href); return (await m.json()).version; }), { timeout: 12_000 }).toContain(fecha);
+test('versión nueva: se abre de una vez con la de antes, sin esperarla ni mezclar; baja por detrás, se avisa y la siguiente vez entra', async ({ page }) => {
+  await instalar(page); publicar(2, 'Tue, 08 Sep 2026 10:00:00 GMT'); sitio.tarda = 1500;
+  await page.addInitScript(() => { window.avisos = []; navigator.serviceWorker.addEventListener('message', e => window.avisos.push(e.data.tipo)); });
+  await page.reload(); expect(await texto(page)).toBe('main 1 b 1'); await expect.poll(() => page.evaluate(() => window.avisos)).toEqual(['version-nueva']);
+  await page.reload(); expect(await texto(page)).toBe('main 2 b 2'); await page.waitForTimeout(500); expect(await page.evaluate(() => window.avisos)).toEqual([]);
   publicar(3, 'Wed, 09 Sep 2026 10:00:00 GMT'); sitio.tarda = 5000; await page.goto(url(), { waitUntil: 'commit' }); expect(await texto(page)).toBe('main 2 b 2');
-  await expect.poll(() => page.evaluate(async () => { const m = await (await caches.open('cpt-meta-v1')).match(new URL('_meta', location.href).href); return (await m.json()).version; }), { timeout: 12_000 }).toContain('09 Sep');
+  await lista(page, '09 Sep');
   expect(await page.evaluate(() => window.tarde())).toBe('c 2'); // la ventana abierta sigue con la suya
   await page.reload(); expect(await texto(page)).toBe('main 3 b 3');
 });

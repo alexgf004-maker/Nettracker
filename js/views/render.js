@@ -1,4 +1,5 @@
 // render(): arma la pantalla completa según el estado
+import { conMemoria } from '../domain/memoria.js';
 import { renderCorregirCodigo } from './corregir-codigo.js';
 import { state } from '../state.js';
 import { renderCarga } from './carga.js';
@@ -84,7 +85,8 @@ export const alRedibujar = fn => { trasRender.push(fn); };
 // Redibuja toda la app a partir del estado. Cualquier handler que cambie
 // el estado debe llamar render() al final.
 let ultimaPantalla = null;
-export function render() {
+export const render = () => conMemoria(dibujar);
+function dibujar() {
   const el = document.getElementById('app');
   if (!el) return;
 
@@ -196,7 +198,7 @@ export function render() {
       console.error(err);
       out = `<div class="content"><div class="alert-banner alert-red">No se pudo mostrar esta pantalla (${String(err?.message || err).replace(/[<>&]/g, '')}). Vuelve atrás o recarga; si sigue pasando, avísale al administrador.</div></div>`;
     }
-    if (out === null) return render(); // la vista cambió el estado (p. ej. registro borrado)
+    if (out === null) return dibujar(); // la vista cambió el estado (p. ej. registro borrado)
     html += out;
   }
 
