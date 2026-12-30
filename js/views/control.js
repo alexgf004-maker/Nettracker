@@ -21,6 +21,7 @@ import { renderPenalizados } from './penalizados.js';
 import { penalizados } from '../domain/penalizados.js';
 import { fueraDelControl } from '../domain/cuadre.js';
 import { cuadreVista, renderCuadre } from './cuadre.js';
+import { gruposFNEVista, renderFNE } from './fne.js';
 import { conPronostico } from '../domain/pronostico.js';
 import { filasTrabajo } from '../domain/equipo-trabajo.js';
 import { loQueMasTarda } from './pronostico.js';
@@ -87,7 +88,7 @@ export function renderControl() {
   const hoy = hoyLocal();
   const ft = listaFTVista(hoy); const pen = penalizados(ft, hoy);
   const filas = conPronostico(filasControl([...ft, ...reclamosDelControl(hoy)], hoy), filasTrabajo(state.campanas, state.reclamos, state.records, hoy), hoy);
-  const vista = state.controlVista || 'casos'; const avisos = avisosVista(); const nAvisos = cuentaAvisos(avisos); const faltan = faltanVista(); const cuadre = cuadreVista(filas);
+  const vista = state.controlVista || 'casos'; const avisos = avisosVista(); const nAvisos = cuentaAvisos(avisos); const faltan = faltanVista(); const cuadre = cuadreVista(filas); const fne = gruposFNEVista();
   const yo = state.sesionUsuario?.nombre || '';
   const f = state.controlFiltro || 'abiertos';
   const q = (state.controlBuscar || '').trim();
@@ -100,8 +101,9 @@ export function renderControl() {
   html += `<div class="hero banda ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Control de casos</h1>${areaHero()}
     <details class="ctl-reportes"><summary title="Resumen del mes, MCI y cuadro de CPT DELSUR">${pc ? '<i class="ic ic-excel"></i> Reportes' : '⋯'}</summary><div class="ctl-reportes-menu">${reportes}</div></details></div></div>`;
   const pest = (k, t) => `<button type="button" role="tab" aria-selected="${vista === k}" class="${vista === k ? 'active' : ''}" onclick="setControlVista(${jsArg(k)})">${t}</button>`;
-  html += `<div class="inv-vistas" role="tablist">${pest('casos', 'Casos')}${pest('cuadre', `Cuadre <small>${cuadre.n}</small>`)}${pest('penalizados', `Penalizados <small>${pen.n}</small>`)}${pest('costo', 'Costo')}${pest('equipo', 'Equipo')}${pest('avisos', `Avisos <small>${nAvisos}</small>`)}${pest('faltan', `Faltan <small>${faltan.casos}</small>`)}${pest('tap', 'TAP')}</div>`;
+  html += `<div class="inv-vistas" role="tablist">${pest('casos', 'Casos')}${pest('fne', `FNE <small>${fne.pendientes}</small>`)}${pest('cuadre', `Cuadre <small>${cuadre.n}</small>`)}${pest('penalizados', `Penalizados <small>${pen.n}</small>`)}${pest('costo', 'Costo')}${pest('equipo', 'Equipo')}${pest('avisos', `Avisos <small>${nAvisos}</small>`)}${pest('faltan', `Faltan <small>${faltan.casos}</small>`)}${pest('tap', 'TAP')}</div>`;
   if (vista === 'faltan') return html + renderFaltan(faltan) + '</div>';
+  if (vista === 'fne') return html + renderFNE(fne) + '</div>';
   if (vista === 'cuadre') return html + renderCuadre(cuadre) + '</div>';
   if (vista === 'penalizados') return html + renderPenalizados(pen, hoy) + '</div>';
   if (vista === 'costo') return html + renderCosto() + '</div>';

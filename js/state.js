@@ -181,6 +181,7 @@ export const state = {
   costoAnotar: false, // en Costo, la lista para anotar la compensación diaria de los que no la tienen
   codigos: null, // libro de códigos CPT: año, pestaña, casos marcados y ventana abierta (actions/libro-codigos.js)
   resumenMes: null, // { mes: 'aaaa-mm', texto } resumen del mes abierto; texto: null = el que redacta la app (actions/resumen-mes.js)
+  fneAbierta: '', fneCopiados: null, fneLeido: null, // FNE (actions/fne.js): fila abierta, casos copiados sin confirmar y el archivo leído
   faltan: null, // { dato, tocados, todos } en Datos que faltan (actions/datos-faltan.js)
   avisosTodos: false,
   versionNueva: false, // hay una versión publicada después de la que está abierta

@@ -13,7 +13,7 @@ const dm = f => `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}`;
 const PASO = {
   inspeccion: ['Inspección', 'la inspección'], memoFirmado: ['Memo firmado', 'el memo firmado'], memoEnviado: ['Memo enviado a DELSUR', 'enviar el memo'], memoAprobado: ['DELSUR aprueba el memo', 'la aprobación del memo'],
   pttoSolicitado: ['Pedir el presupuesto', 'pedir el presupuesto'], pttoRecibido: ['Recibir el presupuesto', 'el presupuesto de INNOVA'], pttoAprobado: ['DELSUR aprueba el presupuesto', 'la aprobación del presupuesto'],
-  ejecSolicitada: ['Pedir la ejecución', 'pedir la ejecución'], ejecutado: ['Trabajo ejecutado', 'la ejecución'],
+  ejecSolicitada: ['Agregar al FNE', 'agregarlo al FNE'], ejecutado: ['Trabajo ejecutado', 'la ejecución'],
 };
 export const loQueMasTarda = p => (p.mayor ? `Lo que más tarda: ${PASO[p.mayor.k][1]}, ${dias(p.mayor.queda)}` : '');
 

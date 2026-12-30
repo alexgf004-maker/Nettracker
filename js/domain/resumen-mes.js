@@ -19,7 +19,7 @@ const promedio = l => Math.round(l.reduce((s, v) => s + v, 0) / l.length);
 // En qué está esperando un caso FT abierto y desde hace cuántos días, según los pasos con fecha hasta el corte. null si
 // todavía se mide, ya se está remidiendo o la fecha programada de la ejecución no ha llegado
 export const ESPERA = { inspeccion: 'la inspección', memoFirmado: 'la elaboración y firma del memo', memoEnviado: 'el envío del memo a CPT DELSUR', memoAprobado: 'la aprobación del memo en CPT DELSUR', pttoSolicitado: 'la solicitud del presupuesto',
-  pttoRecibido: 'el presupuesto de INNOVA', pttoAprobado: 'la aprobación del presupuesto en DELSUR', ejecSolicitada: 'la solicitud de la ejecución', ejecConfirmada: 'la fecha de INNOVA Construcción', ejecutado: 'la ejecución del trabajo', remedicion: 'la remedición' };
+  pttoRecibido: 'el presupuesto de INNOVA', pttoAprobado: 'la aprobación del presupuesto en DELSUR', ejecSolicitada: 'la RI o agregarlo al FNE', ejecConfirmada: 'la fecha de ejecución', ejecutado: 'la ejecución del trabajo', remedicion: 'la remedición' };
 export function esperaDe(x, corte) {
   const rem = f10(x.remedicionInstalada?.fecha) || f10(x.ft?.remedicion?.fecha); if (rem && rem <= corte) return null;
   const h = x.ft?.solucion?.hitos || {}; const pasos = hitosAplican(x.ft?.solucion?.trabajo).map(p => p.k); const ultimo = pasos.filter(k => h[k]?.fecha && f10(h[k].fecha) <= corte).at(-1);

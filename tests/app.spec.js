@@ -3190,7 +3190,7 @@ test.describe('Precampaña', () => {
     await expect(sigue.locator('h2')).toHaveText('Solicitar el presupuesto a INNOVA'); await expect(caso.locator('[data-paso="presupuesto"]')).toContainText('Sí');
     // Se puede cambiar tocando el paso
     await verPaso(caso, 'presupuesto'); await caso.locator('[data-paso="presupuesto"]').getByRole('button', { name: 'No', exact: true }).click();
-    await expect(sigue.locator('h2')).toHaveText('Solicitar la ejecución a INNOVA Construcción'); await expect(caso.locator('[data-paso="pttoSolicitado"]')).toHaveCount(0);
+    await expect(sigue.locator('h2')).toHaveText('Generar la RI'); await expect(caso.locator('[data-paso="pttoSolicitado"]')).toHaveCount(0);
   });
 
   test('casos FT de BT: no se avisa a DELSUR por correo (solo MT), en campaña y en reclamo', async ({ page }) => {
@@ -3250,10 +3250,10 @@ test.describe('Precampaña', () => {
     // Mientras se espera la aprobación: recordatorio, sin "Ya lo envié"
     await sigue.getByRole('button', { name: 'Preparar recordatorio' }).click(); await expect(v.locator('#correo-paso-texto')).toHaveValue(/estado de aprobación del memo CPT I-900-2026 del caso CR1O2026001, enviado el 23\/09\/2026\./); await expect(v.getByRole('button', { name: 'Ya lo envié' })).toHaveCount(0); await v.getByRole('button', { name: '✕' }).click();
     const r = await page.evaluate(async () => { const { correoDePaso } = await import('/js/domain/correos-caso.js'); const f = x => ({ fecha: x }); const d = { codigo: 'CR1X', febNoPer: 9.1, inicio: '2026-07-20', limite: '2026-10-18', hoy: '2026-09-23', memo: '', ri: 'RI-1', hitos: { pttoSolicitado: f('2026-09-13'), pttoAprobado: f('2026-09-20'), ejecutado: f('2026-09-21') }, remedicion: { codigo: 'CR2X', febNoPer: 1.2 } };
-      const t = (k, mas = {}) => correoDePaso(k, { ...d, ...mas }).texto.split('\n\n').slice(1); return { ptto: t('pttoSolicitado'), rec: t('pttoRecibido'), ejec: t('ejecSolicitada', { hoy: '2026-10-20', memo: 'M-1' }), cierre: t('correoDT'), otro: correoDePaso('inspeccion', d) }; });
+      const t = (k, mas = {}) => correoDePaso(k, { ...d, ...mas }).texto.split('\n\n').slice(1); return { ptto: t('pttoSolicitado'), rec: t('pttoRecibido'), ejec: correoDePaso('ejecSolicitada', d), cierre: t('correoDT'), otro: correoDePaso('inspeccion', d) }; });
     expect(r).toEqual({ ptto: ['Solicito su apoyo con el presupuesto de los trabajos propuestos en el memo (escribir el número del memo), que adjunto, para el caso CR1X.', 'El plazo de 90 días del caso vence el 18/10/2026. Los trabajos deben quedar ejecutados a más tardar el 10/10/2026.'],
       rec: ['Quisiera consultar el estado del presupuesto RI-1 del caso CR1X, solicitado el 13/09/2026 (10 días).', 'El plazo de 90 días del caso vence el 18/10/2026. Los trabajos deben quedar ejecutados a más tardar el 10/10/2026.'],
-      ejec: ['Solicito la ejecución de los trabajos propuestos en el memo M-1, que adjunto, para el caso CR1X. El presupuesto RI-1 fue aprobado el 20/09/2026.', 'El plazo de 90 días del caso venció el 18/10/2026. Agradezco confirmar la fecha programada.'],
+      ejec: null, // la ejecución ya no se pide por correo: va en el FNE
       cierre: ['Les informo que la remedición CR2X se encuentra dentro de tolerancia, con un FebNoPer de 1.20%. La medición inicial CR1X había resultado fuera de tolerancia con 9.10%.', 'Los trabajos se ejecutaron el 21/09/2026. Adjunto el Resumen punto medido de la remedición.'], otro: null });
     expect(app.errores).toEqual([]);
   });

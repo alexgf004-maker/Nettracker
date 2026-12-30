@@ -13,7 +13,7 @@ import { eliminarConCopia } from './papelera.js';
 import { aplicarCambio } from '../domain/cambio-local.js';
 import { analizarRemedicion, DIAS_SOLUCION_FT, fechaDeInicioTXT, kmlFT, mesFT, puntosFT } from '../domain/ft.js';
 import { listaFTVista, mesFTElegido } from '../views/ft.js';
-import { bitacoraControl } from '../domain/control.js';
+import { aConstruccion, bitacoraControl } from '../domain/control.js';
 import { todosFT } from '../domain/expedientes.js';
 import { abrirEstudio } from './estudio.js';
 import { abrirExpediente, setExpedienteVista } from './expedientes.js';
@@ -122,11 +122,12 @@ export function marcarHitoFT(clave, id, hito, fecha = null, extra = {}) {
   if (hito === 'ejecutado' && !ftActual(clave, id)?.solucion?.arreglo) abrirArreglo(clave, id);
 }
 export function fechaHitoFT(clave, id, hito, campo, valor) {
-  if (!valor) return;
-  update(ref(db, `${ruta(clave, id)}/solucion/hitos/${hito}`), { [campo]: valor });
+  if (!valor) return; const s = ftActual(clave, id)?.solucion; const enFNE = hito === 'ejecSolicitada' && s?.fne && !aConstruccion(s);
+  update(ref(db, `${ruta(clave, id)}/solucion`), { [`hitos/${hito}/${campo}`]: valor, ...(enFNE ? { 'fne/fecha': valor } : {}) });
 }
 export function quitarHitoFT(clave, id, hito) {
   if (!confirm('¿Quitar este paso como hecho?')) return;
+  const s = ftActual(clave, id)?.solucion; if (hito === 'ejecSolicitada' && s?.fne) return update(ref(db, `${ruta(clave, id)}/solucion`), { 'hitos/ejecSolicitada': null, fne: null });
   remove(ref(db, `${ruta(clave, id)}/solucion/hitos/${hito}`));
 }
 export function setSolucionFT(clave, id, campo, valor) {

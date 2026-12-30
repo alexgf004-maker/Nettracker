@@ -7,6 +7,7 @@ import { partesCodigoRE, todosFT } from './expedientes.js';
 import { esControlGeneral } from './traer-casos.js';
 import { fechaDeHoja, ultimaHojaDatos } from './mci.js';
 import { leerProgramacion, planificarFechas } from './fechas.js';
+import { hojaFNE } from './fne.js';
 import { seccionesFotos } from './fotos-memo.js';
 import { ftDeRemedicion } from './ft.js';
 import { leerControlPuntos, leerCoordenadas, leerHoja, leerListadoEnte, leerListados, normalizar, primeraHoja } from './listados.js';
@@ -25,6 +26,7 @@ const enAlguna = (l, cumple) => l.orden.some(n => cumple(l.hojas[n] || []));
 const conColumna = (filas, re) => filas.slice(0, 20).some(f => (f || []).some(c => re.test(normalizar(c))));
 const NO_SERIE = ['NO_SERIE', 'NO SERIE', 'SERIE'];
 const EXCEL = [
+  ['fne', l => !!hojaFNE(l)], // su encabezado también trae COD SIGET, como el del MCI
   ['cuadro', l => !!hojaCuadro(l.orden.map(nombre => ({ nombre, filas: l.hojas[nombre] || [] })))],
   // La programación también trae una hoja que empieza con DATA: el MCI se conoce por su encabezado
   ['general', esControlGeneral],
@@ -155,6 +157,7 @@ const ARMAR = {
   general: l => [{ id: 'general', archivos: l.map(x => x.archivo), nombre: nombres(l.map(x => x.archivo), 'archivos de Excel'), que: 'Casos del equipo', sigue: 'los casos del equipo', listo: true,
     lineas: [l.some(x => x.k === 'mci') ? 'Con el MCI. Se ve todo antes de guardarlo' : 'Falta el MCI para traerlos: se pide al abrirlo'] }],
   mci: l => l.map(x => { const f = fechaDeHoja(ultimaHojaDatos(x.libro.orden)); return { ...deExcel(x), que: 'MCI de la semana pasada', sigue: 'el MCI', listo: true, lineas: [`Se descarga el de hoy con los avances${f ? ` desde el ${fecha(f)}` : ''}`] }; }),
+  fne: l => l.map(x => ({ ...deExcel(x), que: 'FNE, necesidades de ejecución', sigue: 'el FNE', listo: true, lineas: ['Se compara con la app: qué casos ya están, qué fechas puso DELSUR y qué no coincide'] })),
   cuadro: l => l.map(x => ({ ...deExcel(x), que: 'Cuadro de avance de CPT DELSUR', sigue: 'el cuadro', listo: true, lineas: ['Se descarga lleno, con el estado y el avance de cada caso'] })),
 };
 const deExcel = (x, extra = '') => ({ id: [x.k, extra, x.archivo.name].join('|'), archivos: [x.archivo], nombre: x.archivo.name });
@@ -202,7 +205,7 @@ function armarTXT(l, ctx) {
 }
 
 // El orden en que se abren: primero lo que otros necesitan y, al final, lo que solo se mira
-const ORDEN = ['listado', 'multiplicadores', 'programacion', 'control', 'coordenadas', 'despacho', 'planillas', 'medicion', 'remedicion', 'reclamo', 'fuera', 'foto', 'validacion', 'equipos', 'general', 'mci', 'cuadro', 'memo', 'suelta'];
+const ORDEN = ['listado', 'multiplicadores', 'programacion', 'control', 'coordenadas', 'despacho', 'planillas', 'medicion', 'remedicion', 'reclamo', 'fuera', 'foto', 'validacion', 'equipos', 'general', 'mci', 'cuadro', 'fne', 'memo', 'suelta'];
 // todos: [{ archivo, k, libro?, tipo?, memo?, no? }]; elegido: { [id]: { campo: valor } } lo que se eligió en la lista.
 // Devuelve [{ id, k, archivos, nombre, que, lineas, listo, guarda, sigue, pide, … }], con lo que no se reconoce al final
 export function armarLista(todos, ctx, elegido = {}) {

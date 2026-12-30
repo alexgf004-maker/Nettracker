@@ -54,7 +54,7 @@ export function planVista() {
 }
 
 // Una sola escritura por campaña y otra para los reclamos
-function escribir(rutas) {
+export function escribir(rutas) {
   const m = new Map();
   Object.entries(rutas).forEach(([ruta, v]) => { const p = ruta.split('/'); const n = p[0] === 'reclamos' ? 1 : 2; const raiz = p.slice(0, n).join('/'); m.set(raiz, { ...(m.get(raiz) || {}), [p.slice(n).join('/')]: v }); });
   return Promise.all([...m].map(([raiz, v]) => update(ref(db, raiz), v)));

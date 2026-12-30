@@ -1,5 +1,5 @@
-// Correos de un caso FT después del aviso: Resumen punto medido, memo a CPT DELSUR, solicitud de presupuesto y de ejecución,
-// cierre (DT) y los recordatorios de lo que se está esperando. El de cierre lleva el Resumen punto medido de la remedición y
+// Correos de un caso FT después del aviso: Resumen punto medido, memo a CPT DELSUR, solicitud de presupuesto (la ejecución ya no
+// se pide por correo: va en el FNE, domain/fne.js), cierre (DT) y los recordatorios de lo que se está esperando. El de cierre lleva el Resumen punto medido de la remedición y
 // también cierra los reclamos DT a los que se mandaron trabajos. Textos propuestos por Claude con el tono del correo de aviso
 // del equipo; se corrigen en la ventana antes de copiarlos. La app no envía nada: los destinatarios los pone quien lo
 // envía. Lo que no se sabe sale entre paréntesis. Funciones puras.
@@ -14,7 +14,7 @@ export const MEMO_FALTA = '(escribir el número del memo)';
 // Los que se envían al hacer el paso y los que recuerdan un paso que se espera (desde: el paso que se envió antes)
 export const CORREOS_PASO = {
   resumen: { titulo: 'Resumen punto medido' }, memoEnviado: { titulo: 'Memo a CPT DELSUR' }, pttoSolicitado: { titulo: 'Solicitud de presupuesto' },
-  ejecSolicitada: { titulo: 'Solicitud de ejecución' }, correoDT: { titulo: 'Cierre del caso' },
+  correoDT: { titulo: 'Cierre del caso' },
   memoAprobado: { titulo: 'Recordatorio: aprobación del memo', desde: 'memoEnviado' }, pttoRecibido: { titulo: 'Recordatorio: presupuesto', desde: 'pttoSolicitado' },
   pttoAprobado: { titulo: 'Recordatorio: aprobación del presupuesto', desde: 'pttoRecibido' }, ejecConfirmada: { titulo: 'Recordatorio: fecha de ejecución', desde: 'ejecSolicitada' },
 };
@@ -35,7 +35,6 @@ export function correoDePaso(k, d) {
     resumen: [`Resumen punto medido, caso ${d.codigo}`, [`Adjunto el Resumen punto medido de la medición ${d.codigo}, que se encuentra fuera de tolerancia con un FebNoPer de ${pct(d.febNoPer)}.`]],
     memoEnviado: [`Memo ${memo}, caso ${d.codigo}`, [`Adjunto el memo ${memo} de${caso.slice(1)}, con el análisis y la propuesta de solución, para su revisión y aprobación.`, vence]],
     pttoSolicitado: [`Solicitud de presupuesto, caso ${d.codigo}`, [`Solicito su apoyo con el presupuesto de los trabajos propuestos en el memo ${memo}, que adjunto, para ${caso}.`, plazo]],
-    ejecSolicitada: [`Solicitud de ejecución, caso ${d.codigo}`, [`Solicito la ejecución de los trabajos propuestos en el memo ${memo}, que adjunto, para ${caso}.${f('pttoAprobado') ? ` El presupuesto${ppto} fue aprobado${el('pttoAprobado')}.` : ''}`, [plazo, 'Agradezco confirmar la fecha programada.'].filter(Boolean).join(' ')]],
     correoDT: [`Cierre del caso ${d.codigo}, dentro de tolerancia`, [`Les informo que la remedición ${rem.codigo || '(escribir el código)'} se encuentra dentro de tolerancia, con un FebNoPer de ${pct(rem.febNoPer)}. La medición inicial ${d.codigo} ${dt ? `también resultó dentro de tolerancia, con ${pct(d.febNoPer)}, y se mandaron trabajos${dt.motivo ? ` por ${minuscula(dt.motivo)}` : ''}` : `había resultado fuera de tolerancia con ${pct(d.febNoPer)}`}.`,
       `${hechos ? `Los trabajos se ejecutaron ${hechos}. ` : ''}Adjunto el Resumen punto medido de la remedición.`]],
     memoAprobado: [`Seguimiento del memo ${memo}, caso ${d.codigo}`, [`Quisiera consultar el estado de aprobación del memo ${memo} de${caso.slice(1)}, enviado${el('memoEnviado')}${van}.`, vence]],
