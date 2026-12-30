@@ -9,7 +9,7 @@ import { escapeHtml, fmtDate, jsArg } from '../utils.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { instaladaPorContratista, todosFT } from '../domain/expedientes.js';
 import { bitacoraControl, ESTADOS_CONTROL, estadoAutomatico, estadoControl, PLAZOS_CONTROL, plazosControl } from '../domain/control.js';
-import { analisisDeReclamo, DIAS_SOLUCION_FT, gpsFT, instalacionFT, sugerenciaNormalizado } from '../domain/ft.js';
+import { compensa, analisisDeReclamo, DIAS_SOLUCION_FT, gpsFT, instalacionFT, sugerenciaNormalizado } from '../domain/ft.js';
 import { lineaCaso } from '../domain/linea-caso.js';
 import { codigoQueSigue, remedicionesCaso } from '../domain/remediciones-caso.js';
 import { estadoMCI } from '../domain/mci.js';
@@ -270,7 +270,7 @@ function solucion({ x, a, ui }) {
   const sol = x.ft?.solucion || {}; const comp = x.ft?.compensacionDiaria; const ri = x.remedicionInstalada; const rem = x.ft?.remedicion || {};
   if (!ui.solucion) {
     return caja('Solución', '<button type="button" class="eqf-link" onclick="editarSolucionFT(true)">Editar</button>', `<div class="eqf-datos">${dato('¿Necesita presupuesto?', PRESUPUESTO[sol.trabajo], false, 'Sin definir')}${dato('Responsable', sol.responsable, false, 'Sin asignar')}
-      ${dato('Memo', memoDe(x))}${dato('Estado en los reportes', sol.estado ? `${sol.estado} (a mano)` : 'Automático')}${dato('PPTO / RI', sol.ri)}${dato('Código FPE', sol.fpe)}${dato('Compensación diaria', comp ? `$${Number(comp).toFixed(2)}` : '', false, 'Sin dato')}${dato('Remedición', ri?.codigo || rem.codigo)}</div>`, 'cft-solucion');
+      ${dato('Memo', memoDe(x))}${dato('Estado en los reportes', sol.estado ? `${sol.estado} (a mano)` : 'Automático')}${dato('PPTO / RI', sol.ri)}${dato('Código FPE', sol.fpe)}${dato('Compensación diaria', comp ? `$${Number(comp).toFixed(2)}` : '', false, compensa(x) ? 'Sin dato' : 'No se compensa')}${dato('Remedición', ri?.codigo || rem.codigo)}</div>`, 'cft-solucion');
   }
   const campo = (t, h) => `<label class="cft-campo"><span>${t}</span>${h}</label>`; const guardar = k => `onchange="setSolucionFT(${a}, '${k}', this.value)"`;
   const op = (lista, v) => lista.map(o => `<option ${v === o ? 'selected' : ''}>${esc(o)}</option>`).join('');

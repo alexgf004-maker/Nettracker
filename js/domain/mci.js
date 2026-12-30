@@ -3,7 +3,7 @@
 // toman su estado, sus fechas y los avances nuevos (se anteponen al comentario, como lo escribe el equipo); los que no
 // están en la app quedan como estaban. Funciones puras.
 import { bitacoraControl, estadoControl } from './control.js';
-import { DIAS_SOLUCION_FT } from './ft.js';
+import { compensa, DIAS_SOLUCION_FT } from './ft.js';
 import { diasEntre } from './trabajo.js';
 
 // Columnas del MCI (A–Q), en el orden del archivo del equipo
@@ -112,7 +112,7 @@ export function generarMCI({ filas, previas = [], hoy, desde = null }) {
 export function vencidosSinMonto(mci, filas) {
   const conMonto = new Set(mci.filter(r => String(r[16]).trim() !== '' && Number(r[16]) !== 0).map(r => norm(r[0])));
   const van = new Set(mci.map(r => norm(r[0])));
-  return filas.filter(f => (f.x.vencido || (f.x.plazo?.penalizado && [f.x.codigo, f.x.codigoCaso].some(k => k && van.has(norm(k))))) && !(Number(f.x.ft?.compensacionDiaria) > 0) && ![f.x.codigo, f.x.codigoCaso].some(k => k && conMonto.has(norm(k)))).map(f => f.x.codigoCaso || f.x.codigo);
+  return filas.filter(f => compensa(f.x) && (f.x.vencido || (f.x.plazo?.penalizado && [f.x.codigo, f.x.codigoCaso].some(k => k && van.has(norm(k))))) && !(Number(f.x.ft?.compensacionDiaria) > 0) && ![f.x.codigo, f.x.codigoCaso].some(k => k && conMonto.has(norm(k)))).map(f => f.x.codigoCaso || f.x.codigo);
 }
 
 // Con monto (venía escrito en el MCI anterior) aunque su remedición se colocó a tiempo: se respeta, y se avisa para revisarlo

@@ -40,28 +40,33 @@ export async function entrarComo(nombre) {
   state.login = { nombre, cargando: true, pin: '', pin2: '', error: '' };
   render();
   // Lo guardado en este teléfono se abre con su PIN: ya tiene cuenta y no hace falta preguntarlo (ni señal)
-  if (await tieneBoveda(nombre)) { if (state.login?.nombre === nombre) { Object.assign(state.login, { cargando: false, paso: 'pin' }); render(); } return; }
+  if (await tieneBoveda(nombre)) return pedirPaso(nombre, 'pin');
   try {
     const snap = await get(ref(db, 'cuentas/' + clavePerfil(nombre)));
-    if (state.login?.nombre !== nombre) return;
-    state.login = { ...state.login, cargando: false, paso: snap.exists() ? 'pin' : 'crear' };
+    return pedirPaso(nombre, snap.exists() ? 'pin' : 'crear');
   } catch (err) {
-    state.login = { ...state.login, cargando: false, error: 'No se pudo conectar: ' + err.message };
+    if (state.login?.nombre !== nombre) return;
+    state.login = { ...state.login, cargando: false, pin: '', error: 'No se pudo conectar: ' + err.message };
   }
   render();
+}
+// Lo que ya se escribió mientras se buscaba el perfil cuenta para el PIN; si toca crearlo, se empieza de cero
+function pedirPaso(nombre, paso) {
+  const l = state.login; if (l?.nombre !== nombre) return;
+  Object.assign(l, { cargando: false, paso, pin: paso === 'pin' ? l.pin : '' }); render(); if (l.pin.length === LARGO_PIN) confirmarPin();
 }
 export function volverAPerfiles() { state.login = null; render(); }
 
 // Teclado del PIN
 export function teclaPin(d) {
-  const l = state.login; if (!l || l.cargando) return;
+  const l = state.login; const buscando = l?.cargando && !l.paso; if (!l || (l.cargando && !buscando)) return;
   if (l.bloqueadoHasta && Date.now() < l.bloqueadoHasta) return;
   const campo = l.paso === 'confirmar' ? 'pin2' : 'pin';
   if (d === 'borrar') l[campo] = l[campo].slice(0, -1);
   else if (l[campo].length < LARGO_PIN) l[campo] += d;
   l.error = '';
   render();
-  if (l[campo].length === LARGO_PIN) confirmarPin();
+  if (l[campo].length === LARGO_PIN && !buscando) confirmarPin();
 }
 
 // En la compu el PIN también se escribe con el teclado (fila de números o teclado numérico): Retroceso borra y Esc
@@ -69,7 +74,7 @@ export function teclaPin(d) {
 document.addEventListener('keydown', ev => {
   if (!state.login || state.sesionUsuario || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const d = /^[0-9]$/.test(ev.key) ? ev.key : /^Numpad([0-9])$/.exec(ev.code)?.[1]; // el numérico sirve aunque Bloq Num esté apagado
-  if (d) { if (!ev.repeat) teclaPin(d); } else if (ev.key === 'Backspace') teclaPin('borrar'); else if (ev.key === 'Escape' && !state.login.cargando) volverAPerfiles(); else return;
+  if (d) { if (!ev.repeat) teclaPin(d); } else if (ev.key === 'Backspace') teclaPin('borrar'); else if (ev.key === 'Escape' && !(state.login.cargando && state.login.paso)) volverAPerfiles(); else return;
   ev.preventDefault();
 });
 

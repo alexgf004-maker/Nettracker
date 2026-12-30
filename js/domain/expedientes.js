@@ -11,7 +11,7 @@
 // - FT (FebNoPer > 5 % en tensión): mismo tratamiento que un caso regulatorio FT (aviso, 90 días, remedición).
 // - Armónicos o flicker fuera de límite: solo se avisa; le compete al usuario corregirlo.
 import { instalacionesMismoCaso, porReclamo } from './resultados.js';
-import { analisisDeReclamo, casosFT, DIAS_SOLUCION_FT, diasCaso, resultadoRemedicion } from './ft.js';
+import { cierreFT, fechaRemedicion, analisisDeReclamo, casosFT, DIAS_SOLUCION_FT, diasCaso, resultadoRemedicion } from './ft.js';
 import { momento, momentoInst, plazo90 } from './plazo90.js';
 import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
 import { memoHecho, pasoSuperado, PLAZOS_CONTROL } from './control.js';
@@ -227,8 +227,8 @@ export function ftExpediente(exp, mediciones, hoy) {
   const rem = mediciones.find(m => m.n > inicial.n && m.inst);
   // La remedición que cuenta para el plazo es la última: si una sale mal se vuelve a medir
   const ult = mediciones.filter(m => m.n > inicial.n && m.inst).at(-1);
-  const plazo = plazo90({ inicio: inicio && momento(inicio, inicial.externa ? '' : inicial.inst?.horaInstalacion, inicial.inst?.analisisReclamo?.desde, true), puesta: ult ? momentoInst(ult.inst) : momento(ft.remedicion?.fecha),
-    resultado: resultadoRemedicion(analisisDeReclamo(ult), ft.remedicion?.normalizado), cerrado, cierre: ft.solucion?.hitos?.correoDT?.fecha, hoy });
+  const plazo = plazo90({ inicio: inicio && momento(inicio, inicial.externa ? '' : inicial.inst?.horaInstalacion, inicial.inst?.analisisReclamo?.desde, true), puesta: ult ? momentoInst(ult.inst) : momento(fechaRemedicion(ft)),
+    resultado: resultadoRemedicion(analisisDeReclamo(ult), ft.remedicion?.normalizado), cerrado, ...cierreFT(ft), hoy });
   return {
     medicion: inicial, ft, inicio, limite, cerrado, plazo,
     dias: diasCaso(ft, inicio, hoy),

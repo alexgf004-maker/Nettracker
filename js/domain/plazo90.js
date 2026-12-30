@@ -23,20 +23,22 @@ export function momento(fecha, hora, txt, fija = false) {
 export const momentoInst = i => (i ? momento(i.fechaInstalacion, i.horaInstalacion, i.analisisReclamo?.desde) : null);
 
 // inicio y puesta: de momento(). resultado de la remedición: 'dentro' | 'fuera' | 'no' (no sirvió: hay que volver a medir) | ''
-// (todavía no se sabe). cierre: fecha en que se cerró, si no se sabe cuándo se colocó.
+// (todavía no se sabe). cierre: fecha en que se cerró, si no se sabe cuándo se colocó. vista: entre qué hojas del MCI se colocó,
+// { ya: la primera en que salía remidiendo, antes: la última en que todavía no }
 // { limite, hora, puesta, dia, estado: 'aTiempo' | 'tarde' | 'sinHora' | 'sinFecha' | '', falta, detenido, vencido, penalizado }
-export function plazo90({ inicio, puesta = null, resultado = '', cerrado = false, cierre = '', hoy, ahora = horaDe(hoy) }) {
+export function plazo90({ inicio, puesta = null, resultado = '', cerrado = false, cierre = '', vista = null, hoy, ahora = horaDe(hoy) }) {
   if (!inicio) return { limite: null, hora: '', puesta, dia: null, estado: '', falta: '', detenido: false, vencido: false, penalizado: false };
   const limite = sumarDias(inicio.fecha, DIAS); const { hora } = inicio; let estado = ''; let falta = '';
   if (puesta) {
     if (puesta.fecha !== limite) estado = puesta.fecha < limite ? 'aTiempo' : 'tarde';
     else if (hora && puesta.hora) estado = puesta.hora <= hora ? 'aTiempo' : 'tarde';
     else { estado = 'sinHora'; falta = !hora && !puesta.hora ? 'ambas' : hora ? 'remedicion' : 'inicial'; }
-  } else if (cerrado && f10(cierre) > limite) estado = 'sinFecha';
+  } else if (cerrado && f10(vista?.ya) && f10(vista.ya) < limite) estado = 'aTiempo';
+  else if (cerrado && f10(cierre) > limite) estado = 'sinFecha';
   // Antes del día 90 y sin saber cómo salió, el caso se sigue contando: si sale mal hay que volver a medir en lo que queda
   const detenido = !cerrado && estado === 'aTiempo' && (resultado === 'dentro' || (resultado === '' && hoy >= limite));
   const paso = hoy > limite || (hoy === limite && !!hora && !!ahora && ahora > hora);
-  return { limite, hora, puesta, dia: puesta ? diasEntre(inicio.fecha, puesta.fecha) : null, estado, falta, detenido, resultado,
+  return { limite, hora, puesta, dia: puesta ? diasEntre(inicio.fecha, puesta.fecha) : null, estado, falta, detenido, resultado, vista,
     vencido: !cerrado && !detenido && (paso || estado === 'tarde'), penalizado: estado === 'tarde' && (cerrado || resultado === 'dentro') };
 }
 
