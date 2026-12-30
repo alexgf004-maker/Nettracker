@@ -145,6 +145,10 @@ export function setInicioFT(clave, id, valor) {
   if (c.inicio && !confirm(`¿Cambiar el inicio de los 90 días del ${fmtDate(c.inicio)} al ${fmtDate(f)}? Cambian el plazo y la compensación.`)) return render();
   update(ref(db, `${ruta(clave, id).replace(/\/ft$/, '')}/${r ? 'ftExterno' : 'externo'}`), { inicio: f }).then(() => showToast('Fecha de inicio cambiada'));
 }
+// Desde Cuadre se abre el caso FT; si lo que falla es la fecha, con el dato listo para corregir
+export function abrirFTDeCuadre(clave, id, fecha) {
+  abrirFT(clave, id); if (!fecha || !state.ftEdit) return; Object.assign(state.ftEdit, { vista: 'datos', solucion: true }); render(); document.getElementById('cft-inicio')?.scrollIntoView({ block: 'center' });
+}
 // Un caso traído que está repetido, o uno que quedó a medias (Control de casos, Cuadre). Queda copia en Eliminados
 export function quitarDeCuadre(clave, id) {
   const r = clave === 'reclamo'; const c = r ? state.reclamos?.[id] : state.campanas?.[clave]?.casos?.[id]; if (!c) return; const g = state.campanas?.[clave];

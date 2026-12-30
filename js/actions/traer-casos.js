@@ -2,6 +2,7 @@
 // state.traer = { mci, control: { nombre, … } lo leído, casos, elegido: { código: { k: valor } }, abierto: { grupo: true },
 //   todas: ver todo lo que hay por decidir, leyendo, guardando, listo: { n }, ultimo: lo que se trajo antes (para deshacerlo) }
 import { db, get, push, ref, transformar, update } from '../firebase.js';
+import { aplicarCambio } from '../domain/cambio-local.js';
 import { listaExpedientes, todosFT } from '../domain/expedientes.js';
 import { instalacionDeCaso } from '../domain/resultados.js';
 import { hoyLocal } from '../domain/trabajo.js';
@@ -84,7 +85,8 @@ export async function deshacerTraer() {
 // Reclamo medido antes de la app (medidoAntes) y todavía abierto: salió FT, o ya se entregó su informe
 export function salioFTAntes(id) {
   const m = state.reclamos?.[id]?.medidoAntes; if (!m || !confirm('¿Salió fuera de tolerancia? Empieza a llevar su seguimiento FT de 90 días.')) return;
-  update(ref(db, `reclamos/${id}`), { ftExterno: { inicio: m.inicio || null, por: firma().por }, medidoAntes: null }).then(() => showToast('Pasó a Seguimiento FT'));
+  const cambio = { ftExterno: { inicio: m.inicio || null, por: firma().por }, medidoAntes: null };
+  update(ref(db, `reclamos/${id}`), cambio).then(() => { if (!m.inicio) { state.reclamos = aplicarCambio(state.reclamos, { op: 'update', ruta: id, valor: cambio }); window.abrirFTDeCuadre('reclamo', id, true); } showToast(m.inicio ? 'Pasó a Seguimiento FT' : 'Pasó a Seguimiento FT. Falta su fecha: sin ella no se cuentan los 90 días'); });
 }
 export function informeAntes(id) { update(ref(db, `reclamos/${id}/medidoAntes`), { informe: firma() }).then(() => showToast('Informe marcado como entregado')); }
 // El FebNoPer de una medición de antes de la app, cuando se consiga

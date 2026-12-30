@@ -74,3 +74,12 @@ test('La cuenta del mes avisa si un FT no sale en el control, y separa los que n
   }, [k, { a: cr(1, ft), b: cr(2, ft), c: cr(3, { medicion: 'valida', tolerancia: 'dentro' }) }]);
   expect(r).toEqual([[['2026-05', null, 2, 1, 0, ['CR152026902']]], [['2026-05', 3, 2, 1, 1, []]], []]);
 });
+
+test('Cuadre: dice cuántos siguen sin resultado, y un FT sin fecha se abre listo para ponérsela', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 832 }); app = await abrirApp(page, { datos: { ...base, campanas: { [k]: { anio: 2026, mes: 5, area: 'CPT BT', casos: { a: cr(1, { medicion: 'valida', tolerancia: 'dentro' }), b: cr(2, {}), c: cr(3, { medicion: 'revisar' }), d: cr(4, {}, { mult: { estado: 'Acceso denegado' } }), e: cr(5, { medicion: 'no_medida' }) } }, '2026-09_CPT-BT': { anio: 2026, mes: 9, area: 'CPT BT', casos: { z: { ...cr(8, {}), codigo: 'CR192026908', codigoEnte: 'CR192026908' } } } },
+    reclamos: { 'RE-52026906': { codigo: 'RE152026906', nombre: 'USUARIO 6', area: 'CPT BT', medidoAntes: { por: 'P' } } } } });
+  await cerrarAlerta(page); await bt(page); await page.evaluate(() => { window.confirm = () => true; irAReclamo('RE-52026906'); }); await page.getByRole('button', { name: 'La medición salió fuera de tolerancia' }).first().click(); await expect(page.locator('#cft-inicio')).toBeInViewport(); await expect(page.locator('body')).toContainText('Falta su fecha');
+  await page.evaluate(() => { switchTab('control'); setControlVista('cuadre'); }); const mayo = page.locator('[data-mes="2026-05"]'); await expect(mayo).toContainText('2 sin resultado'); await expect(page.locator('.cua-t tbody tr')).toHaveCount(2); if (process.env.FOTOS) { await page.waitForTimeout(3500); await page.screenshot({ path: `${process.env.FOTOS}/cuadre-sin.png` }); }
+  await page.locator('[data-grupo=fecha]').getByRole('button').click(); await page.locator('#cft-inicio').fill('2026-07-19'); await page.locator('#cft-inicio').blur(); await expect.poll(() => page.evaluate(() => window.__DB__.reclamos['RE-52026906'].ftExterno.inicio)).toBe('2026-07-19');
+  await page.evaluate(() => { switchTab('control'); setControlVista('cuadre'); }); await expect(page.locator('[data-grupo=fecha]')).toHaveCount(0); await mayo.getByRole('button', { name: '2 sin resultado' }).click(); await expect(page.locator('.content')).toContainText('CR152026902');
+});
