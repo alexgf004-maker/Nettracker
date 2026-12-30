@@ -24,10 +24,10 @@ export function handleSaveEq() {
     // Al editar se conservan la fecha de registro y quién lo creó
     const id = state.editEqId;
     state.equipoForm = emptyEF(); state.view = 'equipo_detalle';
-    update(ref(db, `equipos/${id}`), { ...data, editadoPor: usuario, fechaEdicion: today() }).then(() => showToast('Equipo actualizado'));
+    update(ref(db, `equipos/${id}`), { ...data, editadoPor: usuario, fechaEdicion: today() }).then(() => showToast('Equipo actualizado')); render();
   } else {
     state.equipoForm = emptyEF(); state.view = 'lista';
-    push(equiposRef, { ...data, fechaRegistro: today(), creadoPor: usuario }).then(() => showToast('Equipo agregado'));
+    push(equiposRef, { ...data, fechaRegistro: today(), creadoPor: usuario }).then(() => showToast('Equipo agregado')); render(); // sin esperar la respuesta: un segundo toque decía que faltaba la serie
   }
 }
 

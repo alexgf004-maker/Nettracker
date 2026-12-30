@@ -20,7 +20,7 @@ test.beforeEach(async () => {
 });
 test.afterEach(async () => { srv.closeAllConnections(); await new Promise(ok => { srv.close(ok); }); });
 const url = () => `http://localhost:${srv.address().port}/`;
-const texto = async page => page.locator('#v').innerText({ timeout: 9000 });
+const texto = async page => { const v = page.locator('#v'); await expect(v).not.toBeEmpty({ timeout: 9000 }); return v.innerText(); }; // vacío mientras el módulo termina de cargar
 async function instalar(page) {
   await page.goto(url()); await page.evaluate(async () => { const r = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; void r; });
   await expect.poll(() => page.evaluate(async () => (await caches.keys()).filter(k => k.startsWith('cpt-app-')).length)).toBe(1);

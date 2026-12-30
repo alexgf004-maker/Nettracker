@@ -1,7 +1,7 @@
 // Pestaña Inventario
 import { CONDICIONES, SEDES } from '../config.js';
 import { state } from '../state.js';
-import { jsArg } from '../utils.js';
+import { escapeHtml, jsArg } from '../utils.js';
 import { AREAS_DUENAS } from '../domain/inventario.js';
 import { segmentoClaseA } from './clase-a.js';
 import { renderListaEquipos, renderMemoNuevo, renderOrdenar } from './equipos.js';
@@ -17,13 +17,13 @@ export function renderInventario() {
     html += `<div class="content">
         <div class="page-title">${state.editEqId ? 'Editar equipo' : 'Agregar equipo'}</div>
         <div class="field"><label>Número de serie *</label>
-          <input placeholder="Ej: 1333S2311" value="${state.equipoForm.serie}" oninput="setEF('serie',this.value)">
+          <input placeholder="Ej: 1333S2311" value="${escapeHtml(state.equipoForm.serie)}" oninput="setEF('serie',this.value)">
         </div>
         <div class="field"><label>Viñeta (N° inventario)</label>
-          <input placeholder="Ej: 11063" value="${state.equipoForm.vineta||''}" oninput="setEF('vineta',this.value)">
+          <input placeholder="Ej: 11063" value="${escapeHtml(state.equipoForm.vineta || '')}" oninput="setEF('vineta',this.value)">
         </div>
         <div class="field"><label>Modelo / marca *</label>
-          <input placeholder="Ej: ECAPLUS / DRANETZ" value="${state.equipoForm.modelo}" oninput="setEF('modelo',this.value)">
+          <input placeholder="Ej: ECAPLUS / DRANETZ" value="${escapeHtml(state.equipoForm.modelo)}" oninput="setEF('modelo',this.value)">
         </div>
         <div class="field"><label>¿Es clase A?</label>
           <div class="segmento segmento-ancho" id="ef-clase-a">${segmentoClaseA(state.equipoForm)}</div>
@@ -46,7 +46,7 @@ export function renderInventario() {
           </div>
         </div>
         <div class="field"><label>Notas</label>
-          <textarea placeholder="Observaciones del equipo..." oninput="setEF('notas',this.value)">${state.equipoForm.notas}</textarea>
+          <textarea placeholder="Observaciones del equipo..." oninput="setEF('notas',this.value)">${escapeHtml(state.equipoForm.notas)}</textarea>
         </div>
         <button class="btn btn-primary" onclick="saveEquipo()">${state.editEqId ? 'Guardar cambios' : 'Agregar al inventario'}</button>
       </div>`;
