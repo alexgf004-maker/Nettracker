@@ -21,6 +21,7 @@ window.__HAY_RED__ = red; window.__CONECTAR__ = v => { red = v; window.__HAY_RED
 const enviar = v => (red ? Promise.resolve(v) : new Promise(ok => { esperando.push(() => ok(v)); }));
 export function onValue(r, cb, mal) { if (r.path === '.info/connected') { oyentesRed.push(cb); setTimeout(() => cb(snap('connected', red)), 0); return () => {}; }
   if (window.__SIN_RED__ && !red) { window.__LECTURAS__.push(r.path); let vivo = true; porOir.push(() => { if (vivo) onValue(r, cb, mal); }); return () => { vivo = false; }; }
+  if (window.__BASE_MUDA__) return () => {};
   // __RETENER__ = ['historialCargas', …] o ['*']: esos nodos se piden pero no llegan hasta __SOLTAR__()
   if ((window.__RETENER__ || []).some(x => x === '*' || x === r.path)) { window.__LECTURAS__.push(r.path); let vivo = true; retenidos.push(() => { if (vivo) onValue(r, cb, mal); }); return () => { vivo = false; }; }
   window.__LECTURAS__.push(r.path); listeners.push({ path: r.path, cb }); window.__PENDIENTES__++; setTimeout(() => { cb(snap(parts(r.path).at(-1), getAt(r.path))); window.__PENDIENTES__--; }, 0); return () => {}; }
@@ -46,4 +47,5 @@ export function runTransaction(r, fn) {
   if (ult && ult[0] === 'update' && ult[1] === padre) ult[2] = { ...ult[2], [campo]: v }; else window.__WRITES__.push(['update', padre, { [campo]: v }]);
   fire(); return enviar({ committed: true });
 }
-export function get(r) { if (window.__SIN_RED__ && !red) return Promise.reject(new Error('Client is offline.')); if (denegado(r.path)) return sinPermiso(); if (!r.path.startsWith('cuentas/')) window.__LECTURAS__.push(r.path); return Promise.resolve(snap(parts(r.path).at(-1), getAt(r.path))); }
+// __BASE_MUDA__ = true al abrir: la cuenta entra, pero la base no contesta nada
+export function get(r) { if (window.__BASE_MUDA__) return new Promise(() => {}); if (window.__SIN_RED__ && !red) return Promise.reject(new Error('Client is offline.')); if (denegado(r.path)) return sinPermiso(); if (!r.path.startsWith('cuentas/')) window.__LECTURAS__.push(r.path); return Promise.resolve(snap(parts(r.path).at(-1), getAt(r.path))); }
