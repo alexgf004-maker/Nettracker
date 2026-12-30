@@ -2,7 +2,7 @@
 // a la fecha de corte: el último día del mes o, si todavía no termina, hoy. Así el de agosto dice lo mismo aunque se saque
 // el 2 o el 9 de septiembre. Sale de lo que ya se registra. Funciones puras.
 import { hitosAplican, PLAZOS_CONTROL } from './control.js';
-import { dolares, esPerturbacion, mesFT } from './ft.js';
+import { compensa, dolares, esPerturbacion, mesFT } from './ft.js';
 import { faltaDe, historialRed } from './historial-red.js';
 import { grupoDeEstado } from './multiplicadores.js';
 import { obligatoriosDe } from './resultados.js';
@@ -50,7 +50,7 @@ export function resumenMes({ campanas = {}, expedientes = [], ft = [], casos = [
   const abiertos = suyos.filter(x => !(x.cerrado && (!cierre(x) || cierre(x) <= corte)) && (x.inicio ? x.inicio <= corte : mesFT(x) <= mes)); const dias = x => diasEntre(x.inicio, corte);
   const aTiempo = x => !!x.plazo?.detenido && x.plazo.puesta.fecha <= corte; const vencidos = abiertos.filter(x => x.limite && x.limite < corte && !aTiempo(x)); const fija = x => !!x.plazo?.penalizado && x.plazo.puesta.fecha <= corte; const conPago = vencidos.filter(x => Number(x.ft?.compensacionDiaria) > 0);
   Object.assign(n, { cerrados: cerrados.length, diasCierre: cerrados.some(x => x.inicio) ? promedio(cerrados.filter(x => x.inicio).map(x => diasEntre(x.inicio, cierre(x)))) : null, abiertos: abiertos.length, vencidos: vencidos.length,
-    porVencer: abiertos.filter(x => x.limite && !aTiempo(x) && x.limite >= corte && dias(x) >= PLAZOS_CONTROL.avisoDia).length, compensacion: conPago.reduce((s, x) => s + Number(x.ft.compensacionDiaria) * (fija(x) ? x.plazo.dia : dias(x)), 0), porDia: conPago.filter(x => !fija(x)).reduce((s, x) => s + Number(x.ft.compensacionDiaria), 0), sinCompensacion: vencidos.length - conPago.length });
+    porVencer: abiertos.filter(x => x.limite && !aTiempo(x) && x.limite >= corte && dias(x) >= PLAZOS_CONTROL.avisoDia).length, compensacion: conPago.reduce((s, x) => s + Number(x.ft.compensacionDiaria) * (fija(x) ? x.plazo.dia : dias(x)), 0), porDia: conPago.filter(x => !fija(x)).reduce((s, x) => s + Number(x.ft.compensacionDiaria), 0), conCompensacion: conPago.length, sinCompensacion: vencidos.filter(x => !conPago.includes(x) && compensa(x)).length });
 
   // Lo que más está esperando: el paso que junta más días entre todos los casos (de una semana en adelante)
   const grupos = new Map(); abiertos.forEach(x => { const e = esperaDe(x, corte); if (e) grupos.set(e.k, [...(grupos.get(e.k) || []), e.dias]); });
@@ -79,7 +79,7 @@ function redactar(n, { mes, corte, enCurso }) {
   const cuales = [n.porVencer && `${n.porVencer} por vencer`, n.vencidos && cuantos(n.vencidos, 'vencido', 'vencidos')].filter(Boolean).join(' y ');
   if (n.cerrados || n.abiertos) parrafo(n.cerrados ? `Se ${s(n.cerrados, 'cerró 1 caso', `cerraron ${n.cerrados} casos`)} fuera de tolerancia${n.diasCierre === null ? '' : `, en ${n.diasCierre} días${s(n.cerrados, '', ' en promedio')}`}.` : 'No se cerró ningún caso fuera de tolerancia.',
     n.abiertos ? `Al ${diaMes(corte)} ${s(n.abiertos, v('queda', 'quedaba'), v('quedan', 'quedaban'))} ${cuantos(n.abiertos, 'abierto', 'abiertos')}${cuales ? `: ${cuales}` : s(n.abiertos, ', en plazo', ', todos en plazo')}.` : `Al ${diaMes(corte)} no ${v('queda', 'quedaba')} ninguno abierto.`,
-    n.compensacion && `La compensación ${s(n.vencidos - n.sinCompensacion, 'del vencido', 'de los vencidos')} ${v('va', 'iba')} en ${dolares(n.compensacion)}${n.porDia ? ` y ${v('sube', 'subía')} ${dolares(n.porDia)} cada día` : ''}${n.sinCompensacion ? `, sin contar ${s(n.sinCompensacion, '1 caso que no la tiene anotada', `${n.sinCompensacion} casos que no la tienen anotada`)}` : ''}.`);
+    n.compensacion && `La compensación ${s(n.conCompensacion, n.vencidos > 1 ? 'de 1 vencido' : 'del vencido', 'de los vencidos')} ${v('va', 'iba')} en ${dolares(n.compensacion)}${n.porDia ? ` y ${v('sube', 'subía')} ${dolares(n.porDia)} cada día` : ''}${n.sinCompensacion ? `, sin contar ${s(n.sinCompensacion, '1 caso que no la tiene anotada', `${n.sinCompensacion} casos que no la tienen anotada`)}` : ''}.`);
 
   if (n.atraso) parrafo(`El mayor atraso ${v('está', 'estaba')} en ${ESPERA[n.atraso.k]}: ${s(n.atraso.n, `1 caso ${v('espera', 'esperaba')} desde hace ${n.atraso.dias} días`, `${n.atraso.n} casos ${v('esperan', 'esperaban')}, ${n.atraso.dias} días en promedio`)}.`);
   parrafo(...n.red.map(t => `El ${t.ds} suma ${t.casos} casos desde ${nombreMes(t.desde)}${t.desde.slice(0, 4) === mes.slice(0, 4) ? '' : ` de ${t.desde.slice(0, 4)}`} y tiene pendiente ${t.falta.charAt(0).toLowerCase()}${t.falta.slice(1).replace(/\.$/, '')}.`));

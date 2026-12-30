@@ -13,6 +13,21 @@ import { diasEntre, MESES, sumarDias } from './trabajo.js';
 
 export const DIAS_SOLUCION_FT = 90;
 
+// Los reclamos hoy no se compensan (confirmado; se supone que en un futuro sí: entonces, true). Siguen teniendo sus 90 días.
+// Si a uno se le anota la diaria, cuenta como los demás
+const COMPENSA_RECLAMOS = false;
+export const compensa = x => COMPENSA_RECLAMOS || x?.tipo !== 'reclamo' || Number(x.ft?.compensacionDiaria) > 0;
+
+// Cuándo se colocó la remedición, si no está en la app. En los traídos del Control general es su FECHA CIERRE: el caso se cierra
+// cuando inicia la remedición que sale DT (confirmado); esa fecha entró como la del correo de cierre
+export const DEL_CONTROL = 'Control general';
+export function fechaRemedicion(ft) {
+  const r = ft?.remedicion; const c = ft?.solucion?.hitos?.correoDT;
+  return r?.fecha || (r?.normalizado === true && ft.antes && c?.por === DEL_CONTROL ? c.fecha : '') || '';
+}
+// Lo que se sabe del cierre si no está esa fecha (para plazo90): cuándo se cerró o la última hoja del MCI en que salía
+export const cierreFT = ft => ({ cierre: ft?.solucion?.hitos?.correoDT?.fecha || (ft?.remedicion?.registradoPor === DEL_CONTROL ? ft.antes?.fecha : '') || '', vista: ft?.antes?.remedida || null });
+
 // Compensación de un caso vencido: la diaria informada por todos los días desde la medición inicial (los 90 y los que
 // sigan hasta solventarlo). Deja de subir el día en que se colocó la remedición que salió DT (fija: true; confirmado).
 // null si no está vencido o no se anotó la diaria.
@@ -139,8 +154,8 @@ function plazoCampana(caso, inst, inicio, ft, instaladas, cerrado, hoy) {
   const rem = ft.remedicion || {}; const n = c => Number(/^\D+(\d)/.exec(c || '')?.[1]) || 0; const ultima = instaladas.at(-1) || null; const mia = instaladas.find(i => n(i.caso) === n(rem.codigo));
   const nueva = ultima && !cerrado && n(ultima.caso) > n(rem.codigo) && (rem.codigo || !rem.analisis);
   const i = nueva ? ultima : mia || (rem.codigo ? null : ultima); const r = nueva && rem.codigo ? {} : rem; const txt = r.analisis?.inicio;
-  const puesta = i ? momento(i.fechaInstalacion, i.horaInstalacion, txt) : momento(txt ? '' : r.fecha, '', txt); // con el TXT, su hora
-  return plazo90({ inicio: inicio && momento(inicio, inst?.fechaInstalacion ? inst.horaInstalacion : '', caso.resultado?.analisis?.inicio, true), puesta, resultado: resultadoRemedicion(r.analisis, r.normalizado), cerrado, cierre: ft.solucion?.hitos?.correoDT?.fecha, hoy });
+  const puesta = i ? momento(i.fechaInstalacion, i.horaInstalacion, txt) : momento(txt ? '' : r === rem ? fechaRemedicion(ft) : '', '', txt); // con el TXT, su hora
+  return plazo90({ inicio: inicio && momento(inicio, inst?.fechaInstalacion ? inst.horaInstalacion : '', caso.resultado?.analisis?.inicio, true), puesta, resultado: resultadoRemedicion(r.analisis, r.normalizado), cerrado, ...cierreFT(ft), hoy });
 }
 
 // Todos los casos FT de las campañas guardadas que llevan seguimiento (no las perturbaciones ni los CR que no se

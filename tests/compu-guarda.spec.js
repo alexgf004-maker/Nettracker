@@ -36,3 +36,9 @@ test('Dos pestañas que abren a la vez usan la misma llave', async ({ page, cont
   await page.evaluate(async () => (await import('/js/data/boveda.js')).guardar('campanas', { a: 1 })); await otra.evaluate(async () => (await import('/js/data/boveda.js')).guardar('reclamos', { b: 2 }));
   expect(await otra.evaluate(async () => (await (await import('/js/data/boveda.js')).leer('campanas'))?.valor)).toEqual({ a: 1 }); expect(await page.evaluate(async () => (await (await import('/js/data/boveda.js')).leer('reclamos'))?.valor)).toEqual({ b: 2 });
 });
+
+test('Lo que se teclea apenas se toca el perfil no se pierde', async ({ page }) => {
+  app = await abrirApp(page, { usuario: null, cuentas: { 'David García': PIN } });
+  const teclas = await page.evaluate(pin => { entrarComo('David García'); [...pin].forEach(k => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))); return document.querySelectorAll('.pin-puntos i.lleno').length; }, PIN); // sin dar tiempo a buscar el perfil
+  expect(teclas).toBe(6); await expect(page.locator('#app')).toContainText('Hola, David');
+});

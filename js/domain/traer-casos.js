@@ -8,15 +8,19 @@ import { claveExpediente, partesCodigoRE } from './expedientes.js';
 import { normalizar } from './listados.js';
 import { codigoCPTI, leerCodigoCPTI } from './memo-bt.js';
 import { claveCasoExterno, tipoCasoExterno } from './remediciones.js';
-import { DIAS_SOLUCION_FT } from './ft.js';
+import { DEL_CONTROL, DIAS_SOLUCION_FT, fechaRemedicion } from './ft.js';
 import { diasEntre, normalizarCodigo, periodoCampana, sumarDias } from './trabajo.js';
 
 export const AREA = 'CPT BT'; // los dos archivos son del área de BT
-const DEL_CONTROL = 'Control general';
 
 // ── Celdas ── Una fecha vacía del Excel llega como 0, '_', 'NA', 'PENDIENTE' o #N/A
 const VACIO = /^(_+|-+|N\/?A|#N\/A|#REF!|#VALOR!|#VALUE!|PENDIENTE|ESPERA|0)$/i;
 export const texto = v => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return VACIO.test(t) ? '' : t; };
+// Un monto, también escrito como texto (' $ 1,254.01 '). '' si no hay o es cero
+export function dinero(v) {
+  if (typeof v === 'number') return v > 0 ? v : '';
+  const t = String(v ?? '').replace(/[$,\s]/g, ''); return /^\d+(\.\d+)?$/.test(t) && Number(t) > 0 ? Number(t) : '';
+}
 const dos = n => String(n).padStart(2, '0');
 const isoDe = (a, m, d) => { const f = new Date(Date.UTC(a, m - 1, d)); return f.getUTCMonth() === m - 1 && f.getUTCDate() === d ? `${a}-${dos(m)}-${dos(d)}` : ''; };
 export function leerFecha(v) {
@@ -38,12 +42,12 @@ function tabla(filas, cols, obligatorias) {
 }
 
 const COLS_MCI = { codigo: /^COD SIGET/, memo: /^COD CPT/, tipo: /^TIPO DE CASO/, estado: /^ESTADO/, nombre: /^CLIENTE/, direccion: /^DIRECCION/, comentario: /^COMENTARIO/, pttoSolicitado: /^FECHA EN QUE SE SOLICITO ELAB/, pttoRecibido: /^FECHA EN QUE SE RECIBIO/,
-  ejecSolicitada: /^FECHA EN QUE SE SOLICITO LA PROG/, ri: /^PPTO/, fpe: /^CODIGO FPE/, inicio: /^FECHA EN QUE INICIA/, remedicion: /^INICIO REMEDICION/ };
+  ejecSolicitada: /^FECHA EN QUE SE SOLICITO LA PROG/, ri: /^PPTO/, fpe: /^CODIGO FPE/, inicio: /^FECHA EN QUE INICIA/, remedicion: /^INICIO REMEDICION/, monto: /^MONTO COMPENSACION/ };
 const COLS_FT = { codigo: /^NUMERO SIGET/, nc: /^ID DEL USUARIO/, memo: /^MEMORANDO/, nombre: /^NOMBRE/, ds: /^TRANSFORMADOR/, direccion: /^DIRECCION/, compensacion: /^COMPENSACION A/, inicio: /^INICIO DE CASO/, trabajo: /^TIPO DE TRABAJO/, cierre: /^FECHA CIERRE/,
   memoEnviado: /^FECHA ENVIO DE INFORME/, memoAprobado: /^FECHA (DE )?APROBACION (DE )?INFORME/, descripcion: /^DESCRIPCION DE TRABAJO/, pttoSolicitado: /^FECHA (DE )?SOLICITUD DE ELABORACION/, pttoRecibido: /^FECHA DE ENTREGA DE PRES/, ri: /^#\s?RI/, ptto: /^#\s?PTTO/,
   pttoAprobado: /^FECHA DE APROBACION DE PRES/, ejecSolicitada: /^FECHA DE SOLICITUD DE EJEC/, ejecucion: /^FECHA DE EJECUCION/ };
 const COLS_RE = { codigo: /^NUMERO SIGET/, nc: /^ID DEL USUARIO/, memo: /^MEMORANDO/, nombre: /^NOMBRE/, ds: /^TRANSFORMADOR/, direccion: /^DIRECCION/, solicitud: /^TIPO DE SOLICITUD/, inicio: /^INICIO DE CASO/, trabajo: /^TRABAJO/, cierre: /^FECHA CIERRE/ };
-const COLS_EJ = { codigo: /^COD SIGET/, memo: /^MEMORANDO/, ptto: /^PTTO$/, ri: /^#\s?RI/, ds: /^TRANSFORMADOR/, descripcion: /^DESCRIPCION/, ejecSolicitada: /^SOLICITUD ENVIADA/, ejecucion: /^FECHA PROGRAMADA/ };
+const COLS_EJ = { codigo: /^COD SIGET/, memo: /^MEMORANDO/, ptto: /^PTTO$/, ri: /^#\s?RI/, ds: /^TRANSFORMADOR/, descripcion: /^DESCRIPCION/, compensacion: /^COMPENSACION/, ejecSolicitada: /^SOLICITUD ENVIADA/, ejecucion: /^FECHA PROGRAMADA/ };
 
 const hojasDe = (libro, cols, obligatorias) => (libro?.orden || []).map(n => [n, tabla(libro.hojas[n], cols, obligatorias)]).filter(([, f]) => f);
 export const esControlGeneral = libro => hojasDe(libro, COLS_FT, ['codigo', 'cierre', 'memoEnviado']).length > 0;
@@ -60,7 +64,10 @@ export function leerMCI(libro) {
     codigos.forEach(codigo => { const antes = casos.get(codigo) || {}; const x = { fecha: f };
     ['memo', 'tipo', 'nombre', 'direccion', 'ri', 'fpe'].forEach(k => { x[k] = texto(r[k]) || antes[k] || ''; });
     ['pttoSolicitado', 'pttoRecibido', 'ejecSolicitada', 'inicio', 'remedicion'].forEach(k => { x[k] = leerFecha(r[k]) || antes[k] || ''; });
-    x.dice = String(r.estado ?? '').replace(/\s+/g, ' ').trim(); x.estado = normalizar(x.dice); x.comentario = texto(r.comentario) || antes.comentario || ''; casos.set(codigo, x); });
+    x.monto = dinero(r.monto) || antes.monto || '';
+    x.dice = String(r.estado ?? '').replace(/\s+/g, ' ').trim(); x.estado = normalizar(x.dice); x.comentario = texto(r.comentario) || antes.comentario || '';
+    if (REMEDIDO.test(x.estado)) { x.ya = antes.ya || f; x.sinRemedir = antes.sinRemedir || ''; } else { x.ya = ''; x.sinRemedir = f; }
+    casos.set(codigo, x); });
   }));
   return { fecha, casos, otros: [...otros] };
 }
@@ -71,7 +78,7 @@ function juntar(m, filas, otros) {
   filas.forEach(r => {
     const codigos = codigosDe(r.codigo); if (!codigos.length) { const t = texto(r.codigo); if (/^[A-Z]{2,}[\d-]/i.test(t)) otros.add(t); }
     codigos.forEach(codigo => { const x = m.get(codigo) || {};
-    Object.entries(r).forEach(([k, v]) => { if (k === 'codigo') return; const w = FECHAS.includes(k) ? leerFecha(v) : k === 'compensacion' ? (typeof v === 'number' && v > 0 ? v : '') : texto(v); if (w && !x[k]) x[k] = w; });
+    Object.entries(r).forEach(([k, v]) => { if (k === 'codigo') return; const w = FECHAS.includes(k) ? leerFecha(v) : k === 'compensacion' ? dinero(v) : texto(v); if (w && !x[k]) x[k] = w; });
     m.set(codigo, x); });
   });
 }
@@ -102,6 +109,8 @@ const ESTADOS = [
 ];
 export const estadoDeMCI = t => { const e = ESTADOS.find(([re]) => re.test(normalizar(t))); return e ? { estado: e[1], paso: e[2] } : { estado: '', paso: '' }; };
 const FINALIZADO = /^FINALI/;
+// Ya con la remedición puesta. Si después sale FT o vuelve a otro paso, se cuenta de nuevo
+const REMEDIDO = /^(REMIDIENDO|REVISION REMEDICION|FINALI|REMEDICION DT|PENDIENTE FINALIZAR|(A |PENDIENTE )?CARGAR|ACTUALIZAR EN SISTEMA|ELABORACION DE INFORME DE CIERRE)/;
 // Un FINALIZADO al que le falta algo, según su comentario: lo más reciente va primero y lo viejo ("Pendiente fecha…") no cuenta
 export function faltaDelCierre(comentario) {
   const t = normalizar(comentario).slice(0, 200);
@@ -154,10 +163,14 @@ export function unirCasos(mci, control) {
     else if (memoC && memoM && memoC !== memoM && !cierra) duda('memo', 'El código del memo no es el mismo en los dos archivos', [[memoC, corto(memoC)], [memoM, corto(memoM)]]);
 
     const ri = [...new Set([de('ptto'), e.ptto, de('ri'), e.ri, m?.ri].flatMap(t => String(t || '').match(/\d{2}-\d{4}\s?\/\s?\d+|RI\s?-?\d{5,}/gi) || []).map(t => t.replace(/\s/g, '').toUpperCase()))].join(' ');
+    // El monto a 90 días: el del control y, en los de campaña que ahí no lo tienen, el de la solicitud de ejecución o el del MCI
+    const monto = f?.compensacion || (es === 'campana' && (e.compensacion || m?.monto)) || 0;
+    // Sin fecha de cierre en el control, la de inicio de la remedición del MCI (a veces trae ahí la del inicio del caso)
+    const cierre = f?.cierre || (r?.cierre && leerFecha(r.cierre)) || ''; const remedicion = !cierre && inicio && m?.remedicion > inicio ? m.remedicion : '';
     const fechas = {}; ['memoEnviado', 'memoAprobado', 'pttoSolicitado', 'pttoRecibido', 'pttoAprobado', 'ejecSolicitada'].forEach(k => { fechas[k] = f?.[k] || e[k] || m?.[k] || ''; });
     return {
-      codigo, tipo: es, ft, np, fase, dudas, vivo, estado, dice: m?.dice || '', estadoFecha: m?.fecha || '', comentario: m?.comentario || '', inicio, cierre: f?.cierre || r?.cierre && leerFecha(r.cierre) || '', memo, ri, fpe: texto(m?.fpe), fechas, ejecucion: f?.ejecucion || e.ejecucion || '',
-      trabajo: trabajoDe(f?.trabajo), compensacion: f?.compensacion ? Math.round((f.compensacion / DIAS_SOLUCION_FT) * 10000) / 10000 : null, descripcion: texto(f?.descripcion) || texto(e.descripcion), solicitud: texto(r?.solicitud) || texto(m?.tipo),
+      codigo, tipo: es, ft, np, fase, dudas, vivo, estado, dice: m?.dice || '', estadoFecha: m?.fecha || '', comentario: m?.comentario || '', inicio, cierre, remedicion, remedida: m?.ya && !cierre && !remedicion ? sinVacios({ ya: m.ya, antes: m.sinRemedir }) : null, memo, ri, fpe: texto(m?.fpe), fechas, ejecucion: f?.ejecucion || e.ejecucion || '',
+      trabajo: trabajoDe(f?.trabajo), compensacion: monto ? Math.round((monto / DIAS_SOLUCION_FT) * 10000) / 10000 : null, descripcion: texto(f?.descripcion) || texto(e.descripcion), solicitud: texto(r?.solicitud) || texto(m?.tipo),
       nombre: de('nombre') || m?.nombre || '', nc: /^\d{5,}$/.test(de('nc')) ? de('nc') : '', direccion: de('direccion') || m?.direccion || '', ds: dsDe(de('ds')) || dsDe(e.ds), medidor: medidorDe(f?.trabajo) || medidorDe(r?.trabajo),
     };
   });
@@ -193,6 +206,7 @@ export function primerAvance(t, max = 150) {
 
 const ORDEN = ['memoEnviado', 'memoAprobado', 'pttoSolicitado', 'pttoRecibido', 'pttoAprobado', 'ejecSolicitada', 'ejecutado'];
 const PASOS = ORDEN_ANTES;
+const fase90 = c => ['cerrado', 'cargar', 'correo'].includes(c.fase); // ya se remidió y salió DT
 // El seguimiento (ft) de un caso traído
 function seguimiento(c, { archivo, firma }) {
   const hito = (fecha, mas) => (fecha || mas ? sinVacios({ fecha, por: DEL_CONTROL, ...mas }) : null); const e = estadoDeMCI(c.estado);
@@ -202,12 +216,12 @@ function seguimiento(c, { archivo, firma }) {
   if (c.ejecucion) { if (despues('ejecutado')) hitos.ejecutado = hito(c.ejecucion); else hitos.ejecConfirmada = hito('', { programada: c.ejecucion }); }
   if (cerrado && c.cierre) hitos.correoDT = hito(c.cierre);
   const conFecha = ORDEN.filter(k => hitos[k]).at(-1) || ''; const llego = PASOS.indexOf(conFecha) > PASOS.indexOf(paso) ? conFecha : paso;
-  const antes = sinVacios({ paso: c.ft ? llego : '', estado: cerrado ? 'Finalizado' : c.fase === 'activo' ? e.estado : 'Remedición DT', mci: c.dice, fecha: c.estadoFecha, comentario: c.comentario, trabajo: c.descripcion, solicitud: c.solicitud, archivo, traido: firma.fecha });
+  const antes = sinVacios({ paso: c.ft ? llego : '', estado: cerrado ? 'Finalizado' : c.fase === 'activo' ? e.estado : 'Remedición DT', mci: c.dice, fecha: c.estadoFecha, comentario: c.comentario, trabajo: c.descripcion, solicitud: c.solicitud, remedida: c.ft && fase90(c) ? c.remedida : null, archivo, traido: firma.fecha });
   const avance = primerAvance(c.comentario);
   return sinVacios({
     antes, compensacionDiaria: c.compensacion, notas: avance && c.estadoFecha ? [{ fecha: c.estadoFecha, por: 'MCI', texto: avance }] : null,
     solucion: c.ft ? sinVacios({ trabajo: c.trabajo, ri: c.ri, fpe: c.fpe, hitos }) : null,
-    ...(c.ft && ['cerrado', 'cargar', 'correo'].includes(c.fase) ? { remedicion: { normalizado: true, registradoPor: DEL_CONTROL } } : c.ft && e.estado.startsWith('Remedición FT') ? { remedicion: { normalizado: false, registradoPor: DEL_CONTROL } } : {}),
+    ...(c.ft && fase90(c) ? { remedicion: sinVacios({ normalizado: true, fecha: c.remedicion, registradoPor: DEL_CONTROL }) } : c.ft && e.estado.startsWith('Remedición FT') ? { remedicion: { normalizado: false, registradoPor: DEL_CONTROL } } : {}),
   });
 }
 const datosDe = c => sinVacios({ nombre: c.nombre, nc: c.nc, direccion: c.direccion, medidor: c.medidor });
@@ -238,9 +252,11 @@ function completar(c, ya, ctx) {
   // El seguimiento, solo en los que siguen siendo FT en la app (o no se sabía) y sin cambiar en qué va
   const esFT = sinResultado ? c.ft : ya.clave === 'reclamo' ? c.ft && ctx.esFT(ya) : a.resultado?.tolerancia === 'fuera'; if (!esFT && !sinResultado) return out;
   const cerrado = f.remedicion?.normalizado === true; const sigue = !cerrado && (Object.keys(f.solucion?.hitos || {}).length > 0 || f.sistema || f.remedicion);
-  if (vacio(f.compensacionDiaria)) poner('ft/compensacionDiaria', s.compensacionDiaria); if (!f.notas?.length) poner('ft/notas', s.notas);
+  if (!Number(f.compensacionDiaria)) poner('ft/compensacionDiaria', s.compensacionDiaria); if (!f.notas?.length) poner('ft/notas', s.notas);
   ['trabajo', 'ri', 'fpe'].forEach(k => { if (vacio(f.solucion?.[k])) poner(`ft/solucion/${k}`, s.solucion?.[k]); });
   Object.entries(s.solucion?.hitos || {}).forEach(([k, v]) => { if (!f.solucion?.hitos?.[k] && (k !== 'correoDT' || cerrado)) poner(`ft/solucion/hitos/${k}`, v); });
+  if (cerrado && f.remedicion.registradoPor === DEL_CONTROL && !fechaRemedicion(f)) poner('ft/remedicion/fecha', s.remedicion?.fecha);
+  if (cerrado && f.antes && !f.antes.remedida && f.remedicion.registradoPor === DEL_CONTROL && !fechaRemedicion(f) && !s.remedicion?.fecha) poner('ft/antes/remedida', s.antes?.remedida);
   if (!f.antes && !cerrado && !sigue && (sinResultado || c.fase === 'activo')) { poner('ft/antes', s.antes); if (sinResultado && s.remedicion) poner('ft/remedicion', s.remedicion); }
   return out;
 }
