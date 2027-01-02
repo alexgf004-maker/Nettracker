@@ -54,6 +54,15 @@ export function filaFNE(x, c = {}) {
 }
 export const FALTA_FNE = { presupuesto: 'el presupuesto: una poda con balanceo sí lleva', trabajo: 'decir si necesita presupuesto', ri: 'la RI', ppto: 'el número del presupuesto', descripcion: 'la descripción de la obra', tipo: 'el tipo de trabajo', recurso: 'el recurso', ds: 'el transformador' };
 
+// Para la lista de Control: quién ejecuta el trabajo y desde cuándo. f: de filaFNE. → { quien, texto }
+export function quienEjecuta(f, hoy) {
+  const dm = x => `${Number(x.slice(8, 10))}/${Number(x.slice(5, 7))}`; const desde = f.desde ? ` desde el ${dm(f.desde)}` : '';
+  const fecha = f.programada ? (f.programada < hoy ? `la ejecución era el ${dm(f.programada)}` : `se ejecuta el ${dm(f.programada)}`) : '';
+  if (f.k === 'espera' || f.k === 'fecha') return { quien: 'fne', texto: `En el FNE${desde}, ${fecha || 'DELSUR no ha puesto fecha'}` };
+  if (f.k === 'construccion') return { quien: 'construccion', texto: `Con INNOVA Construcción${desde}, ${fecha || 'sin fecha de ejecución'}` };
+  return { quien: 'agregar', texto: `Por agregar al FNE${f.faltan.length ? `, falta ${f.faltan.map(k => FALTA_FNE[k]).join(', ')}` : ''}` };
+}
+
 // Todos por grupo, lo que vence primero arriba. datosDe(x) → { nombre, direccion, ds, memo }
 export function gruposFNE(lista, datosDe) {
   const g = { ri: [], dato: [], agregar: [], espera: [], fecha: [], construccion: [] };

@@ -228,6 +228,7 @@ export function filasControl(lista, hoy) {
 // día 90: f.pron, de pronostico.js), 'tarde' (se pasó un plazo
 // interno), 'pronto' (está por vencer) o '' (en plazo). El semáforo no cambia: lo usan el MCI, los reportes y Equipo
 export const TAREAS_CONTROL = [
+  { k: 'pasados', titulo: 'Penalizados sin cerrar', sub: `Ya pasaron del día ${DIAS_SOLUCION_FT}`, falta: '' },
   { k: 'dia90', titulo: `Cerrar antes del día ${DIAS_SOLUCION_FT}`, falta: '' },
   { k: 'nollega', titulo: `No van a llegar al día ${DIAS_SOLUCION_FT}`, sub: 'Según lo que han tardado los demás casos', falta: '' },
   { k: 'subida', titulo: 'Subir la medición al sistema', sub: `A más tardar ${PLAZOS_CONTROL.subidaReclamo} días después del retiro`, falta: 'subir la medición' },
@@ -252,7 +253,9 @@ export function tareaControl(f) {
   if (!avisos.length) return { k: f.semaforo === 'gris' ? 'sin' : 'plazo', urgencia: '', aviso: null, tambien: [], mas: [] };
   const [aviso] = [...avisos].sort((a, b) => URGENCIAS.indexOf(urgenciaDe(a)) - URGENCIAS.indexOf(urgenciaDe(b)) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
   const otros = avisos.filter(a => a.k !== aviso.k && a.k !== 'nollega' && !a.espera); // lo que se espera ya lo dice el estado: solo se agrega desde cuándo
-  return { k: aviso.k, urgencia: urgenciaDe(aviso), aviso, tambien: [...new Set(otros.map(a => (a.k === 'dia90' ? `día ${f.x.dias} de ${DIAS_SOLUCION_FT}` : TAREAS_CONTROL[ORDEN_TAREA[a.k]].falta)))], espera: avisos.find(a => a.k !== aviso.k && a.espera)?.espera || '',
+  // Pasado el día 90 ya no se cierra "antes": va con los penalizados, aparte de los que todavía alcanzan
+  const k = aviso.k === 'dia90' && (f.x.vencido || f.x.plazo?.penalizado) ? 'pasados' : aviso.k;
+  return { k, urgencia: urgenciaDe(aviso), aviso, tambien: [...new Set(otros.map(a => (a.k === 'dia90' ? `día ${f.x.dias} de ${DIAS_SOLUCION_FT}` : TAREAS_CONTROL[ORDEN_TAREA[a.k]].falta)))], espera: avisos.find(a => a.k !== aviso.k && a.espera)?.espera || '',
     mas: [...new Set(f.avisos.filter(a => a.k === aviso.k && a.mas).map(a => a.mas))] };
 }
 

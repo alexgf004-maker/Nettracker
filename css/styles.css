@@ -3376,6 +3376,7 @@ body:has(.lev-movil, .dib-movil) .toast { top: calc(66px + env(safe-area-inset-t
 @media (min-width: 1024px) { header.sin-menu { margin-left: 0; } body:has(header.sin-menu) .toast { left: 50%; } } /* Graficar sin entrar: no hay menú a la izquierda */
 /* Fechas para llegar al día 90 */
 .ctl-cuando.riesgo b { color: #a94d08; }
+.ctl-fila .ctl-ejec { font-weight: 600; color: #1d4ed8; } .ctl-fila .ctl-ejec.construccion { color: #334155; } .ctl-fila .ctl-ejec.agregar { color: #a94d08; } /* quién ejecuta: FNE, INNOVA Construcción o por agregar */
 .pron p { margin: 0; font-size: max(13.5px, var(--l3)); line-height: 1.45; color: var(--text2); } .pron h3 { margin: 10px 0 4px; font: 800 19px/1.25 var(--titulo); letter-spacing: -.04em; color: var(--text); }
 .pron table { width: 100%; margin: 14px 0 12px; border-collapse: collapse; font-size: max(13.5px, var(--l3)); } .pron th { padding: 0 0 6px 10px; font-size: max(12.5px, var(--l2)); font-weight: 600; text-align: right; white-space: nowrap; color: var(--text2); } .pron td { padding: 10px 0 10px 10px; border-top: 1px solid #e8edf4; text-align: right; white-space: nowrap; }
 .pron th:first-child, .pron td:first-child { padding-left: 0; text-align: left; } .pron td:first-child { white-space: normal; } .pron td:last-child { font-weight: 700; } .pron td.am { color: #a94d08; } .pron table ~ p + p { margin-top: 6px; } .pron .inst-prim { margin-top: 16px; }

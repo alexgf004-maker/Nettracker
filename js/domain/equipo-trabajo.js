@@ -40,10 +40,11 @@ export const filasTrabajo = recordada((campanas, reclamos, registros, hoy) => {
   return filasControl([...todosFT(campanas, reclamos, registros, hoy), ...reclamosControl(exp, hoy)], hoy);
 });
 export function cargaEquipo(filas, personas) {
-  const cero = () => ({ total: 0, penal: 0, riesgo: 0, tarde: 0, pronto: 0, ft: 0, reclamos: 0, sinAvance: 0, casos: [] });
+  const cero = () => ({ total: 0, penal: 0, pasados: 0, riesgo: 0, tarde: 0, pronto: 0, ft: 0, reclamos: 0, sinAvance: 0, casos: [] });
   const m = new Map([...personas, ''].map(p => [p, cero()]));
   filas.filter(f => !f.cerrado).forEach(f => {
-    const c = m.get(f.responsable) || m.get(''); c.total++; const u = tareaControl(f).urgencia; if (u) c[u]++; if (f.sinAvance) c.sinAvance++;
+    const c = m.get(f.responsable) || m.get(''); c.total++; const t = tareaControl(f); if (t.urgencia) c[t.urgencia]++; if (t.k === 'pasados') c.pasados++; // pasados: cuántos de los de penal ya pasaron del día 90
+     if (f.sinAvance) c.sinAvance++;
     if (f.x.tipo === 'reclamoDT') c.reclamos++; else c.ft++; c.casos.push(f);
   });
   return [...m].map(([nombre, c]) => ({ nombre, ...c }));

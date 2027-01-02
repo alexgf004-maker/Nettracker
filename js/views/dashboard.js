@@ -107,7 +107,7 @@ function itemsInicio(hoy, ft, informes, pend, filas) {
     const f = enControl.get(`${x.tipo}|${x.clave}|${x.id}`); const c = atrasoFT(f); const penal = x.vencido || c.urgencia === 'penal'; const pron = !penal && c.urgencia === 'riesgo' ? f.pron : null; const tarde = !penal && c.urgencia === 'tarde' ? c.aviso : null;
     const tambien = (tarde?.k === 'subida' || c.tambien.includes('subir la medición')) && sig?.falta !== 'Subir el caso al sistema' ? 'también falta subir la medición al sistema' : '';
     const grupo = penal ? 'penal' : pron ? 'riesgo' : tarde ? 'vencido' : urgente || u === 'hoy' ? 'hoy' : u === 'proximo' ? 'proximo' : 'sin_fecha';
-    items.push({ grupo, fecha: tarde?.fecha || x.limite || hoy, clase: `ft-caso ${urgente ? 'urgente' : ''}`, tipo: 'ft', tarea: penal ? 'dia90' : pron ? 'nollega' : tarde?.k === 'subida' ? 'subida' : 'ft', vencido: x.vencido, ganar: pron?.tarde, corto: x.codigo, dia: x.limite ? x.dias : null,
+    items.push({ grupo, fecha: tarde?.fecha || x.limite || hoy, clase: `ft-caso ${urgente ? 'urgente' : ''}`, tipo: 'ft', tarea: penal ? (x.vencido || c.k === 'pasados' ? 'pasados' : 'dia90') : pron ? 'nollega' : tarde?.k === 'subida' ? 'subida' : 'ft', vencido: x.vencido, ganar: pron?.tarde, corto: x.codigo, dia: x.limite ? x.dias : null,
       ...(tarde?.k === 'subida' ? { lugar: `${esc(x.caso.nombre || x.codigo)} <span class="tg rojo">Reclamo FT</span>`, ademas: tambien ? sig.falta : '' } : {}),
       onclick: pron ? `verPronostico(${jsArg(x.clave)}, ${jsArg(x.id)})` : `switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})`,
       cuerpo: `<span class="ft-sig"><b>${esc(sig ? sig.falta : 'Revisar el caso')}</b><small>${esc(x.codigo)}${x.caso.nombre ? ' · ' + esc(x.caso.nombre) : ''}${sig?.ayuda ? ' · ' + esc(sig.ayuda) : ''}${tambien ? ' · ' + tambien : ''}</small></span>
@@ -152,14 +152,13 @@ function itemsInicio(hoy, ft, informes, pend, filas) {
 }
 
 // Varios del mismo tipo: cómo se dicen juntos
-const JUNTOS = { retiro: n => `Retirar ${n} equipos`, descarga: n => `Descargar ${n} mediciones`, inspeccion: n => `Hacer ${n} inspecciones`, informe: n => `Entregar ${n} informes`, ft: n => `Seguir ${n} casos FT`, dia90: n => `Cerrar ${n} casos FT`, nollega: n => `${n} casos no van a llegar al día ${DIAS_SOLUCION_FT}`, subida: n => `Subir ${n} mediciones al sistema`,
+const JUNTOS = { retiro: n => `Retirar ${n} equipos`, descarga: n => `Descargar ${n} mediciones`, inspeccion: n => `Hacer ${n} inspecciones`, informe: n => `Entregar ${n} informes`, ft: n => `Seguir ${n} casos FT`, pasados: n => `${n} casos penalizados sin cerrar`, dia90: n => `Cerrar ${n} casos FT`, nollega: n => `${n} casos no van a llegar al día ${DIAS_SOLUCION_FT}`, subida: n => `Subir ${n} mediciones al sistema`,
   campana: n => `Cargar ${n} campañas`, fecha: n => `Preparar ${n} Fechas`, margen: n => `${n} campañas sin CR suficientes`, requerimiento: n => `Entregar ${n} requerimientos`, reclamo: n => `Ubicar e instalar ${n} reclamos` };
 const corto = p => String(p.titulo || '').replace(/^(Retirar|Descargar medición de|Entregar requerimiento|Ubicar e instalar el reclamo|Preparar la|Ya no alcanzan las CR de) /, '').replace(/^Cargar la campaña (.*) en el sistema.*$/, '$1');
 const femenino = new Set(['descarga', 'inspeccion', 'campana', 'fecha', 'subida']);
 function resumenGrupo(clave, tarea, lista, hoy) {
   const vaPor = lista.map(i => i.dia).filter(d => typeof d === 'number');
-  const pasados = lista.filter(i => i.vencido).length;
-  if (tarea === 'dia90' && pasados) return `${pasados === 1 ? '1 ya pasó' : `${pasados} ya pasaron`} el día ${DIAS_SOLUCION_FT}`;
+  if (tarea === 'pasados') return `Ya pasaron del día ${DIAS_SOLUCION_FT}`;
   if (tarea === 'nollega') return `A este ritmo, el que más se pasa cierra ${dias(Math.max(...lista.map(i => i.ganar)))} tarde`;
   if ((tarea === 'dia90' || (tarea === 'ft' && clave !== 'vencido')) && vaPor.length) return `El más avanzado, día ${Math.max(...vaPor)} de ${DIAS_SOLUCION_FT}`;
   const f = lista[0].fecha;
@@ -173,7 +172,7 @@ const cuerpoSub = (i, hoy) => (i.lugar ? `<b>${i.lugar}</b><small>${esc(i.corto)
 const renglon = (i, solo, hoy) => `<div class="ini-item ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}">${solo ? icono(i) : ''}<span class="ini-tx">${solo ? i.cuerpo : cuerpoSub(i, hoy)}</span>${!solo && i.lugar ? '' : i.plazo}${i.hacer
   ? `<button type="button" class="ini-btn" onclick="event.stopPropagation(); ${i.hacer}">${ETIQUETA_BOTON[i.tipo]}</button>` : `<i class="ic ic-chevron-right ini-ir"></i>`}</div>`;
 
-const etiquetaGrupo = g => `<span class="tg ${['hoy', 'riesgo'].includes(g) ? 'ambar' : 'rojo'}">${{ penal: 'Por penalizarse', riesgo: 'En riesgo', vencido: 'Atrasado', hoy: 'Para hoy' }[g]}</span>`;
+const etiquetaGrupo = (g, tarea) => `<span class="tg ${['hoy', 'riesgo'].includes(g) ? 'ambar' : 'rojo'}">${{ penal: tarea === 'pasados' ? 'Penalizados' : 'Por penalizarse', riesgo: 'En riesgo', vencido: 'Atrasado', hoy: 'Para hoy' }[g]}</span>`;
 // Tarjeta de lo urgente: el plazo arriba, qué hay que hacer y su botón
 const tarjeta = i => `<div class="ini-item ini-tarjeta ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}"><div class="ini-plazo">${i.plazo.replace(/>([a-z])/, (_, c) => `>${c.toUpperCase()}`) || `${etiquetaGrupo(i.grupo)}`}</div><span class="ini-tx">${i.cuerpo}</span>
   <span class="ini-pie">${icono(i)}${i.hacer ? `<button type="button" class="ini-btn" onclick="event.stopPropagation(); ${i.hacer}">${ETIQUETA_BOTON[i.tipo]}</button>` : '<span class="ini-btn">Abrir</span>'}</span></div>`;
@@ -184,7 +183,7 @@ const abierta = k => !!state.inicioAbierto?.[k];
 function junto(clave, tarea, l, hoy, enTarjeta) {
   const k = `${clave}-${tarea}`; const abierto = abierta(k);
   const texto = `<span class="ini-tx"><b>${titulo(tarea, l)}</b><small>${esc(resumenGrupo(clave, tarea, l, hoy))}</small></span>`;
-  if (enTarjeta) return `<button type="button" class="ini-item ini-tarjeta ${abierto ? 'on' : ''}" data-tarea="${k}" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)}, true)"><span class="ini-plazo">${etiquetaGrupo(clave)}</span>${texto}<span class="ini-pie">${iconoJunto(tarea, l)}<span class="ini-btn">${abierto ? 'Cerrar' : `Ver los ${l.length}`}</span></span></button>`;
+  if (enTarjeta) return `<button type="button" class="ini-item ini-tarjeta ${abierto ? 'on' : ''}" data-tarea="${k}" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)}, true)"><span class="ini-plazo">${etiquetaGrupo(clave, tarea)}</span>${texto}<span class="ini-pie">${iconoJunto(tarea, l)}<span class="ini-btn">${abierto ? 'Cerrar' : `Ver los ${l.length}`}</span></span></button>`;
   return `<div class="ini-junto ${abierto ? 'on' : ''}" data-tarea="${k}"><button type="button" class="ini-item" aria-expanded="${abierto}" onclick="abrirGrupoInicio(${jsArg(k)})">${iconoJunto(tarea, l)}${texto}<i class="ic ic-chevron-down ini-ir"></i></button>
     <div class="ini-sub" ${abierto ? '' : 'hidden'}>${l.map(i => renglon(i, false, hoy)).join('')}</div></div>`;
 }
@@ -199,7 +198,8 @@ const porTarea = (clave, lista, hoy, enTarjeta) => [...new Set(lista.map(i => i.
 
 function renderPrioridades(hoy, items) {
   const de = clave => items.filter(i => i.grupo === clave); const penal = de('penal'); const riesgo = de('riesgo'); const vencidos = de('vencido'); const deHoy = de('hoy');
-  const cuenta = [penal.length ? `${penal.length} por penalizarse` : '', riesgo.length ? `${riesgo.length} en riesgo` : '', vencidos.length ? `${vencidos.length} ${vencidos.length === 1 ? 'vencida' : 'vencidas'}` : '', deHoy.length ? `${deHoy.length} para hoy` : ''].filter(Boolean).join(', ');
+  const pasados = penal.filter(i => i.tarea === 'pasados').length; const por = penal.length - pasados;
+  const cuenta = [pasados ? cuantos(pasados, 'penalizado', 'penalizados') : '', por ? `${por} por penalizarse` : '', riesgo.length ? `${riesgo.length} en riesgo` : '', vencidos.length ? `${vencidos.length} ${vencidos.length === 1 ? 'vencida' : 'vencidas'}` : '', deHoy.length ? `${deHoy.length} para hoy` : ''].filter(Boolean).join(', ');
   let html = `<div class="grupo ini-urge"><div class="ini-cab"><div><h2 class="grupo-titulo">${cuenta ? 'Lo que urge' : 'Nada urgente'}</h2><small class="ini-cuenta">${cuenta || 'No hay nada vencido ni para hoy'}</small></div>${areaHero()}</div>
     ${cuenta ? `<div class="ini-tarjetas">${URGE.map(g => porTarea(g, de(g), hoy, true)).join('')}</div>${URGE.map(g => listaUrgente(g, de(g), hoy)).join('')}` : ''}</div>`;
   if (!items.length) html += '<div class="bloque"><div class="todo-al-dia"><i class="ic ic-check"></i> Todo al día. No hay nada vencido ni por vencer en los próximos 3 días.</div></div>';
