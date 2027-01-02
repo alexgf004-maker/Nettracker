@@ -198,11 +198,11 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
     }
     if (sol.trabajo === 'mayor' && h.pttoSolicitado?.fecha && !h.pttoRecibido && !hechoAntes(x, 'pttoRecibido')) {
       const d = diasEntre(h.pttoSolicitado.fecha, hoy);
-      if (d > P.pttoDias) amarillo('ptto', `Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`, { fecha: h.pttoSolicitado.fecha, tarde: true, falta: `el presupuesto, pedido el ${dm(h.pttoSolicitado.fecha)}` });
+      if (d > P.pttoDias) amarillo('ptto', `Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`, { fecha: h.pttoSolicitado.fecha, tarde: true, espera: `INNOVA no ha respondido: se pidió el ${dm(h.pttoSolicitado.fecha)}, hace ${d} días` });
     }
     if (h.ejecSolicitada?.fecha && !h.ejecConfirmada && !h.ejecutado && !hechoAntes(x, 'ejecutado')) {
       const desde = sol.fne?.fecha || h.ejecSolicitada.fecha; const d = diasEntre(desde, hoy);
-      if (d >= P.confirmarDias) amarillo('construccion', sol.fne ? `En el FNE sin fecha de ejecución hace ${d} días` : pasaAlFNE(x) ? `Falta agregarlo al FNE: se pidió a Construcción hace ${d} días` : `Construcción sin fecha confirmada hace ${d} días`, { fecha: desde, tarde: true, falta: pasaAlFNE(x) ? 'agregarlo al FNE' : `la fecha de ejecución, pedida el ${dm(desde)}` });
+      if (d >= P.confirmarDias) amarillo('construccion', sol.fne ? `En el FNE sin fecha de ejecución hace ${d} días` : pasaAlFNE(x) ? `Falta agregarlo al FNE: se pidió a Construcción hace ${d} días` : `Construcción sin fecha confirmada hace ${d} días`, { fecha: desde, tarde: true, espera: pasaAlFNE(x) ? 'Hay que agregarlo al FNE' : sol.fne ? `DELSUR no ha puesto fecha: está en el FNE desde el ${dm(desde)}, hace ${d} días` : `Sin fecha confirmada: se pidió el ${dm(desde)}, hace ${d} días` });
     }
     const lc = x.tipo !== 'reclamo' ? limiteCarga(x.retiro) : null;
     if (lc && !h.inspeccion && !pasoSuperado(x, 'inspeccion') && hoy <= lc && diasEntre(hoy, lc) <= 7) amarillo('inspeccion', `Inspección pendiente antes de la carga al sistema de DELSUR (${dm(lc)})`, { fecha: lc });
@@ -251,8 +251,8 @@ export function tareaControl(f) {
   const avisos = f.pron?.tarde > 0 ? [...f.avisos, { k: 'nollega', nivel: 'amarillo', fecha: f.x.limite }] : f.avisos;
   if (!avisos.length) return { k: f.semaforo === 'gris' ? 'sin' : 'plazo', urgencia: '', aviso: null, tambien: [], mas: [] };
   const [aviso] = [...avisos].sort((a, b) => URGENCIAS.indexOf(urgenciaDe(a)) - URGENCIAS.indexOf(urgenciaDe(b)) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
-  const otros = avisos.filter(a => a.k !== aviso.k && a.k !== 'nollega');
-  return { k: aviso.k, urgencia: urgenciaDe(aviso), aviso, tambien: [...new Set(otros.map(a => (a.k === 'dia90' ? `día ${f.x.dias} de ${DIAS_SOLUCION_FT}` : a.falta || TAREAS_CONTROL[ORDEN_TAREA[a.k]].falta)))],
+  const otros = avisos.filter(a => a.k !== aviso.k && a.k !== 'nollega' && !a.espera); // lo que se espera ya lo dice el estado: solo se agrega desde cuándo
+  return { k: aviso.k, urgencia: urgenciaDe(aviso), aviso, tambien: [...new Set(otros.map(a => (a.k === 'dia90' ? `día ${f.x.dias} de ${DIAS_SOLUCION_FT}` : TAREAS_CONTROL[ORDEN_TAREA[a.k]].falta)))], espera: avisos.find(a => a.k !== aviso.k && a.espera)?.espera || '',
     mas: [...new Set(f.avisos.filter(a => a.k === aviso.k && a.mas).map(a => a.mas))] };
 }
 
