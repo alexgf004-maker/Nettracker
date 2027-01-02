@@ -169,6 +169,7 @@ export const state = {
   recibidos: null, // archivos soltados en cualquier pantalla que esperan abrirse (actions/archivos-recibidos.js)
   revMemo: null, // revisar un memo: { de, archivo, cargando, error, r }
   agendaDia: '', // día de la agenda en campo ('' = hoy)
+  controlEtapa: '', // Control de casos: la etapa abierta en "Mis pendientes" (domain/etapas-control.js), 'todos' o '' (la primera con casos)
   controlGrupos: {}, // Control de casos: los grupos que se abrieron o cerraron a mano ({ clave: true | false })
   datosGuardados: null, // { t }: se está viendo lo guardado en el teléfono (js/data/sync.js) mientras llega lo de la base
   guardadoT: null, // cuándo se guardó en el teléfono por última vez

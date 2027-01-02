@@ -28,6 +28,12 @@ const ftActual = (clave, id) => (clave === 'reclamo' ? state.reclamos?.[id]?.ft 
 const firma = () => ({ fecha: hoyLocal(), por: state.sesionUsuario?.nombre || '' });
 
 export function setControlFiltro(f) { state.controlVista = 'casos'; state.controlFiltro = f; state.controlBuscar = ''; state.controlGrupos = {}; render(); }
+// "Mis pendientes": la etapa que se tocó ('todos': la lista completa por urgencia)
+export function verEtapaControl(k) {
+  state.controlEtapa = k; state.controlGrupos = {}; render();
+  // En el celular los casos quedan debajo de los números: se baja hasta ellos
+  if (!window.matchMedia?.('(min-width: 1024px)').matches) document.querySelector('.control .ctl-grupos')?.scrollIntoView({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 export function verGrupoControl(k, abrir) { state.controlGrupos = { ...state.controlGrupos, [k]: abrir }; render(); }
 export function setControlBuscar(v) { state.controlBuscar = v; render(); }
 // En la compu: tocar el título de una columna ordena por ella los casos de cada grupo; otra vez, al revés

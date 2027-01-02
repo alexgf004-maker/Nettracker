@@ -3423,7 +3423,7 @@ test.describe('Precampaña', () => {
     c2.ft = { compensacionDiaria: 13.89 };
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
-    await nav(page, 'Control de casos');
+    await nav(page, 'Control de casos'); await page.evaluate(() => verEtapaControl('todos'));
     await app.ejecutar(() => setAreaFiltro('todas'));
     const filas = page.locator('.ctl-fila[data-codigo^="CR"]'); // (el reclamo de los datos de prueba también sale, como reclamo en curso)
     await expect(filas).toHaveCount(2);
@@ -3477,7 +3477,7 @@ test.describe('Precampaña', () => {
     c2.nombre = 'José Peña Ávalos';
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
-    await nav(page, 'Control de casos');
+    await nav(page, 'Control de casos'); await page.evaluate(() => verEtapaControl('todos'));
     await app.ejecutar(() => setAreaFiltro('todas'));
     const filas = page.locator('.ctl-fila');
     const buscar = async t => { await page.locator('#ctl-buscar').fill(t); };
@@ -3522,7 +3522,7 @@ test.describe('Precampaña', () => {
     datos.analizadores = { ...datos.analizadores, a1: inst('RE192026771', '2026-09-07', '2026-09-15'), a2: inst('RE192026772', '2026-09-19') };
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
-    await nav(page, 'Control de casos');
+    await nav(page, 'Control de casos'); await page.evaluate(() => verEtapaControl('todos'));
     await app.ejecutar(() => setAreaFiltro('todas'));
     const fila = page.locator('.ctl-fila[data-codigo="RE192026771"]');
     await expect(fila.locator('.ctl-estado')).toHaveText('Inspección'); // sin marcar la visita, eso es lo que toca
@@ -3563,7 +3563,7 @@ test.describe('Precampaña', () => {
     // Pantalla: los grupos se abren y se cierran, los filtros cuentan lo que muestran y nada queda cortado
     const caso = (codigo, inicio, ft = {}) => ({ codigo, codigoEnte: codigo, tipo: 'CR', nc: codigo.slice(-3), nombre: `USUARIO DE NOMBRE BASTANTE LARGO ${codigo.slice(-3)}`, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 8 }, externo: { inicio, fecha: inicio, por: 'David García' }, ft });
     const casos = { CR182026301: caso('CR182026301', '2026-06-20'), CR182026302: caso('CR182026302', '2026-07-20', { solucion: { responsable: 'Bryan Francia', hitos: { inspeccion: { fecha: '2026-09-22', por: 'Bryan Francia' } } } }), CR182026303: caso('CR182026303', '2026-08-20', { solucion: { responsable: 'David García' } }) };
-    await page.context().clearCookies(); app = await abrirApp(page, { datos: { ...fixture, reclamos: {}, analizadores: {}, campanas: { '2026-08_CPT-MT': { anio: 2026, mes: 8, area: 'CPT MT', casos } } } }); await cerrarAlerta(page); await nav(page, 'Control de casos'); await app.ejecutar(() => setAreaFiltro('todas'));
+    await page.context().clearCookies(); app = await abrirApp(page, { datos: { ...fixture, reclamos: {}, analizadores: {}, campanas: { '2026-08_CPT-MT': { anio: 2026, mes: 8, area: 'CPT MT', casos } } } }); await cerrarAlerta(page); await nav(page, 'Control de casos'); await page.evaluate(() => verEtapaControl('todos')); await app.ejecutar(() => setAreaFiltro('todas'));
     const filas = page.locator('.ctl-fila'); await expect(page.locator('.ctl-grupo-t')).toContainText(['Penalizados sin cerrar', 'En plazo']); await expect(filas).toHaveCount(1);
     await page.locator('[data-grupo="plazo"] .ctl-grupo-t').click(); await expect(filas).toHaveCount(3); await page.locator('[data-grupo="pasados"] .ctl-grupo-t').click(); await expect(filas).toHaveCount(2);
     await expect(page.locator('.ctl-filtros button')).toHaveText(['Todos 3', 'Míos 1', 'Sin asignar 1']); await page.locator('.ctl-filtros button', { hasText: 'Míos' }).click(); await expect(filas).toHaveCount(1); await expect(filas).toContainText('CR182026303');
@@ -3581,7 +3581,7 @@ test.describe('Precampaña', () => {
   test('Control: el último avance dice la fecha del paso una sola vez', async ({ page }) => {
     const casoFT = (codigo, ft) => ({ codigo, codigoEnte: codigo, tipo: 'CR', nc: codigo.slice(-3), nombre: `USUARIO ${codigo.slice(-3)}`, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 8 }, externo: { inicio: '2026-08-20', fecha: '2026-08-20', por: 'David García' }, ft });
     const casos = { CR182026301: casoFT('CR182026301', { solucion: { hitos: { inspeccion: { fecha: '2026-09-17', por: 'Bryan Francia' } } } }), CR182026302: casoFT('CR182026302', { notas: [{ fecha: '2026-09-18', por: 'David García', texto: 'Se habló con construcción' }] }) };
-    await page.setViewportSize({ width: 1280, height: 900 }); app = await abrirApp(page, { datos: { ...fixture, campanas: { '2026-08_CPT-MT': { anio: 2026, mes: 8, area: 'CPT MT', casos } } } }); await cerrarAlerta(page); await nav(page, 'Control de casos');
+    await page.setViewportSize({ width: 1280, height: 900 }); app = await abrirApp(page, { datos: { ...fixture, campanas: { '2026-08_CPT-MT': { anio: 2026, mes: 8, area: 'CPT MT', casos } } } }); await cerrarAlerta(page); await nav(page, 'Control de casos'); await page.evaluate(() => verEtapaControl('todos'));
     const avance = codigo => page.locator(`.ctl-fila[data-codigo="${codigo}"] .ctl-avance`);
     await page.locator('[data-grupo="plazo"] .ctl-grupo-t').click();
     await expect(avance('CR182026301')).toHaveText('Inspección realizada 17/9 Bryan'); await expect(avance('CR182026302')).toHaveText('Se habló con construcción 18/9 · David');
@@ -3662,7 +3662,7 @@ test.describe('Precampaña', () => {
     app = await abrirApp(page, { datos });
     await cerrarAlerta(page);
     for (const t of ['ft', 'control', 'dashboard']) {
-      await app.ejecutar(t => { switchTab(t); setAreaFiltro('todas'); }, t);
+      await app.ejecutar(t => { switchTab(t); setAreaFiltro('todas'); if (t === 'control') verEtapaControl('todos'); }, t);
       const el = page.locator('[onclick*="__XSS"]');
       await expect(el.first()).toBeAttached(); // el código llega al botón, pero como texto
       await el.first().click({ force: true });
