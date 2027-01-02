@@ -22,6 +22,7 @@ import { penalizados } from '../domain/penalizados.js';
 import { fueraDelControl } from '../domain/cuadre.js';
 import { cuadreVista, renderCuadre } from './cuadre.js';
 import { gruposFNEVista, renderFNE } from './fne.js';
+import { quienEjecuta } from '../domain/fne.js';
 import { conPronostico } from '../domain/pronostico.js';
 import { filasTrabajo } from '../domain/equipo-trabajo.js';
 import { loQueMasTarda } from './pronostico.js';
@@ -42,6 +43,7 @@ function cuando({ f, t }, hoy) {
   if (t.k === 'cierre') return par(f.porCerrar === 'correoDT' ? 'Falta el correo' : 'Falta cargarla', f.porCerrar === 'correoDT' ? 'de cierre' : 'al sistema');
   if (f.cerrado) return par('Cerrado', f.ultimo ? dm(f.ultimo.fecha) : '');
   if (c.plazo?.detenido && (t.k === 'dia90' || t.k === 'plazo')) return par('Remedición a tiempo', `puesta el día ${c.plazo.dia}`);
+  if (t.k === 'pasados') { const d = diasEntre(c.limite, hoy); return par(d > 0 ? `Venció el ${dm(c.limite)}` : `Venció hoy${c.plazo?.hora ? ` a las ${c.plazo.hora}` : ''}`, d > 0 ? `hace ${dias(d)}` : ''); }
   if (t.k === 'dia90' || (t.k === 'plazo' && conDias)) {
     const q = diasEntre(hoy, c.limite);
     return par(q < 0 ? `Venció el ${dm(c.limite)}` : q === 0 ? `${c.vencido ? 'Venció' : 'Vence'} hoy${c.plazo?.hora ? ` a las ${c.plazo.hora}` : ''}` : `Vence en ${dias(q)}`, `día ${c.dias} de ${DIAS_SOLUCION_FT}`, `<span class="res-barra"><i style="width:${Math.min(100, c.dias * 100 / DIAS_SOLUCION_FT).toFixed(1)}%"></i></span>`);
@@ -66,9 +68,9 @@ function filaCaso(r, hoy) {
   if (t.k === 'nollega') t.mas = [`Hay que ganar ${dias(f.pron.tarde)}. ${loQueMasTarda(f.pron)}`];
   const abrir = t.k === 'nollega' ? `verPronostico(${jsArg(c.clave)}, ${jsArg(c.id)})` : c.tipo === 'reclamoDT' ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`;
   const enDia = t.tambien.find(x => x.startsWith('día ')); const falta = t.tambien.filter(x => x && x !== enDia); // qué más le falta, además de lo que dice su grupo
-  const dia = t.k !== 'dia90' && t.k !== 'plazo' && c.limite && !f.cerrado && !enDia ? `día ${c.dias} de ${DIAS_SOLUCION_FT}` : '';
+  const dia = t.k !== 'dia90' && t.k !== 'pasados' && t.k !== 'plazo' && c.limite && !f.cerrado && !enDia ? `día ${c.dias} de ${DIAS_SOLUCION_FT}` : '';
   return `<button type="button" class="ctl-fila" data-codigo="${esc(c.codigo)}" onclick="${abrir}">
-    <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span><small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small><small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${c.plazo?.penalizado ? `<small class="mas penal">${sePenalizo(c.plazo)}</small>` : ''}${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${t.espera ? `<small class="mas">${esc(t.espera)}</small>` : ''}${falta.length ? `<small class="mas">También falta ${esc(falta.join(' y '))}</small>` : ''}${enDia ? `<small class="mas">Va por el ${enDia}</small>` : ''}</span>
+    <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span><small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small><small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${c.plazo?.penalizado ? `<small class="mas penal">${sePenalizo(c.plazo)}</small>` : ''}${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${f.ejecuta ? `<small class="ctl-ejec ${f.ejecuta.quien}">${esc(f.ejecuta.texto)}</small>` : t.espera ? `<small class="mas">${esc(t.espera)}</small>` : ''}${falta.length ? `<small class="mas">También falta ${esc(falta.join(' y '))}</small>` : ''}${enDia ? `<small class="mas">Va por el ${enDia}</small>` : ''}</span>
     <span class="ctl-estado en-pc">${esc(f.estado)}</span>
     <span class="ctl-cuando ${t.urgencia}">${cuando(r, hoy)}</span>
     <span class="ctl-avance en-pc">${u ? `${esc(u.texto)}${detalle ? ` <small>${detalle}</small>` : ''}` : '<small>Sin avances</small>'}</span>
@@ -81,7 +83,7 @@ const CARA = { penal: ['penal', 'alerta'], riesgo: ['tarde', 'reloj'], tarde: ['
 function grupo(g, hoy, abierto, orden) {
   const [color, icono] = g.k === 'sin' ? ['', 'reloj'] : CARA[g.urgencia]; const l = ordenarControl(g.filas.map(r => r.f), orden).map(f => g.filas.find(r => r.f === f));
   const pen = l.filter(r => r.f.x.plazo?.penalizado).length; const por = l.filter(r => r.t.urgencia === 'penal' && !r.f.x.plazo?.penalizado).length;
-  const nota = pen || por ? `<em class="penal">${[pen && cuantos(pen, 'penalizado', 'penalizados'), por && `${por} por penalizarse`].filter(Boolean).join(', ')}</em>` : g.tarde ? `<em class="tarde">${cuantos(g.tarde, 'atrasado', 'atrasados')}</em>` : g.pronto ? `<em>${g.pronto} por vencer</em>` : '';
+  const nota = g.k === 'pasados' ? '' : pen || por ? `<em class="penal">${[pen && cuantos(pen, 'penalizado', 'penalizados'), por && `${por} por penalizarse`].filter(Boolean).join(', ')}</em>` : g.tarde ? `<em class="tarde">${cuantos(g.tarde, 'atrasado', 'atrasados')}</em>` : g.pronto ? `<em>${g.pronto} por vencer</em>` : '';
   return `<section class="ctl-grupo" data-grupo="${g.k}"><button type="button" class="ctl-grupo-t" aria-expanded="${abierto}" onclick="verGrupoControl(${jsArg(g.k)}, ${!abierto})">${circulo(color, icono, g.titulo)}<span><b>${g.titulo}</b>${g.sub ? `<small>${g.sub}</small>` : ''}${nota}</span><strong>${g.filas.length}</strong><i class="ic ic-chevron-${abierto ? 'down' : 'right'}"></i></button>${abierto ? `<div class="ctl-filas">${l.map(r => filaCaso(r, hoy)).join('')}</div>` : ''}</section>`;
 }
 
@@ -90,6 +92,8 @@ export function renderControl() {
   const ft = listaFTVista(hoy); const pen = penalizados(ft, hoy);
   const filas = conPronostico(filasControl([...ft, ...reclamosDelControl(hoy)], hoy), filasTrabajo(state.campanas, state.reclamos, state.records, hoy), hoy);
   const vista = state.controlVista || 'casos'; const avisos = avisosVista(); const nAvisos = cuentaAvisos(avisos); const faltan = faltanVista(); const cuadre = cuadreVista(filas); const fne = gruposFNEVista();
+  const deFNE = new Map(Object.values(fne).filter(Array.isArray).flat().map(r => [`${r.x.clave}|${r.x.id}`, r])); // quién ejecuta el trabajo de cada caso
+  filas.forEach(x => { const r = x.x.tipo !== 'reclamoDT' && deFNE.get(`${x.x.clave}|${x.x.id}`); x.ejecuta = r ? quienEjecuta(r, hoy) : null; });
   const yo = state.sesionUsuario?.nombre || '';
   const f = state.controlFiltro || 'abiertos';
   const q = (state.controlBuscar || '').trim();
@@ -115,7 +119,7 @@ export function renderControl() {
   const abiertas = filas.filter(x => !x.cerrado || x.porCerrar); const reclamo = x => String(x.x.tipo || '').startsWith('reclamo');
   const personas = [...new Set(filas.map(x => x.responsable).filter(Boolean))].filter(n => n !== yo).sort();
   const aLaVista = [['abiertos', 'Todos', () => true], ['mios', 'Míos', x => x.responsable === yo], ['sinAsignar', 'Sin asignar', x => !x.responsable]];
-  const otros = [['', [['trabados', 'Sin avance en 7 días', x => x.sinAvance]]], ['Responsable', personas.map(n => [`p:${n}`, n, x => x.responsable === n])],
+  const otros = [['', [['trabados', 'Sin avance en 7 días', x => x.sinAvance]]], ['Quién ejecuta el trabajo', [['fne', 'En el FNE'], ['construccion', 'Con INNOVA Construcción'], ['agregar', 'Por agregar al FNE']].map(([k, t]) => [`e:${k}`, t, x => x.ejecuta?.quien === k])], ['Responsable', personas.map(n => [`p:${n}`, n, x => x.responsable === n])],
     ['Tipo de caso', [['campanas', 'Campañas', x => !reclamo(x)], ['reclamos', 'Reclamos', reclamo]]], ['Ya terminados', [['cerrados', 'Cerrados', x => x.cerrado]]]].filter(([, l]) => l.length);
   const todos = [...aLaVista, ...otros.flatMap(([, l]) => l)]; const de = ([k, , regla]) => (k === 'cerrados' ? filas : abiertas).filter(regla);
   const puesto = todos.find(([k]) => k === f) || aLaVista[0]; const deLosOtros = !aLaVista.includes(puesto);

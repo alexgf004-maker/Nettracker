@@ -84,6 +84,16 @@ test('En el caso: un trabajo menor pide la RI, luego se agrega al FNE, y al desh
   await page.evaluate(() => abrirFT('2026-08_CPT-BT', 'd')); await expect(page.locator('[data-paso=ejecSolicitada]')).toContainText('Ejecución solicitada a INNOVA Construcción');
 });
 
+test('En la lista de Control se ve quién ejecuta el trabajo de cada caso, y se puede filtrar', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 832 }); const d2 = caso(8, '2026-08-08', { trabajo: 'mayor', ri: '01-2026/908', hitos: { ...ptto, ejecSolicitada: f('2026-09-16'), ejecConfirmada: f('2026-09-18', { programada: '2026-09-21' }) } }, 'Reforma'); const e2 = caso(9, '2026-08-09', { trabajo: 'mayor', ri: '01-2026/909', fne: f('2026-09-16'), hitos: { ...ptto, ejecSolicitada: f('2026-09-16'), ejecConfirmada: f('2026-09-18', { programada: '2026-10-02' }) } }, 'Reforma');
+  await abrir(page, { d2, e2 }); await page.evaluate(() => { switchTab('control'); setControlVista('casos'); document.querySelectorAll('.ctl-grupo-t[aria-expanded=false]').forEach(b => b.click()); }); for (const g of await page.locator('.ctl-grupo-t[aria-expanded=false]').all()) await g.click();
+  const dice = n => page.locator(`.ctl-fila[data-codigo=CR18202690${n}] .ctl-ejec`);
+  await expect(dice(1)).toHaveText('Por agregar al FNE, falta la RI'); await expect(dice(2)).toHaveText('Por agregar al FNE'); await expect(dice(4)).toHaveText('Con INNOVA Construcción desde el 16/9, sin fecha de ejecución'); await expect(dice(5)).toHaveText('En el FNE desde el 16/9, DELSUR no ha puesto fecha');
+  await expect(dice(8)).toHaveText('Con INNOVA Construcción desde el 16/9, la ejecución era el 21/9'); await expect(dice(9)).toHaveText('En el FNE desde el 16/9, se ejecuta el 2/10'); await expect(page.locator('.ctl-fila[data-codigo=CR182026906]')).toHaveCount(1); await expect(dice(6)).toHaveCount(0); expect(await sinDesborde(page)).toBe(true); await foto(page, 'ctl-fne');
+  for (const [filtro, n] of [['En el FNE', 2], ['Con INNOVA Construcción', 2], ['Por agregar al FNE', 4]]) { await page.locator('.ctl-mas summary').click(); if (n === 4) await foto(page, 'ctl-filtro', false); await page.locator('.ctl-mas').getByRole('button', { name: filtro }).click(); await expect(page.locator('.ctl-viendo')).toContainText(`${filtro}: ${n} casos`); }
+  await page.setViewportSize({ width: 1366, height: 860 }); await page.evaluate(() => setControlFiltro('abiertos')); await foto(page, 'ctl-fne-pc');
+});
+
 test('Comparar con el archivo: qué casos ya están, qué fechas puso DELSUR y qué no coincide', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 }); await abrir(page); const cab = await page.evaluate(async () => (await import('/js/domain/fne.js')).COLUMNAS_FNE);
   const fila = (codigo, v) => cab.map((_, i) => ({ 0: codigo, 2: codigo, ...v }[i] ?? '')); const libro = XLSX.utils.book_new();
