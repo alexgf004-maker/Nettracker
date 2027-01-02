@@ -63,6 +63,8 @@ export const aConstruccion = sol => !!sol?.hitos?.ejecSolicitada && sol.fne?.fec
 export function pasaAlFNE(x) { const sol = x.ft?.solucion || {}; const rem = x.ft?.remedicion || {}; return !!sol.alFNE && !sol.fne && !x.cerrado && !sol.hitos?.ejecutado && !x.remedicionInstalada && !rem.fecha && typeof rem.normalizado !== 'boolean' && !hechoAntes(x, 'ejecutado'); }
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const hitosDe = x => x.ft?.solucion?.hitos || {};
+// Si el trabajo lleva presupuesto ('mayor') o no ('menor'): lo que se contestó en la app; si no, un "GENERAR RI" del MCI ya lo dice
+export const trabajoCaso = x => x.ft?.solucion?.trabajo || (/^\s*GENERAR RI/i.test(x.ft?.antes?.mci || '') ? 'menor' : '');
 export const hitosAplican = trabajo => HITOS_SOLUCION.filter(h => !h.mayor || trabajo === 'mayor');
 
 // ¿El caso ya pasó de este paso de la solución o del cierre? Sí, si hay uno posterior marcado o, para los de la solución,
@@ -123,12 +125,14 @@ export function estadoAutomatico(x) {
   if (x.remedicionInstalada) return 'Remidiendo';
   if (rem.normalizado === false) return 'Remedición FT (penalizado)';
   if (sigueComoEntro(x)) return x.ft.antes.estado;
-  if (h.ejecutado || h.ejecConfirmada || h.ejecSolicitada) return 'Gestión de ejecución';
-  if (sol.trabajo === 'mayor' && h.pttoRecibido && !h.pttoAprobado) return 'Aprobación de presupuesto';
-  if (sol.trabajo === 'mayor' && h.memoAprobado && !h.pttoAprobado) return 'Elaboración de PTTO';
-  if (h.memoAprobado || h.pttoAprobado) return 'Gestión de ejecución';
-  if (h.memoEnviado) return 'Aprobación de informe DELSUR';
-  if (h.inspeccion || x.memoHecho || memoHecho(x.ft?.estudio?.memo, x.ft)) return 'Elaboración de informe';
+  // Lo que ya estaba hecho al traerlo del Excel también cuenta: marcar un paso nuevo no lo regresa
+  const hecho = k => !!h[k] || hechoAntes(x, k); const mayor = sol.trabajo === 'mayor';
+  if (hecho('ejecutado') || h.ejecConfirmada || hecho('ejecSolicitada')) return 'Gestión de ejecución';
+  if (mayor && hecho('pttoRecibido') && !hecho('pttoAprobado')) return 'Aprobación de presupuesto';
+  if (mayor && hecho('memoAprobado') && !hecho('pttoAprobado')) return 'Elaboración de PTTO';
+  if (hecho('memoAprobado') || hecho('pttoAprobado')) return 'Gestión de ejecución';
+  if (hecho('memoEnviado')) return 'Aprobación de informe DELSUR';
+  if (hecho('inspeccion') || x.memoHecho || memoHecho(x.ft?.estudio?.memo, x.ft)) return 'Elaboración de informe';
   return 'Inspección';
 }
 
