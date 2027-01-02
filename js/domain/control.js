@@ -74,10 +74,23 @@ export const ORDEN_ANTES = ['', ...HITOS_SOLUCION.map(h => h.k).filter(k => k !=
 export const hechoAntes = (x, k) => { const a = x.ft?.antes; const i = ORDEN_ANTES.indexOf(k === 'ejecConfirmada' ? 'ejecutado' : k); return !!a && i > 0 && i <= ORDEN_ANTES.indexOf(a.paso || ''); };
 // ¿Ya se movió desde que se trajo? Con un paso más adelante, la remedición en la app o su resultado, manda lo de la app
 const sigueComoEntro = x => { const a = x.ft?.antes; const i = ORDEN_ANTES.indexOf(a?.paso || ''); return !!a?.estado && !x.remedicionInstalada && !x.inst && !x.informe && !ORDEN_ANTES.slice(i + 1).some(k => hitosDe(x)[k]) && !hitosDe(x).informeAprobado; };
+// El estado elegido a mano también lo dice: un caso en "Avances de obra" ya pasó por la inspección, el memo y su aprobación
+const LLEGO = { 'Elaboración de informe': 'inspeccion', 'Aprobación de informe DELSUR': 'memoEnviado', 'Elaboración de PTTO': 'memoAprobado', 'Aprobación de presupuesto': 'pttoRecibido', 'Gestión de ejecución': 'memoAprobado',
+  'Avances de obra': 'ejecSolicitada', Remidiendo: 'ejecutado', 'Remedición DT': 'ejecutado', 'Remedición FT (penalizado)': 'ejecutado', Finalizado: 'correoDT' };
+const llegoPorEstado = (x, k) => ORDEN_FT.indexOf(k) <= ORDEN_FT.indexOf(LLEGO[x.ft?.solucion?.estado] || '');
+// ¿El memo (o el informe) ya se hizo o se está haciendo? Sin la medición subida al sistema y sin la inspección no se puede hacer
+// (confirmado por el equipo): entonces esas dos ya se hicieron, aunque nadie las haya registrado, y no se piden ni se dan por
+// atrasadas. x.memoHecho: el del expediente; en un caso de campaña, el de su seguimiento
+export const enInforme = x => !!x.informe || !!x.memoHecho || memoHecho(x.ft?.estudio?.memo, x.ft) || !!hitosDe(x).informeAprobado || LLEGO[x.ft?.solucion?.estado] === 'inspeccion' || pasoSuperado(x, 'inspeccion');
+// Al caso FT le falta subirse al sistema
+export const faltaSistema = x => !x.ft?.sistema && !x.ft?.antes && !enInforme(x);
+// Un informe que nadie marcó y que el caso ya dejó atrás: el memo se mandó, o el estado va más adelante
+export const informeSupuesto = ft => { const x = { ft }; return !!hitosDe(x).informeAprobado || !!hitosDe(x).memoEnviado || pasoSuperado(x, 'memoEnviado'); };
 export function pasoSuperado(x, k) {
   const h = hitosDe(x); const rem = x.ft?.remedicion || {}; const i = ORDEN_FT.indexOf(k);
   if (i < 0) return false;
-  if (hechoAntes(x, k)) return true;
+  if (hechoAntes(x, k) || llegoPorEstado(x, k)) return true;
+  if (k === 'inspeccion' && (x.memoHecho || memoHecho(x.ft?.estudio?.memo, x.ft))) return true;
   const remidiendo = !!x.remedicionInstalada || !!rem.fecha || typeof rem.normalizado === 'boolean';
   return ORDEN_FT.slice(i + 1).some(q => h[q]) || (i < HITOS_SOLUCION.length && remidiendo);
 }
@@ -155,7 +168,7 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const avisos = []; const rojo = (k, texto, mas) => avisos.push({ nivel: 'rojo', texto, k, tarde: true, ...mas }); const amarillo = (k, texto, mas) => avisos.push({ nivel: 'amarillo', texto, k, tarde: false, ...mas });
   // Desde el retiro de la medición del reclamo: subirla al sistema (5 días) e inspeccionar (9 días); FT o no
   const desdeRetiro = (k, dias, texto) => {
-    if (!x.retiro || h[k] || (k === 'subida' && x.ft?.sistema) || (x.tipo === 'reclamo' && k === 'inspeccion' && pasoSuperado(x, k))) return; // sin registrar no es vencida
+    if (!x.retiro || h[k] || (k === 'subida' && x.ft?.sistema) || enInforme(x)) return; // sin registrar no es atrasada
     const d = diasEntre(x.retiro, hoy); const lim = sumarDias(x.retiro, dias);
     if (d > dias) amarillo(k, `${texto}: tocaba el ${dm(lim)} (${dias} días desde el retiro)`, { fecha: lim, tarde: true }); // interno: atrasa, no penaliza
     else if (dias - d <= 1) amarillo(k, `${texto} a más tardar el ${dm(lim)}`, { fecha: lim });
@@ -277,7 +290,7 @@ export function reclamosControl(expedientes, hoy) {
   return expedientes.filter(e => !e.resumen.ft && !e.resumen.mismo && reciente(e)).map(e => {
     const m = e.resumen.actual || {}; const inst = (!m.externa && !m.previa && m.inst) || null; // el TXT de una medida antes de la app no cambia en qué iba
     return {
-      tipo: 'reclamoDT', clave: 'reclamo', id: e.id, area: e.area, codigo: m.codigo || e.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '', caso: { nombre: e.nombre || '' }, ft: e.ft || {},
+      tipo: 'reclamoDT', clave: 'reclamo', id: e.id, area: e.area, codigo: m.codigo || e.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '', memoHecho: memoHecho(e.estudio?.memo, e.ft), caso: { nombre: e.nombre || '' }, ft: e.ft || {},
       inst, etapa: m.etapa, retiro: inst?.retirado ? inst.fechaRetiroReal || null : null, retiroSugerido: m.retiroSugerido || null, informe: m.informe || null, plazoInforme: m.plazo || null,
       informeDesde: m.informeTentativo ? 'falta marcar la inspección' : m === e.resumen.mediciones[0] ? `${DIAS_INFORME_RECLAMO} días desde la inspección` : `${DIAS_INFORME_REMEDICION} días desde el retiro`,
       recibido: e.recibido || null, avisosUsuario: e.resumen.avisos || [], inicio: inst?.fechaInstalacion || null, limite: null, dias: null, vencido: false,

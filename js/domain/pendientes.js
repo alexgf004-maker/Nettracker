@@ -6,7 +6,8 @@ import {
 import { listaExpedientes, todosFT } from './expedientes.js';
 import { casosDeFecha, fechasDe } from './fechas.js';
 import { faltaCierre } from './control.js';
-import { faltaAviso, faltaResumen, faltaSistema } from './ft.js';
+import { faltaSistema } from './control.js';
+import { faltaAviso, faltaResumen } from './ft.js';
 import { instalacionDeCaso, margenCR, obligatoriosDe, resultadoCaso, situacionCaso } from './resultados.js';
 
 // Orden de las urgencias en pantalla

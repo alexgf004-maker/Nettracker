@@ -46,7 +46,6 @@ export const llevaAviso = x => x?.area !== 'CPT BT';
 export const llevaResumen = x => x?.tipo !== 'reclamo';
 export const faltaAviso = x => llevaAviso(x) && !x.ft?.aviso && !x.ft?.antes;
 // Los que se trajeron del MCI (ft.antes) ya se habían subido y reportado
-export const faltaSistema = x => !x.ft?.sistema && !x.ft?.antes;
 export const faltaResumen = x => llevaResumen(x) && !x.ft?.resumen && !x.ft?.antes;
 // Días del caso hasta hoy o, cerrado, hasta la remedición o el correo de cierre. De uno traído que no trae esa fecha no se sabe
 export function diasCaso(ft, inicio, hoy) {

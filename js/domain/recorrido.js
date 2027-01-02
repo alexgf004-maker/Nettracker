@@ -4,7 +4,7 @@
 // antes del informe, salga DT o FT: de la visita salen las fotos y las soluciones. Si es FT: aviso (solo MT), solución,
 // remedición, si se normalizó y el correo de cierre con el Resumen punto medido (MT y BT). Funciones puras.
 import { remedicionDeReclamo } from './cierre-caso.js';
-import { ftReclamos, inspeccionReclamo, instaladaPorContratista, lineaPlazosExpediente, nombreMedicion, plazoPendiente, PUNTO_DS, remidiendo, subidaReclamo } from './expedientes.js';
+import { ftReclamos, inspeccionReclamo, instaladaPorContratista, lineaPlazosExpediente, nombreMedicion, plazoPendiente, PUNTO_DS, remidiendo, subidaReclamo, subidaSupuesta, yaEnInforme } from './expedientes.js';
 import { memoHecho, PLAZOS_CONTROL } from './control.js';
 import { DIAS_SOLUCION_FT, llevaAviso } from './ft.js';
 import { lineaCaso } from './linea-caso.js';
@@ -21,6 +21,8 @@ export const cumple = v => v === 'CUMPLE';
 
 // "en 3 días", "mañana", "hoy", "hace 2 días"
 export const cuando = (fecha, hoy) => { const n = diasEntre(hoy, fecha); return n > 1 ? `en ${dias(n)}` : n === 1 ? 'mañana' : n === 0 ? 'hoy' : n === -1 ? 'ayer' : `hace ${dias(-n)}`; };
+// Nadie lo marcó, pero el caso ya va más adelante: se hizo
+const YA = 'Ya se hizo, sin fecha registrada';
 const toca = (fecha, hoy) => `${fecha < hoy ? 'Tocaba' : 'Toca'} ${cuando(fecha, hoy)}`;
 
 // Resultado de la tensión en una línea
@@ -63,7 +65,7 @@ function primero(e, linea, hoy, leidos, debe) {
     const urge = !!lim && lim < hoy;
     if (!m.informe && !m.sinInforme) {
       if (m.inspeccionLimite) return { k: 'inspeccion', m, titulo: 'Hacer la inspección', detalle: `${nota}. De la visita salen las fotos y las soluciones del informe`, urge };
-      if (bt && r.mediciones.length === 1 && !e.estudio?.diagnostico) return { k: 'estudio', m, titulo: 'Hacer el estudio', detalle: `Informe: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}`, urge };
+      if (bt && r.mediciones.length === 1 && !e.estudio?.diagnostico && !memoHecho(e.estudio?.memo, e.ft)) return { k: 'estudio', m, titulo: 'Hacer el estudio', detalle: `Informe: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}`, urge };
       if (bt && r.mediciones.length === 1 && !memoHecho(e.estudio?.memo, e.ft)) return { k: 'memo', m, titulo: 'Hacer el memo CPT I', detalle: `${e.estudio?.memo?.codigo ? `Es el ${e.estudio.memo.codigo}. ` : ''}Informe: ${nota.charAt(0).toLowerCase()}${nota.slice(1)}`, urge };
       return { k: 'informe', m, titulo: m.n === 1 ? 'Entregar el informe' : `Entregar el informe de la remedición ${m.n - 1}`, detalle: nota, urge };
     }
@@ -125,20 +127,22 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
   // Subir la medición al sistema va en paralelo a lo demás: no detiene "Sigue ahora"
   if (primera && !m.externa) {
     const v = subidaReclamo(e); const lim = v || !i?.retirado || !i.fechaRetiroReal ? null : sumarDias(f10(i.fechaRetiroReal), PLAZOS_CONTROL.subidaReclamo);
-    poner('subida', 'Subida al sistema', v, v?.fecha || lim, v ? v.por || '' : lim && r.estado !== 'cerrado' ? toca(lim, hoy) : i?.retirado ? '' : '5 días después del retiro', { vencido: !!lim && r.estado !== 'cerrado' && lim < hoy });
+    if (subidaSupuesta(e)) poner('subida', 'Subida al sistema', true, null, YA, { supuesto: true });
+    else poner('subida', 'Subida al sistema', v, v?.fecha || lim, v ? v.por || '' : lim && r.estado !== 'cerrado' ? toca(lim, hoy) : i?.retirado ? '' : '5 días después del retiro', { vencido: !!lim && r.estado !== 'cerrado' && lim < hoy });
   }
   if (primera && !m.externa) {
     const v = inspeccionReclamo(e); const lim = m.inspeccionLimite;
-    poner('inspeccion', 'Inspección', v, v?.fecha || lim, v ? v.por || '' : lim ? toca(lim, hoy) : m.informe || i?.retirado ? '' : '9 días después del retiro', { vencido: !!lim && lim < hoy });
+    if (!v && i?.retirado && yaEnInforme(e)) poner('inspeccion', 'Inspección', true, null, YA, { supuesto: true });
+    else poner('inspeccion', 'Inspección', v, v?.fecha || lim, v ? v.por || '' : lim ? toca(lim, hoy) : m.informe || i?.retirado ? '' : '9 días después del retiro', { vencido: !!lim && lim < hoy });
   }
   if (bt && primera) {
     const est = e.estudio || {}; const n = Object.keys(est.puntos || {}).length;
-    poner('estudio', 'Estudio', est.diagnostico, null, est.diagnostico ? `${n} ${n === 1 ? 'punto' : 'puntos'}` : n ? `Falta el diagnóstico, ${n} ${n === 1 ? 'punto' : 'puntos'}` : '');
+    poner('estudio', 'Estudio', est.diagnostico || memoHecho(est.memo, e.ft), null, est.diagnostico ? `${n} ${n === 1 ? 'punto' : 'puntos'}` : n ? `Falta el diagnóstico, ${n} ${n === 1 ? 'punto' : 'puntos'}` : '');
     poner('memo', 'Memo CPT I', memoHecho(est.memo, e.ft), null, est.memo?.codigo ? `${est.memo.codigo}${memoHecho(est.memo, e.ft) ? '' : ', falta hacerlo'}` : 'Después del estudio');
   }
   if (!m.externa && !m.previa && !m.sinInforme) {
     const lim = m.inspeccionLimite ? null : m.informeLimite;
-    poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha || lim, m.informe ? (m.informe.por ? `Lo marcó ${m.informe.por}` : '') : lim ? toca(lim, hoy) : primera ? '10 días después de la inspección' : '8 días después del retiro', { vencido: !m.informe && !!lim && lim < hoy });
+    poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha || lim, m.informe ? (m.informe.supuesto ? YA : m.informe.por ? `Lo marcó ${m.informe.por}` : '') : lim ? toca(lim, hoy) : primera ? '10 días después de la inspección' : '8 días después del retiro', { vencido: !m.informe && !!lim && lim < hoy, supuesto: !!m.informe?.supuesto });
   }
   if (r.ft?.medicion === m) {
     const { ft, remedicionInstalada: ri, limite, cerrado } = r.ft; const rem = ft.remedicion || {};
@@ -193,7 +197,7 @@ function plazoExpediente(e, hoy, leidos, sigue) {
   if (r.trabajos && a?.inst?.retirado && a.resultado) {
     const t = r.trabajos; return { chip: `${t.hechos}/${t.lista.length}`, titulo: t.pendientes.length ? 'Trabajos en proceso' : 'Trabajos hechos', detalle: `Reclamo DT${t.motivo ? `, ${t.motivo.charAt(0).toLowerCase()}${t.motivo.slice(1)}` : ''}`, pct: null };
   }
-  const titulo = a?.etapa === 'programada' ? `Se instala ${cuando(a.inst.fechaInstalacion, hoy)}` : a && !a.inst && !a.externa ? 'Sin instalar' : a?.externa && e.medidoAntes && !e.medidoAntes.informe ? 'Falta: informe' : `Falta: ${(r.siguiente?.label || 'revisar').toLowerCase()}`;
+  const titulo = a?.etapa === 'programada' ? `Se instala ${cuando(a.inst.fechaInstalacion, hoy)}` : a && !a.inst && !a.externa ? 'Sin instalar' : a?.externa && e.medidoAntes && !e.medidoAntes.informe ? 'Falta: informe' : r.siguiente ? `Falta: ${r.siguiente.label.toLowerCase()}` : e.ft?.solucion?.estado || 'Falta: revisar';
   return { chip: dia, titulo, detalle: rec ? `Recibido el ${f8(rec)}` : 'Sin fecha de recibido', pct: null };
 }
 

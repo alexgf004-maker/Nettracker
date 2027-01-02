@@ -7465,9 +7465,9 @@ test.describe('Expedientes de reclamo', () => {
     expect(r.inspeccion).toEqual({ sigue: ['inspeccion', 'Hacer la inspección'], plazo: 'Inspección en 2 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:fal inspeccion:act informe:fal'] });
     expect(r.btVisita.sigue).toEqual(['inspeccion', 'Hacer la inspección']);
     expect(r.informe).toEqual({ sigue: ['informe', 'Entregar el informe'], plazo: 'Informe en 6 días', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:sin inspeccion:ok informe:act'] });
-    expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:sin inspeccion:sin informe:ok'] });
+    expect(r.cerrado).toEqual({ sigue: null, plazo: 'Cerrado', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:ok subida:ok inspeccion:ok informe:ok'] });
     expect(r.sinUbicar.sigue).toEqual(['ubicado', 'Ubicar al usuario']);
-    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal subida:sin inspeccion:sin informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal cierre:fal'] });
+    expect(r.ft).toEqual({ sigue: ['aviso', 'Avisar a DELSUR por correo'], plazo: '9.00 %', pasos: ['recibido:ok ubicado:ok instalado:ok retirado:ok analizado:mal subida:ok inspeccion:ok informe:ok aviso:act solucion:fal remedicion:fal normalizado:fal cierre:fal'] });
     expect(r.ftAvisado.sigue).toEqual(['solucion', 'Subir el caso al sistema']);
     expect(r.btNuevo).toEqual({ sigue: ['despachado', 'Despachar los equipos'], plazo: 'Sin instalar', pasos: ['recibido:ok ubicado:ok despachado:act instalado:fal retirado:fal analizado:fal subida:fal inspeccion:fal estudio:fal memo:fal informe:fal'] });
     expect(r.btEstudio.sigue).toEqual(['estudio', 'Hacer el estudio']);

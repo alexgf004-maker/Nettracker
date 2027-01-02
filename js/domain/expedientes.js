@@ -15,7 +15,7 @@ import { instalacionesMismoCaso, porReclamo } from './resultados.js';
 import { cierreFT, fechaRemedicion, analisisDeReclamo, casosFT, DIAS_SOLUCION_FT, diasCaso, mesFT, resultadoRemedicion } from './ft.js';
 import { momento, momentoInst, plazo90 } from './plazo90.js';
 import { trabajosCierre, trabajosExpediente } from './trabajos-dt.js';
-import { memoHecho, pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { enInforme, informeSupuesto, memoHecho, PLAZOS_CONTROL } from './control.js';
 import { DIAS_INSPECCION_RECLAMO, diasEntre, etapaInstalacion, fechaInformeReclamo, normalizarCodigo, sumarDias } from './trabajo.js';
 
 export const MAX_MEDICIONES = 6;
@@ -137,9 +137,11 @@ export function medicionesExpediente(exp, registros, hoy) {
   if (exp.area === 'CPT BT' && lista.some(x => x.ft)) lista.filter(x => x.n > p.n && !x.informe).forEach(x => { x.sinInforme = true; x.informeLimite = null; });
   // La inspección falta si no se marcó y nada posterior dice que ya se hizo (diagnóstico, memo, otro paso o la remedición)
   const m = lista[0];
+  // Un informe sin marcar que el caso ya dejó atrás (se mandó, o va en presupuesto u obra) no se pide
+  if (m?.inst && !m.externa && !m.informe && informeSupuesto(exp.ft)) Object.assign(m, { informe: { fecha: null, supuesto: true }, informeLimite: null, informeTentativo: false });
   if (m?.informeTentativo) {
     const est = exp.estudio || {}; const rem = lista.find(x => x.n > m.n && x.inst);
-    if (!est.diagnostico && !memoHecho(est.memo, exp.ft) && !pasoSuperado({ ft: exp.ft, remedicionInstalada: rem }, 'inspeccion')) m.inspeccionLimite = sumarDias(m.inst.fechaRetiroReal, DIAS_INSPECCION_RECLAMO);
+    if (!est.diagnostico && !enInforme({ ft: exp.ft, memoHecho: memoHecho(est.memo, exp.ft), remedicionInstalada: rem })) m.inspeccionLimite = sumarDias(m.inst.fechaRetiroReal, DIAS_INSPECCION_RECLAMO);
   }
   lista.forEach(x => { x.plazo = x.informe || !x.informeLimite ? null : x.inspeccionLimite ? { k: 'inspeccion', fecha: x.inspeccionLimite } : { k: 'informe', fecha: x.informeLimite }; });
   return lista;
@@ -149,9 +151,12 @@ export function medicionesExpediente(exp, registros, hoy) {
 // en los demás, el que se marca en Control de casos. hecho: { fecha, por } o null
 export const subidaReclamo = exp => exp.ft?.sistema || exp.ft?.solucion?.hitos?.subida || null;
 // Subida que falta de un reclamo abierto (la misma medición que mira Control de casos): su fecha límite, o null
+// Nadie la marcó, pero el memo o el informe ya se hicieron: se da por subida
+export const yaEnInforme = e => enInforme({ ft: e.ft, memoHecho: memoHecho(e.estudio?.memo, e.ft), informe: e.resumen.mediciones[0]?.informe, remedicionInstalada: e.resumen.ft?.remedicionInstalada });
+export const subidaSupuesta = e => !subidaReclamo(e) && yaEnInforme(e);
 export function limiteSubida(e) {
   const m = e.resumen.ft?.medicion || e.resumen.actual;
-  return e.resumen.estado === 'cerrado' || m?.externa || m?.previa || subidaReclamo(e) || !m?.inst?.retirado || !m.inst.fechaRetiroReal ? null : sumarDias(m.inst.fechaRetiroReal, PLAZOS_CONTROL.subidaReclamo);
+  return e.resumen.estado === 'cerrado' || m?.externa || m?.previa || subidaReclamo(e) || subidaSupuesta(e) || !m?.inst?.retirado || !m.inst.fechaRetiroReal ? null : sumarDias(m.inst.fechaRetiroReal, PLAZOS_CONTROL.subidaReclamo);
 }
 
 // ¿Es la remedición de un FT de BT? No lleva informe: sigue "¿Se normalizó?", la carga al sistema y el correo de cierre
@@ -215,7 +220,7 @@ export function resumenExpediente(exp, registros, hoy) {
   // DT con trabajos mandados: sigue abierto hasta que se hagan y se remida (si la remedición sale FT, manda el caso FT)
   const trabajos = trabajosExpediente(exp, mediciones);
   // Medido antes de la app: las coordenadas no hacen falta para darlo por cerrado
-  const completo = pasos.every(x => x.ok || (x.k === 'ubicado' && (actual?.externa || actual?.previa))) && (ft ? ft.cerrado : !trabajos || trabajos.terminado);
+  const completo = pasos.every(x => x.ok || (x.k === 'ubicado' && (actual?.externa || actual?.previa))) && (ft ? ft.cerrado : (!trabajos || trabajos.terminado) && (!actual?.informe?.supuesto || exp.ft?.solucion?.estado === 'Finalizado' || !!exp.ft?.solucion?.hitos?.informeAprobado));
   let estado = 'abierto';
   if (ft && !ft.cerrado) estado = 'ft';
   else if (completo) estado = 'cerrado';
@@ -260,7 +265,7 @@ export function ftReclamos(reclamos, registros, hoy) {
     const f = e.resumen.ft;
     const feb = f.medicion.resultado?.tension?.febNoPer;
     return {
-      tipo: 'reclamo', clave: 'reclamo', externo: !!f.medicion.externa, id: e.id, area: e.area, codigo: f.medicion.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '',
+      tipo: 'reclamo', clave: 'reclamo', externo: !!f.medicion.externa, id: e.id, area: e.area, codigo: f.medicion.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '', memoHecho: memoHecho(e.estudio?.memo, e.ft),
       caso: { nombre: e.nombre, resultado: { febNoPer: typeof feb === 'number' ? Math.round(feb * 10000) / 100 : '' } },
       instId: f.medicion.inst?.id || null, n: f.medicion.n, sinAnalizar: !!f.medicion.sinAnalizar, difiere: f.medicion.difiere || '',
       ft: f.ft, inicio: f.inicio, limite: f.limite, dias: f.dias, plazo: f.plazo, vencido: f.vencido, remedicionInstalada: f.remedicionInstalada, cerrado: f.cerrado,
