@@ -195,6 +195,7 @@ function paso(c, m, p, ultimo) {
   if (p.k === 'cierre' && p.fecha) lado = link('Quitar', c.r.ft ? `quitarHitoFT('reclamo', ${id}, 'correoDT')` : `quitarCorreoCierre(${id})`, 'Quitar el correo de cierre como enviado');
   if (p.k === 'informe' && i?.retirado) lado = p.hecho ? link('Quitar', `desmarcarInformeEntregado(${jsArg(i.id)})`, 'Quitar marca de informe') : sigue?.k === 'informe' && sigue.m === m ? '' : link('Marcar', `marcarInformeEntregado(${jsArg(i.id)})`, 'Marcar informe entregado');
   if (p.estado !== 'act' && ((p.k === 'aviso' && !p.hecho) || p.k === 'solucion')) lado = link('Caso FT', `abrirFT('reclamo', ${id})`, 'Ver el caso FT');
+  if (p.supuesto) lado = ''; // ya se hizo: marcarlo pondría la fecha de hoy, que no es la suya
   const icono = { mal: 'alerta', ok: 'check', act: 'reloj' }[p.estado];
   return `<div class="cft-p ${p.estado} ${ultimo ? 'fin' : ''}" data-paso="${p.k}"><span class="cft-f">${dm(p.fecha)}</span><span class="cft-c">${icono ? ic(icono) : ''}</span><div class="cft-tx"><b class="cft-pt">${esc(p.titulo)}</b>${p.detalle ? `<small class="${p.vencido ? 'exped-urge' : ''}">${esc(p.detalle)}</small>` : ''}</div>${lado}${mas ? `<div class="exped-mas">${mas}</div>` : ''}</div>`;
 }

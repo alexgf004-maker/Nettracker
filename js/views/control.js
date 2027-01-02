@@ -166,7 +166,7 @@ export function renderControlReclamo() {
   html += `<div class="panel-fila"><span>Estado</span><b>${esc(estadoControl(x))}</b></div>`;
   if (x.inicio) html += `<div class="panel-fila"><span>Instalación</span><b>${dm(x.inicio)}</b></div>`;
   if (x.retiro) html += `<div class="panel-fila"><span>Retiro</span><b>${dm(x.retiro)}</b></div>`;
-  html += `<div class="panel-fila"><span>Informe</span><b>${x.informe ? `Enviado el ${dm(x.informe.fecha)}` : 'Pendiente (se marca en el expediente)'}</b></div>`;
+  html += `<div class="panel-fila"><span>Informe</span><b>${x.informe ? (x.informe.fecha ? `Enviado el ${dm(x.informe.fecha)}` : 'Ya se hizo, sin fecha') : 'Pendiente (se marca en el expediente)'}</b></div>`;
   [...(pz.plazo ? [pz.plazo] : []), ...pz.avisos].forEach(a => { html += `<div class="aviso aviso-${a.nivel}"><i class="ic ic-${a.nivel === 'verde' ? 'check' : 'alerta'}"></i> ${esc(a.texto)}</div>`; });
   html += `<div class="field"><label>Responsable</label><select onchange="setSolucionFT('reclamo', ${jsArg(x.id)}, 'responsable', this.value)"><option value="">Sin asignar</option>${USUARIOS.map(u => `<option ${sol.responsable === u.nombre ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></div>`;
   html += `<div class="field"><label>Estado</label><select onchange="setSolucionFT('reclamo', ${jsArg(x.id)}, 'estado', this.value)"><option value="">Automático: ${esc(estadoAutomatico(x))}</option>${ESTADOS_CONTROL.map(e => `<option ${sol.estado === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></div>`;

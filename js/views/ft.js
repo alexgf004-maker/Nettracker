@@ -1,6 +1,7 @@
 // Pestaña Seguimiento FT: casos fuera de tolerancia de todas las campañas, con su plazo de 90 días
 import { sePenalizo } from '../domain/plazo90.js';
-import { compensa, casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, llevaResumen, mesFT, plazoFT, puntosFT, faltaResumen, faltaSistema } from '../domain/ft.js';
+import { compensa, casosFT, DIAS_SOLUCION_FT, faltaAviso, ftDeRemedicion, llevaAviso, llevaResumen, mesFT, plazoFT, puntosFT, faltaResumen } from '../domain/ft.js';
+import { faltaSistema } from '../domain/control.js';
 import { remedicionesPorDespachar } from '../domain/remediciones.js';
 import { todosFT } from '../domain/expedientes.js';
 import { resumenCaso } from '../domain/linea-caso.js';

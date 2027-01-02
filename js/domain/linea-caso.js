@@ -1,7 +1,7 @@
 // Línea de vida de un caso FT (diseño elegido por el equipo): todos sus pasos en orden, desde la medición hasta el
 // correo de cierre, con fecha, quién y día del plazo; las notas de la bitácora van intercaladas por fecha. De aquí sale
 // también lo que sigue y los pasos que quedaron sin registrar aunque el caso ya avanzó. Funciones puras.
-import { aConstruccion, pasaAlFNE, bitacoraControl, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { aConstruccion, pasaAlFNE, bitacoraControl, enInforme, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { analisisDeReclamo, llevaAviso, llevaResumen } from './ft.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
@@ -55,7 +55,7 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   const reclamo = x.tipo === 'reclamo';
   const registro = [
     ...(llevaAviso(x) ? [paso('aviso', 'Aviso a DELSUR', 'Avisar a DELSUR por correo')] : []),
-    paso('sistema', 'Caso subido al sistema', 'Subir el caso al sistema', reclamo && x.retiro ? { limite: limite(sumarDias(x.retiro, PLAZOS_CONTROL.subidaReclamo)) } : {}),
+    paso('sistema', 'Caso subido al sistema', 'Subir el caso al sistema', !ft.sistema && !ft.antes && enInforme(x) ? { sin: true, detalle: 'Sin registrar' } : reclamo && x.retiro ? { limite: limite(sumarDias(x.retiro, PLAZOS_CONTROL.subidaReclamo)) } : {}),
     ...(llevaResumen(x) ? [paso('resumen', 'Resumen punto medido enviado', 'Enviar por correo el Resumen punto medido')] : []),
   ];
 
