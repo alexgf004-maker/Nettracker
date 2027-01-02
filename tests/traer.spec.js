@@ -58,7 +58,7 @@ test('Los casos traídos siguen desde donde iban', async ({ page }) => {
     CR152026901: ['Remedición DT', 'Cargar la remedición al sistema CPT DELSUR', null, 'cierre'], CR162026913: ['Remedición DT', 'Cargar la remedición al sistema CPT DELSUR', null, 'cierre'], CR162026914: ['Finalizado', '', 83, 'cerrado'], CR142026902: ['Finalizado', '', null, 'cerrado'], CR132026905: ['Finalizado', '', 86, 'cerrado'],
   });
   // Control de casos: los que falta cerrar se ven como tarea; al marcarlo avanzan
-  await page.evaluate(() => switchTab('control')); await expect(page.locator('.ctl-grupo[data-grupo=cierre] .ctl-fila')).toHaveCount(2); await expect(page.locator('.ctl-fila[data-codigo=CR162026913]')).toContainText('Falta cargarla');
+  await page.evaluate(() => (switchTab('control'), verEtapaControl('todos'))); await expect(page.locator('.ctl-grupo[data-grupo=cierre] .ctl-fila')).toHaveCount(2); await expect(page.locator('.ctl-fila[data-codigo=CR162026913]')).toContainText('Falta cargarla');
   await page.evaluate(() => marcarHitoFT('2026-06_CPT-BT', 'CR162026913', 'remCargada')); await expect(page.locator('.ctl-fila[data-codigo=CR162026913]')).toContainText('Falta el correo');
   await page.evaluate(() => marcarHitoFT('2026-06_CPT-BT', 'CR162026913', 'correoDT')); await expect(page.locator('.ctl-grupo[data-grupo=cierre] .ctl-fila')).toHaveCount(1);
   // Al avanzar un paso manda lo de la app

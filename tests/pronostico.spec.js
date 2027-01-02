@@ -21,7 +21,7 @@ const antes = [[0, 0], [1, -4], [2, 6]].map(([i, m]) => ({ n: 601 + i, nombre: '
 const TARDE = { n: 621, nombre: 'Panadería El Modelo', inicio: '2026-07-27', pasos: { inspeccion: 13, memoFirmado: 40, memoEnviado: 54 } }; // día 58: 5 + 3 + 21 días más, y 8 de remedición
 const LLEGA = { n: 631, nombre: 'Farmacia La Prueba', inicio: '2026-09-03', pasos: { inspeccion: 11 } };                                        // día 20
 const enDatos = (page, id) => page.evaluate(async id => { const { state } = await import('/js/state.js'); const { filasTrabajo } = await import('/js/domain/equipo-trabajo.js'); const { conPronostico } = await import('/js/domain/pronostico.js'); const f = filasTrabajo(state.campanas, state.reclamos, state.records, '2026-09-23'); return conPronostico(f, f, '2026-09-23').find(o => o.x.id === id).pron; }, id);
-const irAControl = page => page.evaluate(async () => { const { state } = await import('/js/state.js'); state.areaFiltro = 'todas'; switchTab('control'); });
+const irAControl = page => page.evaluate(async () => { const { state } = await import('/js/state.js'); state.areaFiltro = 'todas'; switchTab('control'); verEtapaControl('todos'); });
 
 test('pronóstico: el que no llega al día 90 sale en su grupo, con las fechas para llegar', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page, { datos: armar([...antes, TARDE, LLEGA]) }); await cerrarAlerta(page);

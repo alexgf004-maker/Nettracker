@@ -128,7 +128,7 @@ export function estadoAutomatico(x) {
   if (sol.trabajo === 'mayor' && h.memoAprobado && !h.pttoAprobado) return 'Elaboración de PTTO';
   if (h.memoAprobado || h.pttoAprobado) return 'Gestión de ejecución';
   if (h.memoEnviado) return 'Aprobación de informe DELSUR';
-  if (h.inspeccion) return 'Elaboración de informe';
+  if (h.inspeccion || x.memoHecho || memoHecho(x.ft?.estudio?.memo, x.ft)) return 'Elaboración de informe';
   return 'Inspección';
 }
 
@@ -291,7 +291,7 @@ export function reclamosControl(expedientes, hoy) {
     const m = e.resumen.actual || {}; const inst = (!m.externa && !m.previa && m.inst) || null; // el TXT de una medida antes de la app no cambia en qué iba
     return {
       tipo: 'reclamoDT', clave: 'reclamo', id: e.id, area: e.area, codigo: m.codigo || e.codigo, codigoCaso: e.codigo, direccion: e.direccion || '', memo: e.estudio?.memo?.codigo || '', memoHecho: memoHecho(e.estudio?.memo, e.ft), caso: { nombre: e.nombre || '' }, ft: e.ft || {},
-      inst, etapa: m.etapa, retiro: inst?.retirado ? inst.fechaRetiroReal || null : null, retiroSugerido: m.retiroSugerido || null, informe: m.informe || null, plazoInforme: m.plazo || null,
+      inst, etapa: m.etapa, sinAnalizar: !!inst?.retirado && !m.resultado, trabajos: e.resumen.trabajos || null, retiro: inst?.retirado ? inst.fechaRetiroReal || null : null, retiroSugerido: m.retiroSugerido || null, informe: m.informe || null, plazoInforme: m.plazo || null,
       informeDesde: m.informeTentativo ? 'falta marcar la inspección' : m === e.resumen.mediciones[0] ? `${DIAS_INFORME_RECLAMO} días desde la inspección` : `${DIAS_INFORME_REMEDICION} días desde el retiro`,
       recibido: e.recibido || null, avisosUsuario: e.resumen.avisos || [], inicio: inst?.fechaInstalacion || null, limite: null, dias: null, vencido: false,
     };

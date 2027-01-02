@@ -23,6 +23,7 @@ import { fueraDelControl } from '../domain/cuadre.js';
 import { cuadreVista, renderCuadre } from './cuadre.js';
 import { gruposFNEVista, renderFNE } from './fne.js';
 import { quienEjecuta } from '../domain/fne.js';
+import { etapaInicial, porEtapas } from '../domain/etapas-control.js';
 import { conPronostico } from '../domain/pronostico.js';
 import { filasTrabajo } from '../domain/equipo-trabajo.js';
 import { loQueMasTarda } from './pronostico.js';
@@ -60,17 +61,18 @@ function cuando({ f, t }, hoy) {
   return par('Al día', '');
 }
 
+// r.texto: en "Mis pendientes", lo que se sabe de su etapa (en vez del estado, que ya lo dice el título)
 function filaCaso(r, hoy) {
-  const { f, t } = r; const c = f.x; const u = f.ultimo;
+  const { f, t } = r; const enEtapa = r.texto !== undefined; const c = f.x; const u = f.ultimo;
   const memo = c.ft?.estudio?.memo?.codigo || (c.tipo === 'reclamo' ? state.reclamos?.[c.id]?.estudio?.memo?.codigo : '') || c.memo || '';
   // Los pasos marcados ya traen su fecha en el texto ("Memo firmado 17/9"): no se repite
   const detalle = u ? [u.texto.endsWith(` ${dm(u.fecha)}`) ? '' : dm(u.fecha), esc(nombrePila(u.por)), f.sinAvance ? `hace ${dias(diasEntre(u.fecha, hoy))}` : ''].filter(Boolean).join(' · ') : '';
   if (t.k === 'nollega') t.mas = [`Hay que ganar ${dias(f.pron.tarde)}. ${loQueMasTarda(f.pron)}`];
   const abrir = t.k === 'nollega' ? `verPronostico(${jsArg(c.clave)}, ${jsArg(c.id)})` : c.tipo === 'reclamoDT' ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`;
-  const enDia = t.tambien.find(x => x.startsWith('día ')); const falta = t.tambien.filter(x => x && x !== enDia); // qué más le falta, además de lo que dice su grupo
+  const enDia = t.tambien.find(x => x.startsWith('día ')); const falta = enEtapa ? r.tambien : t.tambien.filter(x => x && x !== enDia); // qué más le falta, además de lo que dice su grupo
   const dia = t.k !== 'dia90' && t.k !== 'pasados' && t.k !== 'plazo' && c.limite && !f.cerrado && !enDia ? `día ${c.dias} de ${DIAS_SOLUCION_FT}` : '';
   return `<button type="button" class="ctl-fila" data-codigo="${esc(c.codigo)}" onclick="${abrir}">
-    <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span><small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small><small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${c.plazo?.penalizado ? `<small class="mas penal">${sePenalizo(c.plazo)}</small>` : ''}${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${f.ejecuta ? `<small class="ctl-ejec ${f.ejecuta.quien}">${esc(f.ejecuta.texto)}</small>` : t.espera ? `<small class="mas">${esc(t.espera)}</small>` : ''}${falta.length ? `<small class="mas">También falta ${esc(falta.join(' y '))}</small>` : ''}${enDia ? `<small class="mas">Va por el ${enDia}</small>` : ''}</span>
+    <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span>${enEtapa ? `<small class="ctl-que">${esc(t.k === 'ptto' && c.dias ? `Va por el día ${c.dias} de ${DIAS_SOLUCION_FT}` : r.texto)}</small>${f.responsable ? `<small class="en-cel">Lo lleva ${esc(nombrePila(f.responsable))}</small>` : ''}` : `<small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small>`}<small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${c.plazo?.penalizado ? `<small class="mas penal">${sePenalizo(c.plazo)}</small>` : ''}${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${enEtapa ? '' : f.ejecuta ? `<small class="ctl-ejec ${f.ejecuta.quien}">${esc(f.ejecuta.texto)}</small>` : t.espera ? `<small class="mas">${esc(t.espera)}</small>` : ''}${falta.length ? `<small class="mas">También falta ${esc(falta.join(' y '))}</small>` : ''}${enDia ? `<small class="mas">Va por el ${enDia}</small>` : ''}</span>
     <span class="ctl-estado en-pc">${esc(f.estado)}</span>
     <span class="ctl-cuando ${t.urgencia}">${cuando(r, hoy)}</span>
     <span class="ctl-avance en-pc">${u ? `${esc(u.texto)}${detalle ? ` <small>${detalle}</small>` : ''}` : '<small>Sin avances</small>'}</span>
@@ -85,6 +87,19 @@ function grupo(g, hoy, abierto, orden) {
   const pen = l.filter(r => r.f.x.plazo?.penalizado).length; const por = l.filter(r => r.t.urgencia === 'penal' && !r.f.x.plazo?.penalizado).length;
   const nota = g.k === 'pasados' ? '' : pen || por ? `<em class="penal">${[pen && cuantos(pen, 'penalizado', 'penalizados'), por && `${por} por penalizarse`].filter(Boolean).join(', ')}</em>` : g.tarde ? `<em class="tarde">${cuantos(g.tarde, 'atrasado', 'atrasados')}</em>` : g.pronto ? `<em>${g.pronto} por vencer</em>` : '';
   return `<section class="ctl-grupo" data-grupo="${g.k}"><button type="button" class="ctl-grupo-t" aria-expanded="${abierto}" onclick="verGrupoControl(${jsArg(g.k)}, ${!abierto})">${circulo(color, icono, g.titulo)}<span><b>${g.titulo}</b>${g.sub ? `<small>${g.sub}</small>` : ''}${nota}</span><strong>${g.filas.length}</strong><i class="ic ic-chevron-${abierto ? 'down' : 'right'}"></i></button>${abierto ? `<div class="ctl-filas">${l.map(r => filaCaso(r, hoy)).join('')}</div>` : ''}</section>`;
+}
+
+// "Mis pendientes" (propuesta elegida por el equipo): cuántos casos hay en cada etapa, aparte lo que le toca al equipo y lo que
+// espera de otros, y debajo los casos de la que se toque
+const resumenEtapa = e => [e.penal && `<em class="penal">${cuantos(e.penal, 'penalizado', 'penalizados')}</em>`, e.por && `<em class="penal">${e.por} por penalizarse</em>`, e.tarde && `<em class="tarde">${cuantos(e.tarde, 'atrasado', 'atrasados')}</em>`].filter(Boolean).join('');
+function panelEtapas(etapas, puesta) {
+  const celda = e => `<button type="button" data-etapa="${e.k}" aria-pressed="${e.k === puesta}" class="${e.k === puesta ? 'sel' : e.filas.length ? '' : 'cero'}" onclick="verEtapaControl(${jsArg(e.k)})"><b>${e.filas.length}</b><span>${e.titulo}</span></button>`;
+  const caja = (de, t) => { const l = etapas.filter(e => e.de === de && (e.fija || e.filas.length || e.k === puesta)); return `<section class="eta-caja" data-de="${de}"><h2>${t}</h2><div>${l.map(celda).join('')}</div></section>`; };
+  return `<div class="eta">${caja('toca', 'Te toca a ti')}${caja('espera', 'Esperas respuesta')}</div>`;
+}
+function listaEtapa(e, hoy, orden) {
+  const filas = ordenarControl(e.filas.map(r => r.f), orden).map(f => e.filas.find(r => r.f === f));
+  return `<section class="ctl-grupo eta-lista" data-etapa-lista="${e.k}"><div class="eta-t"><div><h2>${e.titulo}</h2>${resumenEtapa(e)}</div><strong>${filas.length}</strong></div>${filas.length ? `<div class="ctl-filas">${filas.map(r => filaCaso(r, hoy)).join('')}</div>` : '<p class="eta-nada">No hay casos en esta etapa.</p>'}</section>`;
 }
 
 export function renderControl() {
@@ -137,9 +152,16 @@ export function renderControl() {
   // Lo que está en la app y no sale aquí se dice con su motivo: un caso no puede faltar sin explicación
   const fuera = q.length > 1 ? fueraDe(q, filas, datos, hoy) : ''; if (!lista.length && fuera) return `${html}${fuera}</div>`;
   if (!lista.length) return html + `<div class="empty"><i class="empty-icon ic ic-ft"></i><div class="empty-text">${q ? 'Ningún caso coincide con la búsqueda.' : 'No hay casos en este filtro.'}</div></div></div>`;
+  const conEtapas = !q && f !== 'cerrados'; const etapas = conEtapas ? porEtapas(lista, hoy) : []; const puesta = conEtapas ? state.controlEtapa || etapaInicial(etapas) || 'todos' : 'todos';
+  if (conEtapas) html += panelEtapas(etapas, puesta);
   const grupos = gruposControl(lista); const o = state.controlOrden || { col: 'plazo', dir: 1 };
   const col = (k, t) => `<button type="button" class="${o.col === k ? 'orden' : ''}" title="Ordenar los casos de cada grupo" onclick="ordenarControlPor(${jsArg(k)})">${t}${o.col === k ? (o.dir === 1 ? ' ▾' : ' ▴') : ''}</button>`;
   html += `<div class="ctl-cols en-pc">${col('caso', 'Caso')}${col('estado', 'Estado')}${col('plazo', 'Plazo')}${col('avance', 'Último avance')}${col('resp', 'Responsable')}</div>`;
+  const etapa = etapas.find(e => e.k === puesta);
+  if (etapa) {
+    const urgen = lista.filter(x => x.avisos.some(a => a.k === 'dia90' && a.nivel === 'rojo') && !x.x.vencido && !x.x.plazo?.penalizado).length;
+    return `${html}<div class="ctl-grupos">${listaEtapa(etapa, hoy, pc ? o : undefined)}<button type="button" class="ctl-grupo eta-todos" onclick="verEtapaControl('todos')"><span><b>Ver todos los casos</b><small>Por urgencia${urgen ? `, ${urgen} por penalizarse` : ''}</small></span><strong>${lista.length}</strong><i class="ic ic-chevron-right"></i></button></div></div>`;
+  }
   const abierto = g => state.controlGrupos?.[g.k] ?? (!!q || grupos.length === 1 || !['plazo', 'cerrado'].includes(g.k));
   return `${html}<div class="ctl-grupos">${grupos.map(g => grupo(g, hoy, abierto(g), pc ? o : undefined)).join('')}</div>${fuera}</div>`;
 }
