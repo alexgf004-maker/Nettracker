@@ -3,8 +3,8 @@
 // Construcción (los que ya se habían pedido ahí siguen ahí). Un trabajo menor no lleva presupuesto: lleva una RI, que genera
 // el equipo. Funciones puras. Se guarda en ft.solucion:
 //   fne: { fecha, por }  el caso está en el FNE desde esa fecha      fneFila: { tipo, recurso, descripcion, ds }  lo que se corrigió
-//   ri: el presupuesto (01-2026/900) o la RI (RI00090001)
-import { hechoAntes } from './control.js';
+//   ri: el presupuesto (01-2026/900) o la RI (RI00090001)           alFNE: { fecha, por }  era de Construcción y hay que agregarlo
+import { hechoAntes, pasaAlFNE } from './control.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
 export const COLUMNAS_FNE = ['ID PROPUESTA', 'ID PROYECTO', 'COD SIGET', 'TIPO DE TRABAJO', 'PRIORIDAD', 'ESTADO ATC', 'EMERGENCIA', 'JUSTIFICACIÓN URGENCIA', 'DÍAS TRANSCURRIDOS SIN SOLUCIÓN',
@@ -43,8 +43,9 @@ export function filaFNE(x, c = {}) {
     tipo: f.tipo || (sol.trabajo === 'mayor' ? 'MAYOR' : tap ? 'MENOR-TAP' : ''), recurso: f.recurso || (sol.trabajo === 'mayor' ? 'CUADRILLAS' : tap ? 'PAREJAS DE LINIEROS' : ''),
     ...limiteFNE(x), desde: f10(sol.fne?.fecha || h.ejecSolicitada?.fecha), programada: f10(h.ejecConfirmada?.programada), faltan: [] };
   if (sol.fne) return { ...r, k: r.programada ? 'fecha' : 'espera' };
-  if (hecho('ejecSolicitada')) return { ...r, k: 'construccion' };
-  if (!hecho('memoAprobado') || (sol.trabajo === 'mayor' && !hecho('pttoAprobado'))) return null;
+  const pasa = pasaAlFNE(x); if (pasa) r.deConstruccion = f10(h.ejecSolicitada?.fecha) || true;
+  if (hecho('ejecSolicitada') && !pasa) return { ...r, k: 'construccion' };
+  if (!pasa && (!hecho('memoAprobado') || (sol.trabajo === 'mayor' && !hecho('pttoAprobado')))) return null;
   if (!sol.trabajo) return { ...r, k: 'dato', faltan: ['trabajo'] };
   if (faltaPresupuesto(x)) return { ...r, k: 'dato', faltan: ['presupuesto'] };
   if (!r.ppto && sol.trabajo === 'menor') return { ...r, k: 'ri', faltan: ['ri'] };

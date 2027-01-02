@@ -65,9 +65,10 @@ function filaCaso(r, hoy) {
   const detalle = u ? [u.texto.endsWith(` ${dm(u.fecha)}`) ? '' : dm(u.fecha), esc(nombrePila(u.por)), f.sinAvance ? `hace ${dias(diasEntre(u.fecha, hoy))}` : ''].filter(Boolean).join(' · ') : '';
   if (t.k === 'nollega') t.mas = [`Hay que ganar ${dias(f.pron.tarde)}. ${loQueMasTarda(f.pron)}`];
   const abrir = t.k === 'nollega' ? `verPronostico(${jsArg(c.clave)}, ${jsArg(c.id)})` : c.tipo === 'reclamoDT' ? `abrirControlReclamo(${jsArg(c.id)})` : `abrirFT(${jsArg(c.clave)}, ${jsArg(c.id)})`;
-  const dia = t.k !== 'dia90' && t.k !== 'plazo' && c.limite && !f.cerrado && !t.tambien.some(x => x.startsWith('día ')) ? `día ${c.dias} de ${DIAS_SOLUCION_FT}` : '';
+  const enDia = t.tambien.find(x => x.startsWith('día ')); const falta = t.tambien.filter(x => x && x !== enDia); // qué más le falta, además de lo que dice su grupo
+  const dia = t.k !== 'dia90' && t.k !== 'plazo' && c.limite && !f.cerrado && !enDia ? `día ${c.dias} de ${DIAS_SOLUCION_FT}` : '';
   return `<button type="button" class="ctl-fila" data-codigo="${esc(c.codigo)}" onclick="${abrir}">
-    <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span><small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small><small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${c.plazo?.penalizado ? `<small class="mas penal">${sePenalizo(c.plazo)}</small>` : ''}${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${t.tambien.length ? `<small class="mas">También: ${esc(t.tambien.join(', '))}</small>` : ''}</span>
+    <span class="ctl-caso"><b>${esc(c.codigo)}</b><span class="nom">${esc(c.caso?.nombre || '')}</span><small class="en-cel">${esc(f.estado)}&nbsp;· ${esc(nombrePila(f.responsable) || 'sin asignar')}</small><small class="en-pc">${[TIPO(c), dia, esc(memo)].filter(Boolean).join(' · ')}</small>${c.plazo?.penalizado ? `<small class="mas penal">${sePenalizo(c.plazo)}</small>` : ''}${t.mas.map(x => `<small class="mas">${esc(x)}</small>`).join('')}${falta.length ? `<small class="mas">También falta ${esc(falta.join(' y '))}</small>` : ''}${enDia ? `<small class="mas">Va por el ${enDia}</small>` : ''}</span>
     <span class="ctl-estado en-pc">${esc(f.estado)}</span>
     <span class="ctl-cuando ${t.urgencia}">${cuando(r, hoy)}</span>
     <span class="ctl-avance en-pc">${u ? `${esc(u.texto)}${detalle ? ` <small>${detalle}</small>` : ''}` : '<small>Sin avances</small>'}</span>
