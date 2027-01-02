@@ -293,7 +293,7 @@ export function informesPorEntregar(reclamos, registros, hoy) {
 export function conteoPlazo(limite, hoy) {
   const quedan = diasEntre(hoy, limite);
   const f = limite.split('-').reverse().join('/');
-  const texto = quedan > 1 ? `Quedan ${quedan} días · vence el ${f}` : quedan === 1 ? `Vence mañana (${f})` : quedan === 0 ? `Vence hoy (${f})` : `Vencido hace ${-quedan} ${quedan === -1 ? 'día' : 'días'} (${f})`;
+  const texto = quedan > 1 ? `Quedan ${quedan} días · toca el ${f}` : quedan === 1 ? `Toca mañana (${f})` : quedan === 0 ? `Toca hoy (${f})` : `Atrasado ${-quedan} ${quedan === -1 ? 'día' : 'días'} (tocaba el ${f})`;
   return { limite, quedan, vencido: quedan < 0, texto };
 }
 

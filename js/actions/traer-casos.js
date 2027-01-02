@@ -4,6 +4,7 @@
 import { db, get, push, ref, transformar, update } from '../firebase.js';
 import { aplicarCambio } from '../domain/cambio-local.js';
 import { listaExpedientes, todosFT } from '../domain/expedientes.js';
+import { DIAS_SOLUCION_FT } from '../domain/ft.js';
 import { instalacionDeCaso } from '../domain/resultados.js';
 import { hoyLocal } from '../domain/trabajo.js';
 import { esControlGeneral, esMCI, leerControlGeneral, leerMCI, planDeshacer, planTraerCasos, registroDe, unirCasos } from '../domain/traer-casos.js';
@@ -50,7 +51,7 @@ export function planVista() {
   const u = interfazTraer(); if (!u.casos) return null; const hoy = hoyLocal();
   const expedientes = new Map(listaExpedientes(state.reclamos, state.records, hoy).map(e => [e.id, e])); const ft = new Map(todosFT(state.campanas, state.reclamos, state.records, hoy).map(x => [`${x.clave}|${x.id}`, x])); const de = ya => ft.get(`${ya.clave}|${ya.id}`);
   return planTraerCasos(u.casos, { campanas: state.campanas || {}, reclamos: state.reclamos || {}, elegido: u.elegido, archivo: u.control.archivo, firma: firma(), hoy,
-    medidoAqui: ya => (ya.clave === 'reclamo' ? !!expedientes.get(ya.id)?.resumen.mediciones.some(m => m.inst) : !!instalacionDeCaso(ya.c, state.records)), esFT: ya => !!de(ya), casoFT: ya => de(ya) || null, abierto: ya => !!de(ya) && !de(ya).cerrado });
+    medidoAqui: ya => (ya.clave === 'reclamo' ? !!expedientes.get(ya.id)?.resumen.mediciones.some(m => m.inst) : !!instalacionDeCaso(ya.c, state.records)), esFT: ya => !!de(ya), sinAnalizar: ya => { const m = expedientes.get(ya.id)?.resumen.mediciones[0]; return !!m && !m.resultado?.tension && (!m.inst || !!m.inst.retirado); }, casoFT: ya => de(ya) || null, abierto: ya => !!de(ya) && !de(ya).cerrado });
 }
 
 // Una sola escritura por campaña y otra para los reclamos
@@ -87,6 +88,22 @@ export function salioFTAntes(id) {
   const m = state.reclamos?.[id]?.medidoAntes; if (!m || !confirm('¿Salió fuera de tolerancia? Empieza a llevar su seguimiento FT de 90 días.')) return;
   const cambio = { ftExterno: { inicio: m.inicio || null, por: firma().por }, medidoAntes: null };
   update(ref(db, `reclamos/${id}`), cambio).then(() => { if (!m.inicio) { state.reclamos = aplicarCambio(state.reclamos, { op: 'update', ruta: id, valor: cambio }); window.abrirFTDeCuadre('reclamo', id, true); } showToast(m.inicio ? 'Pasó a Seguimiento FT' : 'Pasó a Seguimiento FT. Falta su fecha: sin ella no se cuentan los 90 días'); });
+}
+// Reclamo medido en la app que no le salió FT por voltaje y el equipo lleva como FT: con los 90 días desde que se instaló
+export function llevarComoFT(id) {
+  const e = listaExpedientes(state.reclamos, state.records, hoyLocal()).find(x => x.id === id); const i = e?.resumen.mediciones[0]?.inst; if (!i || e.ftExterno) return;
+  const inicio = String(i.fechaInstalacion || '').slice(0, 10); if (!confirm(`¿Llevar ${e.codigo} como FT? Pasa a Seguimiento FT${inicio ? ` y los ${DIAS_SOLUCION_FT} días cuentan desde que se instaló, el ${inicio.split('-').reverse().join('/')}` : ''}.`)) return;
+  update(ref(db, `reclamos/${id}`), { ftExterno: { inicio: inicio || null, por: firma().por, aMano: true } }).then(() => showToast('Pasó a Seguimiento FT'));
+}
+export function yaNoEsFT(id) {
+  const e = state.reclamos?.[id]; if (!e?.ftExterno?.aMano || !confirm(`¿${e.codigo} no es FT? Sale de Seguimiento FT y queda con lo que diga su análisis. Lo que se marcó en el caso no se borra.`)) return;
+  update(ref(db, `reclamos/${id}`), { ftExterno: null }).then(() => showToast('Ya no se lleva como FT'));
+}
+// Lo mismo al traer los Excel: entra con el memo, el presupuesto y los pasos que dicen los archivos
+export function traerComoFT(codigo) {
+  const f = planVista()?.filas.find(x => x.codigo === codigo); if (!f?.comoFT) return; if (sinConexion()) return showToast(SIN_SENAL, { error: true });
+  if (!confirm(`¿Llevar ${codigo} como FT, como dicen los archivos? Pasa a Seguimiento FT con su memo y los pasos que ya tenía.`)) return;
+  return escribir(f.comoFT).then(() => showToast(`${codigo} pasó a Seguimiento FT`));
 }
 export function informeAntes(id) { update(ref(db, `reclamos/${id}/medidoAntes`), { informe: firma() }).then(() => showToast('Informe marcado como entregado')); }
 // El FebNoPer de una medición de antes de la app, cuando se consiga

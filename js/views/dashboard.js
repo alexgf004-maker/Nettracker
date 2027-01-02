@@ -112,7 +112,7 @@ function itemsInicio(hoy, ft, informes, pend, filas) {
       onclick: pron ? `verPronostico(${jsArg(x.clave)}, ${jsArg(x.id)})` : `switchTab('ft'); abrirFT(${jsArg(x.clave)}, ${jsArg(x.id)})`,
       cuerpo: `<span class="ft-sig"><b>${esc(sig ? sig.falta : 'Revisar el caso')}</b><small>${esc(x.codigo)}${x.caso.nombre ? ' · ' + esc(x.caso.nombre) : ''}${sig?.ayuda ? ' · ' + esc(sig.ayuda) : ''}${tambien ? ' · ' + tambien : ''}</small></span>
         <span class="ft-pasos" title="Etapa: ${esc(va)}">${etapas.map(e => `<i class="${e.ok ? 'ok' : e.actual ? 'act' : ''}" title="${esc(e.titulo)}"></i>`).join('')}<span>${esc(va)}</span></span>`,
-      plazo: pron ? `<span class="tg ambar">Cerraría ${dias(pron.tarde)} tarde</span>` : tarde ? `<span class="tg rojo" title="${esc(tarde.texto)}">${DESDE_RETIRO.includes(tarde.k) ? textoPlazo(tarde.fecha, hoy) : `sin respuesta hace ${diasEntre(tarde.fecha, hoy)} días`}</span>`
+      plazo: pron ? `<span class="tg ambar">Cerraría ${dias(pron.tarde)} tarde</span>` : tarde ? `<span class="tg ambar" title="${esc(tarde.texto)}">${DESDE_RETIRO.includes(tarde.k) ? textoPlazo(tarde.fecha, hoy) : `sin respuesta hace ${diasEntre(tarde.fecha, hoy)} días`}</span>`
         : x.limite ? `<span class="tg ${penal ? 'rojo' : u === 'ok' ? 'azul' : 'ambar'}">${x.vencido ? 'Plazo vencido' : x.plazo?.detenido ? 'Remedición a tiempo' : `Día ${x.dias} de ${DIAS_SOLUCION_FT}`}</span>` : '' });
   });
   // Reclamos con la medición retirada: la inspección y luego el informe, cada uno con su plazo
@@ -120,14 +120,14 @@ function itemsInicio(hoy, ft, informes, pend, filas) {
     const grupo = x.vencido ? 'vencido' : x.quedan === 0 ? 'hoy' : x.quedan <= DIAS_AVISO ? 'proximo' : 'sin_fecha';
     items.push({ grupo, fecha: x.limite || hoy, clase: 'inf-caso', tipo: 'informe', tarea: x.k === 'inspeccion' ? 'inspeccion' : 'informe', corto: x.codigo, onclick: `switchTab('reclamos'); abrirExpediente(${jsArg(x.id)})`,
       cuerpo: `<b>${x.k === 'inspeccion' ? 'Hacer la inspección' : 'Entregar informe'} ${esc(x.codigo)}${x.ft ? ' <span class="tg rojo">Reclamo FT</span>' : ''}</b><small>${esc(x.nombre)}${x.nombre ? ' · ' : ''}retirado el ${fmtDate(x.retiro)}</small>`,
-      plazo: `<span class="tg ${x.vencido || x.quedan === 0 ? 'rojo' : x.quedan <= 2 ? 'ambar' : 'azul'}" title="${esc(x.texto)}">${esc(String(x.texto).split(' · ')[0])}</span>` });
+      plazo: `<span class="tg ${x.quedan <= 2 ? 'ambar' : 'azul'}" title="${esc(x.texto)}">${esc(String(x.texto).split(' · ')[0])}</span>` });
   });
   // Reclamos que no salieron FT: la medición sin subir al sistema (en los FT es uno de sus pasos: arriba)
   filas.filter(f => f.x.tipo === 'reclamoDT').forEach(({ x, avisos }) => {
     const s = avisos.find(a => a.k === 'subida'); const q = avisos.find(a => a.k === 'retirar');
     if (s && cuentaDesde(x.retiro)) items.push({ grupo: urgencia(s.fecha, hoy), fecha: s.fecha, clase: 'pendiente', tipo: 'subida', tarea: 'subida', corto: x.codigo, lugar: esc(x.caso.nombre || x.codigo), onclick: `abrirControlReclamo(${jsArg(x.id)})`,
       cuerpo: `<b>Subir la medición ${esc(x.codigo)} al sistema</b><small>${x.caso.nombre ? `${esc(x.caso.nombre)} · ` : ''}retirado el ${fmtDate(x.retiro)}</small>`,
-      plazo: `<span class="tg ${s.tarde ? 'rojo' : 'ambar'}" title="${esc(s.texto)}">${textoPlazo(s.fecha, hoy)}</span>` });
+      plazo: `<span class="tg ambar" title="${esc(s.texto)}">${textoPlazo(s.fecha, hoy)}</span>` });
     // El retiro de un reclamo toca el 8.º día aunque la fecha escrita sea otra o no tenga
     if (q && x.inst && cuentaDesde(q.fecha)) {
       const p = pend.find(o => o.clase === 'retiro' && o.id === x.inst.id);
@@ -141,7 +141,7 @@ function itemsInicio(hoy, ft, informes, pend, filas) {
       hacer: p.clase === 'retiro' ? `openRetiroModal(${jsArg(p.id)})` : p.clase === 'descarga' ? `openDescargaModal(${jsArg(p.id)})` : '',
       lugar: ['retiro', 'descarga'].includes(p.clase) ? esc(state.records.find(r => r.id === p.id)?.lugar || '') : '',
       cuerpo: `<b>${esc(p.titulo)}</b>${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}`,
-      plazo: p.fecha && p.urgencia !== 'sin_fecha' ? `<span class="tg ${{ vencido: 'rojo', hoy: 'ambar', proximo: 'azul' }[p.urgencia]}" title="${fmtDate(p.fecha)}">${p.clase === 'fecha' ? `se instala ${cuando(p.fecha, hoy)}` : textoPlazo(p.fecha, hoy)}</span>` : '' });
+      plazo: p.fecha && p.urgencia !== 'sin_fecha' ? `<span class="tg ${p.urgencia === 'proximo' ? 'azul' : p.urgencia === 'vencido' && p.clase === 'campana' ? 'rojo' : 'ambar'}" title="${fmtDate(p.fecha)}">${p.clase === 'fecha' ? `se instala ${cuando(p.fecha, hoy)}` : textoPlazo(p.fecha, hoy)}</span>` : '' });
   });
   // Los memos que esperan firma, en un solo renglón (administrador)
   const memos = isAdmin() ? listaPorFirmar(areaVista(), hoy).filter(x => x.clase === 'memo') : []; const f = memos[0]?.limite;
@@ -172,7 +172,7 @@ const cuerpoSub = (i, hoy) => (i.lugar ? `<b>${i.lugar}</b><small>${esc(i.corto)
 const renglon = (i, solo, hoy) => `<div class="ini-item ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}">${solo ? icono(i) : ''}<span class="ini-tx">${solo ? i.cuerpo : cuerpoSub(i, hoy)}</span>${!solo && i.lugar ? '' : i.plazo}${i.hacer
   ? `<button type="button" class="ini-btn" onclick="event.stopPropagation(); ${i.hacer}">${ETIQUETA_BOTON[i.tipo]}</button>` : `<i class="ic ic-chevron-right ini-ir"></i>`}</div>`;
 
-const etiquetaGrupo = (g, tarea) => `<span class="tg ${['hoy', 'riesgo'].includes(g) ? 'ambar' : 'rojo'}">${{ penal: tarea === 'pasados' ? 'Penalizados' : 'Por penalizarse', riesgo: 'En riesgo', vencido: 'Atrasado', hoy: 'Para hoy' }[g]}</span>`;
+const etiquetaGrupo = (g, tarea) => `<span class="tg ${g === 'penal' || (g === 'vencido' && tarea === 'campana') ? 'rojo' : 'ambar'}">${{ penal: tarea === 'pasados' ? 'Penalizados' : 'Por penalizarse', riesgo: 'En riesgo', vencido: 'Atrasado', hoy: 'Para hoy' }[g]}</span>`;
 // Tarjeta de lo urgente: el plazo arriba, qué hay que hacer y su botón
 const tarjeta = i => `<div class="ini-item ini-tarjeta ${i.clase}" role="button" tabindex="0" onclick="${i.onclick}"><div class="ini-plazo">${i.plazo.replace(/>([a-z])/, (_, c) => `>${c.toUpperCase()}`) || `${etiquetaGrupo(i.grupo)}`}</div><span class="ini-tx">${i.cuerpo}</span>
   <span class="ini-pie">${icono(i)}${i.hacer ? `<button type="button" class="ini-btn" onclick="event.stopPropagation(); ${i.hacer}">${ETIQUETA_BOTON[i.tipo]}</button>` : '<span class="ini-btn">Abrir</span>'}</span></div>`;
@@ -199,10 +199,10 @@ const porTarea = (clave, lista, hoy, enTarjeta) => [...new Set(lista.map(i => i.
 function renderPrioridades(hoy, items) {
   const de = clave => items.filter(i => i.grupo === clave); const penal = de('penal'); const riesgo = de('riesgo'); const vencidos = de('vencido'); const deHoy = de('hoy');
   const pasados = penal.filter(i => i.tarea === 'pasados').length; const por = penal.length - pasados;
-  const cuenta = [pasados ? cuantos(pasados, 'penalizado', 'penalizados') : '', por ? `${por} por penalizarse` : '', riesgo.length ? `${riesgo.length} en riesgo` : '', vencidos.length ? `${vencidos.length} ${vencidos.length === 1 ? 'vencida' : 'vencidas'}` : '', deHoy.length ? `${deHoy.length} para hoy` : ''].filter(Boolean).join(', ');
-  let html = `<div class="grupo ini-urge"><div class="ini-cab"><div><h2 class="grupo-titulo">${cuenta ? 'Lo que urge' : 'Nada urgente'}</h2><small class="ini-cuenta">${cuenta || 'No hay nada vencido ni para hoy'}</small></div>${areaHero()}</div>
+  const cuenta = [pasados ? cuantos(pasados, 'penalizado', 'penalizados') : '', por ? `${por} por penalizarse` : '', riesgo.length ? `${riesgo.length} en riesgo` : '', vencidos.length ? `${vencidos.length} ${vencidos.length === 1 ? 'atrasado' : 'atrasados'}` : '', deHoy.length ? `${deHoy.length} para hoy` : ''].filter(Boolean).join(', ');
+  let html = `<div class="grupo ini-urge"><div class="ini-cab"><div><h2 class="grupo-titulo">${cuenta ? 'Lo que urge' : 'Nada urgente'}</h2><small class="ini-cuenta">${cuenta || 'No hay nada atrasado ni para hoy'}</small></div>${areaHero()}</div>
     ${cuenta ? `<div class="ini-tarjetas">${URGE.map(g => porTarea(g, de(g), hoy, true)).join('')}</div>${URGE.map(g => listaUrgente(g, de(g), hoy)).join('')}` : ''}</div>`;
-  if (!items.length) html += '<div class="bloque"><div class="todo-al-dia"><i class="ic ic-check"></i> Todo al día. No hay nada vencido ni por vencer en los próximos 3 días.</div></div>';
+  if (!items.length) html += '<div class="bloque"><div class="todo-al-dia"><i class="ic ic-check"></i> Todo al día. No hay nada atrasado ni para los próximos 3 días.</div></div>';
   GRUPOS_INICIO.forEach(([clave, nombre]) => {
     const lista = de(clave); if (!lista.length) return;
     html += `<div class="bloque grupo ini-grupo ${clave}"><div class="bloque-head"><div class="grupo-titulo">${nombre}</div><span class="cuenta">${lista.length}</span></div>${porTarea(clave, lista, hoy, false)}</div>`;

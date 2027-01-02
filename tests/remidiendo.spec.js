@@ -43,7 +43,7 @@ test('La tarjeta conserva el código del reclamo y dice que se está remidiendo,
 test('Al abrirlo sigue el código del reclamo y lo que toca es retirar la remedición, sin olvidar el informe inicial', async ({ page }) => {
   await page.setViewportSize({ width: 384, height: 832 }); const app = await abrir(page); await tarjeta(page, 'TIENDA LA ESPIGA').click();
   const cab = page.locator('.exped'); await expect(cab).toContainText('RE192026901, CPT BT'); await expect(page.locator('.cft-plazo')).toContainText('6.12 %, remidiendo');
-  const s = page.locator('.cft-sigue'); await expect(s.locator('h2')).toHaveText('Retirar la remedición'); await expect(s).toContainText('RE292026901 está en campo desde el 21/09/2026'); await expect(s.locator('.exped-tambien')).toContainText('Falta el informe de la medición inicial: vence en 7 días, el 30/09/2026');
+  const s = page.locator('.cft-sigue'); await expect(s.locator('h2')).toHaveText('Retirar la remedición'); await expect(s).toContainText('RE292026901 está en campo desde el 21/09/2026'); await expect(s.locator('.exped-tambien')).toContainText('Falta el informe de la medición inicial: toca en 7 días, el 30/09/2026');
   if (F) await page.waitForTimeout(900); if (F) await page.screenshot({ path: `${F}/rem-caso.png` });
   await s.getByRole('button', { name: 'Marcar entregado el informe de RE192026901' }).click(); await expect(s.locator('.exped-tambien')).toHaveCount(0);
   expect((await app.escrituras()).some(([, r, v]) => r === 'analizadores/a' && !!v?.informeEntregado)).toBe(true);

@@ -14,18 +14,20 @@ import { diasEntre, sumarDias, urgencia } from './trabajo.js';
 const f10 = f => (f ? String(f).slice(0, 10) : null);
 const f8 = f => (f ? f.split('-').reverse().join('/') : '');
 const dias = n => `${n} ${n === 1 ? 'día' : 'días'}`;
-const TONO = { vencido: 'ro', hoy: 'ro', proximo: 'am', ok: '' };
+// Un plazo interno atrasado va en ámbar y nunca dice "vencido": el rojo es solo del día 90, que es lo que penaliza
+const TONO = { vencido: 'am', hoy: 'am', proximo: 'am', ok: '' };
 export const pct = v => (typeof v === 'number' ? `${(v * 100).toFixed(2)} %` : 'sin dato');
 export const cumple = v => v === 'CUMPLE';
 
 // "en 3 días", "mañana", "hoy", "hace 2 días"
 export const cuando = (fecha, hoy) => { const n = diasEntre(hoy, fecha); return n > 1 ? `en ${dias(n)}` : n === 1 ? 'mañana' : n === 0 ? 'hoy' : n === -1 ? 'ayer' : `hace ${dias(-n)}`; };
-const vence = (fecha, hoy) => `${fecha < hoy ? 'Venció' : 'Vence'} ${cuando(fecha, hoy)}`;
+const toca = (fecha, hoy) => `${fecha < hoy ? 'Tocaba' : 'Toca'} ${cuando(fecha, hoy)}`;
 
 // Resultado de la tensión en una línea
 export function textoTension(t, ft) {
   if (!t) return '';
   if (/^ERROR/.test(t.estado || '')) return 'Error de nivel de tensión';
+  if (typeof t.febNoPer !== 'number') return ft ? 'Fuera de tolerancia, sin su FebNoPer' : 'Dentro de tolerancia'; // medido antes de la app
   return `FebNoPer ${pct(t.febNoPer)}, ${ft ? 'fuera de tolerancia' : 'dentro de tolerancia'}`;
 }
 
@@ -34,7 +36,7 @@ export function textoTension(t, ft) {
 // que no va primero queda en tambien, para que no se olvide
 function loQueSigue(e, linea, hoy, leidos) {
   const debe = informeQueEspera(e.resumen, hoy); const s = primero(e, linea, hoy, leidos, debe);
-  return s && debe && s.m !== debe ? { ...s, tambien: { m: debe, k: debe.plazo.k, fecha: debe.plazo.fecha, urge: debe.plazo.fecha < hoy, texto: `Falta ${debe.plazo.k === 'inspeccion' ? 'la inspección' : 'el informe'} de la ${nombreMedicion(debe).toLowerCase()}: ${vence(debe.plazo.fecha, hoy).toLowerCase()}, el ${f8(debe.plazo.fecha)}` } } : s;
+  return s && debe && s.m !== debe ? { ...s, tambien: { m: debe, k: debe.plazo.k, fecha: debe.plazo.fecha, urge: debe.plazo.fecha < hoy, texto: `Falta ${debe.plazo.k === 'inspeccion' ? 'la inspección' : 'el informe'} de la ${nombreMedicion(debe).toLowerCase()}: ${toca(debe.plazo.fecha, hoy).toLowerCase()}, el ${f8(debe.plazo.fecha)}` } } : s;
 }
 // Medición anterior con su informe pendiente que puede esperar a la remedición ya puesta, o null
 function informeQueEspera(r, hoy) {
@@ -57,7 +59,7 @@ function primero(e, linea, hoy, leidos, debe) {
     }
     if (!m.resultado) return { k: 'analizado', m, titulo: rem ? 'Analizar la remedición' : 'Analizar la medición', detalle: i.descargaPendiente ? 'Falta la descarga del equipo' : m.plazo ? `${m.plazo.k === 'inspeccion' ? 'Inspección' : 'Informe'} para el ${f8(m.plazo.fecha)}, ${cuando(m.plazo.fecha, hoy)}` : '' };
     const faltan = m.puntos.filter(p => !p.resultado).map(p => p.nombre);
-    const lim = m.plazo?.fecha || m.informeLimite; const nota = [lim ? `${vence(lim, hoy)}, el ${f8(lim)}` : '', faltan.length ? `Falta analizar: ${faltan.join(', ')}` : ''].filter(Boolean).join('. ');
+    const lim = m.plazo?.fecha || m.informeLimite; const nota = [lim ? `${toca(lim, hoy)}, el ${f8(lim)}` : '', faltan.length ? `Falta analizar: ${faltan.join(', ')}` : ''].filter(Boolean).join('. ');
     const urge = !!lim && lim < hoy;
     if (!m.informe && !m.sinInforme) {
       if (m.inspeccionLimite) return { k: 'inspeccion', m, titulo: 'Hacer la inspección', detalle: `${nota}. De la visita salen las fotos y las soluciones del informe`, urge };
@@ -100,8 +102,9 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
     poner('ubicado', 'Ubicado', ubicado, null, ubicado ? 'Con coordenadas' : 'Sin coordenadas');
   }
   if (m.externa) {
-    poner('instalado', 'Instalado', true, m.externa.inicio, 'Se midió antes de que el reclamo estuviera en la app');
-    const dice = { dentro: 'El TXT da dentro de tolerancia y el caso se lleva como FT: revisa que sea su medición', fuera: 'El TXT da fuera de tolerancia y el reclamo no se lleva como FT', error: 'El TXT da error de nivel de tensión: revisa sus datos' }[m.difiere];
+    poner('instalado', 'Instalado', true, m.externa.inicio, i && !i.fueraDeApp ? `Equipo ${i.serie || 'sin serie'}` : 'Se midió antes de que el reclamo estuviera en la app');
+    if (i?.retirado && !i.fueraDeApp) poner('retirado', 'Retirado', true, i.fechaRetiroReal || i.fechaRetiro, '');
+    const dice = { dentro: m.externa.aMano ? 'El voltaje da dentro de tolerancia; el equipo lo lleva como FT' : 'El TXT da dentro de tolerancia y el caso se lleva como FT: revisa que sea su medición', fuera: 'El TXT da fuera de tolerancia y el reclamo no se lleva como FT', error: 'El TXT da error de nivel de tensión: revisa sus datos' }[m.difiere];
     const t = m.resultado?.tension; const feb = t && !/^ERROR/.test(t.estado) ? `FebNoPer ${pct(t.febNoPer)}. ` : '';
     poner('analizado', 'Analizado', true, m.sinAnalizar ? null : i?.analisisReclamo?.fecha, dice ? `${feb}${dice}` : m.ft || (t && !m.sinAnalizar) ? textoTension(t, m.ft) : m.externa.noProcede ? 'Dentro de tolerancia, no procedente' : '', { mal: m.ft || !!dice });
     if (!m.ft) poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha, '');
@@ -122,11 +125,11 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
   // Subir la medición al sistema va en paralelo a lo demás: no detiene "Sigue ahora"
   if (primera && !m.externa) {
     const v = subidaReclamo(e); const lim = v || !i?.retirado || !i.fechaRetiroReal ? null : sumarDias(f10(i.fechaRetiroReal), PLAZOS_CONTROL.subidaReclamo);
-    poner('subida', 'Subida al sistema', v, v?.fecha || lim, v ? v.por || '' : lim && r.estado !== 'cerrado' ? vence(lim, hoy) : i?.retirado ? '' : '5 días después del retiro', { vencido: !!lim && r.estado !== 'cerrado' && lim < hoy });
+    poner('subida', 'Subida al sistema', v, v?.fecha || lim, v ? v.por || '' : lim && r.estado !== 'cerrado' ? toca(lim, hoy) : i?.retirado ? '' : '5 días después del retiro', { vencido: !!lim && r.estado !== 'cerrado' && lim < hoy });
   }
   if (primera && !m.externa) {
     const v = inspeccionReclamo(e); const lim = m.inspeccionLimite;
-    poner('inspeccion', 'Inspección', v, v?.fecha || lim, v ? v.por || '' : lim ? vence(lim, hoy) : m.informe || i?.retirado ? '' : '9 días después del retiro', { vencido: !!lim && lim < hoy });
+    poner('inspeccion', 'Inspección', v, v?.fecha || lim, v ? v.por || '' : lim ? toca(lim, hoy) : m.informe || i?.retirado ? '' : '9 días después del retiro', { vencido: !!lim && lim < hoy });
   }
   if (bt && primera) {
     const est = e.estudio || {}; const n = Object.keys(est.puntos || {}).length;
@@ -135,7 +138,7 @@ function pasosMedicion(e, m, sigue, hoy, leidos) {
   }
   if (!m.externa && !m.previa && !m.sinInforme) {
     const lim = m.inspeccionLimite ? null : m.informeLimite;
-    poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha || lim, m.informe ? (m.informe.por ? `Lo marcó ${m.informe.por}` : '') : lim ? vence(lim, hoy) : primera ? '10 días después de la inspección' : '8 días después del retiro', { vencido: !m.informe && !!lim && lim < hoy });
+    poner('informe', m.informe ? 'Informe entregado' : 'Informe', m.informe, m.informe?.fecha || lim, m.informe ? (m.informe.por ? `Lo marcó ${m.informe.por}` : '') : lim ? toca(lim, hoy) : primera ? '10 días después de la inspección' : '8 días después del retiro', { vencido: !m.informe && !!lim && lim < hoy });
   }
   if (r.ft?.medicion === m) {
     const { ft, remedicionInstalada: ri, limite, cerrado } = r.ft; const rem = ft.remedicion || {};
@@ -162,7 +165,7 @@ function plazoExpediente(e, hoy, leidos, sigue) {
   const dia = rec ? `Día ${Math.max(0, diasEntre(rec, hoy))}` : '';
   if (r.ft && !r.ft.cerrado) {
     const f = r.ft; const n = f.dias;
-    return { chip: 'FT', chipTono: 'ro', titulo: `${pct(f.medicion.resultado?.tension?.febNoPer)}${remidiendo(r) ? ', remidiendo' : ''}`, detalle: n === null ? 'Sin fecha de instalación' : f.plazo.detenido ? `Remedición puesta a tiempo, el día ${f.plazo.dia}` : f.vencido ? `El plazo de ${DIAS_SOLUCION_FT} días venció el ${f8(f.limite)}` : `Día ${n} de ${DIAS_SOLUCION_FT} para solucionarlo`,
+    return { chip: 'FT', chipTono: 'ro', titulo: `${typeof f.medicion.resultado?.tension?.febNoPer === 'number' ? pct(f.medicion.resultado.tension.febNoPer) : 'Fuera de tolerancia'}${remidiendo(r) ? ', remidiendo' : ''}`, detalle: n === null ? 'Sin fecha de instalación' : f.plazo.detenido ? `Remedición puesta a tiempo, el día ${f.plazo.dia}` : f.vencido ? `El plazo de ${DIAS_SOLUCION_FT} días venció el ${f8(f.limite)}` : `Día ${n} de ${DIAS_SOLUCION_FT} para solucionarlo`,
       pct: n === null ? null : barra(f.inicio, f.limite, f.plazo.detenido ? f.plazo.puesta.fecha : hoy), tono: f.vencido ? 'ro' : 'am', desde: ['Instalado', f.inicio], hasta: ['Límite', f.limite] };
   }
   if (r.estado === 'cerrado') {
@@ -179,12 +182,13 @@ function plazoExpediente(e, hoy, leidos, sigue) {
   const inf = plazoPendiente(e);
   if (inf) {
     const lim = inf.fecha; const n = diasEntre(hoy, lim); const ins = inf.k === 'inspeccion'; const que = ins ? 'Inspección' : 'Informe';
-    return { chip: dia, titulo: n < 0 ? `${que} ${ins ? 'vencida' : 'vencido'} ${cuando(lim, hoy)}` : n <= 1 ? `${ins ? 'La inspección' : 'El informe'} vence ${cuando(lim, hoy)}` : `${que} ${cuando(lim, hoy)}`, detalle: `${n < 0 ? 'Venció' : 'Vence'} el ${f8(lim)}`,
-      pct: barra(rec, lim), tono: TONO[urgencia(lim, hoy)], desde: ['Recibido', rec], hasta: ['Límite', lim] };
+    return { chip: dia, titulo: n < 0 ? `${que} ${ins ? 'atrasada' : 'atrasado'} ${dias(-n)}` : n <= 1 ? `${ins ? 'La inspección' : 'El informe'} toca ${cuando(lim, hoy)}` : `${que} ${cuando(lim, hoy)}`, detalle: `${n < 0 ? 'Tocaba' : 'Toca'} el ${f8(lim)}`,
+      pct: n < 0 ? null : barra(rec, lim), // atrasado va sin barra: llena parece que el caso ya llegó a su límite
+      tono: TONO[urgencia(lim, hoy)], desde: ['Recibido', rec], hasta: ['Límite', lim] };
   }
   if (a?.etapa === 'en_campo' && a.retiroSugerido) {
     const f = a.retiroSugerido; const n = diasEntre(hoy, f); const lim = lineaPlazosExpediente(e, hoy).hitos.find(h => h.k === 'lim')?.fecha;
-    return { chip: dia, titulo: n < 0 ? `Retiro atrasado ${dias(-n)}` : `Retiro ${cuando(f, hoy)}`, detalle: `El 8.º día ${n < 0 ? 'fue' : 'es'} el ${f8(f)}`, pct: barra(rec, lim), tono: n < 0 ? 'ro' : '', desde: ['Recibido', rec], hasta: ['Informe', lim] };
+    return { chip: dia, titulo: n < 0 ? `Retiro atrasado ${dias(-n)}` : `Retiro ${cuando(f, hoy)}`, detalle: `El 8.º día ${n < 0 ? 'fue' : 'es'} el ${f8(f)}`, pct: barra(rec, lim), tono: n < 0 ? 'am' : '', desde: ['Recibido', rec], hasta: ['Informe', lim] };
   }
   if (r.trabajos && a?.inst?.retirado && a.resultado) {
     const t = r.trabajos; return { chip: `${t.hechos}/${t.lista.length}`, titulo: t.pendientes.length ? 'Trabajos en proceso' : 'Trabajos hechos', detalle: `Reclamo DT${t.motivo ? `, ${t.motivo.charAt(0).toLowerCase()}${t.motivo.slice(1)}` : ''}`, pct: null };

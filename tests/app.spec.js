@@ -3526,7 +3526,7 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => setAreaFiltro('todas'));
     const fila = page.locator('.ctl-fila[data-codigo="RE192026771"]');
     await expect(fila.locator('.ctl-estado')).toHaveText('Inspección'); // sin marcar la visita, eso es lo que toca
-    await expect(page.locator('[data-grupo="subida"]')).toContainText('A más tardar 5 días después del retiro'); await expect(page.locator('[data-grupo="subida"] .ctl-fila[data-codigo="RE192026771"] .ctl-cuando')).toHaveText('Hace 3 díasvenció el 20/9'); await expect(fila).toContainText('También falta hacer la inspección');
+    await expect(page.locator('[data-grupo="subida"]')).toContainText('A más tardar 5 días después del retiro'); await expect(page.locator('[data-grupo="subida"] .ctl-fila[data-codigo="RE192026771"] .ctl-cuando')).toHaveText('3 días de atrasotocaba el 20/9'); await expect(fila).toContainText('También falta hacer la inspección');
     await expect(page.locator('.ctl-fila[data-codigo="RE192026772"]')).toHaveCount(0); await page.locator('[data-grupo="plazo"] .ctl-grupo-t').click(); // los que van en plazo empiezan cerrados
     await expect(page.locator('.ctl-fila[data-codigo="RE192026772"] .ctl-estado')).toHaveText('Midiendo');
     await fila.click();
@@ -3559,7 +3559,7 @@ test.describe('Precampaña', () => {
     });
     expect(r.grupos).toEqual([['pasados', 1, 0, 0, 'VENCIDO'], ['dia90', 3, 0, 1, 'SUBIR90 SIETE TARDE82 CERCA'], ['subida', 0, 1, 1, 'SUBIR HASTA'], ['retirar', 0, 1, 0, 'RETIRAR'], ['ptto', 0, 1, 0, 'PTTO'], ['construccion', 0, 1, 0, 'FECHA'], ['usuario', 0, 0, 1, 'LIMITE'], ['plazo', 0, 0, 0, 'PLAZO'], ['sin', 0, 0, 0, 'NADA'], ['cerrado', 0, 0, 0, 'RESUELTO']]);
     expect(r.v).toEqual(['Elaboración de PTTO', 'pasados', [], 'INNOVA no ha respondido: se pidió el 15/9, hace 8 días']); // no repite lo que ya dice el estado
-    expect(r.total).toBe(14); expect(r.rojos).toBe(5); expect(r.mas).toEqual(['Se ejecuta el 18/10, después del día 82']); expect(r.tambien).toEqual({ SUBIR90: 'subir la medición, hacer la inspección', SUBIR: 'hacer la inspección', FECHA: 'día 74 de 90' });
+    expect(r.total).toBe(14); expect(r.rojos).toBe(4); expect(r.mas).toEqual(['Se ejecuta el 18/10, después del día 82']); expect(r.tambien).toEqual({ SUBIR90: 'subir la medición, hacer la inspección', SUBIR: 'hacer la inspección', FECHA: 'día 74 de 90' });
     // Pantalla: los grupos se abren y se cierran, los filtros cuentan lo que muestran y nada queda cortado
     const caso = (codigo, inicio, ft = {}) => ({ codigo, codigoEnte: codigo, tipo: 'CR', nc: codigo.slice(-3), nombre: `USUARIO DE NOMBRE BASTANTE LARGO ${codigo.slice(-3)}`, resultado: { medicion: 'valida', tolerancia: 'fuera', febNoPer: 8 }, externo: { inicio, fecha: inicio, por: 'David García' }, ft });
     const casos = { CR182026301: caso('CR182026301', '2026-06-20'), CR182026302: caso('CR182026302', '2026-07-20', { solucion: { responsable: 'Bryan Francia', hitos: { inspeccion: { fecha: '2026-09-22', por: 'Bryan Francia' } } } }), CR182026303: caso('CR182026303', '2026-08-20', { solucion: { responsable: 'David García' } }) };
@@ -7787,10 +7787,10 @@ test.describe('Expedientes de reclamo', () => {
     await cerrarAlerta(page);
     await nav(page, 'Reclamos');
     await app.ejecutar(() => setAreaFiltro('todas'));
-    await expect(page.locator('.hero-kpi')).toHaveText(['1Plazo vencido', '0Vence en 3 días', '1Retiro atrasado', '3Abiertos']);
+    await expect(page.locator('.hero-kpi')).toHaveText(['1Con atraso', '0Toca en 3 días', '1Retiro atrasado', '3Abiertos']);
     const tarjetas = page.locator('.rec-card');
     await expect(tarjetas.locator('.rec-l1 b')).toHaveText(['RE192026801', 'RE192026803', 'RE192026802']);
-    await expect(tarjetas.nth(0).locator('.rec-bd')).toHaveText('Inspección venció hace 5 días');
+    await expect(tarjetas.nth(0).locator('.rec-bd')).toHaveText('Inspección tocaba hace 5 días');
     await expect(tarjetas.nth(1).locator('.rec-bd')).toHaveText('Retiro 18/9 (atrasado)');
     await expect(tarjetas.nth(2).locator('.rec-bd')).toHaveText('Retiro 28/9');
     // Línea de pasos con su fecha: recibido, instalación, retiro y límite del informe; lo hecho marcado y lo estimado en cursiva
@@ -7799,9 +7799,9 @@ test.describe('Expedientes de reclamo', () => {
     await expect(l.locator('.rec-p.ok')).toHaveCount(3);
     await expect(l.locator('.rec-p.act .rec-pt')).toHaveText('Analizado');
     await expect(tarjetas.nth(2).locator('.rec-p small.tent')).toHaveCount(2);
-    // Barra de días desde que se recibió hasta el límite del informe (vencido: llena y en rojo)
+    // Barra de días desde que se recibió hasta el límite del informe (atrasado: llena y en ámbar; el rojo es del día 90)
     await expect(tarjetas.nth(0).locator('.rec-plazo')).toContainText('5 días de atraso');
-    await expect(tarjetas.nth(0).locator('.rec-barra i.rj')).toHaveAttribute('style', /width:\s*100%/);
+    await expect(tarjetas.nth(0).locator('.rec-barra i.am')).toHaveAttribute('style', /width:\s*100%/);
     // Filtro desde el conteo y buscador por el DS (corte)
     await page.locator('.hero-kpi', { hasText: 'Retiro atrasado' }).click();
     await expect(tarjetas).toHaveCount(1);
@@ -7894,9 +7894,9 @@ test.describe('Expedientes de reclamo', () => {
   test('en el celular el aviso de la subida vencida cabe al lado del código, y en la compu sale completo', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 }); app = await abrirApp(page); await cerrarAlerta(page); await nav(page, 'Reclamos');
     const card = page.locator('.rec-card').first(); const aviso = card.locator('.rec-bd'); const y = async l => (await l.boundingBox()).y;
-    await expect(aviso).toBeVisible(); expect(await aviso.innerText()).toBe('Subida venció hace 2 días');
+    await expect(aviso).toBeVisible(); expect(await aviso.innerText()).toBe('Subida tocaba hace 2 días');
     expect(Math.abs(await y(aviso) - await y(card.locator('.rec-l1 b')))).toBeLessThan(8); // en el mismo renglón
-    await page.setViewportSize({ width: 1280, height: 900 }); expect(await aviso.innerText()).toBe('Subida al sistema venció hace 2 días');
+    await page.setViewportSize({ width: 1280, height: 900 }); expect(await aviso.innerText()).toBe('Subida al sistema tocaba hace 2 días');
   });
 });
 

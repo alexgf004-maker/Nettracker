@@ -62,7 +62,7 @@ test('inicio: dice lo mismo que Control de casos, y primero lo que se penaliza',
   });
   const r = await casos(); expect(r.control).toEqual(['RE1O2026501 tarde', 'RE1O2026502 tarde', 'RE1O2026503 penal', 'RE1O2026504 tarde']); expect(r.inicio).toEqual(r.control);
   // En orden: lo que se penaliza, lo que se le debe a DELSUR y lo interno (aunque lleve más días)
-  await expect(page.locator('.ini-cuenta')).toContainText(/^1 por penalizarse, \d+ vencidas/); const tarjetas = page.locator('.ini-tarjeta');
+  await expect(page.locator('.ini-cuenta')).toContainText(/^1 por penalizarse, \d+ atrasados/); const tarjetas = page.locator('.ini-tarjeta');
   await expect(tarjetas.first()).toContainText('Día 86 de 90'); await expect(tarjetas.first()).toContainText('RE1O2026503'); await expect(tarjetas.nth(1)).toContainText('Subir 2 mediciones al sistema'); await expect(tarjetas.last()).toContainText('Retirar SN-504');
   // La lista: el nombre, desde cuándo y cuáles son FT, con las flechas en la misma línea; al marcarla en su ficha sale de aquí
   await tarjetas.nth(1).click(); const filas = page.locator('.ini-lista .ini-item'); await expect(filas).toHaveText([/Tienda Dentro\s*RE1O2026501, hace 8 días/, /Taller Fuera\s*Reclamo FT\s*RE1O2026502, hace 7 días/]);

@@ -53,7 +53,7 @@ function plazo({ plazo: p }) {
   const punta = ([t, f]) => (f ? `${t} ${ddmm(f)}` : ''); const porDia = /^Día/.test(p.chip || '');
   const chip = p.chip || p.icono ? `<span class="exped-chip ${p.chipTono || ''}">${p.icono ? ic(p.icono) : esc(p.chip)}</span>` : '';
   const hasta = p.pct === null || !p.hasta?.[1] || (p.detalle || '').includes(`${ddmm(p.hasta[1])}/`) ? '' : punta(p.hasta);
-  return `<div class="cft-plazo"><div class="caso-pl">${porDia ? `<b>${esc(p.chip)}</b><span class="${p.tono === 'ro' ? 'tarde' : ''}">${esc(p.titulo)}</span>` : `<b>${chip}${esc(p.titulo)}</b>`}</div>
+  return `<div class="cft-plazo"><div class="caso-pl">${porDia ? `<b>${esc(p.chip)}</b><span class="${{ ro: 'tarde', am: 'ojo' }[p.tono] || ''}">${esc(p.titulo)}</span>` : `<b>${chip}${esc(p.titulo)}</b>`}</div>
     ${p.pct === null ? '' : `<div class="cft-regla"><i class="f ${p.tono}" style="width:${p.pct}%"></i></div>`}${p.detalle || hasta ? `<div class="caso-pie"><span>${esc(p.detalle)}</span>${hasta ? `<span>${hasta}</span>` : ''}</div>` : ''}</div>`;
 }
 
@@ -180,6 +180,8 @@ function paso(c, m, p, ultimo) {
     mas += (mn ? `<div class="exped-pil">${pil(minimoBajo(mn) ? 'man e-ojo' : 'dis', `Mínima ${voltios(mn.min)}, límite ${voltios(mn.limite)}`)}</div>` : '') + otros(res) + (i.retirado && res ? '' : parcial(i));
     if (i.analisisParcial ? i.retirado || aqui !== 'retirado' : m.etapa === 'en_campo' && !cs && aqui !== 'retirado') mas += abrir(i.analisisParcial ? 'Ver análisis parcial' : 'Analizar TXT (parcial)', ', { parcial: true }');
   }
+  // El equipo (o el MCI) lo lleva como FT aunque el análisis de la app no lo diga
+  if (p.k === 'analizado' && m === c.r.mediciones[0] && i?.retirado && !c.r.mismo) mas += e.ftExterno?.aMano ? link('No es FT', `yaNoEsFT(${id})`) : !c.r.ft && !m.externa ? link('Llevarlo como FT', `llevarComoFT(${id})`) : '';
   // Mandar trabajos aunque los mínimos no se hayan podido leer
   if (p.k === 'analizado' && m.resultado?.tension && !c.r.ft && !c.r.mismo && !c.r.trabajos && m === c.r.actual && sigue?.k !== 'decidir') mas += link('Mandar a hacer trabajos', `abrirTrabajoDT(${id})`);
   if (p.k === 'estudio' && sigue?.k !== 'estudio') lado = link('Abrir', `estudioReclamo(${id})`, 'Abrir el estudio');

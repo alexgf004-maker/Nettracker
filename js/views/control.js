@@ -51,8 +51,8 @@ function cuando({ f, t }, hoy) {
   if (t.k === 'nollega') return par(`Cerraría el ${dm(f.pron.cierre)}`, `${f.pron.sinDato ? 'o después, ' : ''}vence el ${dm(c.limite)}`);
   if (t.k === 'usuario') return par('Por revisar', '');
   if (a) {
-    const d = diasEntre(a.fecha, hoy); const que = { retirar: 'tocaba el', ptto: 'pedido el', construccion: 'pedida el' }[t.k] || (d > 0 ? 'venció el' : 'vence el');
-    return par(d > 0 ? `Hace ${dias(d)}` : d === 0 ? 'Hoy' : d === -1 ? 'Mañana' : `En ${dias(-d)}`, `${que} ${dm(a.fecha)}`);
+    const d = diasEntre(a.fecha, hoy); const que = { ptto: 'pedido el', construccion: 'pedida el' }[t.k]; const interno = !que; // inspección, informe, subida, retiro: atrasan el caso, no lo penalizan
+    return par(d > 0 ? (interno ? `${dias(d)} de atraso` : `Hace ${dias(d)}`) : d === 0 ? 'Hoy' : d === -1 ? 'Mañana' : `En ${dias(-d)}`, `${que || (d > 0 ? 'tocaba el' : 'toca el')} ${dm(a.fecha)}`);
   }
   if (t.k === 'sin') return par('Sin fecha', '');
   if (c.retiroSugerido && !c.retiro) return par(`Retiro el ${dm(c.retiroSugerido)}`, '');
