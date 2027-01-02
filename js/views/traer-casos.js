@@ -45,8 +45,8 @@ function decidir(u, p) {
 // Los que ya están en la app y los archivos dicen otra cosa: no se cambia nada solo, se corrige en el que esté mal
 function noCoinciden(p) {
   if (!p.difieren.length) return '';
-  const fila = c => { const ya = p.enApp(c); return `<div class="tra-f tra-dif" data-codigo="${esc(c.codigo)}"><div><b>${esc(c.codigo)}</b>${c.nombre ? ` <span>${esc(c.nombre)}</span>` : ''}${c.difiere.map(t => `<small>${esc(t)}</small>`).join('')}</div>${link('Abrir', ya.clave === 'reclamo' ? `irAReclamo(${jsArg(ya.id)})` : `irACaso(${jsArg(ya.clave)}, ${jsArg(ya.id)})`)}</div>`; };
-  return `<section class="eqf-caja"><div class="eqf-t">No coinciden con la app (${p.difieren.length})</div><p class="cft-nota">Ya están en la app y los archivos dicen otra cosa. Aquí no se cambia nada: abre cada uno y corrige el que esté mal.</p>${p.difieren.map(fila).join('')}</section>`;
+  const fila = c => { const ya = p.enApp(c); return `<div class="tra-f tra-dif" data-codigo="${esc(c.codigo)}"><div><b>${esc(c.codigo)}</b>${c.nombre ? ` <span>${esc(c.nombre)}</span>` : ''}${c.difiere.map(t => `<small>${esc(t)}</small>`).join('')}</div>${c.comoFT ? link('Llevarlo como FT', `traerComoFT(${jsArg(c.codigo)})`) : ''}${link('Abrir', ya.clave === 'reclamo' ? `irAReclamo(${jsArg(ya.id)})` : `irACaso(${jsArg(ya.clave)}, ${jsArg(ya.id)})`)}</div>`; };
+  return `<section class="eqf-caja"><div class="eqf-t">No coinciden con la app (${p.difieren.length})</div><p class="cft-nota">Ya están en la app y los archivos dicen otra cosa. No se cambia nada solo: abre cada uno y corrige el que esté mal.</p>${p.difieren.map(fila).join('')}</section>`;
 }
 
 function entran(u, p) {

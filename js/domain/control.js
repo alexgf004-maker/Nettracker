@@ -157,7 +157,7 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
   const desdeRetiro = (k, dias, texto) => {
     if (!x.retiro || h[k] || (k === 'subida' && x.ft?.sistema) || (x.tipo === 'reclamo' && k === 'inspeccion' && pasoSuperado(x, k))) return; // sin registrar no es vencida
     const d = diasEntre(x.retiro, hoy); const lim = sumarDias(x.retiro, dias);
-    if (d > dias) rojo(k, `${texto}: venció el ${dm(lim)} (${dias} días desde el retiro)`, { fecha: lim });
+    if (d > dias) amarillo(k, `${texto}: tocaba el ${dm(lim)} (${dias} días desde el retiro)`, { fecha: lim, tarde: true }); // interno: atrasa, no penaliza
     else if (dias - d <= 1) amarillo(k, `${texto} a más tardar el ${dm(lim)}`, { fecha: lim });
   };
   const esReclamo = x.tipo === 'reclamo' || x.tipo === 'reclamoDT';
@@ -168,7 +168,7 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
       desdeRetiro('inspeccion', P.inspeccionReclamo, 'Inspección');
       if (x.plazoInforme?.k === 'informe') { // antes de eso corre el de la inspección
         const lim = x.plazoInforme.fecha; const q = diasEntre(hoy, lim);
-        if (q < 0) rojo('informe', `Informe vencido el ${dm(lim)} (${x.informeDesde})`, { fecha: lim }); else if (q <= 2) amarillo('informe', `Informe a entregar a más tardar el ${dm(lim)}`, { fecha: lim });
+        if (q < 0) amarillo('informe', `Informe atrasado: tocaba el ${dm(lim)} (${x.informeDesde})`, { fecha: lim, tarde: true }); else if (q <= 2) amarillo('informe', `Informe a entregar a más tardar el ${dm(lim)}`, { fecha: lim });
       }
       if (x.retiroSugerido && !x.retiro && x.etapa === 'en_campo' && hoy > x.retiroSugerido) amarillo('retirar', `Retirar los equipos: tocaba el ${dm(x.retiroSugerido)}`, { fecha: x.retiroSugerido, tarde: true });
       if (x.avisosUsuario?.length) amarillo('usuario', `${x.avisosUsuario.join(', ')} fuera de límite: revisar si hace falta alguna acción`, { mas: x.avisosUsuario.join(', ') });

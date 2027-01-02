@@ -242,18 +242,22 @@ function casoNuevo(c, ctx) {
     resultado: { medicion: 'valida', tolerancia: 'fuera', origen: 'externo', ...firma }, ft: { ...ft, ...(est ? { estudio: est } : {}) } })];
 }
 
-// Lo que se le agrega a uno que ya está: solo lo que tiene vacío. ya: { c, ruta }; medidoAqui: si la app ya lo midió
-function completar(c, ya, ctx) {
+// Lo que se le agrega a uno que ya está: solo lo que tiene vacío. ya: { c, ruta }; medidoAqui: si la app ya lo midió.
+// Un reclamo que los archivos llevan como FT y que la app midió pero todavía no analizó entra como FT, con su memo y su
+// solución; si la app lo analizó y no le salió FT, solo cuando se elige (comoFT)
+const pierdeFT = (c, ya, ctx) => ya.clave === 'reclamo' && c.ft && !ya.c.ftExterno && !ya.c.mismoCaso && ctx.medidoAqui(ya) && !ctx.esFT(ya);
+function completar(c, ya, ctx, comoFT = false) {
   const a = ya.c; const out = {}; const poner = (ruta, v) => { if (!vacio(v)) out[`${ya.ruta}/${ruta}`] = v; };
   const d = { ...datosDe(c), [ya.clave === 'reclamo' ? 'corte' : 'ct']: c.ds }; Object.entries(d).forEach(([k, v]) => { if (vacio(a[k]) && !(k === 'corte' && !vacio(a.ct))) poner(k, v); });
   const est = ya.clave === 'reclamo' ? 'estudio' : 'ft/estudio'; const memo = (ya.clave === 'reclamo' ? a.estudio : a.ft?.estudio)?.memo; const s = seguimiento(c, ctx); const f = a.ft || {};
   if (vacio(memo?.codigo) && c.memo) { poner(`${est}/memo/codigo`, c.memo); poner(`${est}/memo/traido`, { ...ctx.firma, de: ctx.archivo }); }
-  const medido = ctx.medidoAqui(ya); const sinResultado = ya.clave === 'reclamo' ? !medido && !a.ftExterno && !a.medidoAntes : vacio(a.resultado?.medicion) && !medido;
-  const n = casoNuevo(c, ctx)[1];
+  const pasa = pierdeFT(c, ya, ctx) && (comoFT || ctx.sinAnalizar(ya));
+  const medido = ctx.medidoAqui(ya); const sinResultado = ya.clave === 'reclamo' ? pasa || (!medido && !a.ftExterno && !a.medidoAntes) : vacio(a.resultado?.medicion) && !medido;
+  const n = casoNuevo(c, ctx)[1]; if (pasa && a.medidoAntes) out[`${ya.ruta}/medidoAntes`] = null;
   if (sinResultado) (ya.clave === 'reclamo' ? ['ftExterno', 'medidoAntes', 'recibido'] : ['externo', 'resultado']).forEach(k => { if (vacio(a[k])) poner(k, n[k]); });
   // El seguimiento, solo en los que siguen siendo FT en la app (o no se sabía) y sin cambiar en qué va
   const esFT = sinResultado ? c.ft : ya.clave === 'reclamo' ? c.ft && ctx.esFT(ya) : a.resultado?.tolerancia === 'fuera'; if (!esFT && !sinResultado) return out;
-  const cerrado = f.remedicion?.normalizado === true; const sigue = !cerrado && (Object.keys(f.solucion?.hitos || {}).length > 0 || f.sistema || f.remedicion);
+  const cerrado = f.remedicion?.normalizado === true; const sigue = !cerrado && !pasa && (Object.keys(f.solucion?.hitos || {}).length > 0 || f.sistema || f.remedicion);
   if (!Number(f.compensacionDiaria)) poner('ft/compensacionDiaria', s.compensacionDiaria); if (!f.notas?.length) poner('ft/notas', s.notas);
   ['trabajo', 'ri', 'fpe'].forEach(k => { if (vacio(f.solucion?.[k])) poner(`ft/solucion/${k}`, s.solucion?.[k]); });
   Object.entries(s.solucion?.hitos || {}).forEach(([k, v]) => { if (!f.solucion?.hitos?.[k] && (k !== 'correoDT' || cerrado)) poner(`ft/solucion/hitos/${k}`, v); });
@@ -265,8 +269,8 @@ function completar(c, ya, ctx) {
 
 // ── Lo que va a entrar ── app: { campanas, reclamos }; medidoAqui(ya), esFT(ya) y casoFT(ya) (su fila de todosFT, para ver en
 // qué no coincide con los archivos) los contesta quien tiene las mediciones
-export function planTraerCasos(casos, { campanas = {}, reclamos = {}, elegido = {}, archivo = '', firma = {}, hoy, medidoAqui = () => false, esFT = () => false, abierto = () => false, casoFT = null }) {
-  const indice = indiceApp({ campanas, reclamos }); const ctx = { archivo, firma, medidoAqui, esFT }; const filas = []; const escribir = {};
+export function planTraerCasos(casos, { campanas = {}, reclamos = {}, elegido = {}, archivo = '', firma = {}, hoy, medidoAqui = () => false, esFT = () => false, sinAnalizar = () => false, abierto = () => false, casoFT = null }) {
+  const indice = indiceApp({ campanas, reclamos }); const ctx = { archivo, firma, medidoAqui, esFT, sinAnalizar }; const filas = []; const escribir = {};
   casos.forEach(x => {
     const c = resolver(x, elegido[x.codigo]); const ya = buscarEnApp(c, { campanas, reclamos }, indice); let que; let cambios = {};
     if (c.fase === 'fuera') que = 'fuera';
@@ -275,8 +279,9 @@ export function planTraerCasos(casos, { campanas = {}, reclamos = {}, elegido = 
       const [ruta, v] = casoNuevo(c, ctx); cambios = { [ruta]: v }; que = c.fase === 'cerrado' ? 'cerrado' : 'activo'; const clave = /^campanas\/([^/]+)/.exec(ruta)?.[1];
       if (clave && !campanas[clave]) { const p = periodoCampana(c.codigo); Object.assign(cambios, { [`campanas/${clave}/anio`]: p.anio, [`campanas/${clave}/mes`]: p.mes, [`campanas/${clave}/area`]: AREA, [`campanas/${clave}/externa`]: true }); }
     }
+    const pierde = !!ya && que !== 'fuera' && pierdeFT(c, ya, ctx) && !sinAnalizar(ya); // se pregunta: la app lo analizó y no le salió FT
     Object.assign(escribir, cambios); const limite = c.ft && c.inicio ? sumarDias(c.inicio, DIAS_SOLUCION_FT) : null;
-    filas.push({ ...c, que, dudas: ya ? [] : x.dudas, difiere: ya && casoFT ? diferencias(c, ya, casoFT(ya), { medido: medidoAqui(ya) }) : [], abiertoAqui: !!ya && c.fase === 'cerrado' && abierto(ya), limite, vencido: !!limite && hoy > limite, dia: c.inicio ? diasEntre(c.inicio, hoy) : null });
+    filas.push({ ...c, que, comoFT: pierde ? completar(c, ya, ctx, true) : null, dudas: ya ? [] : x.dudas, difiere: ya && casoFT && !(pierdeFT(c, ya, ctx) && !pierde) ? diferencias(c, ya, casoFT(ya), { medido: medidoAqui(ya) }) : [], abiertoAqui: !!ya && c.fase === 'cerrado' && abierto(ya), limite, vencido: !!limite && hoy > limite, dia: c.inicio ? diasEntre(c.inicio, hoy) : null });
   });
   const de = q => filas.filter(f => f.que === q); const porDecidir = filas.filter(f => f.dudas.some(d => d.opciones));
   return { filas, escribir, enApp: c => buscarEnApp(c, { campanas, reclamos }, indice), activos: de('activo'), cerrados: de('cerrado'), completan: de('completa'), iguales: de('igual'), difieren: filas.filter(f => f.difiere.length), fuera: de('fuera'), porDecidir, ultimos: ultimosCodigos(filas), total: de('activo').length + de('cerrado').length + de('completa').length, grupos: gruposActivos(de('activo'), hoy) };

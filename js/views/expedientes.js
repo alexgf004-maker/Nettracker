@@ -42,7 +42,7 @@ export function renderReclamos() {
   let html = '<div class="content rec">';
   html += `<div class="hero banda con-n ctl-cab"><div class="ctl-cab-top"><h1 class="hero-titulo">Reclamos</h1>${areaHero()}
     ${despacho ? `<details class="ctl-reportes"><summary title="Más opciones" aria-label="Más opciones">⋯</summary><div class="ctl-reportes-menu"><button class="hero-btn" onclick="abrirDespachoReclamos()"><i class="ic ic-despachos"></i> Despachar a Campos y Servicios</button></div></details>` : ''}</div>
-    <div class="cab-n"><div class="hero-kpis">${kpi('vencido', ind.vencido, 'Plazo vencido', ind.vencido)}${kpi('pronto', ind.pronto, 'Vence en 3 días')}${kpi('retiro', ind.retiro, 'Retiro atrasado', ind.retiro)}${kpi('abiertos', ind.abiertos, 'Abiertos')}</div></div></div>`;
+    <div class="cab-n"><div class="hero-kpis">${kpi('vencido', ind.vencido, 'Con atraso')}${kpi('pronto', ind.pronto, 'Toca en 3 días')}${kpi('retiro', ind.retiro, 'Retiro atrasado')}${kpi('abiertos', ind.abiertos, 'Abiertos')}</div></div></div>`;
   if (!todos.length) {
     return html + '<div class="empty"><i class="empty-icon ic ic-reclamos"></i><div class="empty-text">Todavía no hay reclamos. Cuando llegue el correo de DELSUR, toca "Nuevo reclamo" y pega el asunto y la tabla.</div><button class="b b-p" onclick="abrirNuevoReclamo()"><i class="ic ic-plus"></i> Nuevo reclamo</button></div></div>';
   }
@@ -88,18 +88,18 @@ function insigniaReclamo(e, hoy) {
   if (r.mismo) return `<span class="rec-bd gris">Se sigue en ${esc(r.mismo)}</span>`;
   // Con una remedición: que está en campo, o cómo salió
   const rem = remedicionActual(r);
-  if (rem && r.estado !== 'cerrado' && !rem.resultado) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(rem.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">${remidiendo(r) ? 'Remidiendo' : 'Remedición programada'}</span>`;
+  if (rem && r.estado !== 'cerrado' && !rem.resultado) return retiroAtrasado(e, hoy) ? `<span class="rec-bd ambar">Retiro ${fmtCorta(rem.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">${remidiendo(r) ? 'Remidiendo' : 'Remedición programada'}</span>`;
   if (rem && r.estado === 'ft' && !rem.ft && !/^ERROR/.test(rem.resultado.tension?.estado || '')) return '<span class="rec-bd ok">Remedición DT</span>';
   if (r.estado === 'ft') return '<span class="rec-bd ft">Fuera de tolerancia</span>';
   if (r.estado === 'cerrado' && r.ft && !r.ft.ft.solucion?.hitos?.correoDT) return '<span class="rec-bd azul">Falta el correo de cierre</span>'; // normalizado
   if (r.estado === 'cerrado') return '<span class="rec-bd ok">Cerrado</span>';
   const inf = plazoPendiente(e); const sub = limiteSubida(e);
-  if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd rojo"><span>Subida<span class="solo-ancho"> al sistema</span> ${textoPlazo(sub, hoy)}</span></span>`;
-  if (inf) return `<span class="rec-bd ${{ vencido: 'rojo', hoy: 'rojo', proximo: 'ambar', ok: 'azul' }[urgencia(inf.fecha, hoy)]}">${inf.k === 'inspeccion' ? 'Inspección' : 'Informe'} ${textoPlazo(inf.fecha, hoy)}</span>`;
+  if (sub && sub < hoy && !r.trabajos && !(inf && inf.fecha < hoy)) return `<span class="rec-bd ambar"><span>Subida<span class="solo-ancho"> al sistema</span> ${textoPlazo(sub, hoy)}</span></span>`;
+  if (inf) return `<span class="rec-bd ${urgencia(inf.fecha, hoy) === 'ok' ? 'azul' : 'ambar'}">${inf.k === 'inspeccion' ? 'Inspección' : 'Informe'} ${textoPlazo(inf.fecha, hoy)}</span>`;
   const a = r.actual;
-  if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd rojo">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;
+  if (a?.etapa === 'en_campo' && a.retiroSugerido) return retiroAtrasado(e, hoy) ? `<span class="rec-bd ambar">Retiro ${fmtCorta(a.retiroSugerido)} (atrasado)</span>` : `<span class="rec-bd azul">Retiro ${fmtCorta(a.retiroSugerido)}</span>`;
   const t = r.trabajos;
-  if (t && !r.siguiente) return t.pendientes.length ? `<span class="rec-bd ${t.pendientes[0].para && t.pendientes[0].para < hoy ? 'rojo' : 'ambar'}">Trabajos ${t.hechos} de ${t.lista.length}</span>` : `<span class="rec-bd azul">${t.rem ? 'Falta el correo de cierre' : 'Falta remedir'}</span>`;
+  if (t && !r.siguiente) return t.pendientes.length ? `<span class="rec-bd ambar">Trabajos ${t.hechos} de ${t.lista.length}</span>` : `<span class="rec-bd azul">${t.rem ? 'Falta el correo de cierre' : 'Falta remedir'}</span>`;
   return r.siguiente ? `<span class="rec-bd gris">Sigue: ${esc(r.siguiente.label.toLowerCase())}</span>` : '';
 }
 const fmtCorta = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
@@ -137,11 +137,11 @@ function tarjetaReclamo(e, hoy) {
   } else if (e.recibido && lim && !ok('informe') && r.estado !== 'cerrado') {
     const meta = plazoPendiente(e)?.fecha || lim.fecha; const total = Math.max(1, diasEntre(e.recibido, meta)); const van = Math.max(0, diasEntre(e.recibido, hoy));
     const u = urgencia(meta, hoy);
-    barra = tira(van > total ? `${van - total} ${van - total === 1 ? 'día' : 'días'} de atraso` : `Día ${van} de ${total}`, { vencido: 'rj', hoy: 'rj', proximo: 'am', ok: 'az' }[u] || 'az', van * 100 / total);
+    barra = tira(van > total ? `${van - total} ${van - total === 1 ? 'día' : 'días'} de atraso` : `Día ${van} de ${total}`, u === 'ok' ? 'az' : 'am', van * 100 / total);
   }
   // El informe (o la inspección) de la medición inicial se sigue avisando aunque ya se esté remidiendo
   const debe = rem && r.estado !== 'cerrado' ? r.informePendiente.find(m => m !== rem && m.plazo) : null; const u = debe && urgencia(debe.plazo.fecha, hoy);
-  const falta = debe ? `<span class="rec-falta ${['vencido', 'hoy'].includes(u) ? 'rojo' : u === 'proximo' ? 'ambar' : ''}">Falta ${debe.plazo.k === 'inspeccion' ? 'la inspección' : 'el informe'} de la medición inicial, ${debe.plazo.fecha < hoy ? 'venció el' : 'límite'} ${fmtCorta(debe.plazo.fecha)}</span>` : '';
+  const falta = debe ? `<span class="rec-falta ${u === 'ok' ? '' : 'ambar'}">Falta ${debe.plazo.k === 'inspeccion' ? 'la inspección' : 'el informe'} de la medición inicial, ${debe.plazo.fecha < hoy ? 'tocaba el' : 'límite'} ${fmtCorta(debe.plazo.fecha)}</span>` : '';
   const cuantas = rem ? '' : `${med} de ${r.mediciones.length} ${r.mediciones.length === 1 ? 'medición' : 'mediciones'}`;
   const pie = [cuantas, e.recibido ? '' : 'sin fecha de recibido'].filter(Boolean).join(' · ');
   const aviso = r.avisos.length ? `<div class="rec-aviso"><i class="ic ic-alerta"></i> ${esc(r.avisos.join(', '))}: le compete al usuario</div>` : '';

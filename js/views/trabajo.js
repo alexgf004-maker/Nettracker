@@ -26,16 +26,17 @@ export const areaVista = () => (areaElegida() === 'todas' ? null : areaElegida()
 export const enAreaVista = x => !areaVista() || !x.area || x.area === areaVista();
 const delArea = r => !areaVista() || areaDeInstalacion(r) === areaVista();
 
-// "faltan 3 días", "vence hoy", "venció hace 2 días"
+// Plazos internos (retiro, inspección, informe, subida, entregas): "faltan 3 días", "toca hoy", "tocaba hace 2 días". "Vencido"
+// y el rojo se guardan para el día 90, que es lo que penaliza
 export function textoPlazo(fecha, hoy) {
   const d = diasEntre(hoy, fecha);
-  if (d === 0) return 'vence hoy';
-  if (d === 1) return 'vence mañana';
+  if (d === 0) return 'toca hoy';
+  if (d === 1) return 'toca mañana';
   if (d > 0) return `faltan ${d} días`;
-  return d === -1 ? 'venció ayer' : `venció hace ${-d} días`;
+  return d === -1 ? 'tocaba ayer' : `tocaba hace ${-d} días`;
 }
 
-const CLASE_URGENCIA = { vencido: 'tag-rojo', hoy: 'tag-rojo', proximo: 'tag-amarillo', ok: 'tag-gris' };
+const CLASE_URGENCIA = { vencido: 'tag-amarillo', hoy: 'tag-amarillo', proximo: 'tag-amarillo', ok: 'tag-gris' };
 export const tagPlazo = (fecha, hoy) => `<span class="tag ${CLASE_URGENCIA[urgencia(fecha, hoy)]}">${textoPlazo(fecha, hoy)}</span>`;
 
 const CLASE_ETAPA = { programada: 'tag-gris', en_campo: 'tag-azul', descarga_pendiente: 'tag-amarillo', retirada: 'tag-verde' };
