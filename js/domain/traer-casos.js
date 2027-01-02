@@ -125,13 +125,20 @@ const trabajoDe = t => (/^MAYOR/.test(normalizar(t)) ? 'mayor' : /^(MENOR|TAP)/.
 const medidorDe = t => (/^\d{5,}-/.test(texto(t)) ? texto(t).replace(/\s*\(.*$/, '') : '');
 const dsDe = t => { const m = /(DS|CT)\s?-?(\d{3,7})/i.exec(texto(t)); return m ? m[1].toUpperCase() + m[2] : ''; };
 
+// Lo que el comentario del MCI dice y no está en ninguna columna: la fecha en que se pidió el presupuesto, y si el caso ya está
+// en el FNE o falta agregarlo. El comentario no trae el año: es el de la hoja, o el anterior si quedaría después de ella
+const fechaDicha = (re, t, hoja) => { const m = re.exec(normalizar(t)); if (!m || !hoja) return ''; const a = +hoja.slice(0, 4); const f = isoDe(a, +m[2], +m[1]); return f && f > hoja ? isoDe(a - 1, +m[2], +m[1]) : f || ''; };
+const PIDIO = /(?:PTTO|PRESUPUESTO) SOLICITADO (?:EL )?(\d{1,2})\/(\d{1,2})/;
+export const enElFNE = t => { const c = normalizar(t).slice(0, 160); return /\bA(NEXAD|GREGAD|GRAGAD)[OA] (A|AL|EN|EN EL) FN[EG]\b|\bYA ESTA EN (EL )?FNE\b/.test(c) ? 'si' : /\bAGREGAR\b[^.]{0,40}\bFNE\b/.test(c) ? 'falta' : ''; };
+
 // ── Unir los dos archivos ── Un caso por código con todo lo que se sabe de él y las preguntas que quedan
 // (dudas: [{ k, porque, opciones: [[valor, texto]…], valor }]). hoy: para no tomar como ejecutado algo programado
 export function unirCasos(mci, control) {
   const codigos = [...new Set([...mci.casos.keys(), ...control.ft.keys(), ...control.re.keys(), ...control.ej.keys()])].sort();
   return codigos.map(codigo => {
     const m = mci.casos.get(codigo); const f = control.ft.get(codigo); const r = control.re.get(codigo); const e = control.ej.get(codigo) || {};
-    const c = f || r || {}; const es = tipoCasoExterno(codigo); const vivo = !!m && m.fecha === mci.fecha; const estado = m?.estado || ''; const dice = (m?.dice || '').toLowerCase(); const fin = FINALIZADO.test(estado);
+    const c = f || r || {}; const es = tipoCasoExterno(codigo); const vivo = !!m && m.fecha === mci.fecha; const deCierre = /^ELABORACION (DE )?INFORME$/.test(m?.estado || '') && /^(HACER |ELABORAR )?INFORME DE CIERRE\b/.test(normalizar(m?.comentario)); // ya se remidió y salió DT
+    const estado = deCierre ? 'ELABORACION DE INFORME DE CIERRE' : m?.estado || ''; const dice = (m?.dice || '').toLowerCase(); const fin = FINALIZADO.test(estado);
     const dudas = []; const duda = (k, porque, opciones, valor = opciones[0][0]) => dudas.push({ k, porque, opciones, valor });
     const de = k => texto(f?.[k]) || texto(r?.[k]) || ''; const np = es === 'reclamo' && (NO_PROCEDE.test(normalizar(f?.trabajo)) || /NO PROCEDENTE/.test(normalizar(m?.comentario).slice(0, 120)));
 
@@ -170,9 +177,11 @@ export function unirCasos(mci, control) {
     // Sin fecha de cierre en el control, la de inicio de la remedición del MCI (a veces trae ahí la del inicio del caso)
     const cierre = f?.cierre || (r?.cierre && leerFecha(r.cierre)) || ''; const remedicion = !cierre && inicio && m?.remedicion > inicio ? m.remedicion : '';
     const fechas = {}; ['memoEnviado', 'memoAprobado', 'pttoSolicitado', 'pttoRecibido', 'pttoAprobado', 'ejecSolicitada'].forEach(k => { fechas[k] = f?.[k] || e[k] || m?.[k] || ''; });
+    const pide = /PTTO|PRESUP/.test(estado); if (vivo && pide && !fechas.pttoSolicitado) fechas.pttoSolicitado = fechaDicha(PIDIO, m.comentario, m.fecha);
     return {
       codigo, tipo: es, ft, np, fase, dudas, vivo, estado, dice: m?.dice || '', estadoFecha: m?.fecha || '', comentario: m?.comentario || '', inicio, cierre, remedicion, remedida: m?.ya && !cierre && !remedicion ? sinVacios({ ya: m.ya, antes: m.sinRemedir }) : null, memo, ri, fpe: texto(m?.fpe), fechas, ejecucion: f?.ejecucion || e.ejecucion || '',
-      trabajo: trabajoDe(f?.trabajo), compensacion: monto ? Math.round((monto / DIAS_SOLUCION_FT) * 10000) / 10000 : null, descripcion: texto(f?.descripcion) || texto(e.descripcion), solicitud: texto(r?.solicitud) || texto(m?.tipo),
+      trabajo: vivo && pide ? 'mayor' : trabajoDe(f?.trabajo) || (vivo && /^GENERAR RI/.test(estado) ? 'menor' : ''), fne: vivo && /EJECUCION/.test(estado) ? enElFNE(m.comentario) : '', // en presupuesto: lo lleva, aunque el control diga menor
+      compensacion: monto ? Math.round((monto / DIAS_SOLUCION_FT) * 10000) / 10000 : null, descripcion: texto(f?.descripcion) || texto(e.descripcion), solicitud: texto(r?.solicitud) || texto(m?.tipo),
       nombre: de('nombre') || m?.nombre || '', nc: /^\d{5,}$/.test(de('nc')) ? de('nc') : '', direccion: de('direccion') || m?.direccion || '', ds: dsDe(de('ds')) || dsDe(e.ds), medidor: medidorDe(f?.trabajo) || medidorDe(r?.trabajo),
     };
   });
@@ -222,7 +231,7 @@ function seguimiento(c, { archivo, firma }) {
   const avance = primerAvance(c.comentario);
   return sinVacios({
     antes, compensacionDiaria: c.compensacion, notas: avance && c.estadoFecha ? [{ fecha: c.estadoFecha, por: 'MCI', texto: avance }] : null,
-    solucion: c.ft ? sinVacios({ trabajo: c.trabajo, ri: c.ri, fpe: c.fpe, hitos }) : null,
+    solucion: c.ft ? sinVacios({ trabajo: c.trabajo, ri: c.ri, fpe: c.fpe, hitos, fne: c.fne === 'si' ? { fecha: c.estadoFecha, por: 'MCI' } : null, alFNE: c.fne === 'falta' && hitos.ejecSolicitada ? { fecha: c.estadoFecha, por: 'MCI' } : null }) : null,
     ...(c.ft && fase90(c) ? { remedicion: sinVacios({ normalizado: true, fecha: c.remedicion, registradoPor: DEL_CONTROL }) } : c.ft && e.estado.startsWith('Remedición FT') ? { remedicion: { normalizado: false, registradoPor: DEL_CONTROL } } : {}),
   });
 }
@@ -260,7 +269,9 @@ function completar(c, ya, ctx, comoFT = false) {
   const cerrado = f.remedicion?.normalizado === true; const sigue = !cerrado && !pasa && (Object.keys(f.solucion?.hitos || {}).length > 0 || f.sistema || f.remedicion);
   if (!Number(f.compensacionDiaria)) poner('ft/compensacionDiaria', s.compensacionDiaria); if (!f.notas?.length) poner('ft/notas', s.notas);
   ['trabajo', 'ri', 'fpe'].forEach(k => { if (vacio(f.solucion?.[k])) poner(`ft/solucion/${k}`, s.solucion?.[k]); });
-  Object.entries(s.solucion?.hitos || {}).forEach(([k, v]) => { if (!f.solucion?.hitos?.[k] && (k !== 'correoDT' || cerrado)) poner(`ft/solucion/hitos/${k}`, v); });
+  if (!f.solucion?.fne && !f.solucion?.alFNE) ['fne', 'alFNE'].forEach(k => poner(`ft/solucion/${k}`, s.solucion?.[k]));
+  // Si en la app se dijo que no lleva presupuesto, no se le pone que se pidió
+  Object.entries(s.solucion?.hitos || {}).forEach(([k, v]) => { if (!f.solucion?.hitos?.[k] && !(k === 'pttoSolicitado' && f.solucion?.trabajo === 'menor') && (k !== 'correoDT' || cerrado)) poner(`ft/solucion/hitos/${k}`, v); });
   if (cerrado && f.remedicion.registradoPor === DEL_CONTROL && !fechaRemedicion(f)) poner('ft/remedicion/fecha', s.remedicion?.fecha);
   if (cerrado && f.antes && !f.antes.remedida && f.remedicion.registradoPor === DEL_CONTROL && !fechaRemedicion(f) && !s.remedicion?.fecha) poner('ft/antes/remedida', s.antes?.remedida);
   if (!f.antes && !cerrado && !sigue && (sinResultado || c.fase === 'activo')) { poner('ft/antes', s.antes); if (sinResultado && s.remedicion) poner('ft/remedicion', s.remedicion); }

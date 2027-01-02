@@ -4,7 +4,7 @@
 // el equipo. Funciones puras. Se guarda en ft.solucion:
 //   fne: { fecha, por }  el caso está en el FNE desde esa fecha      fneFila: { tipo, recurso, descripcion, ds }  lo que se corrigió
 //   ri: el presupuesto (01-2026/900) o la RI (RI00090001)           alFNE: { fecha, por }  era de Construcción y hay que agregarlo
-import { hechoAntes, pasaAlFNE } from './control.js';
+import { estadoControl, hechoAntes, pasaAlFNE, trabajoCaso } from './control.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
 export const COLUMNAS_FNE = ['ID PROPUESTA', 'ID PROYECTO', 'COD SIGET', 'TIPO DE TRABAJO', 'PRIORIDAD', 'ESTADO ATC', 'EMERGENCIA', 'JUSTIFICACIÓN URGENCIA', 'DÍAS TRANSCURRIDOS SIN SOLUCIÓN',
@@ -24,7 +24,7 @@ const numeros = t => [...norm(t).matchAll(/(\d{2})-(\d{4})[/-](\d+)|RI\s?(\d+)/g
 
 // Cuándo hay que tenerlo ejecutado: 15 o 30 días desde la aprobación, sin pasar del día 82 (confirmado por el equipo)
 export function limiteFNE(x) {
-  const sol = x.ft?.solucion || {}; const h = sol.hitos || {}; const penal = x.inicio ? sumarDias(f10(x.inicio), DIA_PENALIZA) : '';
+  const sol = { ...x.ft?.solucion, trabajo: trabajoCaso(x) }; const h = sol.hitos || {}; const penal = x.inicio ? sumarDias(f10(x.inicio), DIA_PENALIZA) : '';
   const aprobado = f10((sol.trabajo === 'mayor' ? h.pttoAprobado : h.memoAprobado)?.fecha); const plazo = aprobado && sol.trabajo ? sumarDias(aprobado, DIAS_EJECUTAR[sol.trabajo]) : '';
   return { penal, limite: [penal, plazo].filter(Boolean).sort()[0] || '' };
 }
@@ -35,7 +35,7 @@ export function faltaPresupuesto(x) { const sol = x.ft?.solucion || {}; const t 
 // 'fecha' (DELSUR ya puso fecha), 'construccion' (se había pedido a INNOVA Construcción) o null (todavía no le toca o ya pasó).
 // c: { nombre, direccion, ds, memo } del caso
 export function filaFNE(x, c = {}) {
-  const sol = x.ft?.solucion || {}; const h = sol.hitos || {}; const rem = x.ft?.remedicion || {}; const f = sol.fneFila || {}; const hecho = k => !!h[k] || hechoAntes(x, k);
+  const sol = { ...x.ft?.solucion, trabajo: trabajoCaso(x) }; const h = sol.hitos || {}; const rem = x.ft?.remedicion || {}; const f = sol.fneFila || {}; const hecho = k => !!h[k] || hechoAntes(x, k);
   if (x.cerrado || x.remedicionInstalada || rem.fecha || typeof rem.normalizado === 'boolean' || hecho('ejecutado')) return null;
   const descripcion = f.descripcion || (/\bTAP\b/.test(norm(x.ft?.antes?.trabajo)) && sol.trabajo === 'menor' ? 'Cambio de TAP' : limpio(x.ft?.antes?.trabajo));
   const tap = sol.trabajo === 'menor' && /\bTAP\b/.test(norm(descripcion));
@@ -45,6 +45,7 @@ export function filaFNE(x, c = {}) {
   if (sol.fne) return { ...r, k: r.programada ? 'fecha' : 'espera' };
   const pasa = pasaAlFNE(x); if (pasa) r.deConstruccion = f10(h.ejecSolicitada?.fecha) || true;
   if (hecho('ejecSolicitada') && !pasa) return { ...r, k: 'construccion' };
+  if (!pasa && ['Elaboración de PTTO', 'Aprobación de presupuesto'].includes(estadoControl(x))) return null; // todavía se espera el presupuesto, aunque el control diga trabajo menor
   if (!pasa && (!hecho('memoAprobado') || (sol.trabajo === 'mayor' && !hecho('pttoAprobado')))) return null;
   if (!sol.trabajo) return { ...r, k: 'dato', faltan: ['trabajo'] };
   if (faltaPresupuesto(x)) return { ...r, k: 'dato', faltan: ['presupuesto'] };

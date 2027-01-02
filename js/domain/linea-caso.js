@@ -1,7 +1,7 @@
 // Línea de vida de un caso FT (diseño elegido por el equipo): todos sus pasos en orden, desde la medición hasta el
 // correo de cierre, con fecha, quién y día del plazo; las notas de la bitácora van intercaladas por fecha. De aquí sale
 // también lo que sigue y los pasos que quedaron sin registrar aunque el caso ya avanzó. Funciones puras.
-import { aConstruccion, pasaAlFNE, bitacoraControl, enInforme, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { aConstruccion, pasaAlFNE, bitacoraControl, enInforme, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL, trabajoCaso } from './control.js';
 import { analisisDeReclamo, llevaAviso, llevaResumen } from './ft.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
@@ -35,7 +35,7 @@ export const codigoSiguiente = c => { const m = /^([A-Z]{2})(\d)(.*)$/.exec(Stri
 
 // x: caso de todosFT; inst: su instalación (o null); memo: código del memo; analizado: fecha en que se analizó
 export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } = {}) {
-  const ft = x.ft || {}; const sol = ft.solucion || {}; const h = sol.hitos || {}; const rem = ft.remedicion || {}; const ri = x.remedicionInstalada;
+  const ft = x.ft || {}; const sol = { ...ft.solucion, trabajo: trabajoCaso(x) }; const h = sol.hitos || {}; const rem = ft.remedicion || {}; const ri = x.remedicionInstalada;
   const dia = f => (f && x.inicio && f >= x.inicio ? diasEntre(x.inicio, f) : null);
   const limite = f => (f ? { fecha: f, vencido: hoy > f } : null);
   const lleva = desde => (desde ? `Lleva ${dias(diasEntre(desde, hoy))} esperando` : '');
