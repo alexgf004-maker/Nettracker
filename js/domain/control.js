@@ -58,6 +58,9 @@ const TODOS_HITOS = [...HITOS_RECLAMO.filter(h => h.k !== 'inspeccion'), ...HITO
 
 // ¿Se pidió a INNOVA Construcción, antes del FNE? Si después pasó al FNE, el paso conserva la fecha en que se pidió
 export const aConstruccion = sol => !!sol?.hitos?.ejecSolicitada && sol.fne?.fecha !== sol.hitos.ejecSolicitada.fecha;
+// Se había pedido a INNOVA Construcción y se decidió que va al FNE (ft.solucion.alFNE = { fecha, por, confirmada? }), pero todavía
+// no está en el archivo: para el caso, lo que sigue es agregarlo
+export function pasaAlFNE(x) { const sol = x.ft?.solucion || {}; const rem = x.ft?.remedicion || {}; return !!sol.alFNE && !sol.fne && !x.cerrado && !sol.hitos?.ejecutado && !x.remedicionInstalada && !rem.fecha && typeof rem.normalizado !== 'boolean' && !hechoAntes(x, 'ejecutado'); }
 const dm = f => (f ? `${Number(f.slice(8, 10))}/${Number(f.slice(5, 7))}` : '');
 const hitosDe = x => x.ft?.solucion?.hitos || {};
 export const hitosAplican = trabajo => HITOS_SOLUCION.filter(h => !h.mayor || trabajo === 'mayor');
@@ -121,6 +124,7 @@ export function bitacoraControl(x) {
   const h = hitosDe(x);
   const sol = x.ft?.solucion; const avance = p => (p.k === 'ejecSolicitada' && aConstruccion(sol) ? 'Ejecución solicitada' : p.avance);
   const pasos = TODOS_HITOS.filter(p => h[p.k]?.fecha).map(p => ({ fecha: h[p.k].fecha, por: h[p.k].por || '', texto: `${avance(p)}${p.programada && h[p.k].programada ? ` ${dm(h[p.k].programada)}` : ` ${dm(h[p.k].fecha)}`}`, paso: p.k }));
+  if (sol?.alFNE?.fecha) pasos.push({ fecha: sol.alFNE.fecha, por: sol.alFNE.por || '', texto: `De INNOVA Construcción pasa al FNE ${dm(sol.alFNE.fecha)}`, paso: 'alFNE' });
   if (sol?.fne && aConstruccion(sol)) pasos.push({ fecha: sol.fne.fecha, por: sol.fne.por || '', texto: `Ejecución agregada al FNE ${dm(sol.fne.fecha)}`, paso: 'fne' });
   if (x.tipo === 'reclamoDT' && x.informe?.fecha) pasos.push({ fecha: x.informe.fecha, por: x.informe.por || '', texto: `Informe enviado ${dm(x.informe.fecha)}`, paso: 'informe' });
   const notas = (x.ft?.notas || []).map((n, i) => ({ fecha: n.fecha, por: n.por || '', texto: n.texto, nota: i }));
@@ -194,11 +198,11 @@ export function plazosControl(x, hoy, P = PLAZOS_CONTROL) {
     }
     if (sol.trabajo === 'mayor' && h.pttoSolicitado?.fecha && !h.pttoRecibido && !hechoAntes(x, 'pttoRecibido')) {
       const d = diasEntre(h.pttoSolicitado.fecha, hoy);
-      if (d > P.pttoDias) amarillo('ptto', `Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`, { fecha: h.pttoSolicitado.fecha, tarde: true });
+      if (d > P.pttoDias) amarillo('ptto', `Presupuesto sin respuesta hace ${d} días (máximo ${P.pttoDias})`, { fecha: h.pttoSolicitado.fecha, tarde: true, falta: `el presupuesto, pedido el ${dm(h.pttoSolicitado.fecha)}` });
     }
     if (h.ejecSolicitada?.fecha && !h.ejecConfirmada && !h.ejecutado && !hechoAntes(x, 'ejecutado')) {
       const desde = sol.fne?.fecha || h.ejecSolicitada.fecha; const d = diasEntre(desde, hoy);
-      if (d >= P.confirmarDias) amarillo('construccion', sol.fne ? `En el FNE sin fecha de ejecución hace ${d} días` : `Construcción sin fecha confirmada hace ${d} días`, { fecha: desde, tarde: true });
+      if (d >= P.confirmarDias) amarillo('construccion', sol.fne ? `En el FNE sin fecha de ejecución hace ${d} días` : pasaAlFNE(x) ? `Falta agregarlo al FNE: se pidió a Construcción hace ${d} días` : `Construcción sin fecha confirmada hace ${d} días`, { fecha: desde, tarde: true, falta: pasaAlFNE(x) ? 'agregarlo al FNE' : `la fecha de ejecución, pedida el ${dm(desde)}` });
     }
     const lc = x.tipo !== 'reclamo' ? limiteCarga(x.retiro) : null;
     if (lc && !h.inspeccion && !pasoSuperado(x, 'inspeccion') && hoy <= lc && diasEntre(hoy, lc) <= 7) amarillo('inspeccion', `Inspección pendiente antes de la carga al sistema de DELSUR (${dm(lc)})`, { fecha: lc });
@@ -248,7 +252,7 @@ export function tareaControl(f) {
   if (!avisos.length) return { k: f.semaforo === 'gris' ? 'sin' : 'plazo', urgencia: '', aviso: null, tambien: [], mas: [] };
   const [aviso] = [...avisos].sort((a, b) => URGENCIAS.indexOf(urgenciaDe(a)) - URGENCIAS.indexOf(urgenciaDe(b)) || ORDEN_TAREA[a.k] - ORDEN_TAREA[b.k]);
   const otros = avisos.filter(a => a.k !== aviso.k && a.k !== 'nollega');
-  return { k: aviso.k, urgencia: urgenciaDe(aviso), aviso, tambien: [...new Set(otros.map(a => (a.k === 'dia90' ? `día ${f.x.dias} de ${DIAS_SOLUCION_FT}` : TAREAS_CONTROL[ORDEN_TAREA[a.k]].falta)))],
+  return { k: aviso.k, urgencia: urgenciaDe(aviso), aviso, tambien: [...new Set(otros.map(a => (a.k === 'dia90' ? `día ${f.x.dias} de ${DIAS_SOLUCION_FT}` : a.falta || TAREAS_CONTROL[ORDEN_TAREA[a.k]].falta)))],
     mas: [...new Set(f.avisos.filter(a => a.k === aviso.k && a.mas).map(a => a.mas))] };
 }
 

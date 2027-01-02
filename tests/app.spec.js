@@ -3433,7 +3433,7 @@ test.describe('Precampaña', () => {
     await expect(filas.nth(0)).toContainText('Compensación de $1,319.55'); await expect(page.locator('[data-grupo="dia90"] .ctl-grupo-t')).toContainText('1 por penalizarse');
     await expect(filas.nth(0).locator('.ctl-estado')).toHaveText('Inspección');
     // El otro: Construcción sin fecha hace 18 días y además va en el día 75; en Gestión de ejecución, su último avance es la nota
-    await expect(page.locator('[data-grupo="construccion"] .ctl-fila')).toHaveCount(1); await expect(filas.nth(1).locator('.ctl-cuando')).toHaveText('Hace 18 díaspedida el 5/9'); await expect(filas.nth(1)).toContainText('También: día 75 de 90');
+    await expect(page.locator('[data-grupo="construccion"] .ctl-fila')).toHaveCount(1); await expect(filas.nth(1).locator('.ctl-cuando')).toHaveText('Hace 18 díaspedida el 5/9'); await expect(filas.nth(1)).toContainText('Va por el día 75 de 90');
     await expect(filas.nth(1).locator('.ctl-estado')).toHaveText('Gestión de ejecución');
     await expect(filas.nth(1).locator('.ctl-avance')).toContainText('Construcción pidió reprogramar');
     await expect(filas.nth(1).locator('.ctl-resp')).toHaveText('Samuel');
@@ -3526,7 +3526,7 @@ test.describe('Precampaña', () => {
     await app.ejecutar(() => setAreaFiltro('todas'));
     const fila = page.locator('.ctl-fila[data-codigo="RE192026771"]');
     await expect(fila.locator('.ctl-estado')).toHaveText('Inspección'); // sin marcar la visita, eso es lo que toca
-    await expect(page.locator('[data-grupo="subida"]')).toContainText('A más tardar 5 días después del retiro'); await expect(page.locator('[data-grupo="subida"] .ctl-fila[data-codigo="RE192026771"] .ctl-cuando')).toHaveText('Hace 3 díasvenció el 20/9'); await expect(fila).toContainText('También: hacer la inspección');
+    await expect(page.locator('[data-grupo="subida"]')).toContainText('A más tardar 5 días después del retiro'); await expect(page.locator('[data-grupo="subida"] .ctl-fila[data-codigo="RE192026771"] .ctl-cuando')).toHaveText('Hace 3 díasvenció el 20/9'); await expect(fila).toContainText('También falta hacer la inspección');
     await expect(page.locator('.ctl-fila[data-codigo="RE192026772"]')).toHaveCount(0); await page.locator('[data-grupo="plazo"] .ctl-grupo-t').click(); // los que van en plazo empiezan cerrados
     await expect(page.locator('.ctl-fila[data-codigo="RE192026772"] .ctl-estado')).toHaveText('Midiendo');
     await fila.click();

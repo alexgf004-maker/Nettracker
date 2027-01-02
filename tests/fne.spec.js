@@ -43,12 +43,31 @@ test('La pestaña: con la RI entra a los que se agregan, se copian las filas en 
   expect(filas.find(l => l[0] === 'CR182026901')).toEqual(['CR182026901', '', 'CR182026901', 'MENOR-TAP', 'Crítica', '', 'No', '', '49', '26/10/2026', 'DS900001', 'RI00090001', 'CPT I-901-2026', 'Cambio de TAP', 'COLONIA EL ENSAYO, CASA 1', '25/09/2026', 'PAREJAS DE LINIEROS', '', '', '', '', '', '', '2']);
   const b = filas.find(l => l[0] === 'CR182026902'); expect([b[3], b[11], b[13], b[15], b[16], b[23]]).toEqual(['MAYOR', '01-2026/901; RI00090002', 'Cambio de calibre en 80 metros', '15/10/2026', 'CUADRILLAS', '22']);
   // Nada queda marcado hasta decir que ya se pegaron
-  expect((await base(page)).b.ft.solucion.fne).toBeUndefined(); await expect(g('pegar')).toContainText('¿Ya las pegaste en el FNE?'); await g('pegar').getByRole('button', { name: 'Sí, ya están' }).click();
-  await expect(g('espera').locator('.fne-c')).toHaveCount(4); await expect(g('pegar')).toHaveCount(0); const s = (await base(page)).b.ft.solucion; expect([s.fne.fecha, s.hitos.ejecSolicitada.fecha]).toEqual(['2026-09-23', '2026-09-23']);
+  expect((await base(page)).b.ft.solucion.fne).toBeUndefined(); const pegar = g('agregar').getByRole('group', { name: '¿Ya se pegó en el FNE?' }); await expect(pegar).toContainText('Copiaste 3 filas. ¿Ya las pegaste en el FNE?'); await foto(page, 'fne-pegar');
+  await pegar.getByRole('button', { name: 'Todavía no' }).click(); await expect(pegar).toHaveCount(0); await expect(g('agregar').locator('.fne-c')).toHaveCount(3); await g('agregar').getByRole('button', { name: 'Copiar 3 filas para el FNE' }).click(); await pegar.getByRole('button', { name: 'Sí, ya están' }).click();
+  await expect(g('espera').locator('.fne-c')).toHaveCount(4); await expect(g('agregar')).toHaveCount(0); const s = (await base(page)).b.ft.solucion; expect([s.fne.fecha, s.hitos.ejecSolicitada.fecha]).toEqual(['2026-09-23', '2026-09-23']);
   // Con la fecha que puso DELSUR pasa a su grupo
   await g('espera').getByRole('button', { name: /CR182026905/ }).click(); await page.evaluate(() => fechaFNE('2026-08_CPT-BT', 'e', '2026-10-02')); await expect(g('fecha')).toContainText('Se ejecuta 2/10');
-  // Uno que se había pedido a Construcción: al pasarlo conserva la fecha en que se pidió
-  await page.getByRole('button', { name: 'Pasar CR182026904 al FNE' }).click(); await g('pegar').getByRole('button', { name: 'Sí, ya está' }).click(); await expect(g('construccion')).toHaveCount(0); const d = (await base(page)).d.ft.solucion; expect([d.fne.fecha, d.hitos.ejecSolicitada.fecha]).toEqual(['2026-09-23', '2026-09-16']);
+});
+
+test('Lo pedido a INNOVA Construcción pasa a «Por agregar al FNE» con los demás, se puede devolver y conserva la fecha en que se pidió', async ({ page }) => {
+  const k2 = "'2026-08_CPT-BT', 'd'"; const confirmada = f('2026-09-18', { programada: '2026-09-30' }); const d = casos().d; d.ft.solucion.hitos.ejecConfirmada = confirmada;
+  await page.setViewportSize({ width: 384, height: 832 }); await abrir(page, { d, m: caso(9, '2026-08-13', { trabajo: 'menor', hitos: { ...memo, ejecSolicitada: f('2026-09-12') } }, 'Cambio de TAP'), n: caso(8, '2026-08-14', { trabajo: 'mayor', ri: '01-2026/908', hitos: { ejecSolicitada: f('2026-09-12') } }, 'Cambio de calibre') });
+  await page.evaluate(() => { switchTab('control'); setControlVista('fne'); }); const g = n => page.locator(`[data-grupo=${n}]`); const sol = async q => (await base(page))[q].ft.solucion;
+  await expect(g('construccion').locator('.fne-c')).toHaveCount(3); await foto(page, 'fne-const'); await page.getByRole('button', { name: 'Pasar CR182026904 al FNE' }).click();
+  // Queda en la lista aunque no se copie nada, y la fecha que había puesto Construcción ya no cuenta
+  await expect(g('agregar')).toContainText('CR182026904'); await expect(g('agregar')).toContainText('Antes pedido a INNOVA Construcción'); await expect(g('agregar').locator('.fne-c')).toHaveCount(2); await expect(g('construccion')).not.toContainText('CR182026904');
+  expect(await page.evaluate(() => window.__c)).toBe(null); expect([(await sol('d')).alFNE.fecha, (await sol('d')).fne, (await sol('d')).hitos.ejecConfirmada]).toEqual(['2026-09-23', undefined, undefined]);
+  // Al que le falta la RI se le pide; al que no tenía registrada la aprobación no se le exige: ya se había pedido
+  await page.getByRole('button', { name: 'Pasar CR182026909 al FNE' }).click(); await expect(g('ri')).toContainText('CR182026909'); await page.getByRole('button', { name: 'Pasar CR182026908 al FNE' }).click(); await expect(g('agregar')).toContainText('CR182026908'); await expect(g('construccion')).toHaveCount(0);
+  expect(await sinDesborde(page)).toBe(true); await foto(page, 'fne-pasados');
+  // En el caso, lo que sigue es agregarlo
+  await page.evaluate(() => abrirFT('2026-08_CPT-BT', 'd')); await expect(page.locator('.cft-sigue h2')).toHaveText('Agregar al FNE'); await expect(page.locator('.cft-sigue')).toBeVisible(); await foto(page, 'fne-caso', false); await page.evaluate(() => { switchTab('control'); setControlVista('fne'); });
+  // Se puede devolver, con la fecha que tenía
+  await g('agregar').getByRole('button', { name: /CR182026904/ }).click(); await foto(page, 'fne-editor'); await g('agregar').getByRole('button', { name: 'Devolver a INNOVA Construcción' }).click(); await expect(g('construccion')).toContainText('CR182026904'); expect([(await sol('d')).alFNE, (await sol('d')).hitos.ejecConfirmada.programada]).toEqual([undefined, '2026-09-30']);
+  // Copiado y pegado con los demás: pasa a los que esperan fecha; al quitarle la marca vuelve a «Por agregar»
+  await page.getByRole('button', { name: 'Pasar CR182026904 al FNE' }).click(); await g('agregar').getByRole('button', { name: 'Copiar 3 filas para el FNE' }).click(); await g('agregar').getByRole('button', { name: 'Sí, ya están' }).click(); await expect(g('espera')).toContainText('CR182026904');
+  expect([(await sol('d')).fne.fecha, (await sol('d')).hitos.ejecSolicitada.fecha]).toEqual(['2026-09-23', '2026-09-16']); page.on('dialog', x => x.accept()); await page.evaluate(k => eval(`quitarFNE(${k})`), k2); await expect(g('agregar')).toContainText('CR182026904');
 });
 
 test('En el caso: un trabajo menor pide la RI, luego se agrega al FNE, y al deshacerlo se quita de los dos lados', async ({ page }) => {

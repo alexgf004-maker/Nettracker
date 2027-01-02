@@ -1,7 +1,7 @@
 // Línea de vida de un caso FT (diseño elegido por el equipo): todos sus pasos en orden, desde la medición hasta el
 // correo de cierre, con fecha, quién y día del plazo; las notas de la bitácora van intercaladas por fecha. De aquí sale
 // también lo que sigue y los pasos que quedaron sin registrar aunque el caso ya avanzó. Funciones puras.
-import { aConstruccion, bitacoraControl, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
+import { aConstruccion, pasaAlFNE, bitacoraControl, hechoAntes, HITOS_CIERRE, hitosAplican, pasoSuperado, PLAZOS_CONTROL } from './control.js';
 import { analisisDeReclamo, llevaAviso, llevaResumen } from './ft.js';
 import { diasEntre, sumarDias } from './trabajo.js';
 
@@ -66,9 +66,9 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
   const espera = { memoAprobado: 'memoEnviado', pttoRecibido: 'pttoSolicitado', pttoAprobado: 'pttoRecibido', ejecConfirmada: 'ejecSolicitada' };
   const limiteHito = { ejecutado: () => (x.inicio ? sumarDias(x.inicio, PLAZOS_CONTROL.diaEjecucion) : null), inspeccion: () => (reclamo && x.retiro ? sumarDias(x.retiro, PLAZOS_CONTROL.inspeccionReclamo) : null) };
   const hito = hh => {
-    const v = h[hh.k]; const sin = !v && pasoSuperado(x, hh.k);
-    return { k: hh.k, clase: 'hito', titulo: hh.k === 'ejecSolicitada' && (aConstruccion(sol) || sin) ? `Ejecución solicitada${sin ? '' : ' a INNOVA Construcción'}` : hh.corto || hh.label, falta: TAREA[hh.k], boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin, antes: sin && hechoAntes(x, hh.k),
-      detalle: v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? (hechoAntes(x, hh.k) ? 'Antes de la app' : 'Sin registrar') : lleva(hh.k === 'ejecConfirmada' && sol.fne ? sol.fne.fecha : f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
+    const pasa = hh.k === 'ejecSolicitada' && pasaAlFNE(x); const v = pasa ? null : h[hh.k]; const sin = !v && !pasa && pasoSuperado(x, hh.k); // se pidió a Construcción, pero falta agregarlo al FNE
+    return { k: hh.k, clase: 'hito', titulo: hh.k === 'ejecSolicitada' && !pasa && (aConstruccion(sol) || sin) ? `Ejecución solicitada${sin ? '' : ' a INNOVA Construcción'}` : hh.corto || hh.label, falta: TAREA[hh.k], boton: BOTON[hh.k], fecha: v?.fecha || null, por: v?.por || '', programada: hh.programada ? v?.programada || '' : undefined, hecho: !!v, sin, antes: sin && hechoAntes(x, hh.k),
+      detalle: pasa ? `Se había pedido a INNOVA Construcción${h[hh.k]?.fecha ? ` el ${dm(h[hh.k].fecha)}` : ''}` : v ? junta(v.por, detalleHito[hh.k]?.()) : sin ? (hechoAntes(x, hh.k) ? 'Antes de la app' : 'Sin registrar') : lleva(hh.k === 'ejecConfirmada' && sol.fne ? sol.fne.fecha : f(espera[hh.k])), limite: v || sin ? null : limite(limiteHito[hh.k]?.()) };
   };
   const hitos = hitosAplican(sol.trabajo);
   const solucion = hitos.filter(hh => !EJECUCION.has(hh.k)).map(hito);
@@ -77,7 +77,7 @@ export function lineaCaso(x, hoy, { inst = null, memo = '', analizado = null } =
     sin: !sol.trabajo && (!!h.pttoSolicitado || pasoSuperado(x, 'pttoSolicitado')), detalle: { mayor: 'Sí', menor: 'No' }[sol.trabajo] || '' });
   // Un trabajo menor no lleva presupuesto sino una RI, que genera el equipo y va en el FNE
   const numRI = String(sol.ri || '').trim();
-  if (sol.trabajo === 'menor' && (numRI || !(h.ejecSolicitada || pasoSuperado(x, 'ejecSolicitada')))) solucion.splice(solucion.findIndex(p => p.k === 'presupuesto') + 1, 0,
+  if (sol.trabajo === 'menor' && (numRI || pasaAlFNE(x) || !(h.ejecSolicitada || pasoSuperado(x, 'ejecSolicitada')))) solucion.splice(solucion.findIndex(p => p.k === 'presupuesto') + 1, 0,
     { k: 'ri', clase: 'ri', titulo: numRI ? 'RI generada' : 'Generar la RI', falta: 'Generar la RI', fecha: (numRI && sol.riFecha) || null, hecho: !!numRI, detalle: numRI });
   const ejecucion = hitos.filter(hh => EJECUCION.has(hh.k)).map(hito);
 

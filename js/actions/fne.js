@@ -33,14 +33,21 @@ export function marcarFNE(clave, id, fecha = null) {
   escribir(agregado(clave, id, { ...firma(), ...(fecha ? { fecha } : {}) })).then(() => showToast('Agregado al FNE'));
 }
 export function quitarFNE(clave, id) {
-  if (!confirm('¿Quitar la marca de que está en el FNE? El archivo compartido no cambia.')) return;
+  if (!confirm('¿Quitar la marca de que está en el FNE? Vuelve a «Por agregar al FNE». El archivo compartido no cambia.')) return;
   const s = actual(clave, id); const r = solucion(clave, id); const mismo = s.hitos?.ejecSolicitada?.fecha === s.fne?.fecha;
-  escribir({ [`${r}/fne`]: null, ...(mismo ? { [`${r}/hitos/ejecSolicitada`]: null } : {}) }).then(() => showToast('Marca quitada'));
+  escribir({ [`${r}/fne`]: null, ...(mismo ? { [`${r}/hitos/ejecSolicitada`]: null } : { [`${r}/alFNE`]: s.alFNE || firma() }) }).then(() => showToast('Vuelve a «Por agregar al FNE»'));
 }
-// Un caso que se había pedido a INNOVA Construcción y ahora lo va a ejecutar DELSUR: pasa a los que hay que agregar
+// Un caso que se había pedido a INNOVA Construcción y ahora lo va a ejecutar DELSUR: pasa a la lista de los que hay que agregar y
+// se copia con los demás. La fecha de ejecución que había puesto Construcción ya no vale
 export function pasarAFNE(clave, id) {
-  const x = buscar(clave, id); const f = x && filaFNE(x, datosFNE(x)); if (!f) return;
-  copiar([f], () => { state.fneCopiados = [llave(x)]; });
+  if (!buscar(clave, id)) return; const r = solucion(clave, id); const confirmada = actual(clave, id).hitos?.ejecConfirmada;
+  escribir({ [`${r}/alFNE`]: { ...firma(), ...(confirmada ? { confirmada } : {}) }, ...(confirmada ? { [`${r}/hitos/ejecConfirmada`]: null } : {}) }).then(() => {
+    const x = buscar(clave, id); const k = x && filaFNE(x, datosFNE(x))?.k; showToast(`${x?.codigoCaso || x?.codigo || 'El caso'} ${{ ri: 'pasó al FNE: le falta la RI', dato: 'pasó al FNE: le falta un dato' }[k] || 'está en «Por agregar al FNE»'}`);
+  });
+}
+export function devolverAConstruccion(clave, id) {
+  const r = solucion(clave, id); const { confirmada } = actual(clave, id).alFNE || {}; state.fneAbierta = ''; state.fneCopiados = (state.fneCopiados || []).filter(k => k !== `${clave}|${id}`);
+  escribir({ [`${r}/alFNE`]: null, ...(confirmada ? { [`${r}/hitos/ejecConfirmada`]: confirmada } : {}) }).then(() => showToast('Queda como pedido a INNOVA Construcción'));
 }
 
 async function copiar(filas, listo) {
